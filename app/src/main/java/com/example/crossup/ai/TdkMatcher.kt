@@ -210,9 +210,36 @@ class TdkMatcher(ctx: Context) {
         return r
     }
 
+    private fun blankFill(clueText: String, length: Int, pattern: String): List<Candidate>? {
+        if (!clueText.contains('_')) return null
+        val norm = TdkDb.fold(clueText).filter { it in 'a'..'z' || it == '_' }.replace(Regex("_+"), "_")
+        val u = norm.indexOf('_')
+        if (u < 0 || norm.indexOf('_', u + 1) >= 0) return null
+        if (norm.none { it in 'a'..'z' }) return null
+        val prefix = norm.substring(0, u)
+        val suffix = norm.substring(u + 1)
+        val hits = db.searchBlank(prefix, suffix, length, pattern)
+        if (hits.isEmpty()) {
+            lastReason = "boşluk doldurma: eşleşme yok ($prefix _ $suffix)"
+            return null
+        }
+        if (hits.size > MAX_TIED) {
+            lastReason = "boşluk doldurma: belirsiz (${hits.size} aday)"
+            return null
+        }
+        val keep = hits.take(MAX_CANDS)
+        lastReason = "ÇÖZÜLDÜ (boşluk): " + keep.take(3).joinToString(",")
+        return keep.map { Candidate(it, 1.0) }
+    }
+
     private fun candidatesCore(clueText: String, length: Int, pattern: String): List<Candidate>? {
         lastReason = ""
         if (!db.isLoaded) { lastReason = "sözlük yüklü değil"; return null }
+
+        if (clueText.contains('_')) {
+            return blankFill(clueText, length, pattern)
+        }
+
         if (clueText.count { it.isLetter() } < MIN_LETTERS) {
             lastReason = "yazı okunamadı (resimli?)"; return null
         }

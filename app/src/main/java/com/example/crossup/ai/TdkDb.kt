@@ -278,4 +278,22 @@ class TdkDb private constructor(private val ctx: Context) {
         out.sortByDescending { it.score }
         return out
     }
+
+    /**
+     * "te_o" veya "Karş_" gibi boşluklu ipuçları için: prefix + [length harf] + suffix
+     * biçiminde sözlükteki kelimeleri arar, pattern'e uyan orta kısmı döndürür.
+     */
+    fun searchBlank(prefix: String, suffix: String, length: Int, pattern: String): List<String> {
+        val totalLen = prefix.length + length + suffix.length
+        if (!isLoaded || length <= 0 || totalLen !in 1..MAX_LEN || pattern.length != length) return emptyList()
+        val b = buckets[totalLen]
+        val out = ArrayList<String>()
+        for (w in b.words) {
+            if (prefix.isNotEmpty() && !w.startsWith(prefix)) continue
+            if (suffix.isNotEmpty() && !w.endsWith(suffix)) continue
+            val mid = w.substring(prefix.length, prefix.length + length)
+            if (fits(mid, pattern)) out.add(mid)
+        }
+        return out.distinct()
+    }
 }

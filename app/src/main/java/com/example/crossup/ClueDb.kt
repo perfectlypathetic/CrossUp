@@ -102,9 +102,21 @@ class ClueDb private constructor(ctx: Context) {
 
         private fun decode(d: String) = IntArray(DLEN) { (d[it] - '0').coerceIn(0, 9) }
 
-        /** Log için kısa ipucu kimliği: parmak izinin özeti + en/boy. */
-        fun shortId(k: String): String =
-            if (!isValid(k)) k else Integer.toHexString(k.hashCode()) + "@" + (aspectOf(k) ?: 0)
+        /** Log için kısa ipucu kimliği: parmak izinin özeti + en/boy veya metin özeti. */
+        fun shortId(k: String): String = when {
+            k.startsWith("TXT:") -> "txt:" + k.removePrefix("TXT:").take(24)
+            !isValid(k) -> k
+            else -> Integer.toHexString(k.hashCode()) + "@" + (aspectOf(k) ?: 0)
+        }
+
+        /** Yazılı ipucu metninden normalize edilmiş veritabanı anahtarı üretir; anlamlı yazı yoksa null. */
+        fun textKey(text: String): String? {
+            val norm = text.lowercase(java.util.Locale("tr", "TR"))
+                .replace(Regex("[^\\p{L}\\p{Nd}]+"), " ")
+                .trim()
+            val alnumCount = norm.count { it.isLetterOrDigit() }
+            return if (alnumCount >= 3) "TXT:$norm" else null
+        }
     }
 
     init {

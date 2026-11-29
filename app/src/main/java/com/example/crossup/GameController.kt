@@ -149,6 +149,8 @@ class GameController(apiKey: String, ctx: Context) {
     private val letterCache = HashMap<CellPos, Char>()
     /** Harfi GEVŞEK eşleşmeyle okunmuş (emin olunmayan) hücreler: bunlardan kelime öğrenilmez. */
     private val relaxedCells = HashSet<CellPos>()
+    /** Oyun başında (ipuçları henüz silikleşmeden) yakalanan orijinal ipucu (ckey, bitmap) önbelleği: slotKey -> (ckey, clue). */
+    private val gameClues = HashMap<String, Pair<String, Bitmap>>()
     // NOT: Aşağıdaki üç önbellek yuva konumuna değil, İPUCU GÖRÜNTÜSÜNÜN parmak izine göre tutulur.
     // Izgara okuması bir an şaşsa / yeni oyun başlasa bile aynı ipucu bir daha sorulmaz / okunmaz.
     private val candCache = ConcurrentHashMap<String, List<Candidate>>()
@@ -390,8 +392,44 @@ class GameController(apiKey: String, ctx: Context) {
                 prevFilled = null; prevPlan = null; prevRack = ""
                 oppLastPlayed = -1; oppSwapPending = 0; oppSwapApplied = 0
                 notes.clear()
+                gameClues.clear()
             }
         }
+    }
+
+    /** Oyun başındaki (silikleşmemiş) ipucu görüntülerini ve parmak izlerini yuva bazında bir kez saklar. */
+    private fun captureClues(bmp: Bitmap, board: ParsedBoard) {
+        for (s in board.slots) {
+            val sk = slotKey(s)
+            if (sk in gameClues) continue
+            val clue = bmp.crop(s.clueRect)
+            val ck = db.key(clue)
+            if (ck != "BLANK" && ck.length >= 258 && ck[256] == '@') {
+                gameClues[sk] = ck to clue
+            }
+        }
+    }
+
+    /** Yuva için oyun başında yakalanan orijinal ipucunu döndürür; yoksa güncel görüntüden okur. */
+    private fun clueFor(bmp: Bitmap, s: WordSlot): Pair<String, Bitmap> {
+        gameClues[slotKey(s)]?.let { return it }
+        val clue = bmp.crop(s.clueRect)
+        return db.key(clue) to clue
+    }
+
+    /** İpucu görüntüsündeki yazıyı bir kez OCR ile okur ve önbellekler. */
+    private suspend fun readClueText(imgKey: String, crop: Bitmap): String {
+        ocrCache[imgKey]?.let { return it }
+        if (imgKey in ocrEmpty) return ""
+        val text = tdk.readClue(crop)
+        if (text.isEmpty()) ocrEmpty.add(imgKey) else ocrCache[imgKey] = text
+        return text
+    }
+
+    /** Yazılı ipuçları için normalize edilmiş metin anahtarı, resimli ipuçları için görsel parmak izi döner. */
+    private suspend fun resolveClueKey(imgKey: String, crop: Bitmap): String {
+        val text = readClueText(imgKey, crop)
+        return ClueDb.textKey(text) ?: imgKey
     }
 
     /**
@@ -403,6 +441,7 @@ class GameController(apiKey: String, ctx: Context) {
         val bmp = prep(rawBmp)
         val board = parseBoard(bmp)
         syncSignature(board)
+        captureClues(bmp, board)
         val removed = notes.prune(board)
         GameLog.i("Notes", "ızgara okundu: ${board.rows}x${board.cols}, not=${notes.size} (oyunda dolduğu için silinen=$removed)")
         return board
@@ -482,19 +521,19 @@ class GameController(apiKey: String, ctx: Context) {
      *  - dolu olmayan ve veritabanında cevabı OLMAYAN yuva -> çözülmemiş yuva (kullanıcı bilirse yazar)
      * Sonucu kalıcı bekleme listesine yazar, ekran görüntüsünü de saklar.
      */
-    private fun recordPending(bmp: Bitmap, board: ParsedBoard, known: Map<CellPos, Char>): PendResult {
+    private suspend fun recordPending(bmp: Bitmap, board: ParsedBoard, known: Map<CellPos, Char>): PendResult {
         val entries = ArrayList<PendingEntry>()
         var words = 0
         var unsolved = 0
         for (s in board.slots) {
-            val clue = bmp.crop(s.clueRect)
-            val ck = db.key(clue)
+            val (ck, clue) = clueFor(bmp, s)
             if (ck == "BLANK" || ck.length < 258 || ck[256] != '@') continue   // ipucu görüntüsü okunamadı: kaydedilemez
+            val resolvedKey = resolveClueKey(ck, clue)
             val chars: List<Char?> = s.cells.map { c -> if (c in known && c !in relaxedCells) known[c] else null }
             val complete = chars.all { it != null }
             val word = if (complete) chars.joinToString("") else ""
             val pattern = chars.joinToString("") { (it ?: '_').toString() }
-            val saved = dbWords(ck, s.length)
+            val saved = if (resolvedKey != ck) (dbWords(resolvedKey, s.length) + dbWords(ck, s.length)).distinct() else dbWords(ck, s.length)
             if (complete) {
                 if (saved.any { it.equals(word, ignoreCase = true) }) continue   // zaten kayıtlı
                 words++
@@ -503,7 +542,7 @@ class GameController(apiKey: String, ctx: Context) {
                 unsolved++
             }
             entries.add(PendingEntry(
-                slotKey(s), ck, s.length, pattern, word, clue,
+                slotKey(s), resolvedKey, s.length, pattern, word, clue,
                 if (s.dir == Dir.ACROSS) "→" else "↓", s.clueCell.r + 1, s.clueCell.c + 1
             ))
         }
@@ -522,6 +561,7 @@ class GameController(apiKey: String, ctx: Context) {
         progress("Izgara aranıyor…")
         val board = parseBoard(bmp)
         syncSignature(board)
+        captureClues(bmp, board)
 
         val filled = board.cellsOf(CellKind.FILLED)
         // Daha önce gevşek eşleşmeyle okunmuş harfler güvenilmez: öğrenmeden önce sıkı şekilde yeniden okunur.
@@ -554,9 +594,10 @@ class GameController(apiKey: String, ctx: Context) {
             if (s.cells.all { it in known }) {
                 full++
                 val word = s.cells.map { known[it]!! }.joinToString("")
-                val ck = db.key(bmp.crop(s.clueRect))
-                GameLog.d("Learn", "yuva ${slotName(s)} dolu → öğren: \"$word\" ipucu=${ClueDb.shortId(ck)}")
-                db.put(ck, word)
+                val (ck, clue) = clueFor(bmp, s)
+                val resolved = resolveClueKey(ck, clue)
+                GameLog.d("Learn", "yuva ${slotName(s)} dolu → öğren: \"$word\" ipucu=${ClueDb.shortId(resolved)}")
+                db.put(resolved, word)
             }
         }
         val after = db.size()
@@ -585,6 +626,7 @@ class GameController(apiKey: String, ctx: Context) {
         progress("Harfler okunuyor…")
 
         syncSignature(board)
+        captureClues(bmp, board)
         lastAiError = ""
         tdkHits = 0
         tdkDebug.clear()
@@ -639,9 +681,10 @@ class GameController(apiKey: String, ctx: Context) {
                 // Gevşek eşleşmeyle okunmuş (emin olunmayan) harf içeren yuvalardan öğrenme.
                 if (s.cells.all { it in st.known && it !in relaxedCells }) {
                     val word = s.cells.map { st.known[it]!! }.joinToString("")
-                    val ck = db.key(bmp.crop(s.clueRect))
-                    GameLog.d("AutoLearn", "yuva ${slotName(s)} tamamen dolu → kaydedilecek: \"$word\" ipucu=${ClueDb.shortId(ck)}")
-                    db.put(ck, word)
+                    val (ck, clue) = clueFor(bmp, s)
+                    val resolved = resolveClueKey(ck, clue)
+                    GameLog.d("AutoLearn", "yuva ${slotName(s)} tamamen dolu → kaydedilecek: \"$word\" ipucu=${ClueDb.shortId(resolved)}")
+                    db.put(resolved, word)
                 }
             }
         }
@@ -663,8 +706,7 @@ class GameController(apiKey: String, ctx: Context) {
         val pending = ArrayList<Pending>()
         for (s in todo) {
             val pattern = s.cells.map { st.known[it] ?: '?' }.joinToString("")
-            val crop = bmp.crop(s.clueRect)
-            val ckey = db.key(crop)                 // ipucu görüntüsünün parmak izi (bir kez hesaplanır)
+            val (ckey, crop) = clueFor(bmp, s)      // oyun başında yakalanan orijinal ipucu (silikleşmeden)
             val key = clueId(ckey, s.length)
             val local = localCands(s, key, ckey, pattern, crop)
             if (local != null) results[s] = local else pending.add(Pending(s, key, pattern, crop))
@@ -803,9 +845,14 @@ class GameController(apiKey: String, ctx: Context) {
             if (f.isNotEmpty() || key in asked) return f   // AI zaten sorulduysa bir daha sorma
         }
 
-        // 2) Telefondaki veritabanı
-        val hit = db.get(ckey, s.length).filter { fits(it) }
-        GameLog.d("Clue", "${slotName(s)} desen=$pattern ipucu=${ClueDb.shortId(ckey)}: veritabanı → ${if (hit.isEmpty()) "bulunamadı" else hit.joinToString(",")}")
+        // 2) Telefondaki veritabanı (yazılı ipuçlarında metin anahtarı öncelikli, eski kayıtlar için görsel anahtar yedek)
+        val text = readClueText(ckey, crop)
+        val txtKey = ClueDb.textKey(text)
+        val hit = ((if (txtKey != null) db.get(txtKey, s.length) else emptyList()) + db.get(ckey, s.length))
+            .distinct()
+            .filter { fits(it) }
+        val logKey = txtKey ?: ckey
+        GameLog.d("Clue", "${slotName(s)} desen=$pattern ipucu=${ClueDb.shortId(logKey)}: veritabanı → ${if (hit.isEmpty()) "bulunamadı" else hit.joinToString(",")}")
         if (hit.isNotEmpty()) {
             if (DEBUG_TDK) tdkDebug.add("${s.length}h → kayıtlı veritabanından: ${hit.take(3).joinToString(",")}")
             return hit.map { Candidate(it, 1.0) }.also { candCache[key] = it }
@@ -814,11 +861,6 @@ class GameController(apiKey: String, ctx: Context) {
         // 3) TDK sözlüğü: ipucu yazısı bir kez okunur (OCR), her seferinde güncel desenle aranır.
         //    Güven düşükse / resimli ipucuysa null döner.
         if (tdk.ready && key !in asked) {
-            var text = ocrCache[ckey]
-            if (text == null) {
-                text = if (ckey in ocrEmpty) "" else tdk.readClue(crop)
-                if (text.isEmpty()) ocrEmpty.add(ckey) else ocrCache[ckey] = text
-            }
             val t = tdk.candidates(text, s.length, pattern)
             GameLog.i("Clue", "${slotName(s)} desen=$pattern ipucu=${ClueDb.shortId(ckey)} OCR=\"${text.take(60)}\" → ${if (t == null) "TDK ÇÖZEMEDİ (${tdk.lastReason})" else "TDK çözdü: " + t.take(5).joinToString(",") { it.word }}")
             if (DEBUG_TDK) tdkDebug.add("${s.length}h \"${text.take(40)}\" → ${tdk.lastReason}")

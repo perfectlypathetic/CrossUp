@@ -16,3 +16,10 @@ fatal: could not read Username for 'https://github.com': Device not configured
 To https://github.com/perfectlypathetic/CrossUp.git
    fcc58e5..00286f3  main -> main
 [2026-11-29 16:22:44] ✅ Push başarılı (2 dosya): Auto: Update scripts/auto-push.log and 1 more
+[main cbb7a37] Auto: Update .geminiignore and 5 more
+ 6 files changed, 89 insertions(+), 101 deletions(-)
+ create mode 100644 .geminiignore
+ create mode 100644 GEMINI.md
+To https://github.com/perfectlypathetic/CrossUp.git
+   00286f3..cbb7a37  main -> main
+[2026-11-29 16:49:20] ✅ Push başarılı (6 dosya): Auto: Update .geminiignore and 5 more

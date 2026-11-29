@@ -562,13 +562,20 @@ class Planner(private val st: GameState, private val cfg: PlannerConfig = Planne
         while (left.isNotEmpty() && chosen.size < 6) {
             val refined = inf.refine(base + assumed)
             var best: Placement? = null
+            var bestFinishes = false
             for (cell in empties) {
                 if (cell in assumed) continue
                 val d = inf.cellDist(cell, refined)
+                val finishes = st.board.slots.any { slot ->
+                    cell in slot.cells && slot.cells.count { it !in base && it !in assumed && it != cell } == 0
+                }
                 for (l in left.distinct()) {
                     val p = d[l] ?: 0.0
                     val b0 = best
-                    if (b0 == null || p > b0.p) best = Placement(l, cell, p)
+                    if (b0 == null || p > b0.p + 1e-6 || (kotlin.math.abs(p - b0.p) <= 1e-6 && finishes && !bestFinishes)) {
+                        best = Placement(l, cell, p)
+                        bestFinishes = finishes
+                    }
                 }
             }
             val b = best
