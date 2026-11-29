@@ -477,7 +477,9 @@ class GameController(apiKey: String, ctx: Context) {
             touched++
             fun fits(w: String): Boolean {
                 val u = w.uppercase(TR)
-                return u.length == userPat.size && userPat.indices.all { userPat[it] == '?' || userPat[it] == u[it] }
+                return u.length == userPat.size && userPat.indices.all {
+                    userPat[it] == '?' || (if (basePat[it] != '?') boardLetterFits(userPat[it], u[it]) else userPat[it] == u[it])
+                }
             }
             val cur = st.cands[s].orEmpty()
             val match = cur.filter { fits(it.word) }
@@ -488,7 +490,7 @@ class GameController(apiKey: String, ctx: Context) {
                 GameLog.i("Notes", "${slotName(s)} notla uyan ${match.size} aday güçlendirildi (desen=${userPat.joinToString("")})")
             } else if (complete) {
                 val w = userPat.joinToString("")
-                val top = cur.maxOfOrNull { it.weight } ?: 1.0
+                val top = (cur.maxOfOrNull { it.weight } ?: 1.0) * NOTE_BOOST   // kullanıcının tam kelimesi öncelikli
                 st.cands[s] = cur + Candidate(w, top)
                 added++
                 GameLog.i("Notes", "${slotName(s)} senin kelimen aday olarak eklendi: $w (ağırlık=${GameLog.f(top)})")
@@ -841,7 +843,9 @@ class GameController(apiKey: String, ctx: Context) {
      * Liste dönerse yuva çözülmüştür (boş olabilir). null dönerse AI'a sorulmalıdır.
      */
     private suspend fun localCands(s: WordSlot, key: String, ckey: String, pattern: String, crop: Bitmap): List<Candidate>? {
-        fun fits(w: String) = w.indices.all { pattern[it] == '?' || pattern[it] == w[it] }
+        // Tahtadan okunan harf nokta/çengel kaçırmış olabilir (Ö→O, İ→I…): onları uyumlu say.
+        fun fits(w: String) = w.length == pattern.length &&
+            w.indices.all { pattern[it] == '?' || boardLetterFits(pattern[it], w[it]) }
 
         // 1) Bellek: kayıtlı adaylar, tahtadaki yeni harflere göre elenir.
         candCache[key]?.let { c ->

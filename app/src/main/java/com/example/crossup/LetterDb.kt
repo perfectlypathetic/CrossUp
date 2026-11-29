@@ -21,6 +21,44 @@ object LetterFp {
      */
     fun of(bmp: Bitmap): Fp? {
         val w = bmp.width; val h = bmp.height
+        val ink = inkMask(bmp) ?: return null
+
+        var x0 = w; var y0 = h; var x1 = -1; var y1 = -1; var cnt = 0
+        for (y in 0 until h) for (x in 0 until w) {
+            if (ink[y * w + x]) {
+                cnt++
+                if (x < x0) x0 = x
+                if (x > x1) x1 = x
+                if (y < y0) y0 = y
+                if (y > y1) y1 = y
+            }
+        }
+        if (cnt < 30 || x1 - x0 < 5 || y1 - y0 < 6) return null
+        if ((y1 - y0 + 1) < h * 0.3) return null        // harf kırpmanın en az %30'u kadar uzun olmalı
+
+        val bw = x1 - x0 + 1; val bh = y1 - y0 + 1
+        val sb = StringBuilder(N * N)
+        for (j in 0 until N) for (i in 0 until N) {
+            val sx0 = x0 + i * bw / N
+            val sx1 = maxOf(sx0 + 1, x0 + (i + 1) * bw / N)
+            val sy0 = y0 + j * bh / N
+            val sy1 = maxOf(sy0 + 1, y0 + (j + 1) * bh / N)
+            var on = 0; var tot = 0
+            for (y in sy0 until sy1) for (x in sx0 until sx1) {
+                tot++
+                if (ink[y * w + x]) on++
+            }
+            sb.append(if (on * 2 > tot) '1' else '0')
+        }
+        return Fp(sb.toString(), bw.toFloat() / bh)
+    }
+
+    /**
+     * Koyu mürekkep maskesi; kenara değen parçalar (ok üçgeni, hücre çizgisi, komşu hücre) silinmiş.
+     * Kontrast yoksa (harf yok) null.
+     */
+    private fun inkMask(bmp: Bitmap): BooleanArray? {
+        val w = bmp.width; val h = bmp.height
         if (w < 8 || h < 8) return null
         val px = IntArray(w * h)
         bmp.getPixels(px, 0, w, 0, 0, w, h)
@@ -56,35 +94,83 @@ object LetterFp {
             if (y > 0) seed(i - w)
             if (y < h - 1) seed(i + w)
         }
+        return ink
+    }
 
-        var x0 = w; var y0 = h; var x1 = -1; var y1 = -1; var cnt = 0
-        for (y in 0 until h) for (x in 0 until w) {
-            if (ink[y * w + x]) {
-                cnt++
+    /** Harfin üstünde/altında ayrı duran küçük işaretler (Ö/Ü/İ noktaları, Ğ şapkası, Ç/Ş çengeli). */
+    class Marks(val above: Int, val below: Int, val roomAbove: Boolean)
+
+    /**
+     * Geniş kırpılmış harf görüntüsünde ana gövdenin (en büyük parça) üstünde ve altında ayrı duran
+     * küçük parçaları sayar. Parmak izi dar kırpıldığı için noktalar çoğu zaman kesilir; Ö'nün O,
+     * İ'nin I sanılmasını bu kontrol düzeltir. Harf bulunamazsa null.
+     */
+    fun marks(bmp: Bitmap): Marks? {
+        val w = bmp.width; val h = bmp.height
+        val ink = inkMask(bmp) ?: return null
+        val label = IntArray(w * h)
+        val cnt = ArrayList<Int>(); val bx0 = ArrayList<Int>(); val by0 = ArrayList<Int>()
+        val bx1 = ArrayList<Int>(); val by1 = ArrayList<Int>()
+        val stack = IntArray(w * h)
+        for (start in 0 until w * h) {
+            if (!ink[start] || label[start] != 0) continue
+            val id = cnt.size + 1
+            var n = 0; var x0 = w; var y0 = h; var x1 = -1; var y1 = -1
+            var sp = 0
+            label[start] = id; stack[sp++] = start
+            while (sp > 0) {
+                val i = stack[--sp]
+                val x = i % w; val y = i / w
+                n++
                 if (x < x0) x0 = x
                 if (x > x1) x1 = x
                 if (y < y0) y0 = y
                 if (y > y1) y1 = y
+                if (x > 0 && ink[i - 1] && label[i - 1] == 0) { label[i - 1] = id; stack[sp++] = i - 1 }
+                if (x < w - 1 && ink[i + 1] && label[i + 1] == 0) { label[i + 1] = id; stack[sp++] = i + 1 }
+                if (y > 0 && ink[i - w] && label[i - w] == 0) { label[i - w] = id; stack[sp++] = i - w }
+                if (y < h - 1 && ink[i + w] && label[i + w] == 0) { label[i + w] = id; stack[sp++] = i + w }
             }
+            cnt.add(n); bx0.add(x0); by0.add(y0); bx1.add(x1); by1.add(y1)
         }
-        if (cnt < 30 || x1 - x0 < 5 || y1 - y0 < 6) return null
-        if ((y1 - y0 + 1) < h * 0.3) return null        // harf kırpmanın en az %30'u kadar uzun olmalı
+        if (cnt.isEmpty()) return null
+        val m = cnt.indices.maxByOrNull { cnt[it] }!!
+        if (cnt[m] < 30) return null
+        val mw = bx1[m] - bx0[m] + 1
+        val mh = by1[m] - by0[m] + 1
+        if (mh < h * 0.25) return null
+        val slack = maxOf(mw * 0.2, mh * 0.15)
+        val minN = maxOf(4, (cnt[m] * 0.01).toInt())
+        var above = 0; var below = 0
+        for (k in cnt.indices) {
+            if (k == m) continue
+            if (cnt[k] < minN || cnt[k] > cnt[m] * 0.35) continue      // leke ya da ikinci büyük parça
+            if (bx1[k] < bx0[m] - slack || bx0[k] > bx1[m] + slack) continue
+            if (by1[k] < by0[m] + mh * 0.05) above++
+            else if (by0[k] > by1[m] - mh * 0.05) below++
+        }
+        return Marks(above, below, by0[m] >= mh * 0.25)
+    }
 
-        val bw = x1 - x0 + 1; val bh = y1 - y0 + 1
-        val sb = StringBuilder(N * N)
-        for (j in 0 until N) for (i in 0 until N) {
-            val sx0 = x0 + i * bw / N
-            val sx1 = maxOf(sx0 + 1, x0 + (i + 1) * bw / N)
-            val sy0 = y0 + j * bh / N
-            val sy1 = maxOf(sy0 + 1, y0 + (j + 1) * bh / N)
-            var on = 0; var tot = 0
-            for (y in sy0 until sy1) for (x in sx0 until sx1) {
-                tot++
-                if (ink[y * w + x]) on++
-            }
-            sb.append(if (on * 2 > tot) '1' else '0')
+    /**
+     * Şablonla bulunan harfi işaretlere göre düzeltir: O+nokta→Ö, U+nokta→Ü, I+nokta→İ, G+şapka→Ğ,
+     * C+çengel→Ç, S+çengel→Ş. Üstte yer olduğu hâlde nokta yoksa Ö/Ü/İ/Ğ temel harfe döner.
+     */
+    fun fixDiacritic(ch: Char, mk: Marks?): Char {
+        if (mk == null) return ch
+        return when (ch) {
+            'O' -> if (mk.above > 0) 'Ö' else ch
+            'U' -> if (mk.above > 0) 'Ü' else ch
+            'I' -> if (mk.above > 0) 'İ' else ch
+            'G' -> if (mk.above > 0) 'Ğ' else ch
+            'C' -> if (mk.below > 0) 'Ç' else ch
+            'S' -> if (mk.below > 0) 'Ş' else ch
+            'Ö' -> if (mk.above == 0 && mk.roomAbove) 'O' else ch
+            'Ü' -> if (mk.above == 0 && mk.roomAbove) 'U' else ch
+            'İ' -> if (mk.above == 0 && mk.roomAbove) 'I' else ch
+            'Ğ' -> if (mk.above == 0 && mk.roomAbove) 'G' else ch
+            else -> ch
         }
-        return Fp(sb.toString(), bw.toFloat() / bh)
     }
 }
 

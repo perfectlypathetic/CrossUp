@@ -5,6 +5,12 @@ import com.example.crossup.parser.*
 /**
  * Aday kelimeler + bilinen/varsayılan harflerden hücre başına harf olasılığı çıkarır.
  * Kesişen yuvalar birbirini budar (arc-consistency, 3 geçiş).
+ *
+ * ÖNEMLİ: İki yuvanın adayları bir hücrede HİÇ uyuşmuyorsa (biri yanlış: hatalı sözlük adayı,
+ * yanlış okunmuş yuva uzunluğu vb.) bu hücrede budama YAPILMAZ. Eskiden kesişim boş kalınca
+ * iki yuva da tamamen siliniyordu; bu da zincirleme olarak doğru bilinen kelimeleri
+ * (ör. kullanıcının yazdığı OTOMAT, sözlükteki YOSUN) yok edip "BİLGİ YOK" dedirtiyordu.
+ * Böyle çelişkili hücrelerde [cellDist] daha emin olan yuvaya güvenir.
  */
 class Inference(private val st: GameState) {
 
@@ -12,7 +18,7 @@ class Inference(private val st: GameState) {
         if (w.length != slot.length) return false
         for (i in slot.cells.indices) {
             val f = fixed[slot.cells[i]]
-            if (f != null && f != w[i]) return false
+            if (f != null && !boardLetterFits(f, w[i])) return false
         }
         return true
     }
@@ -23,13 +29,22 @@ class Inference(private val st: GameState) {
             (st.cands[s] ?: emptyList()).filter { fits(s, it.word.uppercase(TR), fixed) }
         }
         repeat(3) {
-            val allowed = HashMap<CellPos, Set<Char>>()
+            // Hücre başına: her (adayı olan) yuvanın o hücreye izin verdiği harf kümeleri.
+            val sets = HashMap<CellPos, MutableList<Set<Char>>>()
             for ((s, list) in cur) {
                 if (list.isEmpty()) continue
+                val ups = list.map { it.word.uppercase(TR) }
                 for (i in s.cells.indices) {
-                    val set = list.map { it.word.uppercase(TR)[i] }.toSet()
-                    allowed[s.cells[i]] = allowed[s.cells[i]]?.intersect(set) ?: set
+                    val cell = s.cells[i]
+                    if (cell in fixed) continue          // harfi zaten belli: budamaya gerek yok
+                    sets.getOrPut(cell) { ArrayList() }.add(ups.map { it[i] }.toSet())
                 }
+            }
+            val allowed = HashMap<CellPos, Set<Char>>()
+            for ((cell, l) in sets) {
+                if (l.size < 2) continue
+                val inter = l.reduce { a, b -> a intersect b }
+                if (inter.isNotEmpty()) allowed[cell] = inter   // boşsa: çelişki, budama yok
             }
             cur = cur.mapValues { (s, list) ->
                 list.filter { c ->
@@ -43,20 +58,33 @@ class Inference(private val st: GameState) {
 
     /** Hücre için harf olasılık dağılımı; hiçbir yuvadan bilgi yoksa boş map. */
     fun cellDist(p: CellPos, refined: Map<WordSlot, List<Candidate>>): Map<Char, Double> {
-        var dist: Map<Char, Double>? = null
+        val dists = ArrayList<Map<Char, Double>>()
         for (s in st.slotsAt(p)) {
             val list = refined[s] ?: continue
             if (list.isEmpty()) continue
             val i = s.cells.indexOf(p)
             val total = list.sumOf { it.weight }
+            if (total <= 0) continue
             val m = HashMap<Char, Double>()
             for (c in list) m.merge(c.word.uppercase(TR)[i], c.weight / total, Double::plus)
-            dist = if (dist == null) m else {
-                val prod = dist.keys.intersect(m.keys).associateWith { dist!![it]!! * m[it]!! }
-                val z = prod.values.sum()
-                if (z <= 0) m else prod.mapValues { it.value / z }
-            }
+            dists.add(m)
         }
-        return dist ?: emptyMap()
+        if (dists.isEmpty()) return emptyMap()
+        if (dists.size == 1) return dists[0]
+
+        var prod: Map<Char, Double> = dists[0]
+        for (k in 1 until dists.size) {
+            val m = dists[k]
+            prod = prod.keys.intersect(m.keys).associateWith { prod[it]!! * m[it]!! }
+        }
+        val z = prod.values.sum()
+        if (z > 0) return prod.mapValues { it.value / z }
+
+        // Çelişki: yuvalar bu hücrede uyuşmuyor. En emin yuvaya (tepe olasılığı en yüksek) güven,
+        // rakip yuva ne kadar eminse o kadar indirim yap.
+        val sorted = dists.sortedByDescending { d -> d.values.maxOrNull() ?: 0.0 }
+        val rivalMax = sorted[1].values.maxOrNull() ?: 0.0
+        val f = 1.0 - 0.5 * rivalMax
+        return sorted[0].mapValues { it.value * f }
     }
 }

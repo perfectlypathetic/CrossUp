@@ -41,3 +41,15 @@ To https://github.com/perfectlypathetic/CrossUp.git
 To https://github.com/perfectlypathetic/CrossUp.git
    d96b7a9..ab9f1c7  main -> main
 [2026-11-29 18:09:04] ✅ Push başarılı (5 dosya): Auto: Update Screenshot_20261129_175846_Bundle.jpg and 4 more
+[main 1d0843e] Auto: Update Screenshot_20261129_175846_Bundle.jpg and 7 more
+ 8 files changed, 9 insertions(+)
+ delete mode 100644 Screenshot_20261129_175846_Bundle.jpg
+ delete mode 100644 Screenshot_20261129_175854_Bundle.jpg
+ create mode 100644 Screenshot_20261129_190634_Bundle.jpg
+ create mode 100644 Screenshot_20261129_190745_Bundle.jpg
+ create mode 100644 Screenshot_20261129_191206.jpg
+ create mode 100644 crossup_bulut.json
+ create mode 100755 scripts/push-now.command
+To https://github.com/perfectlypathetic/CrossUp.git
+   ab9f1c7..1d0843e  main -> main
+[2026-11-29 19:21:08] ✅ Push başarılı (8 dosya): Auto: Update Screenshot_20261129_175846_Bundle.jpg and 7 more

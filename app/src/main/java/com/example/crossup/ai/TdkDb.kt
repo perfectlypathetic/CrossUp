@@ -248,7 +248,7 @@ class TdkDb private constructor(private val ctx: Context) {
         if (w.length != pattern.length) return false
         for (i in w.indices) {
             val p = pattern[i]
-            if (p != '?' && p != w[i]) return false
+            if (p != '?' && !com.example.crossup.game.boardLetterFits(p, w[i])) return false
         }
         return true
     }

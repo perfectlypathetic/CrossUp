@@ -4,6 +4,19 @@ import com.example.crossup.parser.*
 
 val TR: java.util.Locale = java.util.Locale("tr", "TR")
 
+/** Türkçe harfin noktasız/çengelsiz temeli (Ö→O, Ü→U, İ→I, Ç→C, Ş→S, Ğ→G). */
+fun trBase(ch: Char): Char = when (ch) {
+    'Ö' -> 'O'; 'Ü' -> 'U'; 'İ' -> 'I'; 'Ç' -> 'C'; 'Ş' -> 'S'; 'Ğ' -> 'G'
+    else -> ch
+}
+
+/**
+ * Tahtadan OKUNAN harf [board] ile kelimedeki harf [word] uyuşuyor mu?
+ * Harf okuyucu nokta/çengeli (Ö'nün noktaları, İ'nin noktası…) kaçırabildiği için
+ * O↔Ö, U↔Ü, I↔İ, C↔Ç, S↔Ş, G↔Ğ uyumlu sayılır.
+ */
+fun boardLetterFits(board: Char, word: Char): Boolean = board == word || trBase(board) == trBase(word)
+
 /** Bir kelime yuvası için aday cevap ve (göreli) olasılık ağırlığı. */
 data class Candidate(val word: String, val weight: Double)
 

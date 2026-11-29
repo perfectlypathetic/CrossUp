@@ -211,7 +211,8 @@ class ReviewActivity : Activity() {
             if (ch !in TR_ALPHABET) return "'$ch' geçerli bir harf değil."
             if (!auto) {
                 val p = item.pattern.getOrNull(i) ?: '_'
-                if (p != '_' && p != ch)
+                // Harf okuyucu nokta/çengeli kaçırabilir (Ö→O, İ→I, Ü→U…): bunları hata sayma.
+                if (p != '_' && !com.example.crossup.game.boardLetterFits(p, ch))
                     return "${i + 1}. harf tahtada '$p' görünüyor, sen '$ch' yazdın. (Tahtadaki yanlış okunmuş olabilir; emin değilsen boş bırak.)"
             }
         }

@@ -58,7 +58,7 @@ class LetterReader(ctx: Context) {
     @Volatile var lastRackInfo: String = ""
         private set
 
-    private class Item(val rackIdx: Int, val cell: CellPos?, val crop: Bitmap, val fp: Fp) {
+    private class Item(val rackIdx: Int, val cell: CellPos?, val crop: Bitmap, val fp: Fp, val wide: Bitmap) {
         var ch: Char? = null
         var skipped = false
     }
@@ -91,7 +91,7 @@ class LetterReader(ctx: Context) {
             tiles.forEachIndexed { i, r ->
                 val crop = inner(bmp, r, 0.075)
                 val fp = LetterFp.of(crop)
-                if (fp != null) items.add(Item(i, null, crop, fp)) else {
+                if (fp != null) items.add(Item(i, null, crop, fp, inner(bmp, r, 0.03))) else {
                     rackMissing++; noFp++
                     GameLog.w(T, "raf#${i + 1} karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[${r.x0},${r.y0}-${r.x1},${r.y1}]")
                 }
@@ -104,7 +104,7 @@ class LetterReader(ctx: Context) {
         for (p in need) {
             val crop = inner(bmp, board.cellRects[p.r][p.c], 0.125)
             val fp = LetterFp.of(crop)
-            if (fp != null) items.add(Item(-1, p, crop, fp))
+            if (fp != null) items.add(Item(-1, p, crop, fp, inner(bmp, board.cellRects[p.r][p.c], 0.04)))
             else GameLog.w(T, "hücre(${p.r + 1},${p.c + 1}) için parmak izi çıkarılamadı (harf yok / kırpma boş) → atlandı")
         }
 
@@ -160,6 +160,18 @@ class LetterReader(ctx: Context) {
             }
         }
         lastRelaxed = relaxedNow
+
+        // 5) Nokta / çengel kontrolü: parmak izi dar kırpıldığı için Ö'nün, İ'nin noktaları kesilebiliyor
+        //    (Ö → O, İ → I okunuyordu). Geniş kırpmada harfin üstünde/altında ayrı işaret var mı bakılır.
+        for (item in items) {
+            val ch = item.ch ?: continue
+            if (ch !in "OUIGCSÖÜİĞ") continue
+            val fixed = runCatching { LetterFp.fixDiacritic(ch, LetterFp.marks(item.wide)) }.getOrDefault(ch)
+            if (fixed != ch) {
+                GameLog.i(T, "nokta/çengel düzeltmesi ${lab(item)}: $ch → $fixed")
+                item.ch = fixed
+            }
+        }
         for (item in items) if (item.ch == null) {
             GameLog.w(T, "ÇÖZÜLEMEDİ ${lab(item)} | en yakın: ${db.explain(item.fp)} | en/boy=${GameLog.f(item.fp.aspect.toDouble())} | parmak izi=${item.fp.bits}")
         }
