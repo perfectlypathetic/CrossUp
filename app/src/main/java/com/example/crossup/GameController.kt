@@ -316,9 +316,14 @@ class GameController(apiKey: String, ctx: Context) {
     /** Önbellek anahtarı: ipucu görüntüsünün parmak izi + cevap uzunluğu. */
     private fun clueId(ckey: String, length: Int) = "$ckey#$length"
 
-    /** Tahtayı okumadan önce night light / ekran filtresini geri alır (filtre yoksa aynen döner). */
+    /** Tahtayı okumadan önce night light / ekran filtresini kontrol eder; açıksa işlemi durdurur. */
     private fun prep(bmp: Bitmap): Bitmap {
-        lastFilterWarn = detectFilter(bmp)
+        val warn = detectFilter(bmp)
+        lastFilterWarn = warn
+        if (warn.isNotEmpty()) {
+            GameLog.e("Filter", "Ekran filtresi tespit edildi, işlem durduruluyor.")
+            error(warn)
+        }
         return bmp.normalizeTint()
     }
 

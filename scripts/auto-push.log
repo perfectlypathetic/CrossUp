@@ -31,3 +31,10 @@ To https://github.com/perfectlypathetic/CrossUp.git
 To https://github.com/perfectlypathetic/CrossUp.git
    cbb7a37..8c36376  main -> main
 [2026-11-29 17:19:22] ✅ Push başarılı (9 dosya): Auto: Update .DS_Store and 8 more
+[main d96b7a9] Auto: Update app/src/main/java/com/example/crossup/Planner.kt and 3 more
+ 4 files changed, 23 insertions(+), 7 deletions(-)
+ delete mode 100644 unnamed (2).jpg
+ delete mode 100644 unnamed (3).jpg
+To https://github.com/perfectlypathetic/CrossUp.git
+   8c36376..d96b7a9  main -> main
+[2026-11-29 17:59:31] ✅ Push başarılı (4 dosya): Auto: Update app/src/main/java/com/example/crossup/Planner.kt and 3 more

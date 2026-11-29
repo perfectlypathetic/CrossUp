@@ -195,8 +195,34 @@ class MainActivity : Activity() {
     // ---------- Ekran filtresi uyarısı ----------
 
     private fun startCaptureRequest() {
+        val active = activeScreenFilters()
+        if (active.isNotEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("Ekran filtresi açık")
+                .setMessage(
+                    "Şu ekran filtreleri açık görünüyor:\n• " + active.joinToString("\n• ") +
+                        "\n\nRenkleri bozdukları için harf ve resim tanıma hatalı çalışır. " +
+                        "Başlatmak için önce bu filtreleri kapatmalısın."
+                )
+                .setPositiveButton("Ekran ayarları") { _, _ -> openSettings(Settings.ACTION_DISPLAY_SETTINGS) }
+                .setNegativeButton("Tamam", null)
+                .show()
+            return
+        }
         val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         startActivityForResult(mpm.createScreenCaptureIntent(), REQ_PROJECTION)
+    }
+
+    private fun activeScreenFilters(): List<String> {
+        val found = mutableListOf<String>()
+        fun sec(key: String) = runCatching { Settings.Secure.getInt(contentResolver, key, 0) == 1 }.getOrDefault(false)
+        fun sys(key: String) = runCatching { Settings.System.getInt(contentResolver, key, 0) == 1 }.getOrDefault(false)
+        if (sec("night_display_activated")) found += "Gece ışığı (Night Light)"
+        if (sys("blue_light_filter")) found += "Göz konforu kalkanı (Mavi ışık filtresi)"
+        if (sec("reduce_bright_colors_activated")) found += "Ekstra karartma (Extra dim)"
+        if (sec(Settings.Secure.ACCESSIBILITY_DISPLAY_INVERSION_ENABLED)) found += "Renk ters çevirme"
+        if (sec("accessibility_display_daltonizer_enabled")) found += "Renk düzeltme"
+        return found
     }
 
     private fun openSettings(action: String) {
