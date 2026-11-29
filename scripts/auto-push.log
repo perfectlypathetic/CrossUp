@@ -23,3 +23,11 @@ To https://github.com/perfectlypathetic/CrossUp.git
 To https://github.com/perfectlypathetic/CrossUp.git
    00286f3..cbb7a37  main -> main
 [2026-11-29 16:49:20] ✅ Push başarılı (6 dosya): Auto: Update .geminiignore and 5 more
+[main 8c36376] Auto: Update .DS_Store and 8 more
+ 9 files changed, 138 insertions(+), 25 deletions(-)
+ create mode 100644 .DS_Store
+ create mode 100644 unnamed (2).jpg
+ create mode 100644 unnamed (3).jpg
+To https://github.com/perfectlypathetic/CrossUp.git
+   cbb7a37..8c36376  main -> main
+[2026-11-29 17:19:22] ✅ Push başarılı (9 dosya): Auto: Update .DS_Store and 8 more

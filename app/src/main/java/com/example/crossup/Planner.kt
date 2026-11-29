@@ -588,17 +588,25 @@ class Planner(private val st: GameState, private val cfg: PlannerConfig = Planne
         GameLog.i("Planner", "açgözlü zincir: " + (if (chosen.isEmpty()) "BOŞ (hiçbir harf için p>0.05 hücre yok)" else chosen.joinToString("  ") { "${it.letter}→${cellLabel(it.cell)} %${(it.p * 100).toInt()}" }))
         val riskNow = totalRisk(emptySet<CellPos>(), rack, ctx)
         GameLog.i("Planner", "rakip tamamlama riski şu an=${GameLog.f(riskNow)} riskÇarpanı=${GameLog.f(riskMul(ctx))} | $lastRiskInfo")
-        // 2) Zincirin TÜM alt kümelerini değerlendir (bazı harfleri saklamak daha iyi olabilir).
+        // 2) Tahtada 12 ve daha az boşluk kaldığında zincirin TÜM alt kümelerini değerlendir (harf saklama);
+        //    aksi halde tüm zinciri oyna.
         val k = chosen.size
         var bestSub: List<Placement> = emptyList()
         var bestEv = 0.0
         val evals = ArrayList<Triple<String, Double, Double>>()
-        for (m in 1 until (1 shl k)) {
-            val sub = ArrayList<Placement>()
-            for (i in 0 until k) if (((m shr i) and 1) == 1) sub.add(chosen[i])
-            val ev = evalFull(sub, rack, ctx)
-            evals.add(Triple(sub.joinToString(" ") { "${it.letter}→${cellLabel(it.cell)}" }, ev.total, ev.risk))
-            if (ev.total > bestEv) { bestEv = ev.total; bestSub = sub }
+        if (empties.size <= ENDGAME_EMPTY_LIMIT) {
+            for (m in 1 until (1 shl k)) {
+                val sub = ArrayList<Placement>()
+                for (i in 0 until k) if (((m shr i) and 1) == 1) sub.add(chosen[i])
+                val ev = evalFull(sub, rack, ctx)
+                evals.add(Triple(sub.joinToString(" ") { "${it.letter}→${cellLabel(it.cell)}" }, ev.total, ev.risk))
+                if (ev.total > bestEv) { bestEv = ev.total; bestSub = sub }
+            }
+        } else if (chosen.isNotEmpty()) {
+            val ev = evalFull(chosen, rack, ctx)
+            evals.add(Triple(chosen.joinToString(" ") { "${it.letter}→${cellLabel(it.cell)}" }, ev.total, ev.risk))
+            bestEv = ev.total
+            bestSub = chosen
         }
 
         GameLog.i("Planner", "alt küme değerlendirmesi (${evals.size} alt küme; EV = beklenen puan - risk; hiç oynamamak EV=0):\n" +
