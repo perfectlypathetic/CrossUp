@@ -81,7 +81,7 @@ class LetterReader(ctx: Context) {
         val askFn: AskLetter? = if (complete) null else ask
         val items = ArrayList<Item>()
         var rackMissing = 0   // rafta olup okunamayan / hiç bulunamayan karolar
-        GameLog.i(T, "okuma başladı: tahtadan okunacak hücre=${need.size} rafOku=$includeRack gevşekTahta=$relaxBoard kullanıcıyaSorabilir=${ask != null} 29harfTamam=$complete şablon=${db.size()} (${db.counts()})")
+        GameLog.i(T, "okuma başladı: tahtadan okunacak hücre=${need.size} rafOku=$includeRack gevşekTahta=$relaxBoard kullanıcıyaSorabilir=${askFn != null} 29harfTamam=$complete şablon=${db.size()} (${db.counts()})")
 
         if (includeRack) {
             val tiles = locateRack(bmp, board)
@@ -125,8 +125,8 @@ class LetterReader(ctx: Context) {
                 next.ch = again; continue
             }
 
-            if (skippedFps.any { LetterDb.dist(it, next.fp) <= 20 } || askFn == null) {
-                GameLog.d(T, "${lab(next)}: sorulmadı (${if (askFn == null) "soru kapalı/29 harf tamam" else "benzeri daha önce atlandı"})")
+            if (skippedFps.any { LetterDb.dist(it, next.fp) <= 20 } || askFn == null || db.isComplete()) {
+                GameLog.d(T, "${lab(next)}: sorulmadı (${if (askFn == null || db.isComplete()) "soru kapalı/29 harf tamam" else "benzeri daha önce atlandı"})")
                 next.skipped = true
                 continue
             }
@@ -147,11 +147,12 @@ class LetterReader(ctx: Context) {
         // 4) Yedek: eşleşmeyen karolar için en yakın şablon.
         //    Raf karoları her zaman harftir; tahtada ise sadece "relaxBoard" açıksa gevşek eşleşme denenir.
         //    Bu tahminler veritabanına KAYDEDİLMEZ.
+        val completeNow = db.isComplete()
         for (item in items) {
             if (item.ch != null) continue
             if (item.rackIdx >= 0) {
-                item.ch = db.nearest(item.fp, if (complete) 120 else 45)
-                GameLog.d(T, "yedek (en yakın şablon, sınır=${if (complete) 120 else 45}) ${lab(item)}: ${item.ch ?: "BULUNAMADI"} | en yakın: ${db.explain(item.fp)}")
+                item.ch = db.nearest(item.fp, if (completeNow) 120 else 45)
+                GameLog.d(T, "yedek (en yakın şablon, sınır=${if (completeNow) 120 else 45}) ${lab(item)}: ${item.ch ?: "BULUNAMADI"} | en yakın: ${db.explain(item.fp)}")
             } else if (relaxBoard) {
                 item.ch = db.matchRelaxed(item.fp)
                 if (item.ch != null) item.cell?.let { relaxedNow.add(it) }

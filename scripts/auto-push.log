@@ -13,3 +13,6 @@ Omit --global to set the identity only in this repository.
 fatal: unable to auto-detect email address (got 'opus@ahmeds-mac-mini.(none)')
 fatal: could not read Username for 'https://github.com': Device not configured
 [2026-11-29 16:19:19] ❌ Push başarısız!
+To https://github.com/perfectlypathetic/CrossUp.git
+   fcc58e5..00286f3  main -> main
+[2026-11-29 16:22:44] ✅ Push başarılı (2 dosya): Auto: Update scripts/auto-push.log and 1 more

@@ -1,0 +1,14 @@
+# Exclude massive dictionary & binary/log files from Antigravity context/indexing
+app/src/main/assets/tdk.txt
+crossup.keystore.b64
+scripts/auto-push.log
+
+# Build & IDE artifacts
+.gradle/
+build/
+app/build/
+*.apk
+*.jks
+*.keystore
+.idea/
+local.properties

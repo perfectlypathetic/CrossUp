@@ -202,10 +202,9 @@ class CaptureService : Service() {
             addView(btn("Sıradaki ▶") { nextTurn() })
             addView(btn("✕") { stopSelf() })
         }
-        // İkinci satır: harf tanıma ve veritabanı. Analiz/plan yapmaz, AI kullanmaz.
+        // İkinci satır: veritabanı öğrenme ve not modu. Analiz/plan yapmaz, AI kullanmaz.
         val row2 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(btn("Harfleri tanı") { recognize() })
             addView(btn("Öğren") { learn() })
             addView(btn("✏ Not") { enterNoteMode() })
         }
@@ -414,7 +413,7 @@ class CaptureService : Service() {
                 val bmp = capture("analiz")
                 val a = withTimeoutOrNull(300_000) {
                     withContext(Dispatchers.Default) {
-                        controller.analyze(bmp) { msg ->
+                        controller.analyze(bmp, { c, g, n -> askLetter(c, g, n) }) { msg ->
                             status.post { status.text = msg }
                         }
                     }
@@ -428,36 +427,6 @@ class CaptureService : Service() {
                 GameLog.e("Analyze", "ANALİZ HATASI", e)
                 status.text = "Hata: ${e.message ?: e.javaClass.simpleName}"
             } finally { busy = false; cloudPush(); refreshConfirmUi() }
-        }
-    }
-
-    /** Sadece harf tanıma: raf + tahtadaki harfleri okur, bilinmeyenleri sorar. AI yok, plan yok. */
-    private fun recognize() {
-        if (busy) { GameLog.w("Recognize", "HARFLERİ TANI isteği yok sayıldı: başka işlem sürüyor"); return }
-        busy = true; status.text = "Ekran yakalanıyor…"
-        scope.launch {
-            GameLog.section("HARFLERİ TANI (tuş)")
-            try {
-                val bmp = capture("harf")
-                val r = withTimeoutOrNull(300_000) {
-                    withContext(Dispatchers.Default) {
-                        controller.recognizeLetters(bmp, { c, g, n -> askLetter(c, g, n) }) { msg ->
-                            status.post { status.text = msg }
-                        }
-                    }
-                } ?: error("Zaman aşımı.")
-                markers.clear()
-                status.text = "Raf: ${r.rack.joinToString("")}\n" +
-                    (if (r.rackMissing > 0) "Raftaki ${r.rackMissing} harf tanınmadı (tekrar bas)."
-                    else "Raf tamam. Analiz'e basabilirsin.") +
-                    (if (r.info.isNotEmpty()) "\n[${r.info}]" else "")
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                android.util.Log.e("CrossUp", "recognize", e)
-                GameLog.e("Recognize", "HARFLERİ TANI HATASI", e)
-                status.text = "Hata: ${e.message ?: e.javaClass.simpleName}"
-            } finally { busy = false; cloudPush() }
         }
     }
 
@@ -531,8 +500,8 @@ class CaptureService : Service() {
 
     // =====================================================================
     //  NOT (KALEM) MODU
-    //  - "✏ Not" → tahta okunur, ekranın altında harf klavyesi açılır.
-    //  - Hücreye dokun → seç; harfe bas → yazılır, sonraki boş hücreye geçer.
+    //  - "✏ Not" → tahta okunur, ekranın altında QWERTY harf klavyesi açılır.
+    //  - Hücreye dokun → seç; harfe bas → boşsa yazılır, sonraki hücreye geçer (dolu hücre atlanmaz).
     //  - İpucu (yeşil) hücresine dokun → o kelimenin ilk hücresi seçilir.
     //  - Seçili hücreye tekrar dokun → yön değişir (→ / ↓).
     //  - "Bitti" → katman dokunuşa kapanır, oyunu normal oynarsın; notlar ekranda kalır.
@@ -563,7 +532,8 @@ class CaptureService : Service() {
                 markers.showNotes = true
                 btnShowNotes.text = "👁 Notlar: görünür"
                 val keep = noteSel
-                noteSel = if (keep != null && b.kinds[keep.r][keep.c] == CellKind.EMPTY) keep
+                noteSel = if (keep != null && keep.r in 0 until b.rows && keep.c in 0 until b.cols &&
+                    b.kinds[keep.r][keep.c] != CellKind.CLUE) keep
                     else b.cellsOf(CellKind.EMPTY).firstOrNull()
                 noteMode = true
                 showKeyboard()
@@ -622,7 +592,7 @@ class CaptureService : Service() {
         }
         val h = hit ?: return
         when (b.kinds[h.r][h.c]) {
-            CellKind.EMPTY -> {
+            CellKind.EMPTY, CellKind.FILLED -> {
                 if (noteSel == h) {
                     // aynı hücreye tekrar dokunuş: yön değiştir (diğer yönde kelime varsa)
                     val other = if (noteDir == Dir.ACROSS) Dir.DOWN else Dir.ACROSS
@@ -639,9 +609,8 @@ class CaptureService : Service() {
                 val pick = if (cur != null && cur in slots && slots.size > 1) slots.first { it != cur }
                     else (slots.firstOrNull { it.dir == noteDir } ?: slots.first())
                 noteDir = pick.dir
-                noteSel = pick.cells.firstOrNull { b.kinds[it.r][it.c] == CellKind.EMPTY }
+                noteSel = pick.cells.firstOrNull()
             }
-            CellKind.FILLED -> return
         }
         refreshNoteUi()
     }
@@ -649,11 +618,13 @@ class CaptureService : Service() {
     private fun typeLetter(ch: Char) {
         val b = noteBoard ?: return
         val sel = noteSel ?: return
-        controller.notes.put(sel, ch)
+        if (b.kinds[sel.r][sel.c] == CellKind.EMPTY) {
+            controller.notes.put(sel, ch)
+        }
         val slot = currentSlot()
         if (slot != null) {
             val i = slot.cells.indexOf(sel)
-            val next = slot.cells.drop(i + 1).firstOrNull { b.kinds[it.r][it.c] == CellKind.EMPTY }
+            val next = slot.cells.getOrNull(i + 1)
             if (next != null) noteSel = next
         }
         refreshNoteUi()
@@ -662,14 +633,17 @@ class CaptureService : Service() {
     private fun backspace() {
         val b = noteBoard ?: return
         val sel = noteSel ?: return
-        if (controller.notes.get(sel) != null) {
+        if (b.kinds[sel.r][sel.c] == CellKind.EMPTY && controller.notes.get(sel) != null) {
             controller.notes.remove(sel)
         } else {
             val slot = currentSlot()
             if (slot != null) {
                 val i = slot.cells.indexOf(sel)
-                val prev = slot.cells.take(i).lastOrNull { b.kinds[it.r][it.c] == CellKind.EMPTY }
-                if (prev != null) { noteSel = prev; controller.notes.remove(prev) }
+                val prev = slot.cells.getOrNull(i - 1)
+                if (prev != null) {
+                    noteSel = prev
+                    if (b.kinds[prev.r][prev.c] == CellKind.EMPTY) controller.notes.remove(prev)
+                }
             }
         }
         refreshNoteUi()
@@ -687,7 +661,7 @@ class CaptureService : Service() {
         val info = StringBuilder()
         val sel = noteSel
         if (sel != null) info.append("Seçili: satır ${sel.r + 1}, sütun ${sel.c + 1}  $arrow")
-        else info.append("Bir boş hücreye dokun")
+        else info.append("Bir hücreye dokun")
         if (slot != null && b != null) {
             val pat = slot.cells.joinToString(" ") { p ->
                 when (b.kinds[p.r][p.c]) {
@@ -708,11 +682,15 @@ class CaptureService : Service() {
         val screenH = wm.currentWindowMetrics.bounds.height()
 
         fun key(label: String, w: Float = 1f, onClick: () -> Unit) = Button(this).apply {
-            text = label; textSize = 15f; isAllCaps = false
+            text = label; textSize = 14f; isAllCaps = false
             minWidth = 0; minimumWidth = 0; minHeight = 0; minimumHeight = 0
             setPadding(0, 0, 0, 0)
             layoutParams = LinearLayout.LayoutParams(0, (40 * d).toInt(), w).apply { setMargins(1, 1, 1, 1) }
             setOnClickListener { onClick() }
+        }
+
+        fun spacer(w: Float) = Space(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, 0, w)
         }
 
         val info = TextView(this).apply {
@@ -730,11 +708,22 @@ class CaptureService : Service() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xEE000000.toInt()); setPadding(6, 0, 6, 6)
             addView(handle); addView(info)
-            for (chunk in TR_ALPHABET.chunked(10)) {
+
+            val qwertyRows = listOf("QWERTYUIOPĞÜ", "ASDFGHJKLŞİ", "ZXCVBNMÖÇ")
+            for ((idx, rowLetters) in qwertyRows.withIndex()) {
                 val r = LinearLayout(this@CaptureService).apply { orientation = LinearLayout.HORIZONTAL }
-                for (c in chunk) r.addView(key(c.toString()) { typeLetter(c) })
+                when (idx) {
+                    1 -> r.addView(spacer(0.5f))
+                    2 -> r.addView(spacer(1f))
+                }
+                for (c in rowLetters) r.addView(key(c.toString()) { typeLetter(c) })
+                when (idx) {
+                    1 -> r.addView(spacer(0.5f))
+                    2 -> r.addView(key("⌫", 2f) { backspace() })
+                }
                 addView(r)
             }
+
             val ctl = LinearLayout(this@CaptureService).apply { orientation = LinearLayout.HORIZONTAL }
             ctl.addView(key("→ / ↓", 1.3f) {
                 val b = noteBoard
@@ -745,7 +734,6 @@ class CaptureService : Service() {
                 }
                 refreshNoteUi()
             })
-            ctl.addView(key("⌫", 1f) { backspace() })
             val clearBtn = key("Hepsini sil", 1.5f) {}
             clearBtn.setOnClickListener {
                 val now = System.currentTimeMillis()

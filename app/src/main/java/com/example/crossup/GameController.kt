@@ -103,16 +103,6 @@ class LearnResult(
 /** Onay listesine yazılan kayıtların özeti. */
 class PendResult(val words: Int, val unsolved: Int)
 
-/** "Harfleri tanı" butonunun sonucu. */
-class LetterResult(
-    val rack: List<Char>,    // okunan raf
-    val boardFilled: Int,    // tahtadaki dolu hücre sayısı
-    val boardKnown: Int,     // bunlardan harfi bilinenler
-    val unresolved: Int,     // tanınamayan karo sayısı (raf + tahta)
-    val rackMissing: Int,    // tanınamayan RAF karosu sayısı
-    val info: String = ""    // raf arama teşhisi
-)
-
 class GameController(apiKey: String, ctx: Context) {
     companion object {
         /** Bir analizde AI ile ipucu çözmeye ayrılan toplam süre. */
@@ -471,37 +461,6 @@ class GameController(apiKey: String, ctx: Context) {
         }
     }
 
-    /**
-     * HARFLERİ TANI: Sadece harf okur (raf + tahta). Tanıyamadıklarını kullanıcıya sorar.
-     * AI kullanmaz, plan çıkarmaz.
-     */
-    suspend fun recognizeLetters(rawBmp: Bitmap, ask: AskLetter?, progress: (String) -> Unit = {}): LetterResult {
-        GameLog.section("HARFLERİ TANI (GameController)")
-        val bmp = prep(rawBmp)
-        progress("Izgara aranıyor…")
-        val board = parseBoard(bmp)
-        syncSignature(board)
-
-        val filled = board.cellsOf(CellKind.FILLED)
-        val need = filled.filter { it !in letterCache }
-        progress("Harfler okunuyor…")
-        val reading = letters.read(bmp, board, need, ask, includeRack = true, relaxBoard = true)
-        for (p in need) reading.letters[p]?.let { letterCache[p] = it }
-        relaxedCells.addAll(letters.lastRelaxed)
-        GameLog.i("Game", "tahta (okunan harflerle):\n" + board.dump(letterCache))
-
-        val lr = LetterResult(
-            rack = reading.rack,
-            boardFilled = filled.size,
-            boardKnown = filled.count { it in letterCache },
-            unresolved = letters.lastUnresolved,
-            rackMissing = letters.lastUnresolvedRack,
-            info = letters.lastRackInfo
-        )
-        GameLog.i("Game", "HARFLERİ TANI sonucu: raf=${lr.rack.joinToString("")} rafEksik=${lr.rackMissing} tahtaDolu=${lr.boardFilled} tahtaBilinen=${lr.boardKnown} çözülemeyen=${lr.unresolved} bilgi=[${lr.info}]")
-        return lr
-    }
-
     // ---------- ONAY SİSTEMİ ----------
     // Ayar açıkken yeni kelimeler doğrudan veritabanına yazılmaz; telefonda kalıcı bir bekleme listesine
     // (PendingStore) yazılır ve kullanıcı onay ekranında onaylar. Çözülmemiş yuvalar ve bulmacanın
@@ -570,7 +529,9 @@ class GameController(apiKey: String, ctx: Context) {
         val need = filled.filter { it !in letterCache }
         progress("Harfler okunuyor…")
         // Öğrenirken sıkı eşleşme: yanlış harften yanlış kelime kaydedilmesin.
-        val reading = letters.read(bmp, board, need, ask, includeRack = false, relaxBoard = false)
+        // 29 harfin tamamı kayıtlıysa harf tanıma (sorma/ML Kit) asla yapılmaz.
+        val effectiveAsk = if (LetterDb.get(appCtx).isComplete()) null else ask
+        val reading = letters.read(bmp, board, need, effectiveAsk, includeRack = false, relaxBoard = false)
         for (p in need) reading.letters[p]?.let { letterCache[p] = it }
 
         val known = HashMap<CellPos, Char>()
@@ -605,12 +566,14 @@ class GameController(apiKey: String, ctx: Context) {
     }
 
     /**
-     * ANALİZ: Harf sormaz (sadece kayıtlı şablonlarla okur).
+     * ANALİZ: Önce harfleri okur. 29 harfin tamamı henüz tanınmamışsa ve tanınmayan
+     * harf varsa kullanıcıya sorarak harfleri tanır; 29 harf de tanındıktan sonra
+     * harf tanıma (sorma/ML Kit) asla yapılmaz. Ardından analiz/plan yapılır.
      * Sadece RAFTAKİ harfler okunamazsa durur. Tahtadaki tanınmayan hücreler yok sayılır.
      * İpuçları: önce bellek, telefondaki veritabanı ve TDK sözlüğü.
      * USE_AI açıksa kalanlar TEK TOPLU istekle AI'a sorulur; kapalıysa çözümsüz kalır.
      */
-    suspend fun analyze(rawBmp: Bitmap, progress: (String) -> Unit = {}): Analysis {
+    suspend fun analyze(rawBmp: Bitmap, ask: AskLetter? = null, progress: (String) -> Unit = {}): Analysis {
         runNo++
         val tAll = System.currentTimeMillis()
         GameLog.section("ANALİZ #$runNo (GameController)")
@@ -630,14 +593,14 @@ class GameController(apiKey: String, ctx: Context) {
         val st = GameState(board)
         val filled = board.cellsOf(CellKind.FILLED)
         val need = filled.filter { it !in letterCache }
-        val reading = letters.read(bmp, board, need, null, includeRack = true, relaxBoard = true)   // null: kullanıcıya sorma
+        val effectiveAsk = if (LetterDb.get(appCtx).isComplete()) null else ask
+        val reading = letters.read(bmp, board, need, effectiveAsk, includeRack = true, relaxBoard = true)
         for (p in need) reading.letters[p]?.let { letterCache[p] = it }
         relaxedCells.addAll(letters.lastRelaxed)
         for (p in filled) letterCache[p]?.let { st.known[p] = it }
         GameLog.i("Game", "tahta (okunan harflerle):\n" + board.dump(st.known))
 
-        // Raf tamamen okunamadıysa plan yapılamaz. Bir kısmı okunduysa kalan harflerle devam edilir
-        // ("Harfleri tanı" butonuna basmak zorunlu değil).
+        // Raf tamamen okunamadıysa plan yapılamaz. Bir kısmı okunduysa kalan harflerle devam edilir.
         if (reading.rack.isEmpty()) GameLog.e("Game", "RAF OKUNAMADI: ${letters.lastRackInfo}")
         if (reading.rack.isEmpty())
             error("Raftaki harfler okunamadı.\n[${letters.lastRackInfo}]")
