@@ -35,8 +35,8 @@ fi
 git commit -m "$COMMIT_MSG"
 
 # Push
-if git push origin main 2>> "$LOG_FILE"; then
+if GIT_TERMINAL_PROMPT=0 git push origin main 2>> "$LOG_FILE"; then
     echo "[$TIMESTAMP] ✅ Push başarılı ($FILE_COUNT dosya): $COMMIT_MSG" >> "$LOG_FILE"
 else
-    echo "[$TIMESTAMP] ❌ Push başarısız!" >> "$LOG_FILE"
+    echo "[$TIMESTAMP] ❌ Push başarısız! (Bağlantı için scripts/setup-github.sh çalıştırın)" >> "$LOG_FILE"
 fi

@@ -1,5 +1,6 @@
 #!/bin/bash
-/Users/opus/Projects/CrossUp/scripts/auto-push.sh
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+"$SCRIPT_DIR/auto-push.sh"
 echo ""
 echo "Son log kaydı:"
-tail -n 3 /Users/opus/Projects/CrossUp/scripts/auto-push.log
+tail -n 3 "$SCRIPT_DIR/auto-push.log"
