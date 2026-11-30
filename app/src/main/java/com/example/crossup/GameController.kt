@@ -396,7 +396,9 @@ class GameController(apiKey: String, ctx: Context) {
                 if (ClueDb.sameKey(prev.first, ck)) clueSame++ else clueDiff++
             }
         }
-        val cluesChanged = clueDiff >= 2 || (clueDiff > 0 && clueSame == 0)
+        val sameBoardGrowing = sig == signature && prevFilled != null &&
+            board.cellsOf(CellKind.FILLED).size >= prevFilled!!.size
+        val cluesChanged = !sameBoardGrowing && clueSame < 2 && clueDiff >= 2
         if (sig != signature || cluesChanged) {
             val denom = maxOf(1, maxOf(keys.size, lastSlotKeys.size))
             val overlap = keys.intersect(lastSlotKeys).size.toDouble() / denom

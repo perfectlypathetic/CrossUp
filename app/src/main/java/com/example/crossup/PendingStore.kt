@@ -148,9 +148,8 @@ class PendingStore private constructor(ctx: Context) {
         for (e in entries) {
             val ex = old[e.id]
             if (ex != null) {
-                val clueChanged = !ClueDb.sameKey(ex.key, e.key)
                 ex.key = e.key; ex.pattern = e.pattern; ex.word = e.word
-                if (clueChanged || !File(dir, ex.clueFile).exists()) writeClue(ex.clueFile, e.clue)
+                if (!File(dir, ex.clueFile).exists()) writeClue(ex.clueFile, e.clue)
                 fresh.add(ex)
             } else {
                 val cf = "clue_${s.id}_${safe(e.id)}.png"
@@ -163,8 +162,7 @@ class PendingStore private constructor(ctx: Context) {
         s.items.clear(); s.items.addAll(fresh)
         s.slotIds = slotIds
         if (boardClues.isNotEmpty()) {
-            s.clueKeys.clear()
-            s.clueKeys.putAll(boardClues)
+            for ((k, v) in boardClues) s.clueKeys.putIfAbsent(k, v)
         }
         s.updatedAt = now
         if (shot != null) {
@@ -246,7 +244,7 @@ class PendingStore private constructor(ctx: Context) {
                 if (ClueDb.sameKey(ex.key, e.key)) same++ else diff++
             }
         }
-        return !(diff >= 2 || (diff > 0 && diff > same))
+        return !(same < 2 && diff >= 2)
     }
 
     private fun removeSession(s: PendingSession) {
