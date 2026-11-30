@@ -44,14 +44,16 @@ class TdkMatcher(ctx: Context) {
 
         /** En iyi adayın puanı bundan düşükse güvenme (null dön). */
         const val MIN_TOP = 3.0
-        /** 1-2 harflik cevaplarda tanım eşleşmesi çok gürültülü: daha yüksek puan şart. */
-        const val MIN_TOP_SHORT = 7.0
+        /** 1-2 harflik cevaplarda tanım eşleşmesi daha gürültülü: daha yüksek puan ve dar eşitlik sınırı şart. */
+        const val MIN_TOP_SHORT = 5.0
         /** En iyi puanın bu oranından düşük adaylar listeye girmez. */
         const val KEEP_RATIO = 0.35
         /** En fazla kaç aday döner. */
         const val MAX_CANDS = 10
         /** En iyi puana yakın (>= %90) bu kadardan çok aday varsa belirsizdir (null dön). */
         const val MAX_TIED = 30
+        /** 1-2 harflik cevaplarda eşit aday sınırı. */
+        const val MAX_TIED_SHORT = 10
         /** OCR'dan en az bu kadar harf okunmalı, yoksa resimli ipucu sayılır. */
         const val MIN_LETTERS = 3
         /** OCR öncesi görüntü bu yüksekliğe (piksel) büyütülür (en çok 4 kat). */
@@ -69,14 +71,25 @@ class TdkMatcher(ctx: Context) {
             "karbon" to "C", "azot" to "N", "oksijen" to "O", "flor" to "F", "neon" to "NE",
             "sodyum" to "NA", "magnezyum" to "MG", "aluminyum" to "AL", "silisyum" to "SI",
             "fosfor" to "P", "kukurt" to "S", "klor" to "CL", "argon" to "AR", "potasyum" to "K",
-            "kalsiyum" to "CA", "titanyum" to "TI", "vanadyum" to "V", "krom" to "CR", "mangan" to "MN",
-            "demir" to "FE", "kobalt" to "CO", "nikel" to "NI", "bakir" to "CU", "cinko" to "ZN",
-            "galyum" to "GA", "germanyum" to "GE", "arsenik" to "AS", "selenyum" to "SE", "brom" to "BR",
-            "kripton" to "KR", "zirkonyum" to "ZR", "molibden" to "MO", "gumus" to "AG", "kadmiyum" to "CD",
-            "kalay" to "SN", "antimon" to "SB", "iyot" to "I", "ksenon" to "XE", "baryum" to "BA",
-            "volfram" to "W", "platin" to "PT", "altin" to "AU", "civa" to "HG", "kursun" to "PB",
-            "bizmut" to "BI", "radyum" to "RA", "radon" to "RN", "uranyum" to "U", "plutonyum" to "PU",
-            "kurcatovyum" to "KU"
+            "kalsiyum" to "CA", "skandiyum" to "SC", "titanyum" to "TI", "vanadyum" to "V", "krom" to "CR",
+            "mangan" to "MN", "demir" to "FE", "kobalt" to "CO", "nikel" to "NI", "bakir" to "CU",
+            "cinko" to "ZN", "galyum" to "GA", "germanyum" to "GE", "arsenik" to "AS", "selenyum" to "SE",
+            "brom" to "BR", "kripton" to "KR", "rubidyum" to "RB", "stronsiyum" to "SR", "itriyum" to "Y",
+            "zirkonyum" to "ZR", "niobyum" to "NB", "molibden" to "MO", "teknesyum" to "TC", "rutenyum" to "RU",
+            "rodyum" to "RH", "paladyum" to "PD", "gumus" to "AG", "kadmiyum" to "CD", "indiyum" to "IN",
+            "kalay" to "SN", "antimon" to "SB", "tellur" to "TE", "iyot" to "I", "ksenon" to "XE",
+            "sezyum" to "CS", "baryum" to "BA", "lantan" to "LA", "seriyum" to "CE", "praseodim" to "PR",
+            "neodim" to "ND", "prometyum" to "PM", "samaryum" to "SM", "evropiyum" to "EU", "gadolinyum" to "GD",
+            "terbiyum" to "TB", "disprozyum" to "DY", "holmiyum" to "HO", "erbiyum" to "ER", "tulyum" to "TM",
+            "iterbiyum" to "YB", "lutesyum" to "LU", "hafniyum" to "HF", "tantal" to "TA", "volfram" to "W",
+            "tungsten" to "W", "renyum" to "RE", "osmiyum" to "OS", "iridyum" to "IR", "platin" to "PT",
+            "altin" to "AU", "civa" to "HG", "talyum" to "TL", "kursun" to "PB", "bizmut" to "BI",
+            "polonyum" to "PO", "astat" to "AT", "radon" to "RN", "fransiyum" to "FR", "radyum" to "RA",
+            "aktinyum" to "AC", "toryum" to "TH", "protaktinyum" to "PA", "uranyum" to "U", "neptunyum" to "NP",
+            "plutonyum" to "PU", "amerikyum" to "AM", "kuryum" to "CM", "berkelyum" to "BK", "kaliforniyum" to "CF",
+            "aynstaynyum" to "ES", "fermiyum" to "FM", "mendelevyum" to "MD", "nobelyum" to "NO", "lavrensiyum" to "LR",
+            "rutherfordyum" to "RF", "dubniyum" to "DB", "seaborgiyum" to "SG", "bohriyum" to "BH", "hassiyum" to "HS",
+            "meitneryum" to "MT", "kurcatovyum" to "KU"
         ).sortedByDescending { it.first.length }
     }
 
@@ -384,12 +397,29 @@ class TdkMatcher(ctx: Context) {
         if (wJ && full && fa.length >= 6 && fb.length <= 3 && !realShort) return true
         // 3) Satır dolu (veya ilk parça kelime değil) + ikinci parça kendi başına kelime değil + birleşince kelime (ör. SONUÇLA + NDIRMA).
         if (wJ && (full || !wA) && !db.looksLikeWord(fb) && !realShort) return true
-        // 4) Satır dolu + ilk parça kelime değil + 1-2 harflik kuyruk (ör. VAKTİNDE + N).
-        if (full && !wA && fa.length >= 6 && fb.length <= 2 && !realShort) return true
+        // 4) Satır dolu + ilk parça kelime değil + 1-3 harflik geçersiz parça (ör. VAKTİNDE+N, LAVRENSİ+YUM).
+        if (full && !wA && fa.length >= 6 && fb.length <= 3 && !db.looksLikeWord(fb) && !realShort) return true
         return false
     }
 
     private fun isRealShortWord(f: String) = f in SHORT_WORDS
+
+    /** Alt satıra düşen 1-3 harflik ek sonraki kelimeye yapışmışsa (ör. "RADYOAKTİVİT" + "EÖLÇÜ") ayırıp ilk kelimeye ekler. */
+    private fun splitGluedPrefix(a: String, b: String): Pair<String, String>? {
+        if (a.length < 2 || b.length < 3) return null
+        if (!a.last().isLetter() || !b.first().isLetter()) return null
+        if (a.indexOf('\'') >= 0 || a.indexOf('\u2019') >= 0 || b.indexOf('\'') >= 0 || b.indexOf('\u2019') >= 0) return null
+        val fa = letters(a)
+        val fb = letters(b)
+        if (fa.length != a.length || fb.length != b.length) return null
+        if (db.looksLikeWord(fa) || db.looksLikeWord(fb)) return null
+        for (k in 1..minOf(3, fb.length - 2)) {
+            if (db.looksLikeWord(fa + fb.substring(0, k)) && db.looksLikeWord(fb.substring(k))) {
+                return (a + b.substring(0, k)) to b.substring(k)
+            }
+        }
+        return null
+    }
 
     /** OCR satırlarını tek metne çevirir; ortadan bölünmüş kelimeleri birleştirir. */
     private fun joinLines(raw: List<ClueLine>): String {
@@ -411,6 +441,12 @@ class TdkMatcher(ctx: Context) {
                     words[words.size - 1] = a + b
                     joins.add("$a+$b")
                     toks = toks.drop(1)
+                } else {
+                    splitGluedPrefix(a, b)?.let { (joinedA, restB) ->
+                        words[words.size - 1] = joinedA
+                        joins.add("$a+${b.take(b.length - restB.length)}|$restB")
+                        toks = listOf(restB) + toks.drop(1)
+                    }
                 }
             }
             words.addAll(toks)
@@ -505,7 +541,8 @@ class TdkMatcher(ctx: Context) {
             return null
         }
         val tied = hits.count { it.score >= top * 0.9 }
-        if (tied > MAX_TIED) {
+        val maxTied = if (length <= 2) MAX_TIED_SHORT else MAX_TIED
+        if (tied > maxTied) {
             lastReason = "belirsiz ($tied eşit aday)"
             GameLog.d(TAG, "TDK belirsiz ($tied eşit aday): \"$clueText\"")
             return null
