@@ -5,6 +5,9 @@
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LOG_FILE="$REPO_DIR/scripts/auto-push.log"
 
+# VS Code terminalinin tarayıcı tabanlı GitHub OAuth penceresi açmasını engelle
+unset GIT_ASKPASS VSCODE_GIT_ASKPASS_NODE VSCODE_GIT_ASKPASS_MAIN VSCODE_GIT_ASKPASS_EXTRA_ARGS
+
 cd "$REPO_DIR" || exit 1
 
 TIMESTAMP=$(date '+%Y-%m-%d %H:%M:%S')

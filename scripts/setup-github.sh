@@ -8,6 +8,9 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENV_FILE="${CROSSUP_ENV_FILE:-$HOME/.crossup-github.env}"
 REMOTE_URL="https://github.com/perfectlypathetic/CrossUp.git"
 
+# VS Code GIT_ASKPASS müdahalesini devre dışı bırak
+unset GIT_ASKPASS VSCODE_GIT_ASKPASS_NODE VSCODE_GIT_ASKPASS_MAIN VSCODE_GIT_ASKPASS_EXTRA_ARGS
+
 if [ -f "$ENV_FILE" ]; then
     # shellcheck disable=SC1090
     source "$ENV_FILE"
