@@ -47,7 +47,7 @@ class TdkMatcher(ctx: Context) {
         /** 1-2 harflik cevaplarda tanım eşleşmesi çok gürültülü: daha yüksek puan şart. */
         const val MIN_TOP_SHORT = 7.0
         /** En iyi puanın bu oranından düşük adaylar listeye girmez. */
-        const val KEEP_RATIO = 0.5
+        const val KEEP_RATIO = 0.35
         /** En fazla kaç aday döner. */
         const val MAX_CANDS = 10
         /** En iyi puana yakın (>= %90) bu kadardan çok aday varsa belirsizdir (null dön). */

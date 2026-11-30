@@ -567,7 +567,7 @@ class GameController(apiKey: String, ctx: Context) {
         if (sig != signature || cluesChanged) {
             val denom = maxOf(1, maxOf(keys.size, lastSlotKeys.size))
             val overlap = keys.intersect(lastSlotKeys).size.toDouble() / denom
-            val newGame = cluesChanged || (signature.isNotEmpty() && overlap < 0.5)
+            val newGame = cluesChanged || (!(clueSame >= 2 && clueDiff == 0) && signature.isNotEmpty() && overlap < 0.5)
             val can = canonicalBoard
             if (!newGame && can != null && board.rows == can.rows && board.cols == can.cols && !keys.containsAll(lastSlotKeys)) {
                 val missing = lastSlotKeys - keys
@@ -1068,7 +1068,7 @@ class GameController(apiKey: String, ctx: Context) {
         val oppFresh = minOf(6 - oppHeld, pool)                    // rakibin sırası gelince çekeceği yeni harf
         GameLog.i("Game", "torba/rakip eli tahmini: boşHücre=$emptyCount benimTaş=$myTiles (okunamayan=$rackUnread) kalan(rakipEli+torba)=$rest geçmişBilinir=$histKnown tahminiElde=$heldEst → rakipElinde=$oppHeld torba=$pool rakipYeniÇeker=$oppFresh")
         if (emptyCount < ENDGAME_EMPTY_LIMIT && !turns.endgame) {
-            GameLog.i("Game", "not: boş hücre ($emptyCount) < $ENDGAME_EMPTY_LIMIT ama TurnTracker başlatılmamış (sezgisel mod)")
+            GameLog.i("Game", "not: boş hücre ($emptyCount) < $ENDGAME_EMPTY_LIMIT (son4 takibi kapalı → sezgisel mod)")
         }
 
         val oppMovesAfter = if ((histKnown || myTiles < 6) && oppHeld == 0 && pool == 0) 0 else 1
