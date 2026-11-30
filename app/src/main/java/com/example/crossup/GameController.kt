@@ -267,11 +267,11 @@ class GameController(apiKey: String, ctx: Context) {
      * Raf değiştiyse ve önceki planımdaki hücreler dolduysa onlar benimdir; kalanlar rakibindir.
      * Rakibin yanlış koyduğu (geri giden) harfler görünmez, gerekirse elle düzelt.
      */
-    private fun trackScores(board: ParsedBoard, st: GameState, rack: List<Char>): String {
+    private fun trackScores(board: ParsedBoard, st: GameState, rack: List<Char>, rackUnread: Int = 0): String {
         val filledNow: Set<CellPos> = board.cellsOf(CellKind.FILLED).toSet()
         val pf = prevFilled
         val oldPlan = prevPlan
-        val rackNow = rack.sorted().joinToString("")
+        val rackNow = rack.map { it.uppercaseChar() }.sorted().joinToString("")
         var msg = ""
         turnChanged = false
         oppCellsNow = 0
@@ -283,48 +283,75 @@ class GameController(apiKey: String, ctx: Context) {
                 val iPlayed = oldPlan != null && oldPlan.placements.isNotEmpty() && rackNow != prevRack
                 GameLog.i("Score", "ben oynadım mı=$iPlayed (önceki plan yerleştirme=${oldPlan?.placements?.size ?: 0}, raf değişti=${rackNow != prevRack})")
                 val mine = HashSet<CellPos>()
+                val mineLetters = ArrayList<Char>()
                 if (iPlayed && oldPlan != null) {
                     for (pl in oldPlan.placements) {
                         if (pl.cell in newCells) {
                             val k = st.known[pl.cell]
-                            if (k == null || k.uppercaseChar() == pl.letter.uppercaseChar()) mine.add(pl.cell)
+                            if (k == null || k.uppercaseChar() == pl.letter.uppercaseChar()) {
+                                mine.add(pl.cell)
+                                mineLetters.add(k?.uppercaseChar() ?: pl.letter.uppercaseChar())
+                            }
+                        }
+                    }
+                    // Planın öngörmediği ama kullanıcının kendi rafından koyduğu ek harfleri yakala:
+                    // rafımdaki bir harf önceki turdan bu yana raftan eksildiyse (ve yer değiştirme olmadıysa) ben oynamışımdır.
+                    if (mine.isNotEmpty() && rackUnread == 0 && prevRack.isNotEmpty() && mine.size < 6) {
+                        val need = HashMap<Char, Int>()
+                        for (ch in prevRack) need[ch] = (need[ch] ?: 0) + 1
+                        for (ch in rackNow) {
+                            val v = need[ch] ?: 0
+                            if (v > 1) need[ch] = v - 1 else need.remove(ch)
+                        }
+                        for (ch in mineLetters) {
+                            val v = need[ch] ?: 0
+                            if (v > 1) need[ch] = v - 1 else need.remove(ch)
+                        }
+                        for ((ch, count) in need) {
+                            var rem = count
+                            for (c in newCells) {
+                                if (rem <= 0 || mine.size >= 6) break
+                                if (c in mine) continue
+                                if (st.known[c]?.uppercaseChar() == ch) {
+                                    mine.add(c)
+                                    rem--
+                                    GameLog.i("Score", "plan dışı kendi harfim raf farkından eşlendi: $ch→(${c.r + 1},${c.c + 1})")
+                                }
+                            }
                         }
                     }
                 }
                 val opp = HashSet<CellPos>()
                 for (c in newCells) if (c !in mine) opp.add(c)
                 GameLog.i("Score", "hücre sahipliği: benim=[${mine.joinToString(" ") { "(${it.r + 1},${it.c + 1})" }}] rakibin=[${opp.joinToString(" ") { "(${it.r + 1},${it.c + 1})" }}]")
-                // YENİ PUANLAMA: koyulan her harf +1; bir kelimeyi bitiren hamlede o kelimedeki
-                // harfler +2'şer (kelimenin tamamı için ayrıca puan yok).
+                // PUANLAMA: koyulan her harf +1; bir kelimeyi bitiren hamlede o kelimedeki
+                // harfler +2'şer (birden fazla kelimeyi bitiren harf her kelime için ayrı puan alır);
+                // tek turda 6 harf koyana +BONUS_6_LETTERS (=6).
                 // Kelimeyi bitiren: o kelimeye rakip dokunduysa rakip, yoksa ben.
-                val finMine = HashSet<CellPos>()
-                val finOpp = HashSet<CellPos>()
+                var finMineCount = 0
+                var finOppCount = 0
                 for (slot in board.slots) {
-                    var touched = false
-                    var oppTouched = false
+                    var mineInSlot = 0
+                    var oppInSlot = 0
                     var complete = true
                     for (c in slot.cells) {
                         if (c !in filledNow) complete = false
-                        if (c in mine) touched = true
-                        if (c in opp) { touched = true; oppTouched = true }
+                        if (c in mine) mineInSlot++
+                        if (c in opp) oppInSlot++
                     }
-                    if (complete && touched) {
-                        if (oppTouched) {
-                            for (c in slot.cells) if (c in opp) finOpp.add(c)
-                        } else {
-                            for (c in slot.cells) if (c in mine) finMine.add(c)
-                        }
-                        GameLog.i("Score", "yuva TAMAMLANDI ${slot.dir} ipucu(${slot.clueCell.r + 1},${slot.clueCell.c + 1}) uzunluk=${slot.length} → ${if (oppTouched) "rakip" else "ben"} bitirdi (bitiren harflerin her biri +$FINISH_LETTER_POINTS)")
+                    if (complete && (mineInSlot > 0 || oppInSlot > 0)) {
+                        if (oppInSlot > 0) finOppCount += oppInSlot else finMineCount += mineInSlot
+                        GameLog.i("Score", "yuva TAMAMLANDI ${slot.dir} ipucu(${slot.clueCell.r + 1},${slot.clueCell.c + 1}) uzunluk=${slot.length} → ${if (oppInSlot > 0) "rakip" else "ben"} bitirdi (bitiren harflerin her biri +$FINISH_LETTER_POINTS)")
                     }
                 }
-                var dMine = mine.size + finMine.size * (FINISH_LETTER_POINTS - 1)
-                var dOpp = opp.size + finOpp.size * (FINISH_LETTER_POINTS - 1)
+                var dMine = mine.size + finMineCount * (FINISH_LETTER_POINTS - 1)
+                var dOpp = opp.size + finOppCount * (FINISH_LETTER_POINTS - 1)
                 if (mine.size >= 6) dMine += BONUS_6_LETTERS else if (mine.size >= 5) dMine += BONUS_5_LETTERS
                 if (opp.size >= 6) dOpp += BONUS_6_LETTERS else if (opp.size >= 5) dOpp += BONUS_5_LETTERS
                 myScore += dMine
                 oppScore += dOpp
                 msg = "son hamleler: ben +$dMine, rakip +$dOpp"
-                GameLog.i("Score", "SKOR GÜNCELLENDİ: ben +$dMine (harf=${mine.size}, bitiren harf=${finMine.size}), rakip +$dOpp (harf=${opp.size}, bitiren harf=${finOpp.size}) → ben=$myScore rakip=$oppScore | rakibin son turda koyduğu harf=${opp.size}")
+                GameLog.i("Score", "SKOR GÜNCELLENDİ: ben +$dMine (harf=${mine.size}, bitiren harf=$finMineCount), rakip +$dOpp (harf=${opp.size}, bitiren harf=$finOppCount) → ben=$myScore rakip=$oppScore | rakibin son turda koyduğu harf=${opp.size}")
                 oppLastPlayed = opp.size       // rakibin elinde kalan harf = 6 - bu sayı
                 oppCellsNow = opp.size
                 turnChanged = true
@@ -779,7 +806,7 @@ class GameController(apiKey: String, ctx: Context) {
         GameLog.i("Game", "raf: ${reading.rack.joinToString("")} (okunamayan raf karosu=$rackUnread) | tahtada dolu=${filled.size} harfi bilinen=${filled.count { it in st.known }} gevşek okunan=${relaxedCells.size}")
 
         // Skor takibi: önceki analizden bu yana tahtaya eklenenler.
-        val scoreMsg = trackScores(board, st, reading.rack)
+        val scoreMsg = trackScores(board, st, reading.rack, rackUnread)
         if (oppSwapPending > 0) {
             if (oppCellsNow > 0) {
                 // Rakip tahtaya harf koyduysa aynı turda harf değiştirmiş olamaz (hamle ya biri ya diğeri).

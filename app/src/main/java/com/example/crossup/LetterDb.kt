@@ -187,7 +187,7 @@ class LetterDb private constructor(ctx: Context) {
 
     companion object {
         /** Bu farktan (256 bit + en/boy cezası) büyükse eşleşme sayılmaz. */
-        const val MAX_DIST = 28
+        const val MAX_DIST = 22
         /** En iyi harf ile ikinci en iyi FARKLI harf arasında en az bu fark olmalı. */
         const val MARGIN = 8
 

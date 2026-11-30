@@ -49,7 +49,7 @@ class TdkMatcher(ctx: Context) {
         /** En iyi puana yakın (>= %90) bu kadardan çok aday varsa belirsizdir (null dön). */
         const val MAX_TIED = 30
         /** OCR'dan en az bu kadar harf okunmalı, yoksa resimli ipucu sayılır. */
-        const val MIN_LETTERS = 4
+        const val MIN_LETTERS = 3
         /** OCR öncesi görüntü bu yüksekliğe (piksel) büyütülür (en çok 4 kat). */
         private const val TARGET_H = 360f
         /** enlarge() ile eklenen kenar boşluğu (piksel). */

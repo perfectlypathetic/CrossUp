@@ -7,16 +7,15 @@ import com.example.crossup.GameLog
 const val ENDGAME_EMPTY_LIMIT = 12
 
 /**
- * PUANLAMA (yeni sistem):
+ * PUANLAMA:
  *  - Koyduğun her harf +1 puan.
- *  - Bir kelimeyi BİTİREN hamlede, o kelimeye koyduğun harflerin her biri FINISH_LETTER_POINTS (=2) puan.
- *    Örnek: kelimede 2 harf kaldı, ikisini de koydun → 2 + 2 = 4 puan.
- *  - Kelimenin tamamı için ayrıca puan YOK.
- *  - Tek turda 5/6 harf bonusu yok (istersen aşağıdaki iki sayıyı değiştirebilirsin).
+ *  - Bir kelimeyi BİTİREN hamlede, o kelimede bu tur koyduğun harflerin her biri FINISH_LETTER_POINTS (=2) puan
+ *    (birden fazla kelimeyi aynı anda bitiren harf her kelime için ayrı puan alır).
+ *  - Tek turda 6 harfin tamamını koyana +6 bonus (BONUS_6_LETTERS = 6).
  */
 const val FINISH_LETTER_POINTS = 2
 const val BONUS_5_LETTERS = 0
-const val BONUS_6_LETTERS = 0
+const val BONUS_6_LETTERS = 6
 
 data class Placement(val letter: Char, val cell: CellPos, val p: Double)
 
@@ -131,13 +130,13 @@ class EndgameSolver(
         if (n == 0) return 0
         var pts = n                       // koyduğum her harf +1
         val after = mask and taken.inv()
-        var finishing = 0                 // bu hamlede bir kelimeyi bitiren harflerin hücre maskesi
+        var finCount = 0                  // bu hamlede biten kelimelere koyulan harf sayısı (her kelime ayrı sayılır)
         for (s in slotMasks.indices) {
             val sm = slotMasks[s]
-            if ((sm and taken) != 0 && (sm and after) == 0) finishing = finishing or (sm and taken)
+            if ((sm and taken) != 0 && (sm and after) == 0) finCount += (sm and taken).countOneBits()
         }
         // Kelimeyi bitiren hamledeki harfler 1 yerine FINISH_LETTER_POINTS puan (fazladan +1).
-        pts += finishing.countOneBits() * (FINISH_LETTER_POINTS - 1)
+        pts += finCount * (FINISH_LETTER_POINTS - 1)
         if (n >= 6) pts += bonus6 else if (n == 5) pts += bonus5
         return pts
     }
@@ -424,8 +423,7 @@ class Planner(
         val cells = HashMap<CellPos, Placement>()
         for (x in pl) cells[x.cell] = x
         // Bir kelimeyi bitiren hamlede o kelimedeki harflerin her biri +1 yerine +2 (fazladan +1).
-        // Bunun için kelimedeki TÜM harflerin doğru olması gerekir (prod).
-        val finBonus = HashMap<CellPos, Double>()
+        // Birden fazla kelimeyi bitiren harf her kelime için ayrı sayılır; kelimedeki TÜM harfler doğru olmalı (prod).
         for (slot in st.board.slots) {
             val before = st.emptyIn(slot)
             if (before == 0) continue
@@ -436,14 +434,9 @@ class Planner(
                 if (x != null) { mineCount++; prod *= x.p }
             }
             if (mineCount > 0 && mineCount == before) {
-                for (c in slot.cells) {
-                    if (!cells.containsKey(c)) continue
-                    val cur = finBonus[c] ?: 0.0
-                    if (prod > cur) finBonus[c] = prod
-                }
+                ev += (FINISH_LETTER_POINTS - 1) * mineCount * prod
             }
         }
-        for (b in finBonus.values) ev += (FINISH_LETTER_POINTS - 1) * b
         if (pl.size >= 5) {
             var all = 1.0
             for (x in pl) all *= x.p
