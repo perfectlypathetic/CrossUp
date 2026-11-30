@@ -108,6 +108,10 @@ class MainActivity : Activity() {
                 )
             }
         }
+        val resetDb = Button(this).apply {
+            text = "Veritabanını sıfırla"
+            setOnClickListener { confirmResetDb() }
+        }
         val filterNote = TextView(this).apply {
             textSize = 13f; setPadding(0, 20, 0, 6)
             text = "⚠ Oynamadan önce ekran filtrelerini kapat: gece ışığı, Twilight, ekstra karartma, göz konforu kalkanı, okuma modu, renk ters çevirme. Renkleri değiştirdikleri için harf/hücre okumayı bozar."
@@ -169,7 +173,7 @@ class MainActivity : Activity() {
                 addView(filterNote); addView(openDisplay); addView(openAccess)
                 addView(info)
                 addView(updInfo)
-                addView(cloudNew); addView(cloudPick)
+                addView(cloudNew); addView(cloudPick); addView(resetDb)
                 addView(logSwitch); addView(logShare); addView(logClear)
             })
         })
@@ -190,6 +194,40 @@ class MainActivity : Activity() {
 
     private fun openReview() {
         startActivity(Intent(this, ReviewActivity::class.java))
+    }
+
+    private fun confirmResetDb() {
+        val words = ClueDb.get(this).size()
+        val letters = LetterDb.get(this).size()
+        val pend = PendingStore.get(this).sessionCount()
+        AlertDialog.Builder(this)
+            .setTitle("Veritabanı sıfırlansın mı?")
+            .setMessage(
+                "Şu kayıtların tamamı kalıcı olarak silinecek:\n" +
+                    "• Kayıtlı kelimeler: $words\n" +
+                    "• Harf şablonları: $letters\n" +
+                    "• Onay bekleyen bulmacalar: $pend\n" +
+                    "• Varsa bağlı eşitleme dosyası (sync) bağlantısı\n\n" +
+                    "Gemini API anahtarın korunacak."
+            )
+            .setPositiveButton("Evet, sıfırla") { _, _ ->
+                GameLog.i("Main", "BUTON: Veritabanını sıfırla")
+                val app = applicationContext
+                Thread {
+                    CloudSync.clear(app)
+                    ClueDb.get(app).clear()
+                    LetterDb.get(app).clear()
+                    PendingStore.get(app).clear()
+                    runOnUiThread {
+                        if (!isFinishing) {
+                            refreshInfo()
+                            Toast.makeText(this@MainActivity, "Veritabanı sıfırlandı", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }.start()
+            }
+            .setNegativeButton("İptal", null)
+            .show()
     }
 
     // ---------- Ekran filtresi uyarısı ----------

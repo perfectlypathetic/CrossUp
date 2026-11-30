@@ -255,6 +255,14 @@ class PendingStore private constructor(ctx: Context) {
         GameLog.i(TAG, "bulmaca kaydı silindi: ${s.id} (ekran görüntüsü ve ipucu resimleri de silindi)")
     }
 
+    /** Bekleyen tüm bulmaca kayıtlarını ve geçici görselleri siler. */
+    @Synchronized
+    fun clear() {
+        sessions.clear()
+        runCatching { dir.listFiles()?.forEach { it.delete() } }
+        GameLog.i(TAG, "bekleyen onaylar sıfırlandı")
+    }
+
     private fun writeClue(name: String, bmp: Bitmap) {
         runCatching {
             FileOutputStream(File(dir, name)).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }

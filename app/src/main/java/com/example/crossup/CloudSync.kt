@@ -32,6 +32,22 @@ object CloudSync {
         GameLog.i("CloudSync", "bulut dosyası seçildi: $uri (izin bayrakları=$flags)")
     }
 
+    /** Kayıtlı bulut dosyası bağlantısını kaldırır. */
+    @Synchronized
+    fun clear(ctx: Context) {
+        val app = ctx.applicationContext
+        uri(app)?.let { u ->
+            runCatching {
+                app.contentResolver.releasePersistableUriPermission(
+                    u,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            }
+        }
+        prefs(app).edit().remove(KEY_URI).remove(KEY_MSG).apply()
+        GameLog.i("CloudSync", "bulut bağlantısı sıfırlandı")
+    }
+
     private fun buildJson(ctx: Context): String =
         JSONObject()
             .put("v", 3)

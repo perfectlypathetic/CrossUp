@@ -301,6 +301,15 @@ class LetterDb private constructor(ctx: Context) {
     @Synchronized
     fun size(): Int = list.size
 
+    /** Kayıtlı tüm harf şablonlarını hem bellekten hem diskten siler. */
+    @Synchronized
+    fun clear() {
+        list.clear()
+        runCatching { file.delete() }
+        runCatching { tmp.delete() }
+        GameLog.i("LetterDb", "harf şablonları sıfırlandı")
+    }
+
     /** Bulut eşitleme için tüm şablonları JSON olarak verir. */
     @Synchronized
     fun snapshot(): JSONArray = toJsonArray()

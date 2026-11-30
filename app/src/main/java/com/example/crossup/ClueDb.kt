@@ -522,6 +522,17 @@ class ClueDb private constructor(ctx: Context) {
     @Synchronized
     fun size(): Int = map.values.sumOf { it.size }
 
+    /** Kayıtlı tüm ipucu ve kelimeleri hem bellekten hem diskten siler. */
+    @Synchronized
+    fun clear() {
+        map.clear()
+        lastSkipped = 0
+        runCatching { file.delete() }
+        runCatching { tmp.delete() }
+        runCatching { bak.delete() }
+        GameLog.i(TAG, "veritabanı sıfırlandı")
+    }
+
     /** Bulut eşitleme için tüm veriyi JSON olarak verir. */
     @Synchronized
     fun snapshot(): JSONObject = JSONObject(toJson())
