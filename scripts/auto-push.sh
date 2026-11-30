@@ -9,20 +9,16 @@ cd "$REPO_DIR" || exit 1
 
 TIMESTAMP=$(date '+%Y-%m-%d %H:%M:%S')
 
-has_git_identity() {
-    [ -n "$(git config user.name 2>/dev/null)" ] && [ -n "$(git config user.email 2>/dev/null)" ]
-}
-
 has_github_credentials() {
     local creds
     creds=$(printf "protocol=https\nhost=github.com\n\n" | GIT_TERMINAL_PROMPT=0 git credential fill 2>/dev/null || true)
     echo "$creds" | grep -q "^username=" && echo "$creds" | grep -q "^password="
 }
 
-# İlk kurulum kontrolü (etkileşimli terminalde eksikse kullanıcıdan ister)
-if ! has_git_identity || ! has_github_credentials; then
+# İlk kurulum kontrolü (etkileşimli terminalde token yoksa kullanıcıdan ister)
+if ! has_github_credentials; then
     if [ -t 0 ]; then
-        echo "🔐 Bu bilgisayarda GitHub bağlantısı henüz kurulmamış. Kurulum başlatılıyor..."
+        echo "🔐 Bu bilgisayarda GitHub girişi henüz yapılmamış. Bağlantı kuruluyor..."
         "$REPO_DIR/scripts/setup-github.sh" || exit 1
     else
         echo "[$TIMESTAMP] ❌ GitHub kimlik bilgisi eksik! Terminalden ./scripts/setup-github.sh çalıştırın." | tee -a "$LOG_FILE"

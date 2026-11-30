@@ -1,8 +1,6 @@
 #!/bin/bash
 # CrossUp GitHub Bağlantı Kurulumu (Linux & macOS)
-# Çalıştırıldığı bilgisayarda Git kullanıcı bilgilerini ve GitHub kimlik doğrulamasını ayarlar.
-# Güvenlik: Token'ı repo içindeki bir dosyaya kaydetmeyin!
-# Bilgileri interaktif girebilir, ortam değişkeniyle verebilir veya ~/.crossup-github.env dosyasına koyabilirsiniz.
+# Sadece GitHub kullanıcı adı ve token ister; ad/e-posta ayrıca sorulmaz.
 
 set -euo pipefail
 
@@ -15,36 +13,28 @@ if [ -f "$ENV_FILE" ]; then
     source "$ENV_FILE"
 fi
 
-CURRENT_NAME=$(git config --global user.name 2>/dev/null || true)
-CURRENT_EMAIL=$(git config --global user.email 2>/dev/null || true)
-
-if [ -z "${GIT_NAME:-}" ]; then
-    read -r -p "Git Ad Soyad [${CURRENT_NAME:-}]: " INPUT_NAME
-    GIT_NAME="${INPUT_NAME:-${CURRENT_NAME:-}}"
-fi
-
-if [ -z "${GIT_EMAIL:-}" ]; then
-    read -r -p "Git E-posta [${CURRENT_EMAIL:-}]: " INPUT_EMAIL
-    GIT_EMAIL="${INPUT_EMAIL:-${CURRENT_EMAIL:-}}"
-fi
-
 if [ -z "${GH_USER:-}" ]; then
     read -r -p "GitHub Kullanıcı Adı [perfectlypathetic]: " INPUT_USER
     GH_USER="${INPUT_USER:-perfectlypathetic}"
 fi
 
 if [ -z "${GH_TOKEN:-}" ]; then
-    read -r -s -p "GitHub Personal Access Token (yazarken görünmez): " GH_TOKEN
+    read -r -s -p "GitHub Token (yazarken görünmez): " GH_TOKEN
     echo ""
 fi
 
-if [ -z "$GIT_NAME" ] || [ -z "$GIT_EMAIL" ] || [ -z "$GH_USER" ] || [ -z "$GH_TOKEN" ]; then
-    echo "❌ Eksik bilgi: Ad Soyad, E-posta, GitHub Kullanıcı Adı ve Token alanlarının hepsi dolu olmalı."
+if [ -z "$GH_USER" ] || [ -z "$GH_TOKEN" ]; then
+    echo "❌ Kullanıcı adı ve token boş olamaz."
     exit 1
 fi
 
-git config --global user.name "$GIT_NAME"
-git config --global user.email "$GIT_EMAIL"
+# Git commit kimliği tanımlı değilse sormadan otomatik ayarla
+if [ -z "$(git config --global user.name 2>/dev/null || true)" ]; then
+    git config --global user.name "$GH_USER"
+fi
+if [ -z "$(git config --global user.email 2>/dev/null || true)" ]; then
+    git config --global user.email "${GH_USER}@users.noreply.github.com"
+fi
 
 if [ "$(uname -s)" = "Darwin" ]; then
     git config --global credential.helper osxkeychain
