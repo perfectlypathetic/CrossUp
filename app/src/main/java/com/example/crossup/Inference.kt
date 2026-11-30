@@ -15,6 +15,10 @@ import com.example.crossup.parser.*
  */
 class Inference(private val st: GameState) {
 
+    companion object {
+        private const val UNTRUSTED_Z_FULL = 0.20
+    }
+
     private fun fits(slot: WordSlot, w: String, fixed: Map<CellPos, Char>): Boolean {
         if (w.length != slot.length) return false
         for (i in slot.cells.indices) {
@@ -92,7 +96,7 @@ class Inference(private val st: GameState) {
             if (total <= 0) continue
             val m = HashMap<Char, Double>()
             for (c in list) m.merge(c.word.uppercase(TR)[i], c.weight / total, Double::plus)
-            dists.add(Triple(s, list.any { it.fromDb }, m))
+            dists.add(Triple(s, list.any { it.fromDb || it.weight > 1.0 }, m))
         }
         if (dists.isEmpty()) return emptyMap()
         if (dists.size == 1) return dists[0].third
@@ -104,13 +108,18 @@ class Inference(private val st: GameState) {
         }
         val z = prod.values.sum()
         if (z > 0) {
-            val norm = prod.mapValues { it.value / z }
-            if (logConflict && z < 0.25) {
+            // Güvenilir kaynak (DB veya kullanıcı notu) yoksa çok küçük kesişim (z < 0.20),
+            // gürültülü TDK/AI tahminlerinin tesadüfi çakışmasını %80-%100 kesinlik gibi şişirmemeli.
+            val anyTrusted = dists.any { it.second }
+            val conf = if (!anyTrusted && z < UNTRUSTED_Z_FULL) z / UNTRUSTED_Z_FULL else 1.0
+            val norm = prod.mapValues { (it.value / z) * conf }
+            if (logConflict && (z < 0.25 || conf < 1.0)) {
                 val perSlot = dists.joinToString(" & ") { (s, _, m) ->
                     "${slotLab(s)}:[${m.entries.sortedByDescending { it.value }.take(2).joinToString(",") { "${it.key}:${(it.value * 100).toInt()}%" }}]"
                 }
                 val resTxt = norm.entries.sortedByDescending { it.value }.take(3).joinToString(" ") { "${it.key}:${(it.value * 100).toInt()}%" }
-                GameLog.d("Inference", "kesişim @(${p.r + 1},${p.c + 1}) z=${GameLog.f(z)}: $perSlot → $resTxt")
+                val confTxt = if (conf < 1.0) " güven=${GameLog.f(conf)}" else ""
+                GameLog.d("Inference", "kesişim @(${p.r + 1},${p.c + 1}) z=${GameLog.f(z)}$confTxt: $perSlot → $resTxt")
             }
             return norm
         }

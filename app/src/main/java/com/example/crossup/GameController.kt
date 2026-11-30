@@ -413,6 +413,8 @@ class GameController(apiKey: String, ctx: Context) {
                         GameLog.i("Score", "yuva TAMAMLANDI ${slotName(slot)} kelime=\"$w\" → ${if (oppInSlot > 0) "rakip" else "ben"} bitirdi (yeni=${if (oppInSlot > 0) oppInSlot else mineInSlot} harf x +$FINISH_LETTER_POINTS)")
                     }
                 }
+                val prevMy = myScore
+                val prevOpp = oppScore
                 var dMine = mine.size + finMineCount * (FINISH_LETTER_POINTS - 1)
                 var dOpp = opp.size + finOppCount * (FINISH_LETTER_POINTS - 1)
                 if (mine.size >= 6) dMine += BONUS_6_LETTERS else if (mine.size >= 5) dMine += BONUS_5_LETTERS
@@ -430,8 +432,11 @@ class GameController(apiKey: String, ctx: Context) {
                 if ((scrMy != null && scrMy != myScore) || (scrOpp != null && scrOpp != oppScore)) {
                     GameLog.d("Score", "ekran skoru eşitlenmedi: benim(tahmin=$myScore,ekran=${scrMy ?: "?"}) rakip(tahmin=$oppScore,ekran=${scrOpp ?: "?"})")
                 }
-                msg = "son hamleler: ben +$dMine, rakip +$dOpp"
-                GameLog.i("Score", "SKOR GÜNCELLENDİ: ben +$dMine (harf=${mine.size}, bitiren harf=$finMineCount), rakip +$dOpp (harf=${opp.size}, bitiren harf=$finOppCount) → ben=$myScore rakip=$oppScore | rakibin son turda koyduğu harf=${opp.size}")
+                val shownMine = myScore - prevMy
+                val shownOpp = oppScore - prevOpp
+                fun fmtDelta(d: Int) = if (d >= 0) "+$d" else "$d"
+                msg = "son hamleler: ben ${fmtDelta(shownMine)}, rakip ${fmtDelta(shownOpp)}"
+                GameLog.i("Score", "SKOR GÜNCELLENDİ: ben ${fmtDelta(shownMine)} (hesap=+$dMine, harf=${mine.size}, bitiren harf=$finMineCount), rakip ${fmtDelta(shownOpp)} (hesap=+$dOpp, harf=${opp.size}, bitiren harf=$finOppCount) → ben=$myScore rakip=$oppScore | rakibin son turda koyduğu harf=${opp.size}")
                 oppLastPlayed = opp.size       // rakibin elinde kalan harf = 6 - bu sayı
                 oppCellsNow = opp.size
                 turnChanged = true
