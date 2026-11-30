@@ -61,7 +61,7 @@ class TdkMatcher(ctx: Context) {
         /** Bir satırın genişliği kutunun bu oranından büyükse "kutuyu dolduruyor" sayılır. */
         private const val FULL_LINE = 0.80f
         /** Tek başına gerçek kelime olan kısa parçalar: bunlar bölünmüş ek sayılmaz. */
-        private val SHORT_WORDS = hashSetOf("ve", "mi", "mu", "de", "da", "ki", "bu", "su", "ya", "ne", "na", "ise", "ile")
+        private val SHORT_WORDS = hashSetOf("ve", "mi", "mu", "de", "da", "ki", "bu", "su", "ya", "ne", "na", "ise", "ile", "is")
 
         /** Element adı (aksansız, küçük harf) -> sembol. Semboller bilerek büyük harfle yazıldı. */
         private val ELEMENTS: List<Pair<String, String>> = listOf(
@@ -257,8 +257,8 @@ class TdkMatcher(ctx: Context) {
             val y0 = (top - cw * 0.92).toInt().coerceIn(0, bmp.height - 8)
             val y1 = (top - cw * 0.50).toInt().coerceIn(y0 + 8, bmp.height)
             val lx0 = (left + cw * 0.60).toInt().coerceIn(0, mid - 8)
-            val lx1 = (mid - cw * 0.65).toInt().coerceIn(lx0 + 8, bmp.width)
-            val rx0 = (mid + cw * 0.65).toInt().coerceIn(0, bmp.width - 8)
+            val lx1 = (mid - cw * 0.78).toInt().coerceIn(lx0 + 8, bmp.width)
+            val rx0 = (mid + cw * 0.78).toInt().coerceIn(0, bmp.width - 8)
             val rx1 = (right - cw * 0.60).toInt().coerceIn(rx0 + 8, bmp.width)
 
             suspend fun ocrScoreBox(rect: Rect): String {
@@ -273,9 +273,18 @@ class TdkMatcher(ctx: Context) {
                     px[i] = (0xFF shl 24) or (g shl 16) or (g shl 8) or g
                 }
                 val enh = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
-                val big = Bitmap.createScaledBitmap(enh, w * 3, h * 3, true)
+                val sw = w * 3; val sh = h * 3
+                val pad = 16
+                val out = Bitmap.createBitmap(sw + 2 * pad, sh + 2 * pad, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(out)
+                canvas.drawColor(0xFFFFFFFF.toInt())
+                canvas.drawBitmap(
+                    enh, null,
+                    android.graphics.Rect(pad, pad, pad + sw, sh + pad),
+                    Paint(Paint.FILTER_BITMAP_FLAG)
+                )
                 return suspendCancellableCoroutine { cont ->
-                    recognizer.process(InputImage.fromBitmap(big, 0))
+                    recognizer.process(InputImage.fromBitmap(out, 0))
                         .addOnSuccessListener { t -> if (cont.isActive) cont.resume(t.text.trim()) }
                         .addOnFailureListener { if (cont.isActive) cont.resume("") }
                 }
@@ -284,7 +293,7 @@ class TdkMatcher(ctx: Context) {
             val lTxt = ocrScoreBox(Rect(lx0, y0, lx1, y1))
             val rTxt = ocrScoreBox(Rect(rx0, y0, rx1, y1))
             val my = Regex("\\d+").findAll(lTxt).lastOrNull()?.value?.toIntOrNull()
-            val opp = Regex("^\\s*(\\d+)").find(rTxt)?.groupValues?.get(1)?.toIntOrNull()
+            val opp = Regex("^[^\\p{L}\\d]*(\\d+)").find(rTxt)?.groupValues?.get(1)?.toIntOrNull()
             GameLog.d(TAG, "ekran skoru OCR: sol=\"$lTxt\"→${my ?: "?"} sağ=\"$rTxt\"→${opp ?: "?"}")
             my to opp
         } catch (e: CancellationException) {
@@ -316,8 +325,10 @@ class TdkMatcher(ctx: Context) {
         val wA = db.looksLikeWord(fa)
         val wJ = db.looksLikeWord(fa + fb)
         val full = aFill != null && aFill >= FULL_LINE
+        // İki parça da kendi başına geçerli Türkçe kelimeyse (ör. "YAPILAN" + "İŞ") birleştirme.
+        if (wA && fb.length >= 2 && db.isWord(fb)) return false
         // 1) Birleşince kelime oluyor, ilk parça kelime değil.
-        if (wJ && !wA) return true
+        if (wJ && !wA && !isRealShortWord(fb)) return true
         // 2) Satır dolu + kısa ek parçası + birleşince kelime.
         if (wJ && full && fa.length >= 6 && fb.length <= 3 && !isRealShortWord(fb)) return true
         // 3) Satır dolu (veya ilk parça kelime değil) + ikinci parça kendi başına kelime değil + birleşince kelime (ör. SONUÇLA + NDIRMA).

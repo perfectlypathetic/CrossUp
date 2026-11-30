@@ -33,6 +33,9 @@ class Inference(private val st: GameState) {
             val sets = HashMap<CellPos, MutableList<Set<Char>>>()
             for ((s, list) in cur) {
                 if (list.isEmpty()) continue
+                // Yalnızca güvenilir kaynaklar (veritabanı veya kullanıcı notu) kesişen yuvaları
+                // kesin olarak budar; TDK/AI'ın gürültülü ilk-10 tahminleri birbirini yok etmez.
+                if (!list.any { it.fromDb || it.weight > 1.0 }) continue
                 val ups = list.map { it.word.uppercase(TR) }
                 for (i in s.cells.indices) {
                     val cell = s.cells[i]

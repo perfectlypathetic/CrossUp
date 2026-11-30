@@ -404,13 +404,13 @@ class GameController(apiKey: String, ctx: Context) {
                 if (opp.size >= 6) dOpp += BONUS_6_LETTERS else if (opp.size >= 5) dOpp += BONUS_5_LETTERS
                 myScore += dMine
                 oppScore += dOpp
-                if (scrMy != null && scrOpp != null) {
-                    val screenUpdated = (psm != null && scrMy > psm) || (pso != null && scrOpp > pso)
-                    if (screenUpdated && (scrMy != myScore || scrOpp != oppScore)) {
-                        GameLog.i("Score", "ekran skoruyla eşitlendi: tahmin=$myScore-$oppScore → ekran=$scrMy-$scrOpp")
-                        myScore = scrMy
-                        oppScore = scrOpp
-                    }
+                if (scrMy != null && ((psm != null && scrMy > psm) || (mine.isNotEmpty() && scrMy >= (psm ?: 0) && scrMy < myScore)) && scrMy != myScore) {
+                    GameLog.i("Score", "benim skor ekran skoruyla eşitlendi: tahmin=$myScore → ekran=$scrMy")
+                    myScore = scrMy
+                }
+                if (scrOpp != null && ((pso != null && scrOpp > pso) || (opp.isNotEmpty() && scrOpp >= (pso ?: 0) && scrOpp < oppScore)) && scrOpp != oppScore) {
+                    GameLog.i("Score", "rakip skoru ekran skoruyla eşitlendi: tahmin=$oppScore → ekran=$scrOpp")
+                    oppScore = scrOpp
                 }
                 msg = "son hamleler: ben +$dMine, rakip +$dOpp"
                 GameLog.i("Score", "SKOR GÜNCELLENDİ: ben +$dMine (harf=${mine.size}, bitiren harf=$finMineCount), rakip +$dOpp (harf=${opp.size}, bitiren harf=$finOppCount) → ben=$myScore rakip=$oppScore | rakibin son turda koyduğu harf=${opp.size}")
@@ -424,16 +424,19 @@ class GameController(apiKey: String, ctx: Context) {
                     GameLog.i("Score", "tahtaya yeni harf yok, rafım değişti ve planım HARF DEĞİŞTİRMEKTİ → kendi değiştirmem (hamlem bitti, sıra rakipte)")
                 } else {
                     // Tahtaya yeni harf gelmedi ama rafım değişti: yeni tur, rakip harf koymadı (pas/değiştirme).
-                    GameLog.i("Score", "tahtaya yeni harf yok ama raf değişti → rakip harf koymadı (pas/değiştirme)")
+                    GameLog.i("Score", "tahtaya yeni harf yok ama rafım değişti → rakip harf koymadı (pas/değiştirme)")
                     oppLastPlayed = 0
                     turnChanged = true
                 }
-            } else if (scrMy != null && scrOpp != null && scrMy >= myScore && scrOpp >= oppScore &&
-                (scrMy != myScore || scrOpp != oppScore)
-            ) {
-                GameLog.i("Score", "ekran skoruyla eşitlendi (tahta değişmedi): tahmin=$myScore-$oppScore → ekran=$scrMy-$scrOpp")
-                myScore = scrMy
-                oppScore = scrOpp
+            } else {
+                if (scrMy != null && scrMy > myScore) {
+                    GameLog.i("Score", "benim skor ekran skoruyla eşitlendi (tahta değişmedi): tahmin=$myScore → ekran=$scrMy")
+                    myScore = scrMy
+                }
+                if (scrOpp != null && scrOpp > oppScore) {
+                    GameLog.i("Score", "rakip skoru ekran skoruyla eşitlendi (tahta değişmedi): tahmin=$oppScore → ekran=$scrOpp")
+                    oppScore = scrOpp
+                }
             }
         }
         if (scrMy != null) prevScreenMyScore = scrMy
@@ -701,10 +704,20 @@ class GameController(apiKey: String, ctx: Context) {
                 val why = if (hasDb) "sözlükte var → DB adaylarının (${cur.joinToString(",") { it.word }}) yerine tek aday yapıldı"
                 else "tek aday yapıldı (ağırlık=${GameLog.f(NOTE_BOOST)})"
                 GameLog.i("Notes", "${slotName(s)} senin kelimen ($w) $why")
-            } else if (cur.isNotEmpty()) {
-                st.cands[s] = emptyList()
-                cleared++
-                GameLog.i("Notes", "${slotName(s)} kısmi not (${userPat.joinToString("")}) DB dışı ${cur.size} adayla çelişti → adaylar silindi")
+            } else {
+                val ckey = gameClues[slotKey(s)]?.first
+                val clueText = ckey?.let { ocrCache[it] }
+                val refined = if (tdk.ready && !clueText.isNullOrEmpty())
+                    tdk.candidates(clueText, s.length, userPat.joinToString("")) else null
+                if (!refined.isNullOrEmpty()) {
+                    st.cands[s] = refined.map { Candidate(it.word, it.weight * NOTE_BOOST) }
+                    boosted++
+                    GameLog.i("Notes", "${slotName(s)} kısmi not (${userPat.joinToString("")}) ile TDK yeniden çözdü: ${refined.take(5).joinToString(",") { it.word }}")
+                } else if (cur.isNotEmpty()) {
+                    st.cands[s] = emptyList()
+                    cleared++
+                    GameLog.i("Notes", "${slotName(s)} kısmi not (${userPat.joinToString("")}) DB dışı ${cur.size} adayla çelişti → adaylar silindi")
+                }
             }
         }
         val warn = buildString {

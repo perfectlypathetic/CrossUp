@@ -67,6 +67,12 @@ class TdkDb private constructor(private val ctx: Context) {
             "i", "u", "e", "a"
         )
 
+        /** Fiil gövdesi + mastar eki kontrolü için ortaç/eylemsel ekler (ör. yapil-an -> yapilmak). */
+        private val VERB_SUFFIXES = arrayOf(
+            "acak", "ecek", "iyor", "uyor", "arak", "erek",
+            "dik", "duk", "tik", "tuk", "mis", "mus", "an", "en", "ip", "up"
+        )
+
         private val PAREN = Regex("\\([^)]*\\)")
 
         /** Küçük harfe çevirir (Türkçe kurallarıyla) ve aksanları siler: ş->s, ı->i, ğ->g ... */
@@ -249,6 +255,12 @@ class TdkDb private constructor(private val ctx: Context) {
                 }
             }
         }
+        for (vs in VERB_SUFFIXES) {
+            if (folded.length - vs.length >= 2 && folded.endsWith(vs)) {
+                val stem = folded.substring(0, folded.length - vs.length)
+                if ((stem + "mak") in wordSet || (stem + "mek") in wordSet) return true
+            }
+        }
         return false
     }
 
@@ -297,8 +309,10 @@ class TdkDb private constructor(private val ctx: Context) {
         val b = buckets[totalLen]
         val out = ArrayList<String>()
         for (w in b.words) {
-            if (prefix.isNotEmpty() && !w.startsWith(prefix)) continue
-            if (suffix.isNotEmpty() && !w.endsWith(suffix)) continue
+            val fw = fold(w)
+            if (fw.length != w.length) continue
+            if (prefix.isNotEmpty() && !fw.startsWith(prefix)) continue
+            if (suffix.isNotEmpty() && !fw.endsWith(suffix)) continue
             val mid = w.substring(prefix.length, prefix.length + length)
             if (fits(mid, pattern)) out.add(mid)
         }
