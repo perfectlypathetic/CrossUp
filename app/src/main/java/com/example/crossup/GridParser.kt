@@ -230,9 +230,36 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
         sample(rc.x1 - m1, rc.y0 + m0, rc.x1 - m0, rc.y1 - m0)       // sağ şerit
         return when {
             g * 2 > n -> CellKind.CLUE
-            w * 2 > n -> CellKind.EMPTY
+            w * 2 > n && !hasCenterInk(src, rc) -> CellKind.EMPTY
             else -> CellKind.FILLED
         }
+    }
+
+    /**
+     * Hücrenin orta %50'lik alanında harf mürekkebi (siyah veya mavi harf) var mı?
+     * Tamamlanmış kelimelerde kullanıcının koyduğu mavi harflerin arka planı beyaza döner;
+     * dış halka beyaz görünse bile ortadaki mürekkep sayesinde EMPTY sanılmasını önler.
+     */
+    private fun hasCenterInk(src: PixelSource, rc: Rect): Boolean {
+        val cw = rc.x1 - rc.x0
+        val ch = rc.y1 - rc.y0
+        val ix0 = rc.x0 + cw / 4; val ix1 = rc.x1 - cw / 4
+        val iy0 = rc.y0 + ch / 4; val iy1 = rc.y1 - ch / 4
+        var ink = 0; var total = 0
+        var y = iy0
+        while (y < iy1) {
+            var x = ix0
+            while (x < ix1) {
+                val p = src.rgb(x, y)
+                val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
+                val lum = (r * 30 + g * 59 + b * 11) / 100
+                if (lum < 175 || (b - r >= 25 && r < 160)) ink++
+                total++
+                x += 3
+            }
+            y += 3
+        }
+        return total > 0 && ink >= 6 && ink * 50 >= total
     }
 
     /** Hücrenin kenar halkasındaki renkler çok mu dağınık? (resim: evet, düz renkli harf karosu: hayır) */
@@ -352,7 +379,12 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
         val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
         return g - r >= 8 && g - b >= 15
     }
-    private fun isWhite(p: Int) = near(p, cfg.white, cfg.whiteTol)
+    /** Boş hücre beyazı: nötr beyaza yakın VE mavi karo tonu yok. */
+    private fun isWhite(p: Int): Boolean {
+        if (!near(p, cfg.white, cfg.whiteTol)) return false
+        val r = (p shr 16) and 0xFF; val b = p and 0xFF
+        return b - r < 6
+    }
     private fun isDark(p: Int) =
         maxOf((p shr 16) and 0xFF, (p shr 8) and 0xFF, p and 0xFF) < cfg.darkMax
 

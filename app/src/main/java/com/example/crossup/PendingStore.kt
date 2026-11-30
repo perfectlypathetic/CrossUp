@@ -41,7 +41,8 @@ class PendingSession(
     var slotIds: List<String>,
     var shotFile: String,
     val items: MutableList<PendingItem> = ArrayList(),
-    val dismissed: MutableSet<String> = HashSet()
+    val dismissed: MutableSet<String> = HashSet(),
+    val clueKeys: MutableMap<String, String> = HashMap()
 )
 
 /** Analiz/Öğren sırasında tahtadan çıkan bir aday kayıt. */
@@ -116,7 +117,7 @@ class PendingStore private constructor(ctx: Context) {
 
     private fun copyOf(s: PendingSession) = PendingSession(
         s.id, s.createdAt, s.updatedAt, s.slotIds.toList(), s.shotFile,
-        s.items.map { it.copy() }.toMutableList(), s.dismissed.toMutableSet()
+        s.items.map { it.copy() }.toMutableList(), s.dismissed.toMutableSet(), s.clueKeys.toMutableMap()
     )
 
     // ---------- yazma ----------
@@ -128,8 +129,13 @@ class PendingStore private constructor(ctx: Context) {
      * Geriye kayıttaki yuva sayısı döner.
      */
     @Synchronized
-    fun record(slotIds: List<String>, entriesIn: List<PendingEntry>, shot: Bitmap?): Int {
-        val m = findMatch(slotIds)
+    fun record(
+        slotIds: List<String>,
+        entriesIn: List<PendingEntry>,
+        shot: Bitmap?,
+        boardClues: Map<String, String> = emptyMap()
+    ): Int {
+        val m = findMatch(slotIds, entriesIn, boardClues)
         val entries = if (m == null) entriesIn else entriesIn.filter { it.id !in m.dismissed }
         if (entries.isEmpty()) {
             if (m != null) removeSession(m)
@@ -142,8 +148,9 @@ class PendingStore private constructor(ctx: Context) {
         for (e in entries) {
             val ex = old[e.id]
             if (ex != null) {
+                val clueChanged = !ClueDb.sameKey(ex.key, e.key)
                 ex.key = e.key; ex.pattern = e.pattern; ex.word = e.word
-                if (!File(dir, ex.clueFile).exists()) writeClue(ex.clueFile, e.clue)
+                if (clueChanged || !File(dir, ex.clueFile).exists()) writeClue(ex.clueFile, e.clue)
                 fresh.add(ex)
             } else {
                 val cf = "clue_${s.id}_${safe(e.id)}.png"
@@ -155,6 +162,10 @@ class PendingStore private constructor(ctx: Context) {
         for (o in s.items) if (o.id !in keepIds) File(dir, o.clueFile).delete()
         s.items.clear(); s.items.addAll(fresh)
         s.slotIds = slotIds
+        if (boardClues.isNotEmpty()) {
+            s.clueKeys.clear()
+            s.clueKeys.putAll(boardClues)
+        }
         s.updatedAt = now
         if (shot != null) {
             s.shotFile = "shot_${s.id}.jpg"
@@ -196,7 +207,11 @@ class PendingStore private constructor(ctx: Context) {
 
     // ---------- iç işler ----------
 
-    private fun findMatch(slotIds: List<String>): PendingSession? {
+    private fun findMatch(
+        slotIds: List<String>,
+        entriesIn: List<PendingEntry>,
+        boardClues: Map<String, String>
+    ): PendingSession? {
         val mine = slotIds.toSet()
         var best: PendingSession? = null
         var bestRatio = 0.0
@@ -204,9 +219,34 @@ class PendingStore private constructor(ctx: Context) {
             val theirs = s.slotIds.toSet()
             val denom = maxOf(1, maxOf(mine.size, theirs.size))
             val ratio = mine.intersect(theirs).size.toDouble() / denom
-            if (ratio >= MATCH_RATIO && ratio > bestRatio) { best = s; bestRatio = ratio }
+            if (ratio < MATCH_RATIO || ratio <= bestRatio) continue
+            if (!cluesCompatible(s, entriesIn, boardClues)) continue
+            best = s; bestRatio = ratio
         }
         return best
+    }
+
+    /** İki bulmacanın yuva düzeni benzese bile ipuçları farklıysa aynı bulmaca sayılmaz. */
+    private fun cluesCompatible(
+        s: PendingSession,
+        entriesIn: List<PendingEntry>,
+        boardClues: Map<String, String>
+    ): Boolean {
+        var same = 0
+        var diff = 0
+        if (s.clueKeys.isNotEmpty() && boardClues.isNotEmpty()) {
+            for ((id, kNew) in boardClues) {
+                val kOld = s.clueKeys[id] ?: continue
+                if (ClueDb.sameKey(kOld, kNew)) same++ else diff++
+            }
+        } else {
+            val oldItems = s.items.associateBy { it.id }
+            for (e in entriesIn) {
+                val ex = oldItems[e.id] ?: continue
+                if (ClueDb.sameKey(ex.key, e.key)) same++ else diff++
+            }
+        }
+        return !(diff >= 2 || (diff > 0 && diff > same))
     }
 
     private fun removeSession(s: PendingSession) {
@@ -241,6 +281,9 @@ class PendingStore private constructor(ctx: Context) {
                 slotIds, o.optString("shot", "")
             )
             o.optJSONArray("dismissed")?.let { a -> for (j in 0 until a.length()) s.dismissed.add(a.getString(j)) }
+            o.optJSONObject("clueKeys")?.let { obj ->
+                for (k in obj.keys()) s.clueKeys[k] = obj.getString(k)
+            }
             val items = o.getJSONArray("items")
             for (j in 0 until items.length()) {
                 val x = items.getJSONObject(j)
@@ -262,6 +305,7 @@ class PendingStore private constructor(ctx: Context) {
             o.put("id", s.id).put("created", s.createdAt).put("updated", s.updatedAt).put("shot", s.shotFile)
             o.put("slotIds", JSONArray(s.slotIds))
             o.put("dismissed", JSONArray(s.dismissed.toList()))
+            if (s.clueKeys.isNotEmpty()) o.put("clueKeys", JSONObject(s.clueKeys as Map<*, *>))
             val items = JSONArray()
             for (it in s.items) {
                 items.put(JSONObject()

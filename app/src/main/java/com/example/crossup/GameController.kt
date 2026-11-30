@@ -219,6 +219,10 @@ class GameController(apiKey: String, ctx: Context) {
         oppLastPlayed = -1; oppSwapPending = 0; oppSwapApplied = 0
         turns.reset()
         notes.clear()
+        gameClues.clear()
+        signature = ""
+        lastSlotKeys = emptySet()
+        letterCache.clear(); relaxedCells.clear(); ocrEmpty.clear()
         return "Sıfırlandı. " + scoreLabel()
     }
 
@@ -378,15 +382,26 @@ class GameController(apiKey: String, ctx: Context) {
     private fun candsText(c: List<Candidate>?): String =
         if (c.isNullOrEmpty()) "ADAY YOK" else c.take(6).joinToString(",") { it.word + "(" + GameLog.f(it.weight) + ")" } + (if (c.size > 6) " …+${c.size - 6}" else "")
 
-    /** Yeni oyun mu? İpucu hücrelerinin düzeni büyük ölçüde değiştiyse her şeyi sıfırla. */
-    private fun syncSignature(board: ParsedBoard) {
+    /** Yeni oyun mu? İpucu hücrelerinin düzeni veya ipucu içerikleri değiştiyse her şeyi sıfırla. */
+    private fun syncSignature(bmp: Bitmap, board: ParsedBoard) {
         val keys: Set<String> = board.slots.map { slotKey(it) }.toSet()
         val sig = board.slots.joinToString("|") { slotKey(it) }
-        if (sig != signature) {
+        var clueSame = 0
+        var clueDiff = 0
+        if (gameClues.isNotEmpty()) {
+            for (s in board.slots) {
+                val prev = gameClues[slotKey(s)] ?: continue
+                val ck = db.key(bmp.crop(s.clueRect))
+                if (ck == "BLANK" || ck.length < 258 || ck[256] != '@') continue
+                if (ClueDb.sameKey(prev.first, ck)) clueSame++ else clueDiff++
+            }
+        }
+        val cluesChanged = clueDiff >= 2 || (clueDiff > 0 && clueSame == 0)
+        if (sig != signature || cluesChanged) {
             val denom = maxOf(1, maxOf(keys.size, lastSlotKeys.size))
             val overlap = keys.intersect(lastSlotKeys).size.toDouble() / denom
-            val newGame = signature.isNotEmpty() && overlap < 0.5
-            GameLog.i("Game", "ızgara imzası değişti: yuva=${keys.size} önceki yuva=${lastSlotKeys.size} örtüşme=${GameLog.f(overlap)} → ${if (signature.isEmpty()) "ilk okuma" else if (newGame) "YENİ OYUN algılandı: skor/tur/rakip eli sıfırlandı" else "aynı oyun (okuma farkı), harf önbelleği temizlendi"}")
+            val newGame = cluesChanged || (signature.isNotEmpty() && overlap < 0.5)
+            GameLog.i("Game", "ızgara imzası değişti: yuva=${keys.size} önceki yuva=${lastSlotKeys.size} örtüşme=${GameLog.f(overlap)} ipucu(aynı=$clueSame,farklı=$clueDiff) → ${if (signature.isEmpty()) "ilk okuma" else if (newGame) "YENİ OYUN algılandı: skor/tur/rakip eli sıfırlandı" else "aynı oyun (okuma farkı), harf önbelleği temizlendi"}")
             // Harfler konuma bağlı olduğu için yeni düzende sıfırlanır. İpucu önbellekleri
             // (görüntüye bağlı) silinmez; sadece "yazı yok" listesi temizlenir.
             signature = sig; lastSlotKeys = keys
@@ -445,7 +460,7 @@ class GameController(apiKey: String, ctx: Context) {
         GameLog.section("IZGARA OKU (not modu)")
         val bmp = prep(rawBmp)
         val board = parseBoard(bmp)
-        syncSignature(board)
+        syncSignature(bmp, board)
         captureClues(bmp, board)
         val removed = notes.prune(board)
         GameLog.i("Notes", "ızgara okundu: ${board.rows}x${board.cols}, not=${notes.size} (oyunda dolduğu için silinen=$removed)")
@@ -530,12 +545,15 @@ class GameController(apiKey: String, ctx: Context) {
      */
     private suspend fun recordPending(bmp: Bitmap, board: ParsedBoard, known: Map<CellPos, Char>): PendResult {
         val entries = ArrayList<PendingEntry>()
+        val boardClues = HashMap<String, String>()
         var words = 0
         var unsolved = 0
         for (s in board.slots) {
             val (ck, clue) = clueFor(bmp, s)
             if (ck == "BLANK" || ck.length < 258 || ck[256] != '@') continue   // ipucu görüntüsü okunamadı: kaydedilemez
             val resolvedKey = resolveClueKey(ck, clue)
+            val sid = slotKey(s)
+            boardClues[sid] = resolvedKey
             val chars: List<Char?> = s.cells.map { c -> if (c in known && c !in relaxedCells) known[c] else null }
             val complete = chars.all { it != null }
             val word = if (complete) chars.joinToString("") else ""
@@ -549,11 +567,11 @@ class GameController(apiKey: String, ctx: Context) {
                 unsolved++
             }
             entries.add(PendingEntry(
-                slotKey(s), resolvedKey, s.length, pattern, word, clue,
+                sid, resolvedKey, s.length, pattern, word, clue,
                 if (s.dir == Dir.ACROSS) "→" else "↓", s.clueCell.r + 1, s.clueCell.c + 1
             ))
         }
-        pendingStore.record(board.slots.map { slotKey(it) }, entries, bmp)
+        pendingStore.record(board.slots.map { slotKey(it) }, entries, bmp, boardClues)
         GameLog.i("Pending", "onay listesi: yeni kelime=$words çözülmemiş yuva=$unsolved (kayıt sayısı=${entries.size})")
         return PendResult(words, unsolved)
     }
@@ -567,7 +585,7 @@ class GameController(apiKey: String, ctx: Context) {
         val bmp = prep(rawBmp)
         progress("Izgara aranıyor…")
         val board = parseBoard(bmp)
-        syncSignature(board)
+        syncSignature(bmp, board)
         captureClues(bmp, board)
 
         val filled = board.cellsOf(CellKind.FILLED)
@@ -632,7 +650,7 @@ class GameController(apiKey: String, ctx: Context) {
         val board = parseBoard(bmp)
         progress("Harfler okunuyor…")
 
-        syncSignature(board)
+        syncSignature(bmp, board)
         captureClues(bmp, board)
         lastAiError = ""
         tdkHits = 0

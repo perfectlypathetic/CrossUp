@@ -63,6 +63,21 @@ class ClueDb private constructor(ctx: Context) {
         const val MAX_DIST_SHORT = 26
         /** Yeni parmak izi ızgarası (DG x DG) ve uzunluğu. */
         private const val DG = 20
+
+        /** İki ipucu anahtarının aynı ipucuna ait olup olmadığını kontrol eder (metin veya 256-bit görsel parmak izi). */
+        fun sameKey(a: String, b: String): Boolean {
+            if (a == b) return true
+            if (a.startsWith("TXT:") || b.startsWith("TXT:")) return false
+            if (a.length < BITS + 2 || b.length < BITS + 2 || a[BITS] != '@' || b[BITS] != '@') return false
+            var diff = 0
+            for (i in 0 until BITS) {
+                if (a[i] != b[i]) {
+                    diff++
+                    if (diff > MAX_DIST) return false
+                }
+            }
+            return true
+        }
         private const val DLEN = DG * DG
         private const val SHIFT = 2
         private const val BIGD = 1e9
