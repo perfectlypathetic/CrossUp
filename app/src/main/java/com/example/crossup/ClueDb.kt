@@ -128,13 +128,14 @@ class ClueDb private constructor(ctx: Context) {
             else -> Integer.toHexString(k.hashCode()) + "@" + (aspectOf(k) ?: 0)
         }
 
-        /** Yazılı ipucu metninden normalize edilmiş veritabanı anahtarı üretir; anlamlı yazı yoksa null. */
+        /** Yazılı ipucu metninden normalize edilmiş veritabanı anahtarı üretir; anlamlı yazı (<3 harf) yoksa null. */
         fun textKey(text: String): String? {
             val norm = text.lowercase(java.util.Locale("tr", "TR"))
                 .replace(Regex("[^\\p{L}\\p{Nd}_]+"), " ")
                 .trim()
-            val alnumCount = norm.count { it.isLetterOrDigit() }
-            return if (alnumCount >= 3) "TXT:$norm" else null
+            // Rakam içeren resimli ipuçları (ör. sudoku "7 3 8...") metin anahtarı olmamalı.
+            val letterCount = norm.count { it.isLetter() }
+            return if (letterCount >= 3) "TXT:$norm" else null
         }
     }
 

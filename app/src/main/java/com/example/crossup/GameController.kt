@@ -194,6 +194,7 @@ class GameController(apiKey: String, ctx: Context) {
     // NOT: Aşağıdaki üç önbellek yuva konumuna değil, İPUCU GÖRÜNTÜSÜNÜN parmak izine göre tutulur.
     // Izgara okuması bir an şaşsa / yeni oyun başlasa bile aynı ipucu bir daha sorulmaz / okunmaz.
     private val candCache = ConcurrentHashMap<String, List<Candidate>>()
+    @Volatile private var candCacheDbSize = -1
     /** İpucu görüntüsünden okunan yazı (OCR). Sadece DOLU sonuçlar kalıcı tutulur. */
     private val ocrCache = ConcurrentHashMap<String, String>()
     /** OCR'ın yazı bulamadığı (resimli) ipuçları; sadece bu oyun için, yeni oyunda sıfırlanır. */
@@ -309,9 +310,10 @@ class GameController(apiKey: String, ctx: Context) {
             val newCells = filledNow.filter { it !in pf }
             GameLog.i("Score", "yeni dolan hücreler (${newCells.size}): ${newCells.joinToString(" ") { "(${it.r + 1},${it.c + 1})=${st.known[it] ?: '?'}" }}")
             if (newCells.isNotEmpty()) {
+                val myScoredOnScreen = scrMy != null && psm != null && scrMy > psm
                 val iPlayed = (oldPlan != null && oldPlan.placements.isNotEmpty() && rackNow != prevRack) ||
-                    (oppScoredZero && rackNow != prevRack && newCells.size <= 6)
-                GameLog.i("Score", "ben oynadım mı=$iPlayed (önceki plan yerleştirme=${oldPlan?.placements?.size ?: 0}, raf değişti=${rackNow != prevRack}, ekranRakipSıfırFark=$oppScoredZero)")
+                    ((oppScoredZero || myScoredOnScreen) && rackNow != prevRack && (newCells.size <= 6 || myScoredOnScreen))
+                GameLog.i("Score", "ben oynadım mı=$iPlayed (önceki plan yerleştirme=${oldPlan?.placements?.size ?: 0}, raf değişti=${rackNow != prevRack}, ekranRakipSıfırFark=$oppScoredZero, ekranBenArtış=$myScoredOnScreen)")
                 val mine = HashSet<CellPos>()
                 val mineLetters = ArrayList<Char>()
                 if (iPlayed) {
@@ -330,7 +332,7 @@ class GameController(apiKey: String, ctx: Context) {
                     // 1) Önce raftan eksilen (yeni rafta olmayan) harfleri eşle.
                     // 2) Rakip puan almadıysa (oppScoredZero) ya da 6 yeni hücrenin tamamı önceki raftan çıkıyorsa,
                     //    oyuncu oynayıp torbadan aynı harfi yeniden çekmiş olabilir: rackNow çıkarmadan da eşle.
-                    if ((mine.isNotEmpty() || oppScoredZero) && rackUnread == 0 && prevRack.isNotEmpty() && mine.size < 6) {
+                    if ((mine.isNotEmpty() || oppScoredZero || myScoredOnScreen) && rackUnread == 0 && prevRack.isNotEmpty() && mine.size < 6) {
                         val need = HashMap<Char, Int>()
                         for (ch in prevRack) need[ch] = (need[ch] ?: 0) + 1
                         for (ch in rackNow) {
@@ -1027,6 +1029,11 @@ class GameController(apiKey: String, ctx: Context) {
         GameLog.i("Game", "çözülecek yuva: ${todo.size}/${board.slots.size} (tamamen dolu: ${board.slots.size - todo.size})")
 
         // 1. aşama: bellek + telefondaki veritabanı + TDK (kotasız).
+        val dbSizeNow = db.size()
+        if (dbSizeNow != candCacheDbSize) {
+            candCache.clear()
+            candCacheDbSize = dbSizeNow
+        }
         val results = HashMap<WordSlot, List<Candidate>>()
         val pending = ArrayList<Pending>()
         for (s in todo) {
