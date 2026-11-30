@@ -109,6 +109,7 @@ class ReviewActivity : Activity() {
         rows.clear()
         list.removeAllViews()
         if (s == null) {
+            GameLog.i("Review", "onay ekranı açıldı: bekleyen bulmaca yok")
             headTv.text = "Onay bekleyen bir şey yok ✔"
             sumTv.text = "Tüm kelimeler işlendi."
             list.addView(headTv); list.addView(sumTv)
@@ -116,6 +117,7 @@ class ReviewActivity : Activity() {
             finishBtn.visibility = View.GONE
             return
         }
+        GameLog.i("Review", "onay ekranı yüklendi: bulmaca=${s.id} öğe=${s.items.size} (kelime=${s.items.count { it.word.isNotEmpty() }}, çözülmemiş=${s.items.count { it.word.isEmpty() }})")
         saveBtn.visibility = View.VISIBLE
         finishBtn.visibility = View.VISIBLE
         val idx = all.indexOfFirst { it.id == s.id } + 1
@@ -252,6 +254,8 @@ class ReviewActivity : Activity() {
 
     private fun saveClicked() {
         val r = applyEntries()
+        GameLog.i("Review", "kaydet tıklandı: kaydedilen=${r[0]} hatalı=${r[1]}" +
+            (if (errors.isNotEmpty()) " | hatalar=${errors.entries.joinToString("; ") { "${it.key}:${it.value}" }}" else ""))
         val msg = StringBuilder()
         msg.append("${r[0]} kelime kaydedildi.")
         if (r[1] > 0) msg.append(" ${r[1]} satırda hata var (kırmızı yazıya bak).")
@@ -292,6 +296,7 @@ class ReviewActivity : Activity() {
     }
 
     private fun closeClicked() {
+        GameLog.i("Review", "onay ekranı kapatıldı (taslaklar korundu)")
         persistTyped()
         finish()
     }

@@ -235,6 +235,7 @@ class MainActivity : Activity() {
     private fun startCaptureRequest() {
         val active = activeScreenFilters()
         if (active.isNotEmpty()) {
+            GameLog.w("Main", "yakalama başlatılamadı: aktif ekran filtreleri=${active.joinToString(", ")}")
             AlertDialog.Builder(this)
                 .setTitle("Ekran filtresi açık")
                 .setMessage(

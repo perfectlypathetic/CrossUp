@@ -205,6 +205,7 @@ class CaptureService : Service() {
             val on = !PendingStore.confirmEnabled(applicationContext)
             PendingStore.setConfirmEnabled(applicationContext, on)
             refreshConfirmUi()
+            GameLog.i("UI", "onay modu değişti → ${if (on) "AÇIK" else "KAPALI"}")
             status.text = if (on)
                 "Kelime onayı AÇIK: yeni kelimeler önce sana sorulur, sen onaylayınca kaydedilir."
             else
@@ -214,11 +215,13 @@ class CaptureService : Service() {
         btnShowNotes = btn("👁 Notlar: görünür") {
             markers.showNotes = !markers.showNotes
             btnShowNotes.text = if (markers.showNotes) "👁 Notlar: görünür" else "👁 Notlar: gizli"
+            GameLog.i("UI", "not görünürlüğü → ${if (markers.showNotes) "görünür" else "gizli"}")
             markers.invalidate()
         }
         btnUseNotes = btn("Analizde: açık") {
             controller.useNotes = !controller.useNotes
             btnUseNotes.text = if (controller.useNotes) "Analizde: açık" else "Analizde: kapalı"
+            GameLog.i("UI", "analizde not kullanımı → ${if (controller.useNotes) "açık" else "kapalı"}")
         }
         val extraRow1 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -647,9 +650,14 @@ class CaptureService : Service() {
     private fun clearWordNotes() {
         val b = noteBoard ?: return
         val slot = currentSlot() ?: return
+        var removed = 0
         for (p in slot.cells) {
-            if (b.kinds[p.r][p.c] == CellKind.EMPTY) controller.removeNoteOrSolved(p)
+            if (b.kinds[p.r][p.c] == CellKind.EMPTY) {
+                if (controller.notes.get(p) != null || controller.solvedNotes.get(p) != null) removed++
+                controller.removeNoteOrSolved(p)
+            }
         }
+        GameLog.i("Notes", "kelime notları silindi: ${if (slot.dir == Dir.ACROSS) "→" else "↓"}(${slot.clueCell.r + 1},${slot.clueCell.c + 1})×${slot.length} silinen=$removed")
         refreshNoteUi()
     }
 
@@ -789,6 +797,20 @@ class CaptureService : Service() {
         nm.createNotificationChannel(NotificationChannel("cap", "CrossUp", NotificationManager.IMPORTANCE_LOW))
         return Notification.Builder(this, "cap").setContentTitle("CrossUp asistanı çalışıyor")
             .setSmallIcon(android.R.drawable.ic_menu_view).build()
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        GameLog.w("Service", "uygulama son uygulamalardan kaydırıldı (onTaskRemoved) | ${GameLog.mem()}")
+        GameLog.flush()
+        super.onTaskRemoved(rootIntent)
+    }
+
+    override fun onTrimMemory(level: Int) {
+        if (level >= TRIM_MEMORY_RUNNING_LOW) {
+            GameLog.w("Service", "bellek uyarısı onTrimMemory level=$level | ${GameLog.mem()}")
+            GameLog.flush()
+        }
+        super.onTrimMemory(level)
     }
 
     override fun onDestroy() {

@@ -50,14 +50,14 @@ object GameLog {
     private const val DIR = "CrossUp"
     private const val MAX_BYTES = 60L * 1024 * 1024
     private const val LOG_NAME = "crossup_log.txt"   // tek ve sabit log dosyası
-    private const val MAX_SHOTS = 80
+    private const val MAX_SHOTS = 200
 
     private val exec = Executors.newSingleThreadExecutor { r ->
         Thread(r, "GameLogWriter").apply { isDaemon = true }
     }
 
     // ---- Sadece yazıcı iş parçacığında kullanılan durum ----
-    private val fmt = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
+    private val fmt = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US)
     private var ready = false
     private var sessionName = ""
     private var internalFile: File? = null
@@ -68,6 +68,7 @@ object GameLog {
     private var bytes = 0L
     private var capped = false
     private var shotsSaved = 0
+    private var unflushedLines = 0
     private val pre = ArrayList<String>()
 
     // ---- Her yerden okunabilen ----
@@ -106,10 +107,13 @@ object GameLog {
                 exec.execute { startSession(a) }
             } else {
                 exec.execute {
-                    try { internalOut?.flush(); internalOut?.close() } catch (ex: Throwable) { }
-                    try { dlOut?.flush(); dlOut?.close() } catch (ex: Throwable) { }
+                    if (ready) direct("I", "GameLog", "log kaydı kullanıcı tarafından kapatıldı")
+                    flushStreams()
+                    try { internalOut?.close() } catch (ex: Throwable) { }
+                    try { dlOut?.close() } catch (ex: Throwable) { }
                     internalOut = null; dlOut = null; dlUri = null
                     ready = false
+                    unflushedLines = 0
                     pre.clear()
                 }
             }
@@ -157,10 +161,10 @@ object GameLog {
         return "Log: $currentName (${currentBytes / 1024} KB)\nKonum: İndirilenler/$DIR (ekran görüntüleri de orada)"
     }
 
-    /** Bekleyen satırların yazılmasını (en fazla 1,5 sn) bekler. */
+    /** Bekleyen satırların yazılmasını ve akışların diske boşaltılmasını (en fazla 1,5 sn) bekler. */
     fun flush() {
         try {
-            exec.submit(Runnable { }).get(1500, TimeUnit.MILLISECONDS)
+            exec.submit(Runnable { flushStreams() }).get(1500, TimeUnit.MILLISECONDS)
         } catch (ex: Throwable) {
         }
     }
@@ -169,8 +173,9 @@ object GameLog {
 
     /** Ekran görüntüsünü İndirilenler/CrossUp klasörüne JPEG olarak kaydeder. Dosya adını döner. */
     fun saveShot(bmp: Bitmap, label: String): String {
-        if (!enabled) return ""
+        if (!enabled || bmp.isRecycled) return ""
         val a = app ?: return ""
+        val copy = runCatching { bmp.copy(bmp.config ?: Bitmap.Config.ARGB_8888, false) }.getOrNull() ?: return ""
         val n = shotSeq.incrementAndGet()
         val safe = label.filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '_' }.take(20)
         val name = "crossup_shot_${sessionStamp}_${n}_$safe.jpg"
@@ -186,14 +191,17 @@ object GameLog {
                         direct("W", "Shot", "ekran görüntüsü kaydedilemedi (MediaStore): $name")
                         return@execute
                     }
-                    a.contentResolver.openOutputStream(u)?.use { bmp.compress(Bitmap.CompressFormat.JPEG, 75, it) }
+                    a.contentResolver.openOutputStream(u)?.use { copy.compress(Bitmap.CompressFormat.JPEG, 75, it) }
                     shotsSaved++
-                    direct("I", "Shot", "ekran görüntüsü kaydedildi: İndirilenler/$DIR/$name (${bmp.width}x${bmp.height})")
+                    direct("I", "Shot", "ekran görüntüsü kaydedildi: İndirilenler/$DIR/$name (${copy.width}x${copy.height})")
                 } catch (ex: Throwable) {
                     direct("E", "Shot", "ekran görüntüsü hatası: ${ex.message}")
+                } finally {
+                    runCatching { copy.recycle() }
                 }
             }
         } catch (ex: Throwable) {
+            runCatching { copy.recycle() }
         }
         return name
     }
@@ -306,22 +314,34 @@ object GameLog {
                 if (enabled && pre.size < 3000) pre.add(line)
                 return
             }
-            append(line)
+            val urgent = level == "E" || level == "W" || tag == "===="
+            append(line, urgent)
         } catch (ex: Throwable) {
         }
     }
 
-    private fun append(line: String) {
+    private fun append(line: String, urgent: Boolean = false) {
         if (capped) return
         val b = line.toByteArray(Charsets.UTF_8)
         if (bytes + b.size > MAX_BYTES) {
             capped = true
             raw("!!! LOG SINIRI (60 MB) AŞILDI, yazma durduruldu. \"Eski logları sil\" tuşuna bas !!!\n".toByteArray(Charsets.UTF_8))
+            flushStreams()
             return
         }
         bytes += b.size
         currentBytes = bytes
         raw(b)
+        unflushedLines++
+        if (urgent || unflushedLines >= 12) {
+            flushStreams()
+            unflushedLines = 0
+        }
+    }
+
+    private fun flushStreams() {
+        try { internalOut?.flush() } catch (ex: Throwable) { }
+        try { dlOut?.flush() } catch (ex: Throwable) { }
     }
 
     private fun raw(b: ByteArray) {
@@ -335,7 +355,7 @@ object GameLog {
             sessionStamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
             sessionName = LOG_NAME
             currentName = sessionName
-            capped = false; shotsSaved = 0
+            capped = false; shotsSaved = 0; unflushedLines = 0
             dlErr = ""
             bytes = 0L; currentBytes = 0L
             var appended = false
@@ -373,9 +393,10 @@ object GameLog {
             }
 
             ready = true
-            append((if (appended) "\n\n" else "") + header(a))
-            for (l in pre) append(l)
+            append((if (appended) "\n\n" else "") + header(a), true)
+            for (l in pre) append(l, false)
             pre.clear()
+            flushStreams()
         } catch (ex: Throwable) {
         }
     }
@@ -395,7 +416,7 @@ object GameLog {
         sb.append("Bellek      : ").append(mem()).append("\n")
         sb.append("Uygulama içi: ").append(internalFile?.absolutePath ?: "YAZILAMADI").append("\n")
         sb.append("İndirilenler: ").append(if (dlOut != null) "İndirilenler/$DIR/$sessionName" else "YAZILAMADI ($dlErr)").append("\n")
-        sb.append("Saat biçimi : SS:DD:ss.mmm SEVİYE [iş parçacığı] ETİKET: mesaj  (D=ayrıntı I=bilgi W=uyarı E=hata)\n")
+        sb.append("Saat biçimi : AA-GG SS:DD:ss.mmm SEVİYE [iş parçacığı] ETİKET: mesaj  (D=ayrıntı I=bilgi W=uyarı E=hata)\n")
         sb.append("Not         : Tahta çizimlerinde satır/sütun 1'den başlar, ekranda gösterilen (satır,sütun) ile aynıdır.\n")
         sb.append("=====================================================\n")
         return sb.toString()
@@ -431,6 +452,7 @@ object GameLog {
 
     /** Paylaşılacak log dosyasının adresini bulur (yoksa İndirilenler'e kopyalar). Yazıcı iş parçacığında çalışır. */
     private fun pickExport(a: Context): Pair<Uri?, String> {
+        flushStreams()
         val dir = File(a.filesDir, "logs")
         val cur = internalFile
         val target: File = if (cur != null && cur.exists() && cur.length() > 0) {
@@ -443,6 +465,7 @@ object GameLog {
         val name = target.name
         val kb = target.length() / 1024
         direct("I", "GameLog", "paylaşım istendi: $name ($kb KB)")
+        flushStreams()
 
         if (target == internalFile && dlUri != null && dlOut != null) {
             return Pair(dlUri, "Log paylaşılıyor: $name ($kb KB)")
@@ -467,7 +490,7 @@ object GameLog {
         Thread.setDefaultUncaughtExceptionHandler { t, ex ->
             try {
                 log("E", "CRASH", "ÇÖKME! iş parçacığı=${t.name}", ex)
-                exec.submit(Runnable { }).get(2, TimeUnit.SECONDS)
+                exec.submit(Runnable { flushStreams() }).get(2, TimeUnit.SECONDS)
             } catch (x: Throwable) {
             }
             prev?.uncaughtException(t, ex)

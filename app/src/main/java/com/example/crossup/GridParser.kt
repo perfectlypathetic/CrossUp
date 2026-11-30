@@ -73,11 +73,17 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
         return g
     }
 
+    private var lastBoundDiag = ""
+
     private fun findGridBounds(src: PixelSource, minG: Int): GridBounds? {
         val gap = (src.width * 0.35).toInt()
         var y = 0
+        var maxG3 = 0
+        var lastReject = ""
         while (y < src.height) {
-            if (greenCount3(src, y) <= minG) { y++; continue }
+            val g0 = greenCount3(src, y)
+            if (g0 > maxG3) maxG3 = g0
+            if (g0 <= minG) { y++; continue }
             if (y + 6 < src.height && greenCount3(src, y + 6) <= minG) { y++; continue }
 
             val top = y
@@ -118,10 +124,12 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
                     GameLog.i(GP, "ızgara sınırları: üst=$top sol=$left sağ=$right (beklenen sağ=$expectedRight, yeşilden bulunan sağ=${maxX + 1}) alt=$bottom hücre=${GameLog.f(cw)}px satır=$rows sütun=${cfg.cols}")
                     return GridBounds(top, left, right, bottom, cw, rows)
                 }
-                GameLog.d(GP, "aday ızgara reddedildi: üst=$top alt=$bottom cw=${GameLog.f(cw)} rows=$rows")
+                lastReject = "üst=$top alt=$bottom sol=$left sağ=$right cw=${GameLog.f(cw)} rows=$rows"
+                GameLog.d(GP, "aday ızgara reddedildi: $lastReject")
             }
             y = maxOf(y + 1, lastGreen + 4)
         }
+        lastBoundDiag = "minG=$minG maxYeşilSatır=$maxG3" + (if (lastReject.isNotEmpty()) " sonRed=$lastReject" else "")
         return null
     }
 
@@ -131,7 +139,7 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
         // Önce üst satırda %30 yeşil ara; çok resimli üst satırlar için %15'e düş.
         val bounds = findGridBounds(src, src.width / 10) ?: findGridBounds(src, src.width / 20)
         if (bounds == null) {
-            GameLog.w(GP, "Izgara YOK: ekranda geçerli ızgara bulunamadı (ekran ${src.width}x${src.height})")
+            GameLog.w(GP, "Izgara YOK: ekranda geçerli ızgara bulunamadı (ekran ${src.width}x${src.height} | $lastBoundDiag)")
             return null
         }
         val (top, left, _, _, cw, rows) = bounds
@@ -154,13 +162,14 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
         // 3b) Ortadaki resimli ipucu hücrelerini (FILLED sanılanları) CLUE yap.
         //     Ölçüt: yanında/altında boyutu uygun bir ok üçgeni var, ok açık bir hücreye bakıyor,
         //     ve (üçgen gibi sivriliyor VEYA kenar halkası resimli). Turuncu taslak harf karoları asla CLUE olmaz.
+        var orangeSkipped = 0
         for (r in 0 until rows) for (c in 0 until cfg.cols) {
             if (kinds[r][c] != CellKind.FILLED) continue
             val rc = rects[r][c]
             val h = rc.y1 - rc.y0
             val w = rc.x1 - rc.x0
             val busy = ringIsBusy(src, rc)
-            if (!busy && isOrangeTile(src, rc)) continue
+            if (!busy && isOrangeTile(src, rc)) { orangeSkipped++; continue }
 
             val rightOpen = c + 1 < cfg.cols && kinds[r][c + 1] != CellKind.CLUE
             val downOpen = r + 1 < rows && kinds[r + 1][c] != CellKind.CLUE
@@ -208,8 +217,14 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
                 if (cells.isNotEmpty()) slots.add(WordSlot(Dir.DOWN, CellPos(r, c), downRect, cells))
             }
         }
+        var clueCnt = 0; var emptyCnt = 0; var filledCnt = 0
+        for (r in 0 until rows) for (c in 0 until cfg.cols) when (kinds[r][c]) {
+            CellKind.CLUE -> clueCnt++
+            CellKind.EMPTY -> emptyCnt++
+            CellKind.FILLED -> filledCnt++
+        }
         val pb = ParsedBoard(rows, cfg.cols, kinds, rects, slots)
-        GameLog.i(GP, "Izgara okundu: $rows satır x ${cfg.cols} sütun, ${slots.size} yuva\n" + pb.dump() + "\n" + pb.describeSlots())
+        GameLog.i(GP, "Izgara okundu: $rows satır x ${cfg.cols} sütun, ${slots.size} yuva (ipucu=$clueCnt boş=$emptyCnt dolu=$filledCnt turuncuAtlanan=$orangeSkipped)\n" + pb.dump() + "\n" + pb.describeSlots())
         return pb
     }
 

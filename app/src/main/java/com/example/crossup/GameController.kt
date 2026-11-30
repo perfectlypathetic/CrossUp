@@ -147,21 +147,27 @@ class GameController(apiKey: String, ctx: Context) {
         notes.put(p, ch)
         solvedNotes.remove(p)
         dismissedSolved.remove(p)
+        GameLog.d("Notes", "not yazıldı: $ch→(${p.r + 1},${p.c + 1}) toplamNot=${notes.size}")
     }
 
     fun removeNoteOrSolved(p: CellPos) {
+        val oldNote = notes.get(p)
         notes.remove(p)
         val ch = solvedNotes.get(p)
         if (ch != null) {
             dismissedSolved[p] = ch
             solvedNotes.remove(p)
         }
+        GameLog.d("Notes", "not/çözüm silindi @(${p.r + 1},${p.c + 1}): not=${oldNote ?: "-"} çözüm=${ch ?: "-"} (reddedilen=${dismissedSolved.size})")
     }
 
     fun clearAllNotes() {
+        val n = notes.size
+        val s = solvedNotes.size
         notes.clear()
         for ((p, ch) in solvedNotes.snapshot()) dismissedSolved[p] = ch
         solvedNotes.clear()
+        GameLog.i("Notes", "tüm notlar temizlendi: silinenNot=$n reddedilenÇözüm=$s")
     }
 
     private fun pruneDismissed(board: ParsedBoard) {
@@ -294,8 +300,12 @@ class GameController(apiKey: String, ctx: Context) {
             if (scrOpp != null) oppScore = scrOpp
         }
         if (pf != null) {
+            val missingCells = pf.filter { it !in filledNow }
+            if (missingCells.isNotEmpty()) {
+                GameLog.w("Score", "önceki analizde dolu olup şimdi BOŞ görünen hücreler (${missingCells.size}): ${missingCells.joinToString(" ") { "(${it.r + 1},${it.c + 1})" }}")
+            }
             val newCells = filledNow.filter { it !in pf }
-            GameLog.i("Score", "yeni dolan hücreler (${newCells.size}): ${newCells.joinToString(" ") { "(${it.r + 1},${it.c + 1})" }}")
+            GameLog.i("Score", "yeni dolan hücreler (${newCells.size}): ${newCells.joinToString(" ") { "(${it.r + 1},${it.c + 1})=${st.known[it] ?: '?'}" }}")
             if (newCells.isNotEmpty()) {
                 val iPlayed = (oldPlan != null && oldPlan.placements.isNotEmpty() && rackNow != prevRack) ||
                     (oppScoredZero && rackNow != prevRack && newCells.size <= 6)
@@ -377,7 +387,7 @@ class GameController(apiKey: String, ctx: Context) {
                 }
                 val opp = HashSet<CellPos>()
                 for (c in newCells) if (c !in mine) opp.add(c)
-                GameLog.i("Score", "hücre sahipliği: benim=[${mine.joinToString(" ") { "(${it.r + 1},${it.c + 1})" }}] rakibin=[${opp.joinToString(" ") { "(${it.r + 1},${it.c + 1})" }}]")
+                GameLog.i("Score", "hücre sahipliği: benim=[${mine.joinToString(" ") { "(${it.r + 1},${it.c + 1})=${st.known[it] ?: '?'}" }}] rakibin=[${opp.joinToString(" ") { "(${it.r + 1},${it.c + 1})=${st.known[it] ?: '?'}" }}]")
                 // PUANLAMA: koyulan her harf +1; bir kelimeyi bitiren hamlede o kelimedeki
                 // harfler +2'şer (birden fazla kelimeyi bitiren harf her kelime için ayrı puan alır);
                 // tek turda 6 harf koyana +BONUS_6_LETTERS (=6).
@@ -395,7 +405,8 @@ class GameController(apiKey: String, ctx: Context) {
                     }
                     if (complete && (mineInSlot > 0 || oppInSlot > 0)) {
                         if (oppInSlot > 0) finOppCount += oppInSlot else finMineCount += mineInSlot
-                        GameLog.i("Score", "yuva TAMAMLANDI ${slot.dir} ipucu(${slot.clueCell.r + 1},${slot.clueCell.c + 1}) uzunluk=${slot.length} → ${if (oppInSlot > 0) "rakip" else "ben"} bitirdi (bitiren harflerin her biri +$FINISH_LETTER_POINTS)")
+                        val w = slot.cells.map { st.known[it] ?: '?' }.joinToString("")
+                        GameLog.i("Score", "yuva TAMAMLANDI ${slotName(slot)} kelime=\"$w\" → ${if (oppInSlot > 0) "rakip" else "ben"} bitirdi (yeni=${if (oppInSlot > 0) oppInSlot else mineInSlot} harf x +$FINISH_LETTER_POINTS)")
                     }
                 }
                 var dMine = mine.size + finMineCount * (FINISH_LETTER_POINTS - 1)
@@ -411,6 +422,9 @@ class GameController(apiKey: String, ctx: Context) {
                 if (scrOpp != null && ((pso != null && scrOpp > pso) || (opp.isNotEmpty() && scrOpp >= (pso ?: 0) && scrOpp < oppScore)) && scrOpp != oppScore) {
                     GameLog.i("Score", "rakip skoru ekran skoruyla eşitlendi: tahmin=$oppScore → ekran=$scrOpp")
                     oppScore = scrOpp
+                }
+                if ((scrMy != null && scrMy != myScore) || (scrOpp != null && scrOpp != oppScore)) {
+                    GameLog.d("Score", "ekran skoru eşitlenmedi: benim(tahmin=$myScore,ekran=${scrMy ?: "?"}) rakip(tahmin=$oppScore,ekran=${scrOpp ?: "?"})")
                 }
                 msg = "son hamleler: ben +$dMine, rakip +$dOpp"
                 GameLog.i("Score", "SKOR GÜNCELLENDİ: ben +$dMine (harf=${mine.size}, bitiren harf=$finMineCount), rakip +$dOpp (harf=${opp.size}, bitiren harf=$finOppCount) → ben=$myScore rakip=$oppScore | rakibin son turda koyduğu harf=${opp.size}")
@@ -539,7 +553,11 @@ class GameController(apiKey: String, ctx: Context) {
             val denom = maxOf(1, maxOf(keys.size, lastSlotKeys.size))
             val overlap = keys.intersect(lastSlotKeys).size.toDouble() / denom
             val newGame = cluesChanged || (signature.isNotEmpty() && overlap < 0.5)
-            GameLog.i("Game", "ızgara imzası değişti: yuva=${keys.size} önceki yuva=${lastSlotKeys.size} örtüşme=${GameLog.f(overlap)} ipucu(aynı=$clueSame,farklı=$clueDiff) → ${if (signature.isEmpty()) "ilk okuma" else if (newGame) "YENİ OYUN algılandı: skor/tur/rakip eli sıfırlandı" else "aynı oyun (okuma farkı), harf önbelleği temizlendi"}")
+            val addedSlots = if (lastSlotKeys.isEmpty()) emptySet() else keys - lastSlotKeys
+            val removedSlots = if (lastSlotKeys.isEmpty()) emptySet() else lastSlotKeys - keys
+            GameLog.i("Game", "ızgara imzası değişti: yuva=${keys.size} önceki yuva=${lastSlotKeys.size} örtüşme=${GameLog.f(overlap)} ipucu(aynı=$clueSame,farklı=$clueDiff) → ${if (signature.isEmpty()) "ilk okuma" else if (newGame) "YENİ OYUN algılandı: skor/tur/rakip eli sıfırlandı" else "aynı oyun (okuma farkı), harf önbelleği temizlendi"}" +
+                (if (addedSlots.isNotEmpty()) "\n  eklenen yuvalar: ${addedSlots.joinToString(" ")}" else "") +
+                (if (removedSlots.isNotEmpty()) "\n  çıkan yuvalar: ${removedSlots.joinToString(" ")}" else ""))
             // Harfler konuma bağlı olduğu için yeni düzende sıfırlanır. İpucu önbellekleri
             // (görüntüye bağlı) silinmez; sadece "yazı yok" listesi temizlenir.
             signature = sig; lastSlotKeys = keys
@@ -560,6 +578,7 @@ class GameController(apiKey: String, ctx: Context) {
 
     /** Oyun başındaki (silikleşmemiş) ipucu görüntülerini ve parmak izlerini yuva bazında bir kez saklar. */
     private fun captureClues(bmp: Bitmap, board: ParsedBoard) {
+        var added = 0
         for (s in board.slots) {
             val sk = slotKey(s)
             if (sk in gameClues) continue
@@ -567,8 +586,10 @@ class GameController(apiKey: String, ctx: Context) {
             val ck = db.key(clue)
             if (ck != "BLANK" && ck.length >= 258 && ck[256] == '@') {
                 gameClues[sk] = ck to clue
+                added++
             }
         }
+        if (added > 0) GameLog.d("Clue", "ipucu görüntüsü yakalandı: +$added (toplam=${gameClues.size}/${board.slots.size})")
     }
 
     /** Yuva için oyun başında yakalanan orijinal ipucunu döndürür; yoksa güncel görüntüden okur. */
@@ -874,12 +895,16 @@ class GameController(apiKey: String, ctx: Context) {
 
         val st = GameState(board)
         val filled = board.cellsOf(CellKind.FILLED)
+        val cachedHit = filled.filter { it in letterCache }
         val need = filled.filter { it !in letterCache }
         val effectiveAsk = if (LetterDb.get(appCtx).isComplete()) null else ask
         val reading = letters.read(bmp, board, need, effectiveAsk, includeRack = true, relaxBoard = true)
         for (p in need) reading.letters[p]?.let { letterCache[p] = it }
         relaxedCells.addAll(letters.lastRelaxed)
         for (p in filled) letterCache[p]?.let { st.known[p] = it }
+        val newlyReadTxt = if (need.isEmpty()) "yok" else need.joinToString(" ") { "(${it.r + 1},${it.c + 1})=${reading.letters[it] ?: '?'}" }
+        val relaxedTxt = if (relaxedCells.isEmpty()) "yok" else relaxedCells.sortedWith(compareBy({ it.r }, { it.c })).joinToString(" ") { "(${it.r + 1},${it.c + 1})=${st.known[it] ?: '?'}" }
+        GameLog.i("Game", "harf kaynağı: önbellekten=${cachedHit.size} yeniOkunan=${need.size} [$newlyReadTxt] | gevşek=$relaxedTxt")
         GameLog.i("Game", "tahta (okunan harflerle):\n" + board.dump(st.known))
 
         // Raf tamamen okunamadıysa plan yapılamaz. Bir kısmı okunduysa kalan harflerle devam edilir.
@@ -925,19 +950,26 @@ class GameController(apiKey: String, ctx: Context) {
             runCatching { recordPending(bmp, board, st.known) }
                 .onFailure { GameLog.e("Pending", "onay listesi yazılamadı (analiz sürüyor)", it) }
         } else {
+            val beforeLearn = db.size()
+            var autoSkippedDict = 0
             for (s in board.slots) {
                 // Gevşek eşleşmeyle okunmuş (emin olunmayan) harf içeren yuvalardan öğrenme.
                 if (s.cells.all { it in st.known && it !in relaxedCells }) {
                     val word = s.cells.map { st.known[it]!! }.joinToString("")
                     if (s.length >= 3 && tdk.ready && !tdk.isWord(word)) {
+                        autoSkippedDict++
                         GameLog.w("AutoLearn", "yuva ${slotName(s)} sözlükte yok, kaydedilmedi: \"$word\"")
                         continue
                     }
                     val (ck, clue) = clueFor(bmp, s)
                     val resolved = resolveClueKey(ck, clue)
-                    GameLog.d("AutoLearn", "yuva ${slotName(s)} tamamen dolu → kaydedilecek: \"$word\" ipucu=${ClueDb.shortId(resolved)}")
+                    GameLog.d("AutoLearn", "yuva ${slotName(s)} tamamen dolu → kontrol/kayıt: \"$word\" ipucu=${ClueDb.shortId(resolved)}")
                     db.put(resolved, word)
                 }
+            }
+            val addedLearn = db.size() - beforeLearn
+            if (addedLearn > 0 || autoSkippedDict > 0) {
+                GameLog.i("AutoLearn", "otomatik öğrenme özeti: +$addedLearn yeni kelime, sözlük dışı atlanan=$autoSkippedDict (toplam=${db.size()})")
             }
         }
 
@@ -1016,6 +1048,9 @@ class GameController(apiKey: String, ctx: Context) {
         }
         val oppFresh = minOf(6 - oppHeld, pool)                    // rakibin sırası gelince çekeceği yeni harf
         GameLog.i("Game", "torba/rakip eli tahmini: boşHücre=$emptyCount benimTaş=$myTiles (okunamayan=$rackUnread) kalan(rakipEli+torba)=$rest geçmişBilinir=$histKnown tahminiElde=$heldEst → rakipElinde=$oppHeld torba=$pool rakipYeniÇeker=$oppFresh")
+        if (emptyCount < ENDGAME_EMPTY_LIMIT && !turns.endgame) {
+            GameLog.i("Game", "not: boş hücre ($emptyCount) < $ENDGAME_EMPTY_LIMIT ama TurnTracker başlatılmamış (sezgisel mod)")
+        }
 
         val oppMovesAfter = if ((histKnown || myTiles < 6) && oppHeld == 0 && pool == 0) 0 else 1
         val ctx = if (turns.endgame)
@@ -1041,6 +1076,15 @@ class GameController(apiKey: String, ctx: Context) {
             if (dismissedSolved[p] == ch) continue
             solvedNotes.put(p, ch)
         }
+        if (solvedNotes.size > 0 || dismissedSolved.isNotEmpty()) {
+            val snTxt = solvedNotes.snapshot().entries.sortedWith(compareBy({ it.key.r }, { it.key.c }))
+                .joinToString(" ") { "${it.value}→(${it.key.r + 1},${it.key.c + 1})" }
+            val disTxt = dismissedSolved.entries.sortedWith(compareBy({ it.key.r }, { it.key.c }))
+                .joinToString(" ") { "${it.value}@(${it.key.r + 1},${it.key.c + 1})" }
+            GameLog.i("Game", "tahmin notları: yeşil=[${snTxt.ifEmpty { "yok" }}] reddedilen=[${disTxt.ifEmpty { "yok" }}]")
+        }
+        GameLog.i("Game", "planlı tahta görünümü (*=hamle, n=kullanıcı notu, ~=yeşil tahmin, !=bilgisiz):\n" +
+            dumpPlanBoard(board, st.known, plan, notes.snapshot(), solvedNotes.snapshot()))
 
         val solved = board.slots.count { st.emptyIn(it) == 0 || !st.cands[it].isNullOrEmpty() }
 
@@ -1088,6 +1132,38 @@ class GameController(apiKey: String, ctx: Context) {
         return Analysis(board, reading.rack, plan, note, solved, board.slots.size, noteWarn)
     }
 
+    private fun dumpPlanBoard(
+        board: ParsedBoard,
+        known: Map<CellPos, Char>,
+        plan: Plan,
+        userNotes: Map<CellPos, Char>,
+        solved: Map<CellPos, Char>
+    ): String {
+        val planned = plan.placements.associate { it.cell to it.letter }
+        val unk = plan.unknownCells.toSet()
+        val sb = StringBuilder()
+        sb.append("    ")
+        for (c in 0 until board.cols) sb.append(" ").append(c + 1).append(" ")
+        for (r in 0 until board.rows) {
+            sb.append("\n").append("r${r + 1}".padEnd(4))
+            for (c in 0 until board.cols) {
+                val p = CellPos(r, c)
+                when (board.kinds[r][c]) {
+                    CellKind.CLUE -> sb.append("[#]")
+                    CellKind.FILLED -> sb.append(" ").append(known[p] ?: '?').append(" ")
+                    CellKind.EMPTY -> when {
+                        p in planned -> sb.append("*").append(planned[p]).append(" ")
+                        p in userNotes -> sb.append("n").append(userNotes[p]).append(" ")
+                        p in solved -> sb.append("~").append(solved[p]).append(" ")
+                        p in unk -> sb.append(" ! ")
+                        else -> sb.append(" . ")
+                    }
+                }
+            }
+        }
+        return sb.toString()
+    }
+
     /**
      * AI'sız çözüm: 1) bellek  2) telefondaki veritabanı  3) TDK sözlüğü.
      * Liste dönerse yuva çözülmüştür (boş olabilir). null dönerse AI'a sorulmalıdır.
@@ -1100,7 +1176,8 @@ class GameController(apiKey: String, ctx: Context) {
         // 1) Bellek: kayıtlı adaylar, tahtadaki yeni harflere göre elenir.
         candCache[key]?.let { c ->
             val f = c.filter { fits(it.word) }
-            GameLog.d("Clue", "${slotName(s)} desen=$pattern ipucu=${ClueDb.shortId(ckey)}: bellekte ${c.size} aday, desene uyan ${f.size}${if (key in asked) " (AI sorulmuş)" else ""}")
+            val ocrTxt = ocrCache[ckey]?.take(50) ?: if (ckey in ocrEmpty) "<resim/boş>" else "<okunmadı>"
+            GameLog.d("Clue", "${slotName(s)} desen=$pattern ipucu=${ClueDb.shortId(ckey)} OCR=\"$ocrTxt\": bellekte ${c.size} aday, desene uyan ${f.size} [${f.take(5).joinToString(",") { it.word }}]${if (key in asked) " (AI sorulmuş)" else ""}")
             if (f.isNotEmpty() || key in asked) return f   // AI zaten sorulduysa bir daha sorma
         }
 
@@ -1112,7 +1189,8 @@ class GameController(apiKey: String, ctx: Context) {
         val txtHit = if (txtKey != null) filterDb(db.get(txtKey, s.length)) else emptyList()
         val hit = txtHit.ifEmpty { filterDb(db.get(ckey, s.length)) }
         val logKey = txtKey ?: ckey
-        GameLog.d("Clue", "${slotName(s)} desen=$pattern ipucu=${ClueDb.shortId(logKey)}: veritabanı → ${if (hit.isEmpty()) "bulunamadı" else hit.joinToString(",")}")
+        val hitSrc = if (txtHit.isNotEmpty()) "metin" else if (hit.isNotEmpty()) "görsel" else "yok"
+        GameLog.d("Clue", "${slotName(s)} desen=$pattern ipucu=${ClueDb.shortId(logKey)} OCR=\"${text.take(50)}\": veritabanı($hitSrc) → ${if (hit.isEmpty()) "bulunamadı" else hit.joinToString(",")}")
         if (hit.isNotEmpty()) {
             if (DEBUG_TDK) tdkDebug.add("${s.length}h → kayıtlı veritabanından: ${hit.take(3).joinToString(",")}")
             val dbCands = hit.map { Candidate(it, 1.0, fromDb = true) }

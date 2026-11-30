@@ -257,6 +257,7 @@ class TdkMatcher(ctx: Context) {
                         val sub = crop.crop(Rect(0, (yMin - 4).coerceAtLeast(0), crop.width, (yMax + 5).coerceAtMost(crop.height)))
                         val hc = toBlackOnWhite(sub, 115, 200)
                         val extra = ocrLines(hc)
+                        GameLog.d(TAG, "ek alt satır OCR (y=$yMin..$yMax, mürekkep=$inkTot): ${extra.size} satır [${extra.joinToString(",") { it.text }}]")
                         for ((idx, el) in extra.withIndex()) {
                             lines.add(ClueLine(el.text, lastBotBig + 10 + idx * 40, lastBotBig + 40 + idx * 40, el.left, el.fill))
                         }
@@ -320,27 +321,34 @@ class TdkMatcher(ctx: Context) {
             val rTxt = ocrScoreBox(Rect(rx0, y0, rx1, y1))
             var my = Regex("\\d+").findAll(lTxt).lastOrNull()?.value?.toIntOrNull()
             var opp = Regex("^[^\\p{L}\\d]*(\\d+)").find(rTxt)?.groupValues?.get(1)?.toIntOrNull()
+            var myFallback = ""
+            var oppFallback = ""
             if (my == null) {
                 val lxNum0 = (mid - cw * 1.40).toInt().coerceIn(lx0, lx1 - 8)
                 val numRect = Rect(lxNum0, y0, lx1, y1)
                 val t = ocrScoreBox(numRect)
                 val norm = if (t.equals("O", ignoreCase = true)) "0" else t
+                val zeroGlyph = t.isEmpty() && isZeroGlyph(bmp.crop(numRect))
                 my = Regex("\\d+").findAll(norm).lastOrNull()?.value?.toIntOrNull()
-                    ?: if (t.isEmpty() && isZeroGlyph(bmp.crop(numRect))) 0 else null
+                    ?: if (zeroGlyph) 0 else null
+                myFallback = " [solYedek=\"$t\" sıfırGlif=$zeroGlyph]"
             }
             if (opp == null) {
                 val rxNum1 = (mid + cw * 1.40).toInt().coerceIn(rx0 + 8, rx1)
                 val numRect = Rect(rx0, y0, rxNum1, y1)
                 val t = ocrScoreBox(numRect)
                 val norm = if (t.equals("O", ignoreCase = true)) "0" else t
+                val zeroGlyph = t.isEmpty() && isZeroGlyph(bmp.crop(numRect))
                 opp = Regex("^[^\\p{L}\\d]*(\\d+)").find(norm)?.groupValues?.get(1)?.toIntOrNull()
-                    ?: if (t.isEmpty() && isZeroGlyph(bmp.crop(numRect))) 0 else null
+                    ?: if (zeroGlyph) 0 else null
+                oppFallback = " [sağYedek=\"$t\" sıfırGlif=$zeroGlyph]"
             }
-            GameLog.d(TAG, "ekran skoru OCR: sol=\"$lTxt\"→${my ?: "?"} sağ=\"$rTxt\"→${opp ?: "?"}")
+            GameLog.d(TAG, "ekran skoru OCR: sol=\"$lTxt\"→${my ?: "?"}$myFallback sağ=\"$rTxt\"→${opp ?: "?"}$oppFallback")
             my to opp
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            GameLog.w(TAG, "ekran skoru OCR hatası: ${e.message ?: e.javaClass.simpleName}")
             null to null
         }
     }
@@ -482,26 +490,30 @@ class TdkMatcher(ctx: Context) {
         if (q.isEmpty()) { lastReason = "anahtar kelime yok"; return null }
 
         val hits = db.search(length, pattern, q)
-        if (hits.isEmpty()) { lastReason = "sözlükte eşleşme yok"; return null }
+        if (hits.isEmpty()) {
+            GameLog.d(TAG, "TDK arama: kökler=$q uzunluk=$length desen=$pattern → 0 sonuç")
+            lastReason = "sözlükte eşleşme yok"
+            return null
+        }
         GameLog.d(TAG, "TDK arama: kökler=$q uzunluk=$length desen=$pattern → ${hits.size} sonuç, ilk 5: " + hits.take(5).joinToString(", ") { it.word + "=" + GameLog.f(it.score) })
 
         val top = hits[0].score
         val minTop = if (length <= 2) MIN_TOP_SHORT else MIN_TOP
         if (top < minTop) {
             lastReason = "düşük güven (" + String.format("%.1f", top) + ") en iyi: " + hits.first().word
-            Log.d(TAG, "düşük güven: \"" + clueText + "\" -> " + hits.first().word)
+            GameLog.d(TAG, "TDK düşük güven: \"$clueText\" → ${hits.first().word} (${GameLog.f(top)} < $minTop)")
             return null
         }
         val tied = hits.count { it.score >= top * 0.9 }
         if (tied > MAX_TIED) {
             lastReason = "belirsiz ($tied eşit aday)"
-            Log.d(TAG, "belirsiz ($tied eşit aday): \"" + clueText + "\"")
+            GameLog.d(TAG, "TDK belirsiz ($tied eşit aday): \"$clueText\"")
             return null
         }
 
         val keep = hits.filter { it.score >= top * KEEP_RATIO }.take(MAX_CANDS)
         lastReason = "ÇÖZÜLDÜ: " + keep.take(3).joinToString(",") { it.word }
-        Log.d(TAG, "\"" + clueText + "\" -> " + keep.joinToString { it.word + "(" + String.format("%.1f", it.score) + ")" })
+        GameLog.d(TAG, "TDK çözüldü: \"$clueText\" -> " + keep.joinToString { it.word + "(" + GameLog.f(it.score) + ")" })
         return keep.map {
             val r = it.score / top
             Candidate(it.word, (r * r).coerceAtLeast(0.05))

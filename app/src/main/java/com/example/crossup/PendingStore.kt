@@ -182,6 +182,7 @@ class PendingStore private constructor(ctx: Context) {
         File(dir, it.clueFile).delete()
         s.items.remove(it)
         if (dismiss) s.dismissed.add(itemId)
+        GameLog.d(TAG, "öğe çıkarıldı: bulmaca=$sessionId yuva=$itemId atıldı=$dismiss kalan=${s.items.size}")
         if (s.items.isEmpty()) removeSession(s) else save()
     }
 
@@ -189,6 +190,7 @@ class PendingStore private constructor(ctx: Context) {
     @Synchronized
     fun finishSession(sessionId: String) {
         val s = sessions.firstOrNull { it.id == sessionId } ?: return
+        GameLog.i(TAG, "bulmaca oturumu kapatılıyor: $sessionId (kalan=${s.items.size})")
         removeSession(s)
     }
 

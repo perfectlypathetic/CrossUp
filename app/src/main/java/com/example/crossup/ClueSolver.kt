@@ -96,7 +96,7 @@ class GeminiClueSolver(
         )
 
         val json = GeminiHttp.askParts(apiKey, models, parts, 400 + 150 * qs.size, readTimeoutMs = 60_000)
-        GameLog.d("ClueSolver", "ham AI cevabı: ${json.take(600)}")
+        GameLog.d("ClueSolver", "ham AI cevabı: ${json.take(4000)}")
 
         // Model bazen diziyi bir nesnenin içine koyar: {"results":[...]}
         val arr: JSONArray = if (json.trimStart().startsWith("{")) {
@@ -113,14 +113,17 @@ class GeminiClueSolver(
             if (idx !in qs.indices) continue
             val cArr = obj.optJSONArray("c") ?: obj.optJSONArray("candidates") ?: JSONArray()
             val list = ArrayList<Candidate>()
+            val badLen = ArrayList<String>()
             for (j in 0 until cArr.length()) {
                 val c = cArr.optJSONObject(j) ?: continue
                 val w = c.optString("word").trim().uppercase(TR)
-                if (w.length != qs[idx].length) continue
+                if (w.length != qs[idx].length) { if (w.isNotEmpty()) badLen.add("$w(${w.length})"); continue }
                 if (list.any { it.word == w }) continue
                 list.add(Candidate(w, c.optDouble("p", 0.1).coerceAtLeast(0.01)))
             }
             res[idx] = list
+            GameLog.d("ClueSolver", "ipucu #${idx + 1} (${qs[idx].length}h,${qs[idx].pattern}) → ${list.joinToString(",") { "${it.word}(${GameLog.f(it.weight)})" }}" +
+                (if (badLen.isNotEmpty()) " [yanlış uzunluk atlandı: ${badLen.joinToString(",")}]" else ""))
         }
         return res.toList()
     }

@@ -166,10 +166,13 @@ class LetterReader(ctx: Context) {
         for (item in items) {
             val ch = item.ch ?: continue
             if (ch !in "OUIGCSÖÜİĞ") continue
-            val fixed = runCatching { LetterFp.fixDiacritic(ch, LetterFp.marks(item.wide)) }.getOrDefault(ch)
+            val m = runCatching { LetterFp.marks(item.wide) }.getOrNull() ?: continue
+            val fixed = runCatching { LetterFp.fixDiacritic(ch, m) }.getOrDefault(ch)
             if (fixed != ch) {
-                GameLog.i(T, "nokta/çengel düzeltmesi ${lab(item)}: $ch → $fixed")
+                GameLog.i(T, "nokta/çengel düzeltmesi ${lab(item)}: $ch → $fixed (üst=${m.above},alt=${m.below},boşlukÜst=${m.roomAbove})")
                 item.ch = fixed
+            } else if (m.above > 0 || m.below > 0) {
+                GameLog.d(T, "nokta/çengel kontrolü ${lab(item)}: $ch korundu (üst=${m.above},alt=${m.below},boşlukÜst=${m.roomAbove})")
             }
         }
         for (item in items) if (item.ch == null) {
@@ -179,7 +182,9 @@ class LetterReader(ctx: Context) {
         lastUnresolved = items.count { it.ch == null } + rackMissing
         lastUnresolvedRack = items.count { it.rackIdx >= 0 && it.ch == null } + rackMissing
         lastUnresolvedBoard = items.count { it.rackIdx < 0 && it.ch == null }
-        GameLog.i(T, "okuma özeti: raf=${items.filter { it.rackIdx >= 0 && it.ch != null }.sortedBy { it.rackIdx }.joinToString("") { it.ch.toString() }} rafOkunamayan=$lastUnresolvedRack tahtaOkunamayan=$lastUnresolvedBoard gevşekOkunan=${relaxedNow.size} toplamÇözülemeyen=$lastUnresolved şablonSayısı=${db.size()}")
+        val rackDetail = items.filter { it.rackIdx >= 0 }.sortedBy { it.rackIdx }
+            .joinToString(" ") { "#${it.rackIdx + 1}:${it.ch ?: '?'}(${db.explain(it.fp).substringBefore(' ')})" }
+        GameLog.i(T, "okuma özeti: raf=${items.filter { it.rackIdx >= 0 && it.ch != null }.sortedBy { it.rackIdx }.joinToString("") { it.ch.toString() }} [$rackDetail] rafOkunamayan=$lastUnresolvedRack tahtaOkunamayan=$lastUnresolvedBoard gevşekOkunan=${relaxedNow.size} toplamÇözülemeyen=$lastUnresolved şablonSayısı=${db.size()}")
 
         val rack = items.filter { it.rackIdx >= 0 && it.ch != null }
             .sortedBy { it.rackIdx }.map { it.ch!! }

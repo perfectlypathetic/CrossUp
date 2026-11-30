@@ -78,11 +78,13 @@ object GeminiHttp {
                     call(apiKey, model, parts, maxTokens, plain = model.startsWith("gemma"), readTimeoutMs = readTimeoutMs)
                 } catch (e: ApiError) {
                     // 400: bu model thinkingConfig / JSON modunu desteklemiyor olabilir -> sade ayarla bir kez daha dene.
-                    if (e.code == 400 && !isKeyError(e)) call(apiKey, model, parts, maxTokens, plain = true, readTimeoutMs = readTimeoutMs)
-                    else throw e
+                    if (e.code == 400 && !isKeyError(e)) {
+                        GameLog.w(TAG, "$model: HTTP 400, sade modda tekrar deneniyor")
+                        call(apiKey, model, parts, maxTokens, plain = true, readTimeoutMs = readTimeoutMs)
+                    } else throw e
                 }
                 lastModel = model
-                GameLog.i(TAG, "AI cevabı: model=$model ${System.currentTimeMillis() - t0}ms uzunluk=${out.length} içerik=${out.take(400)}")
+                GameLog.i(TAG, "AI cevabı: model=$model ${System.currentTimeMillis() - t0}ms uzunluk=${out.length} içerik=${out.take(4000)}")
                 return@withContext out
             } catch (e: ApiError) {
                 last = "$model: HTTP ${e.code} ${e.message}"
