@@ -1,42 +1,73 @@
 #!/bin/bash
 # CrossUp Auto Commit & Push
-# Değişiklik varsa otomatik commit & push yapar
+# İlk çalıştırmada bağlantı kurulu değilse bilgileri ister, ardından commit & push yapar.
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LOG_FILE="$REPO_DIR/scripts/auto-push.log"
 
 cd "$REPO_DIR" || exit 1
 
-# Tarih
 TIMESTAMP=$(date '+%Y-%m-%d %H:%M:%S')
 
-# Değişiklik var mı kontrol et (untracked + modified)
-if [ -z "$(git status --porcelain)" ]; then
-    echo "[$TIMESTAMP] Değişiklik yok, atlanıyor." >> "$LOG_FILE"
+has_git_identity() {
+    [ -n "$(git config user.name 2>/dev/null)" ] && [ -n "$(git config user.email 2>/dev/null)" ]
+}
+
+has_github_credentials() {
+    local creds
+    creds=$(printf "protocol=https\nhost=github.com\n\n" | GIT_TERMINAL_PROMPT=0 git credential fill 2>/dev/null || true)
+    echo "$creds" | grep -q "^username=" && echo "$creds" | grep -q "^password="
+}
+
+# İlk kurulum kontrolü (etkileşimli terminalde eksikse kullanıcıdan ister)
+if ! has_git_identity || ! has_github_credentials; then
+    if [ -t 0 ]; then
+        echo "🔐 Bu bilgisayarda GitHub bağlantısı henüz kurulmamış. Kurulum başlatılıyor..."
+        "$REPO_DIR/scripts/setup-github.sh" || exit 1
+    else
+        echo "[$TIMESTAMP] ❌ GitHub kimlik bilgisi eksik! Terminalden ./scripts/setup-github.sh çalıştırın." | tee -a "$LOG_FILE"
+        exit 1
+    fi
+fi
+
+# Çalışma dizininde değişiklik varsa stage & commit et
+COMMIT_MSG=""
+if [ -n "$(git status --porcelain)" ]; then
+    git add -A
+
+    CHANGED_FILES=$(git diff --cached --name-only | head -5)
+    FILE_COUNT=$(git diff --cached --name-only | wc -l | tr -d ' ')
+
+    if [ "$FILE_COUNT" -eq 1 ]; then
+        COMMIT_MSG="Auto: Update $CHANGED_FILES"
+    else
+        FIRST_FILE=$(echo "$CHANGED_FILES" | head -1)
+        COMMIT_MSG="Auto: Update $FIRST_FILE and $((FILE_COUNT - 1)) more"
+    fi
+
+    git commit -m "$COMMIT_MSG" || exit 1
+fi
+
+# Gönderilmeyi bekleyen commit var mı?
+AHEAD_COUNT=$(git rev-list --count origin/main..HEAD 2>/dev/null || echo 1)
+if [ "$AHEAD_COUNT" -eq 0 ]; then
+    echo "[$TIMESTAMP] Değişiklik yok, GitHub güncel." | tee -a "$LOG_FILE"
     exit 0
 fi
 
-# Değişiklikleri stage et
-git add -A
-
-# Değişen dosyaların özeti
-CHANGED_FILES=$(git diff --cached --name-only | head -5)
-FILE_COUNT=$(git diff --cached --name-only | wc -l | tr -d ' ')
-
-# Otomatik commit mesajı oluştur
-if [ "$FILE_COUNT" -eq 1 ]; then
-    COMMIT_MSG="Auto: Update $CHANGED_FILES"
-else
-    FIRST_FILE=$(echo "$CHANGED_FILES" | head -1)
-    COMMIT_MSG="Auto: Update $FIRST_FILE and $((FILE_COUNT - 1)) more"
-fi
-
-# Commit
-git commit -m "$COMMIT_MSG"
-
-# Push
+# Push (yetki hatası olursa etkileşimli terminalde bilgileri yenileyip tekrar dener)
 if GIT_TERMINAL_PROMPT=0 git push origin main 2>> "$LOG_FILE"; then
-    echo "[$TIMESTAMP] ✅ Push başarılı ($FILE_COUNT dosya): $COMMIT_MSG" >> "$LOG_FILE"
+    echo "[$TIMESTAMP] ✅ GitHub'a yüklendi ($AHEAD_COUNT commit)${COMMIT_MSG:+: $COMMIT_MSG}" | tee -a "$LOG_FILE"
+elif [ -t 0 ]; then
+    echo "⚠️ Push yetki hatası verdi. GitHub bilgilerini yeniden girmek ister misiniz?"
+    "$REPO_DIR/scripts/setup-github.sh" || exit 1
+    if GIT_TERMINAL_PROMPT=0 git push origin main 2>> "$LOG_FILE"; then
+        echo "[$TIMESTAMP] ✅ GitHub'a yüklendi ($AHEAD_COUNT commit)${COMMIT_MSG:+: $COMMIT_MSG}" | tee -a "$LOG_FILE"
+    else
+        echo "[$TIMESTAMP] ❌ Push başarısız! Ayrıntılar için scripts/auto-push.log dosyasına bakın." | tee -a "$LOG_FILE"
+        exit 1
+    fi
 else
-    echo "[$TIMESTAMP] ❌ Push başarısız! (Bağlantı için scripts/setup-github.sh çalıştırın)" >> "$LOG_FILE"
+    echo "[$TIMESTAMP] ❌ Push başarısız!" | tee -a "$LOG_FILE"
+    exit 1
 fi
