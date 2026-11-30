@@ -158,10 +158,10 @@ class CaptureService : Service() {
         kb?.visibility = vis
     }
 
-    private fun btn(t: String, onClick: () -> Unit) = Button(this).apply {
+    private fun btn(t: String, weight: Float = 1f, onClick: () -> Unit) = Button(this).apply {
         text = t; textSize = 10f; isAllCaps = false; minWidth = 0; minimumWidth = 0
         setPadding(8, 0, 8, 0)
-        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, weight)
         setOnClickListener {
             GameLog.i("UI", "BUTON: '$t' | ${controller.scoreLabel()} | ${controller.turns.label}")
             onClick()
@@ -194,21 +194,7 @@ class CaptureService : Service() {
             text = "Hazır. 'Analiz'e bas." +
                 (if (waiting > 0) "\n📋 Onay bekleyen $waiting bulmaca var ('Bekleyen' tuşuna bas)." else "")
         }
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(btn("Analiz") { analyze() })
-            addView(btn("Son4: ben") { controller.turns.start(true); status.text = controller.turns.label })
-            addView(btn("Son4: rakip") { controller.turns.start(false); status.text = controller.turns.label })
-            addView(btn("Sıradaki ▶") { nextTurn() })
-            addView(btn("✕") { stopSelf() })
-        }
-        // İkinci satır: veritabanı öğrenme ve not modu. Analiz/plan yapmaz, AI kullanmaz.
-        val row2 = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(btn("Öğren") { learn() })
-            addView(btn("✏ Not") { enterNoteMode() })
-        }
-        // Kelime onayı: yeni kelimeler kaydedilmeden önce sana sorulsun mu? + bekleyenleri aç.
+        // İkincil araçlar: varsayılan olarak gizli, ⚙ tuşuyla açılır/kapanır.
         btnConfirm = btn("Onay") {
             val on = !PendingStore.confirmEnabled(applicationContext)
             PendingStore.setConfirmEnabled(applicationContext, on)
@@ -216,16 +202,9 @@ class CaptureService : Service() {
             status.text = if (on)
                 "Kelime onayı AÇIK: yeni kelimeler önce sana sorulur, sen onaylayınca kaydedilir."
             else
-                "Kelime onayı KAPALI: yeni kelimeler sormadan doğrudan kaydedilir. (Onay listesinde bekleyen varsa 'Bekleyen' tuşundan bakabilirsin.)"
+                "Kelime onayı KAPALI: yeni kelimeler sormadan doğrudan kaydedilir."
         }
         btnPending = btn("Bekleyen") { openReview() }
-        val rowConfirm = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(btnConfirm)
-            addView(btnPending)
-        }
-
-        // Not ayarları: notları göster/gizle, analizde kullan/kullanma.
         btnShowNotes = btn("👁 Notlar: görünür") {
             markers.showNotes = !markers.showNotes
             btnShowNotes.text = if (markers.showNotes) "👁 Notlar: görünür" else "👁 Notlar: gizli"
@@ -235,33 +214,33 @@ class CaptureService : Service() {
             controller.useNotes = !controller.useNotes
             btnUseNotes.text = if (controller.useNotes) "Analizde: açık" else "Analizde: kapalı"
         }
-        val rowNotes = LinearLayout(this).apply {
+        val extraRow1 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
+            addView(btn("Öğren") { learn() })
+            addView(btn("Yeni oyun") { status.text = controller.resetGame(); markers.clear(); refreshNotes() })
+            addView(btnPending)
+        }
+        val extraRow2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(btnConfirm)
             addView(btnShowNotes)
             addView(btnUseNotes)
         }
-
-        // Skor düzeltme satırları (rakibin yanlış harfleri gibi görünmeyen puanlar için).
-        val rowMe = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(btn("Ben −5") { status.text = controller.adjustScore(true, -5) })
-            addView(btn("Ben −1") { status.text = controller.adjustScore(true, -1) })
-            addView(btn("Ben +1") { status.text = controller.adjustScore(true, 1) })
-            addView(btn("Ben +5") { status.text = controller.adjustScore(true, 5) })
-        }
-        val rowOpp = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(btn("Rkp −5") { status.text = controller.adjustScore(false, -5) })
-            addView(btn("Rkp −1") { status.text = controller.adjustScore(false, -1) })
-            addView(btn("Rkp +1") { status.text = controller.adjustScore(false, 1) })
-            addView(btn("Rkp +5") { status.text = controller.adjustScore(false, 5) })
-            addView(btn("Yeni oyun") { status.text = controller.resetGame(); markers.clear(); refreshNotes() })
+        val extraPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            addView(extraRow1)
+            addView(extraRow2)
         }
 
-        // Rakip son turunda harf DEĞİŞTİRDİYSE (tahtada görünmez) bas, sonra Analiz'e bas.
-        val rowSwap = LinearLayout(this).apply {
+        val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(btn("Rkp harf değiştirdi (+1)") { status.text = controller.addOppSwap() })
+            addView(btn("Analiz", 1.4f) { analyze() })
+            addView(btn("✏ Not", 1.1f) { enterNoteMode() })
+            addView(btn("⚙", 0.6f) {
+                extraPanel.visibility = if (extraPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            })
+            addView(btn("✕", 0.6f) { stopSelf() })
         }
 
         val dm = resources.displayMetrics
@@ -284,8 +263,8 @@ class CaptureService : Service() {
 
         // Sürükleme tutamacı: buradan tutup paneli istediğin yere taşı.
         val handle = TextView(this).apply {
-            text = "⠿ sürükle ⠿"; setTextColor(0xFFBBBBBB.toInt()); textSize = 12f
-            gravity = Gravity.CENTER; setPadding(0, 10, 0, 14)
+            text = "⠿ sürükle ⠿"; setTextColor(0xFFBBBBBB.toInt()); textSize = 11f
+            gravity = Gravity.CENTER; setPadding(0, 6, 0, 8)
             var sx = 0; var sy = 0; var ox = 0f; var oy = 0f
             setOnTouchListener { _, e ->
                 when (e.action) {
@@ -301,8 +280,8 @@ class CaptureService : Service() {
         }
 
         panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setBackgroundColor(0xCC000000.toInt()); setPadding(16, 0, 16, 8)
-            addView(handle); addView(scroll); addView(row); addView(row2); addView(rowConfirm); addView(rowNotes); addView(rowMe); addView(rowOpp); addView(rowSwap)
+            orientation = LinearLayout.VERTICAL; setBackgroundColor(0xCC000000.toInt()); setPadding(14, 0, 14, 6)
+            addView(handle); addView(scroll); addView(row); addView(extraPanel)
         }
         wm.addView(panel, panelLp)
         refreshConfirmUi()
@@ -328,20 +307,6 @@ class CaptureService : Service() {
             GameLog.e("Review", "onay ekranı açılamadı", e)
             status.text = "Onay ekranı açılamadı: ${e.message ?: e.javaClass.simpleName}\nUygulamayı açıp 'Bekleyen onaylar' tuşuna bas."
         }
-    }
-
-    /** "Sıradaki ▶": son 4 turda sırayı bir adım ilerletir. */
-    private fun nextTurn() {
-        if (!controller.turns.endgame) {
-            status.text = "Son 4 tur henüz başlamadı. Boş hücre 12'nin altına inince 'Son4: ben' veya " +
-                "'Son4: rakip' tuşuna bas. Bu tuş her hamleden sonra sırayı ilerletir."
-            return
-        }
-        if (!controller.turns.advance()) {
-            status.text = "Oyun bitti (4 tur tamamlandı)."
-            return
-        }
-        status.text = controller.turns.label
     }
 
     // ---------- "Bu harf hangisi?" penceresi ----------

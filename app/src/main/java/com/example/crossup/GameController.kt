@@ -893,7 +893,6 @@ class GameController(apiKey: String, ctx: Context) {
                 if (isNotEmpty()) append("\n")
                 append("Rafta $rackUnread karo okunamadı, kalan ${reading.rack.size} harfle planlandı.")
             }
-            if (!turns.endgame && st.inEndgame()) append("\nBoş hücre azaldı: sıra kimdeyse 'Son4: ben' / 'Son4: rakip' butonuna bas (kesin hesap için gerekli).")
             if (turns.endgame && !turns.nextIsMine && !turns.finished) append(" (rakibin hamlesini bekle)")
             if (tdkHits > 0) {
                 if (isNotEmpty()) append("\n")
