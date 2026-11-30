@@ -1,0 +1,36 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "GitHub'a Yükle (auto-push)",
+      "type": "shell",
+      "command": "bash \"${workspaceFolder}/scripts/auto-push.sh\"",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "focus": true,
+        "panel": "dedicated",
+        "clear": false
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "GitHub Bağlantı Kurulumu (setup-github)",
+      "type": "shell",
+      "command": "bash \"${workspaceFolder}/scripts/setup-github.sh\"",
+      "group": "none",
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "focus": true,
+        "panel": "dedicated",
+        "clear": false
+      },
+      "problemMatcher": []
+    }
+  ]
+}
