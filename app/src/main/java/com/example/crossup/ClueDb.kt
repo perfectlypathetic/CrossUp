@@ -87,7 +87,7 @@ class ClueDb private constructor(ctx: Context) {
          * ÖLÇÜM (örnek ekran, 22 ipucu, 1-2 piksel kayma/boyut değişimi + gece ışığı/karartma):
          * aynı resim en çok 0.155, farklı ipuçları en az 0.229. Sınır ikisinin arasında.
          */
-        const val DESC_LIMIT = 0.19
+        const val DESC_LIMIT = 0.175
         /** 1-2 harflik cevaplarda daha sıkı. */
         const val DESC_LIMIT_SHORT = 0.17
         /** Kayıt sırasında sınırın bu kadarı içindeki anahtar "aynı ipucu" sayılıp birleştirilir. */

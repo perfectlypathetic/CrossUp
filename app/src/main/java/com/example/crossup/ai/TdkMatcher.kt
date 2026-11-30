@@ -292,8 +292,8 @@ class TdkMatcher(ctx: Context) {
             val y0 = (top - cw * 0.92).toInt().coerceIn(0, bmp.height - 8)
             val y1 = (top - cw * 0.50).toInt().coerceIn(y0 + 8, bmp.height)
             val lx0 = (left + cw * 0.60).toInt().coerceIn(0, mid - 8)
-            val lx1 = (mid - cw * 0.78).toInt().coerceIn(lx0 + 8, bmp.width)
-            val rx0 = (mid + cw * 0.78).toInt().coerceIn(0, bmp.width - 8)
+            val lx1 = (mid - cw * 0.86).toInt().coerceIn(lx0 + 8, bmp.width)
+            val rx0 = (mid + cw * 0.86).toInt().coerceIn(0, bmp.width - 8)
             val rx1 = (right - cw * 0.60).toInt().coerceIn(rx0 + 8, bmp.width)
 
             suspend fun ocrScoreBox(rect: Rect): String {

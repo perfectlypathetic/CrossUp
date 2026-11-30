@@ -216,6 +216,7 @@ class GameController(apiKey: String, ctx: Context) {
     private var prevScreenMyScore: Int? = null
     private var prevScreenOppScore: Int? = null
     private var lastSlotKeys: Set<String> = emptySet()
+    private var canonicalBoard: ParsedBoard? = null
 
     // ---------- Rakibin eli takibi ----------
     // KURAL: oynayan kişiye harfler hemen tamamlanmaz. Rakip oynadıktan sonra elinde (6 - oynadığı)
@@ -267,6 +268,7 @@ class GameController(apiKey: String, ctx: Context) {
         gameClues.clear()
         signature = ""
         lastSlotKeys = emptySet()
+        canonicalBoard = null
         letterCache.clear(); relaxedCells.clear(); ocrEmpty.clear()
         return "Sıfırlandı. " + scoreLabel()
     }
@@ -532,8 +534,21 @@ class GameController(apiKey: String, ctx: Context) {
     private fun candsText(c: List<Candidate>?): String =
         if (c.isNullOrEmpty()) "ADAY YOK" else c.take(6).joinToString(",") { it.word + "(" + GameLog.f(it.weight) + ")" } + (if (c.size > 6) " …+${c.size - 6}" else "")
 
+    private fun mergeWithCanonical(can: ParsedBoard, cur: ParsedBoard): ParsedBoard {
+        val mergedKinds = List(can.rows) { r ->
+            List(can.cols) { c ->
+                when {
+                    can.kinds[r][c] == CellKind.CLUE -> CellKind.CLUE
+                    cur.kinds[r][c] == CellKind.CLUE -> CellKind.FILLED
+                    else -> cur.kinds[r][c]
+                }
+            }
+        }
+        return ParsedBoard(can.rows, can.cols, mergedKinds, cur.cellRects, can.slots)
+    }
+
     /** Yeni oyun mu? İpucu hücrelerinin düzeni veya ipucu içerikleri değiştiyse her şeyi sıfırla. */
-    private fun syncSignature(bmp: Bitmap, board: ParsedBoard) {
+    private fun syncSignature(bmp: Bitmap, board: ParsedBoard): ParsedBoard {
         val keys: Set<String> = board.slots.map { slotKey(it) }.toSet()
         val sig = board.slots.joinToString("|") { slotKey(it) }
         var clueSame = 0
@@ -553,6 +568,12 @@ class GameController(apiKey: String, ctx: Context) {
             val denom = maxOf(1, maxOf(keys.size, lastSlotKeys.size))
             val overlap = keys.intersect(lastSlotKeys).size.toDouble() / denom
             val newGame = cluesChanged || (signature.isNotEmpty() && overlap < 0.5)
+            val can = canonicalBoard
+            if (!newGame && can != null && board.rows == can.rows && board.cols == can.cols && !keys.containsAll(lastSlotKeys)) {
+                val missing = lastSlotKeys - keys
+                GameLog.i("Game", "ızgara geçici okuma farkı (yuva=${keys.size}→${can.slots.size} korundu, eksik=${missing.joinToString(" ")}) → harf önbelleği korundu")
+                return mergeWithCanonical(can, board)
+            }
             val addedSlots = if (lastSlotKeys.isEmpty()) emptySet() else keys - lastSlotKeys
             val removedSlots = if (lastSlotKeys.isEmpty()) emptySet() else lastSlotKeys - keys
             GameLog.i("Game", "ızgara imzası değişti: yuva=${keys.size} önceki yuva=${lastSlotKeys.size} örtüşme=${GameLog.f(overlap)} ipucu(aynı=$clueSame,farklı=$clueDiff) → ${if (signature.isEmpty()) "ilk okuma" else if (newGame) "YENİ OYUN algılandı: skor/tur/rakip eli sıfırlandı" else "aynı oyun (okuma farkı), harf önbelleği temizlendi"}" +
@@ -560,7 +581,7 @@ class GameController(apiKey: String, ctx: Context) {
                 (if (removedSlots.isNotEmpty()) "\n  çıkan yuvalar: ${removedSlots.joinToString(" ")}" else ""))
             // Harfler konuma bağlı olduğu için yeni düzende sıfırlanır. İpucu önbellekleri
             // (görüntüye bağlı) silinmez; sadece "yazı yok" listesi temizlenir.
-            signature = sig; lastSlotKeys = keys
+            signature = sig; lastSlotKeys = keys; canonicalBoard = board
             letterCache.clear(); relaxedCells.clear(); ocrEmpty.clear()
             if (newGame) {
                 turns.reset()
@@ -574,6 +595,7 @@ class GameController(apiKey: String, ctx: Context) {
                 gameClues.clear()
             }
         }
+        return board
     }
 
     /** Oyun başındaki (silikleşmemiş) ipucu görüntülerini ve parmak izlerini yuva bazında bir kez saklar. */
@@ -621,8 +643,7 @@ class GameController(apiKey: String, ctx: Context) {
     fun readGrid(rawBmp: Bitmap): ParsedBoard {
         GameLog.section("IZGARA OKU (not modu)")
         val bmp = prep(rawBmp)
-        val board = parseBoard(bmp)
-        syncSignature(bmp, board)
+        val board = syncSignature(bmp, parseBoard(bmp))
         captureClues(bmp, board)
         val removed = notes.prune(board)
         solvedNotes.prune(board)
@@ -820,8 +841,7 @@ class GameController(apiKey: String, ctx: Context) {
         GameLog.section("ÖĞREN (GameController)")
         val bmp = prep(rawBmp)
         progress("Izgara aranıyor…")
-        val board = parseBoard(bmp)
-        syncSignature(bmp, board)
+        val board = syncSignature(bmp, parseBoard(bmp))
         captureClues(bmp, board)
 
         val filled = board.cellsOf(CellKind.FILLED)
@@ -883,10 +903,9 @@ class GameController(apiKey: String, ctx: Context) {
         val bmp = prep(rawBmp)
         val filterWarn = lastFilterWarn
         progress("Izgara aranıyor…")
-        val board = parseBoard(bmp)
+        val board = syncSignature(bmp, parseBoard(bmp))
         progress("Harfler okunuyor…")
 
-        syncSignature(bmp, board)
         captureClues(bmp, board)
         lastAiError = ""
         tdkHits = 0

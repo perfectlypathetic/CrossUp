@@ -160,28 +160,31 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
         }
 
         // 3b) Ortadaki resimli ipucu hücrelerini (FILLED sanılanları) CLUE yap.
-        //     Ölçüt: yanında/altında boyutu uygun bir ok üçgeni var, ok açık bir hücreye bakıyor,
-        //     ve (üçgen gibi sivriliyor VEYA kenar halkası resimli). Turuncu taslak harf karoları asla CLUE olmaz.
+        //     Ölçüt: yanında/altında üçgen gibi sivrileren bir ok var ve ok açık bir hücreye bakıyor.
+        //     Turuncu taslak harf karoları onaylanmamış taslaktır: EMPTY sayılır ve asla CLUE olmaz.
         var orangeSkipped = 0
+        val orangeCells = HashSet<CellPos>()
         for (r in 0 until rows) for (c in 0 until cfg.cols) {
             if (kinds[r][c] != CellKind.FILLED) continue
             val rc = rects[r][c]
             val h = rc.y1 - rc.y0
             val w = rc.x1 - rc.x0
-            val busy = ringIsBusy(src, rc)
-            if (!busy && isOrangeTile(src, rc)) { orangeSkipped++; continue }
+            if (isOrangeTile(src, rc)) {
+                kinds[r][c] = CellKind.EMPTY
+                orangeCells.add(CellPos(r, c))
+                orangeSkipped++
+                continue
+            }
 
             val rightOpen = c + 1 < cfg.cols && kinds[r][c + 1] != CellKind.CLUE
             val downOpen = r + 1 < rows && kinds[r + 1][c] != CellKind.CLUE
 
-            val hasRight = rightOpen && isArrowSize(rightArrowRows(src, rc), h) &&
-                (busy || rightArrowTapers(src, rc))
-            val hasDown = downOpen && isArrowSize(downArrowCols(src, rc), w) &&
-                (busy || downArrowTapers(src, rc))
+            val hasRight = rightOpen && isArrowSize(rightArrowRows(src, rc), h) && rightArrowTapers(src, rc)
+            val hasDown = downOpen && isArrowSize(downArrowCols(src, rc), w) && downArrowTapers(src, rc)
 
             if (hasRight || hasDown) {
                 kinds[r][c] = CellKind.CLUE
-                GameLog.d(GP, "resimli ipucu hücresi bulundu: (${r + 1},${c + 1}) sağOk=$hasRight aşağıOk=$hasDown halka-resimli=$busy")
+                GameLog.d(GP, "resimli ipucu hücresi bulundu: (${r + 1},${c + 1}) sağOk=$hasRight aşağıOk=$hasDown")
             }
         }
 
@@ -191,8 +194,8 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             if (kinds[r][c] != CellKind.CLUE) continue
             val rc = rects[r][c]
 
-            val rightOpen = c + 1 < cfg.cols && kinds[r][c + 1] != CellKind.CLUE
-            val downOpen = r + 1 < rows && kinds[r + 1][c] != CellKind.CLUE
+            val rightOpen = c + 1 < cfg.cols && kinds[r][c + 1] != CellKind.CLUE && CellPos(r, c + 1) !in orangeCells
+            val downOpen = r + 1 < rows && kinds[r + 1][c] != CellKind.CLUE && CellPos(r + 1, c) !in orangeCells
             val ratioRight = if (rightOpen) rightArrowRatio(src, rc) else null
             val ratioDown = if (downOpen) downArrowPresent(src, rc) else false
             GameLog.d(GP, "ipucu hücresi (${r + 1},${c + 1}): sağAçık=$rightOpen sağOkOranı=${if (ratioRight == null) "yok" else GameLog.f(ratioRight)} aşağıAçık=$downOpen aşağıOk=$ratioDown")
@@ -238,7 +241,7 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
                 var x = x0
                 while (x < x1) {
                     val p = src.rgb(x, y); n++
-                    if (isGreen(p)) g++ else if (isWhite(p)) w++
+                    if (isGreen(p)) g++ else if (isWhite(p) || isSelectedEmpty(p)) w++
                     x += 2
                 }
                 y += 2
@@ -281,34 +284,6 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             y += 3
         }
         return total > 0 && ink >= 6 && ink * 50 >= total
-    }
-
-    /** Hücrenin kenar halkasındaki renkler çok mu dağınık? (resim: evet, düz renkli harf karosu: hayır) */
-    private fun ringIsBusy(src: PixelSource, rc: Rect): Boolean {
-        val px = ArrayList<Int>()
-        fun sample(x0: Int, y0: Int, x1: Int, y1: Int) {
-            var y = y0
-            while (y < y1) {
-                var x = x0
-                while (x < x1) { px.add(src.rgb(x, y)); x += 3 }
-                y += 3
-            }
-        }
-        val m0 = 6; val m1 = 16
-        sample(rc.x0 + m0, rc.y0 + m0, rc.x1 - m0, rc.y0 + m1)
-        sample(rc.x0 + m0, rc.y1 - m1, rc.x1 - m0, rc.y1 - m0)
-        sample(rc.x0 + m0, rc.y0 + m0, rc.x0 + m1, rc.y1 - m0)
-        sample(rc.x1 - m1, rc.y0 + m0, rc.x1 - m0, rc.y1 - m0)
-        if (px.isEmpty()) return false
-
-        var mr = 0.0; var mg = 0.0; var mb = 0.0
-        for (p in px) { mr += (p shr 16) and 0xFF; mg += (p shr 8) and 0xFF; mb += p and 0xFF }
-        mr /= px.size; mg /= px.size; mb /= px.size
-        var dev = 0.0
-        for (p in px) {
-            dev += abs(((p shr 16) and 0xFF) - mr) + abs(((p shr 8) and 0xFF) - mg) + abs((p and 0xFF) - mb)
-        }
-        return dev / px.size > cfg.busyRingMin
     }
 
     // ---- ok algılama ----
@@ -461,6 +436,12 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
         if (!near(p, cfg.white, cfg.whiteTol)) return false
         val r = (p shr 16) and 0xFF; val b = p and 0xFF
         return b - r < 6
+    }
+    /** Seçili kelimedeki boş hücre açık yeşili (ör. ~#E7F4EA): ipucu yeşili veya dolu karo değildir. */
+    private fun isSelectedEmpty(p: Int): Boolean {
+        if (!near(p, 0xE7F4EA, 45)) return false
+        val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
+        return r >= 210 && g >= 225 && b >= 215 && g - r in 4..25 && g - b in 2..14
     }
     private fun isDark(p: Int) =
         maxOf((p shr 16) and 0xFF, (p shr 8) and 0xFF, p and 0xFF) < cfg.darkMax
