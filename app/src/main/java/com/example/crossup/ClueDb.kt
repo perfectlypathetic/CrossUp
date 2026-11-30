@@ -101,16 +101,20 @@ class ClueDb private constructor(ctx: Context) {
                 inst ?: ClueDb(ctx.applicationContext).also { inst = it }
             }
 
-        private fun isValid(k: String) = k.length > BITS + 1 && k[BITS] == '@'
+        private fun isText(k: String) = k.startsWith("TXT:") && k.length > 4
+        private fun isVisual(k: String) = k.length > BITS + 1 && k[BITS] == '@'
+        private fun isValid(k: String) = isText(k) || isVisual(k)
 
         /** Anahtarın en/boy sayısı ("@" ile "#" arası). */
         private fun aspectOf(k: String): Int? {
+            if (!isVisual(k)) return null
             val e = k.indexOf('#').let { if (it < 0) k.length else it }
             return k.substring(BITS + 1, e).toIntOrNull()
         }
 
         /** Yeni parmak izi (400 hane); eski biçimli anahtarlarda yok. */
         private fun descOf(k: String): String? {
+            if (!isVisual(k)) return null
             val i = k.indexOf('#')
             return if (i >= 0 && k.length - i - 1 == DLEN) k.substring(i + 1) else null
         }
@@ -363,7 +367,7 @@ class ClueDb private constructor(ctx: Context) {
 
     /** Eski yöntem (256 bit + en/boy cezası). */
     private fun oldDist(a: String, b: String): Int {
-        if (!isValid(a) || !isValid(b)) return BIG
+        if (!isVisual(a) || !isVisual(b)) return BIG
         var d = 0
         for (i in 0 until BITS) if (a[i] != b[i]) d++
         val aa = aspectOf(a) ?: return BIG
@@ -416,10 +420,12 @@ class ClueDb private constructor(ctx: Context) {
 
     /** Anahtara en yakın kayıt (kelime uzunluğuna BAKMADAN); oran maxRatio'dan büyükse null. */
     private fun nearestKey(key: String, maxRatio: Double): String? {
+        if (isText(key)) return if (key in map) key else null
         val qd = descOf(key)?.let { decode(it) }
         var best: String? = null
         var bs = BIGD
         for (k in map.keys) {
+            if (isText(k)) continue
             if (k == key) return k
             val s = score(key, qd, k, false)
             if (s < bs) { bs = s; best = k }
@@ -432,6 +438,7 @@ class ClueDb private constructor(ctx: Context) {
      * Yeni anahtarı döner (yükseltme yoksa aynı anahtar).
      */
     private fun upgrade(target: String, incoming: String): String {
+        if (isText(target) || isText(incoming)) return target
         if (target == incoming || descOf(incoming) == null || descOf(target) != null) return target
         if (map.containsKey(incoming)) return target
         val set = map.remove(target) ?: return target
@@ -451,11 +458,17 @@ class ClueDb private constructor(ctx: Context) {
             GameLog.d(TAG, "get: anahtar geçersiz/BLANK (uzunluk=$length) → boş")
             return emptyList()
         }
+        if (isText(key)) {
+            val words = map[key]?.filter { it.length == length }.orEmpty()
+            GameLog.d(TAG, "get ${shortId(key)} uzunluk=$length: ${if (words.isEmpty()) "bulunamadı" else "BULUNDU (metin) → ${words.joinToString(",")}"}")
+            return words
+        }
         val short = length <= 2
         val qd = descOf(key)?.let { decode(it) }
         var best: String? = null; var bs = BIGD
         var second: String? = null; var ss = BIGD
         for (k in map.keys) {
+            if (isText(k)) continue
             val sc = score(key, qd, k, short)
             if (sc < bs) { second = best; ss = bs; best = k; bs = sc }
             else if (sc < ss) { second = k; ss = sc }

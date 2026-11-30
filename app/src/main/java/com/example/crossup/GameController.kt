@@ -512,10 +512,10 @@ class GameController(apiKey: String, ctx: Context) {
     /**
      * Kullanıcı notlarını adaylara katar:
      *  - Veritabanından (ClueDb) gelen adaylar varsa ve notla çelişiyorsa:
-     *    - Kullanıcı 3+ harfli, TDK sözlüğünde olan TAM bir kelime yazdıysa (aynı ipucunun farklı
-     *      bir bulmacadaki başka bir cevabı olabilir veya DB hatalı eşleşmiş olabilir) not korunur
-     *      ve kullanıcının kelimesi tek aday yapılır.
-     *    - Aksi halde (kısmi tahmin, sözlükte olmayan kelime veya 1-2 harfli yuva) kullanıcının o
+     *    - Kullanıcı yuvayı tam doldurduysa ve (1-2 harfliyse veya TDK sözlüğünde geçerliyse)
+     *      aynı ipucunun farklı bir bulmacadaki başka bir cevabı olabilir ya da DB hatalı
+     *      eşleşmiş olabilir: not korunur ve kullanıcının kelimesi tek aday yapılır.
+     *    - Aksi halde (kısmi tahmin veya sözlükte olmayan 3+ harfli kelime) kullanıcının o
      *      yuvadaki notları (başka tam geçerli kelimenin koruduğu hücreler hariç) silinir,
      *      DB korunur ve uyarı üretilir. Notla uyan DB adayları NOTE_BOOST ile güçlendirilir.
      *  - Veritabanında olmayan 3+ harfli yuvalarda tam yazılmış bir kelime TDK sözlüğünde yoksa
@@ -548,10 +548,7 @@ class GameController(apiKey: String, ctx: Context) {
             val userPat = s.cells.mapIndexed { i, p -> if (basePat[i] != '?') basePat[i] else (snap[p] ?: '?') }
             if (userPat == basePat || userPat.any { it == '?' }) continue
             val w = userPat.joinToString("")
-            val cur = st.cands[s].orEmpty()
-            val hasDb = cur.any { it.fromDb }
-            val valid = if (s.length >= 3) (!tdk.ready || tdk.isWord(w))
-            else (!hasDb || cur.any { fits(basePat, userPat, it.word) })
+            val valid = s.length < 3 || !tdk.ready || tdk.isWord(w)
             if (valid) for (p in s.cells) if (p in snap) protectedCells.add(p)
         }
         val liveSnap = HashMap(snap)
@@ -591,7 +588,7 @@ class GameController(apiKey: String, ctx: Context) {
                     notInDict++; notInDictNames.add("${slotName(s)} ($w)")
                 }
                 GameLog.i("Notes", "${slotName(s)} yazılan kelime sözlükte yok: $w → notları silindi")
-            } else if (hasDb && (!complete || s.length < 3)) {
+            } else if (hasDb && !complete) {
                 if (clearSlotNotes(s)) {
                     conflict++; conflictNames.add(slotName(s))
                 }
@@ -995,11 +992,12 @@ class GameController(apiKey: String, ctx: Context) {
         }
 
         // 2) Telefondaki veritabanı (yazılı ipuçlarında metin anahtarı öncelikli, eski kayıtlar için görsel anahtar yedek)
+        fun filterDb(list: List<String>) = list.distinct()
+            .filter { fits(it) && (s.length < 3 || !tdk.ready || tdk.isWord(it)) }
         val text = readClueText(ckey, crop)
         val txtKey = ClueDb.textKey(text)
-        val hit = ((if (txtKey != null) db.get(txtKey, s.length) else emptyList()) + db.get(ckey, s.length))
-            .distinct()
-            .filter { fits(it) && (s.length < 3 || !tdk.ready || tdk.isWord(it)) }
+        val txtHit = if (txtKey != null) filterDb(db.get(txtKey, s.length)) else emptyList()
+        val hit = txtHit.ifEmpty { filterDb(db.get(ckey, s.length)) }
         val logKey = txtKey ?: ckey
         GameLog.d("Clue", "${slotName(s)} desen=$pattern ipucu=${ClueDb.shortId(logKey)}: veritabanı → ${if (hit.isEmpty()) "bulunamadı" else hit.joinToString(",")}")
         if (hit.isNotEmpty()) {
