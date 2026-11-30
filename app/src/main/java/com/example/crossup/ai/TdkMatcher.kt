@@ -64,6 +64,8 @@ class TdkMatcher(ctx: Context) {
         private const val FULL_LINE = 0.80f
         /** Tek başına gerçek kelime olan kısa parçalar: bunlar bölünmüş ek sayılmaz. */
         private val SHORT_WORDS = hashSetOf("ve", "mi", "mu", "de", "da", "ki", "bu", "su", "ya", "ne", "na", "ise", "ile", "is")
+        /** Sözlükte nota/harf olarak geçen ama satır sonunda ek parçası olabilen 2 harfliler (ör. "YÖNETİCİ" + "Sİ"). */
+        private val NOTE_SUFFIX_WORDS = hashSetOf("si", "la", "fa", "re", "do")
 
         /** Element adı (aksansız, küçük harf) -> sembol. Semboller bilerek büyük harfle yazıldı. */
         private val ELEMENTS: List<Pair<String, String>> = listOf(
@@ -388,6 +390,8 @@ class TdkMatcher(ctx: Context) {
         val wA = db.looksLikeWord(fa)
         val wJ = db.looksLikeWord(fa + fb)
         val full = aFill != null && aFill >= FULL_LINE
+        // Dolu satır sonunda bölünmüş iyelik/hal eki ("YÖNETİCİ" + "Sİ"), sözlükteki nota ("si") ile çakışsa da birleşir.
+        if (full && wJ && fb in NOTE_SUFFIX_WORDS) return true
         // İki parça da kendi başına geçerli Türkçe kelimeyse (ör. "YAPILAN" + "İŞ") birleştirme.
         if (wA && fb.length >= 2 && db.isWord(fb)) return false
         val realShort = isRealShortWord(fb) && b.lowercase(TR) != "ış"

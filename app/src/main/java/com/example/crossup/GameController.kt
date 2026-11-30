@@ -727,15 +727,21 @@ class GameController(apiKey: String, ctx: Context) {
                 boosted++
                 GameLog.i("Notes", "${slotName(s)} notla uyan ${match.size} DB adayı güçlendirildi (desen=${userPat.joinToString("")})")
             } else if (dictBad) {
-                if (clearSlotNotes(s)) {
+                val clearedAny = clearSlotNotes(s)
+                if (clearedAny) {
                     notInDict++; notInDictNames.add("${slotName(s)} ($w)")
+                    GameLog.i("Notes", "${slotName(s)} yazılan kelime sözlükte yok: $w → notları silindi")
+                } else {
+                    GameLog.i("Notes", "${slotName(s)} yazılan kelime sözlükte yok: $w (notlar başka tam kelimeyle korunduğu için silinmedi)")
                 }
-                GameLog.i("Notes", "${slotName(s)} yazılan kelime sözlükte yok: $w → notları silindi")
             } else if (hasDb && !complete) {
-                if (clearSlotNotes(s)) {
+                val clearedAny = clearSlotNotes(s)
+                if (clearedAny) {
                     conflict++; conflictNames.add(slotName(s))
+                    GameLog.i("Notes", "${slotName(s)} not (${userPat.joinToString("")}) veritabanıyla çelişiyor → kullanıcının notları silindi, DB korunuyor")
+                } else {
+                    GameLog.i("Notes", "${slotName(s)} not (${userPat.joinToString("")}) veritabanıyla çelişiyor (notlar başka tam kelimeyle korunduğu için silinmedi, DB korunuyor)")
                 }
-                GameLog.i("Notes", "${slotName(s)} not (${userPat.joinToString("")}) veritabanıyla çelişiyor → kullanıcının notları silindi, DB korunuyor")
             } else if (match.isNotEmpty()) {
                 st.cands[s] = match.map { Candidate(it.word, it.weight * NOTE_BOOST, it.fromDb) }
                 boosted++
@@ -756,9 +762,32 @@ class GameController(apiKey: String, ctx: Context) {
                     boosted++
                     GameLog.i("Notes", "${slotName(s)} kısmi not (${userPat.joinToString("")}) ile TDK yeniden çözdü: ${refined.take(5).joinToString(",") { it.word }}")
                 } else if (cur.isNotEmpty()) {
-                    st.cands[s] = emptyList()
-                    cleared++
-                    GameLog.i("Notes", "${slotName(s)} kısmi not (${userPat.joinToString("")}) DB dışı ${cur.size} adayla çelişti → adaylar silindi")
+                    // Kesişen başka bir yuvadaki tek hatalı not, mevcut TDK/AI adaylarının çoğunlukla uyuştuğu
+                    // güçlü bir çözümü (ör. 4/5 notu tutan KAYMAKAM'ı) tamamen yok etmemeli.
+                    val scored = cur.mapNotNull { cand ->
+                        val u = cand.word.uppercase(TR)
+                        if (u.length != userPat.size) return@mapNotNull null
+                        var agree = 0
+                        var disagree = 0
+                        for (i in userPat.indices) {
+                            if (basePat[i] != '?' || userPat[i] == '?') continue
+                            if (userPat[i] == u[i]) agree++ else disagree++
+                        }
+                        if (agree > disagree) Triple(cand, agree - disagree, agree) else null
+                    }
+                    if (scored.isNotEmpty()) {
+                        val bestMargin = scored.maxOf { it.second }
+                        val kept = scored.filter { it.second == bestMargin }.map {
+                            Candidate(it.first.word, it.first.weight * 0.5, it.first.fromDb)
+                        }
+                        st.cands[s] = kept
+                        boosted++
+                        GameLog.i("Notes", "${slotName(s)} kısmi not (${userPat.joinToString("")}) çoğunlukla uyuşan ${kept.size} aday korundu (${kept.take(3).joinToString(",") { it.word }})")
+                    } else {
+                        st.cands[s] = emptyList()
+                        cleared++
+                        GameLog.i("Notes", "${slotName(s)} kısmi not (${userPat.joinToString("")}) DB dışı ${cur.size} adayla çelişti → adaylar silindi")
+                    }
                 }
             }
         }

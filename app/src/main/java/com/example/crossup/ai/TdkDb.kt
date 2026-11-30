@@ -73,8 +73,6 @@ class TdkDb private constructor(private val ctx: Context) {
             "dik", "duk", "tik", "tuk", "mis", "mus", "an", "en", "ip", "up"
         )
 
-        private val PAREN = Regex("\\([^)]*\\)")
-
         /** Küçük harfe çevirir (Türkçe kurallarıyla) ve aksanları siler: ş->s, ı->i, ğ->g ... */
         fun fold(s: String): String {
             val low = s.lowercase(TR)
@@ -98,9 +96,9 @@ class TdkDb private constructor(private val ctx: Context) {
             return sb.toString()
         }
 
-        /** Bir metinden anahtar kökleri çıkarır (Python betiğindeki 'kokler' ile aynı kural). */
+        /** Bir metinden anahtar kökleri çıkarır; parantez içi ipuçları ("TABAKLI (TERAZİ)" gibi) da korunur. */
         fun stems(text: String): Set<String> {
-            val folded = fold(PAREN.replace(text, " "))
+            val folded = fold(text)
             val out = LinkedHashSet<String>()
             val cur = StringBuilder()
             fun flush() {

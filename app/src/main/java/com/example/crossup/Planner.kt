@@ -812,13 +812,29 @@ class Planner(
 
         // 6) Oynanmayan harflerin nedenleri
         val held = ArrayList<HeldLetter>()
+        val usedCells = finalPl.associate { it.cell to it.letter }
         val usedL = finalPl.map { it.letter }.toMutableList()
         val swapLeft = swap.toMutableList()
         for (l in rack) {
             if (usedL.remove(l)) continue
             if (swapLeft.remove(l)) continue
+            var hp = 0.0
+            var hcell: CellPos? = null
+            for (c in empties) {
+                if (c in usedCells) continue
+                val p = baseDist[c]?.get(l) ?: 0.0
+                if (p > hp) { hp = p; hcell = c }
+            }
+            if (hp <= 0.0) {
+                for (c in empties) {
+                    val placedLetter = usedCells[c] ?: continue
+                    if (placedLetter == l) continue
+                    val p = baseDist[c]?.get(l) ?: 0.0
+                    if (p > hp) { hp = p; hcell = c }
+                }
+            }
             val reason = if (swap.isNotEmpty()) "bu tur oynanmıyor (diğer harfler değiştiriliyor)"
-            else explainHold(l, finalPl, rack, ctx, bestP[l] ?: 0.0, bestCell[l], unknownCells.size)
+            else explainHold(l, finalPl, rack, ctx, hp, hcell, unknownCells.size)
             held.add(HeldLetter(l, reason))
         }
 
