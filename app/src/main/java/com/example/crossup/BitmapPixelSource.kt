@@ -34,17 +34,23 @@ fun Bitmap.normalizeTint(): Bitmap {
     val w = width; val h = height
     if (w < 16 || h < 16) return this
 
-    val rs = ArrayList<Int>(); val gs = ArrayList<Int>(); val bs = ArrayList<Int>()
-    var y = h * 12 / 100
-    val yEnd = h * 72 / 100
-    while (y < yEnd) {
-        val p = getPixel(3, y)
-        rs.add((p shr 16) and 0xFF); gs.add((p shr 8) and 0xFF); bs.add(p and 0xFF)
-        y += 4
+    fun edgeMedian(x: Int): Triple<Int, Int, Int>? {
+        val rs = ArrayList<Int>(); val gs = ArrayList<Int>(); val bs = ArrayList<Int>()
+        var y = h * 12 / 100
+        val yEnd = h * 72 / 100
+        while (y < yEnd) {
+            val p = getPixel(x, y)
+            rs.add((p shr 16) and 0xFF); gs.add((p shr 8) and 0xFF); bs.add(p and 0xFF)
+            y += 4
+        }
+        if (rs.isEmpty()) return null
+        rs.sort(); gs.sort(); bs.sort()
+        return Triple(rs[rs.size / 2], gs[gs.size / 2], bs[bs.size / 2])
     }
-    if (rs.isEmpty()) return this
-    rs.sort(); gs.sort(); bs.sort()
-    val mr = rs[rs.size / 2]; val mg = gs[gs.size / 2]; val mb = bs[bs.size / 2]
+
+    val left = edgeMedian(3) ?: return this
+    val right = edgeMedian(w - 4)
+    val (mr, mg, mb) = if (right != null && (right.first + right.second + right.third) > (left.first + left.second + left.third)) right else left
 
     // Kenar zaten (neredeyse) beyazsa filtre yok. Çok koyuysa (koyu tema vb.) dokunma.
     if (mr >= 246 && mg >= 246 && mb >= 246) {

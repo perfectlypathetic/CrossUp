@@ -116,6 +116,11 @@ class CaptureService : Service() {
         val framesBefore = frames
         setOverlayVisible(false)
         delay(700)                                   // overlay kaybolsun, yeni kare gelsin (panel yakalanmasın)
+        var extra = 0
+        while (frames == framesBefore && extra < 300) {
+            delay(50)
+            extra += 50
+        }
         val got = synchronized(lock) {
             val b = held?.toBitmap()
             val age = if (heldAt > 0L) System.currentTimeMillis() - heldAt else -1L
@@ -217,7 +222,7 @@ class CaptureService : Service() {
         val extraRow1 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(btn("Öğren") { learn() })
-            addView(btn("Yeni oyun") { status.text = controller.resetGame(); markers.clear(); refreshNotes() })
+            addView(btn("Yeni oyun") { status.text = controller.resetGame(); noteBoard = null; markers.board = null; markers.clear(); refreshNotes() })
             addView(btnPending)
         }
         val extraRow2 = LinearLayout(this).apply {
@@ -495,7 +500,18 @@ class CaptureService : Service() {
             GameLog.section("NOT MODU AÇILIYOR (tuş)")
             try {
                 val bmp = capture("not")
-                val b = withContext(Dispatchers.Default) { controller.readGrid(bmp) }
+                val fallback = noteBoard ?: markers.board
+                val b = withContext(Dispatchers.Default) {
+                    try {
+                        controller.readGrid(bmp)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        if (fallback == null) throw e
+                        GameLog.w("Notes", "tahta yeniden okunamadı (${e.message}), son bilinen ızgara kullanılıyor")
+                        fallback
+                    }
+                }
                 noteBoard = b
                 markers.board = b
                 markers.showNotes = true

@@ -511,10 +511,15 @@ class GameController(apiKey: String, ctx: Context) {
 
     /**
      * Kullanıcı notlarını adaylara katar:
-     *  - Veritabanından (ClueDb) gelen adaylar varsa ve notla çelişiyorsa, kullanıcının o yuvadaki
-     *    notları silinir, veritabanı korunur ve uyarı üretilir. Notla uyan DB adayları NOTE_BOOST ile güçlendirilir.
-     *  - Veritabanında olmayan yuvalarda tam yazılmış bir kelime TDK sözlüğünde yoksa kullanıcının
-     *    o yuvadaki notları silinir ve uyarı üretilir.
+     *  - Veritabanından (ClueDb) gelen adaylar varsa ve notla çelişiyorsa:
+     *    - Kullanıcı 3+ harfli, TDK sözlüğünde olan TAM bir kelime yazdıysa (aynı ipucunun farklı
+     *      bir bulmacadaki başka bir cevabı olabilir veya DB hatalı eşleşmiş olabilir) not korunur
+     *      ve kullanıcının kelimesi tek aday yapılır.
+     *    - Aksi halde (kısmi tahmin, sözlükte olmayan kelime veya 1-2 harfli yuva) kullanıcının o
+     *      yuvadaki notları (başka tam geçerli kelimenin koruduğu hücreler hariç) silinir,
+     *      DB korunur ve uyarı üretilir. Notla uyan DB adayları NOTE_BOOST ile güçlendirilir.
+     *  - Veritabanında olmayan 3+ harfli yuvalarda tam yazılmış bir kelime TDK sözlüğünde yoksa
+     *    kullanıcının o yuvadaki notları silinir ve uyarı üretilir.
      *  - Diğer durumlarda (TDK / AI) uyanlar süzülüp güçlendirilir, hiç uyan yoksa ve kelime tam
      *    yazılmışsa (ve sözlükte varsa) kullanıcının kelimesi tek aday yapılır, kısmi notta ise
      *    çelişen sözlük/AI adayları silinir.
@@ -528,11 +533,38 @@ class GameController(apiKey: String, ctx: Context) {
             GameLog.i("Notes", "notlar var (${snap.size}) ama analizde KAPALI")
             return "Notların (${snap.size} harf) bu analizde kullanılmadı (kapalı)." to ""
         }
-        val liveSnap = HashMap(snap)
-        fun clearSlotNotes(s: WordSlot) {
-            for (p in s.cells) {
-                if (liveSnap.remove(p) != null) notes.remove(p)
+        fun fits(basePat: List<Char>, userPat: List<Char>, w: String): Boolean {
+            val u = w.uppercase(TR)
+            return u.length == userPat.size && userPat.indices.all {
+                userPat[it] == '?' || (if (basePat[it] != '?') boardLetterFits(userPat[it], u[it]) else userPat[it] == u[it])
             }
+        }
+        // Başka bir yuvada geçerli ve tam yazılmış kelimenin hücreleri, kesişen kısmi/hatalı bir
+        // yuva temizlenirken silinmez.
+        val protectedCells = HashSet<CellPos>()
+        for (s in board.slots) {
+            if (st.emptyIn(s) == 0) continue
+            val basePat = s.cells.map { st.known[it] ?: '?' }
+            val userPat = s.cells.mapIndexed { i, p -> if (basePat[i] != '?') basePat[i] else (snap[p] ?: '?') }
+            if (userPat == basePat || userPat.any { it == '?' }) continue
+            val w = userPat.joinToString("")
+            val cur = st.cands[s].orEmpty()
+            val hasDb = cur.any { it.fromDb }
+            val valid = if (s.length >= 3) (!tdk.ready || tdk.isWord(w))
+            else (!hasDb || cur.any { fits(basePat, userPat, it.word) })
+            if (valid) for (p in s.cells) if (p in snap) protectedCells.add(p)
+        }
+        val liveSnap = HashMap(snap)
+        fun clearSlotNotes(s: WordSlot): Boolean {
+            var removed = false
+            for (p in s.cells) {
+                if (p in protectedCells) continue
+                if (liveSnap.remove(p) != null) {
+                    notes.remove(p)
+                    removed = true
+                }
+            }
+            return removed
         }
         var touched = 0; var boosted = 0; var added = 0; var cleared = 0
         var conflict = 0; var notInDict = 0
@@ -544,46 +576,40 @@ class GameController(apiKey: String, ctx: Context) {
             val userPat = s.cells.mapIndexed { i, p -> if (basePat[i] != '?') basePat[i] else (liveSnap[p] ?: '?') }
             if (userPat == basePat) continue            // bu yuvada not yok
             touched++
-            fun fits(w: String): Boolean {
-                val u = w.uppercase(TR)
-                return u.length == userPat.size && userPat.indices.all {
-                    userPat[it] == '?' || (if (basePat[it] != '?') boardLetterFits(userPat[it], u[it]) else userPat[it] == u[it])
-                }
-            }
             val cur = st.cands[s].orEmpty()
             val hasDb = cur.any { it.fromDb }
-            val match = cur.filter { fits(it.word) }
+            val match = cur.filter { fits(basePat, userPat, it.word) }
             val complete = userPat.none { it == '?' }
-            if (hasDb) {
-                if (match.isNotEmpty()) {
-                    st.cands[s] = cur.map { if (fits(it.word)) Candidate(it.word, it.weight * NOTE_BOOST, it.fromDb) else it }
-                    boosted++
-                    GameLog.i("Notes", "${slotName(s)} notla uyan ${match.size} DB adayı güçlendirildi (desen=${userPat.joinToString("")})")
-                } else {
-                    clearSlotNotes(s)
-                    conflict++; conflictNames.add(slotName(s))
-                    GameLog.i("Notes", "${slotName(s)} not (${userPat.joinToString("")}) veritabanıyla çelişiyor → kullanıcının notları silindi, DB korunuyor")
+            val w = if (complete) userPat.joinToString("") else ""
+            val dictBad = complete && s.length >= 3 && tdk.ready && !tdk.isWord(w)
+            if (hasDb && match.isNotEmpty()) {
+                st.cands[s] = cur.map { if (fits(basePat, userPat, it.word)) Candidate(it.word, it.weight * NOTE_BOOST, it.fromDb) else it }
+                boosted++
+                GameLog.i("Notes", "${slotName(s)} notla uyan ${match.size} DB adayı güçlendirildi (desen=${userPat.joinToString("")})")
+            } else if (dictBad) {
+                if (clearSlotNotes(s)) {
+                    notInDict++; notInDictNames.add("${slotName(s)} ($w)")
                 }
-            } else if (complete && tdk.ready && !tdk.isWord(userPat.joinToString(""))) {
-                val w = userPat.joinToString("")
-                clearSlotNotes(s)
-                notInDict++; notInDictNames.add("${slotName(s)} ($w)")
                 GameLog.i("Notes", "${slotName(s)} yazılan kelime sözlükte yok: $w → notları silindi")
-            } else {
-                if (match.isNotEmpty()) {
-                    st.cands[s] = match.map { Candidate(it.word, it.weight * NOTE_BOOST, it.fromDb) }
-                    boosted++
-                    GameLog.i("Notes", "${slotName(s)} notla uyan ${match.size}/${cur.size} aday süzülüp güçlendirildi (desen=${userPat.joinToString("")})")
-                } else if (complete) {
-                    val w = userPat.joinToString("")
-                    st.cands[s] = listOf(Candidate(w, NOTE_BOOST))
-                    added++
-                    GameLog.i("Notes", "${slotName(s)} senin kelimen tek aday yapıldı: $w (ağırlık=${GameLog.f(NOTE_BOOST)})")
-                } else if (cur.isNotEmpty()) {
-                    st.cands[s] = emptyList()
-                    cleared++
-                    GameLog.i("Notes", "${slotName(s)} kısmi not (${userPat.joinToString("")}) DB dışı ${cur.size} adayla çelişti → adaylar silindi")
+            } else if (hasDb && (!complete || s.length < 3)) {
+                if (clearSlotNotes(s)) {
+                    conflict++; conflictNames.add(slotName(s))
                 }
+                GameLog.i("Notes", "${slotName(s)} not (${userPat.joinToString("")}) veritabanıyla çelişiyor → kullanıcının notları silindi, DB korunuyor")
+            } else if (match.isNotEmpty()) {
+                st.cands[s] = match.map { Candidate(it.word, it.weight * NOTE_BOOST, it.fromDb) }
+                boosted++
+                GameLog.i("Notes", "${slotName(s)} notla uyan ${match.size}/${cur.size} aday süzülüp güçlendirildi (desen=${userPat.joinToString("")})")
+            } else if (complete) {
+                st.cands[s] = listOf(Candidate(w, NOTE_BOOST))
+                added++
+                val why = if (hasDb) "sözlükte var → DB adaylarının (${cur.joinToString(",") { it.word }}) yerine tek aday yapıldı"
+                else "tek aday yapıldı (ağırlık=${GameLog.f(NOTE_BOOST)})"
+                GameLog.i("Notes", "${slotName(s)} senin kelimen ($w) $why")
+            } else if (cur.isNotEmpty()) {
+                st.cands[s] = emptyList()
+                cleared++
+                GameLog.i("Notes", "${slotName(s)} kısmi not (${userPat.joinToString("")}) DB dışı ${cur.size} adayla çelişti → adaylar silindi")
             }
         }
         val warn = buildString {

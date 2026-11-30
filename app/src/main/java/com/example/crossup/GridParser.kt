@@ -64,73 +64,78 @@ class ParserConfig(
 class GridParser(private val cfg: ParserConfig = ParserConfig()) {
     private val GP = "GridParser"
 
+    private data class GridBounds(val top: Int, val left: Int, val right: Int, val bottom: Int, val cw: Double, val rows: Int)
+
+    private fun greenCount3(src: PixelSource, y: Int): Int {
+        var g = 0
+        var x = 0
+        while (x < src.width) { if (isGreen(src.rgb(x, y))) g++; x += 3 }
+        return g
+    }
+
+    private fun findGridBounds(src: PixelSource, minG: Int): GridBounds? {
+        val gap = (src.width * 0.35).toInt()
+        var y = 0
+        while (y < src.height) {
+            if (greenCount3(src, y) <= minG) { y++; continue }
+            if (y + 6 < src.height && greenCount3(src, y + 6) <= minG) { y++; continue }
+
+            val top = y
+            var minX = Int.MAX_VALUE
+            var maxX = -1
+            var lastGreen = top
+            var yy = top
+            while (yy < src.height) {
+                var cnt = 0
+                var rMin = Int.MAX_VALUE
+                var rMax = -1
+                var x = 0
+                while (x < src.width) {
+                    if (isGreen(src.rgb(x, yy))) {
+                        cnt++
+                        if (x < rMin) rMin = x
+                        if (x > rMax) rMax = x
+                    }
+                    x += 2
+                }
+                if (cnt >= 10) {
+                    lastGreen = yy
+                    if (rMin < minX) minX = rMin
+                    if (rMax > maxX) maxX = rMax
+                } else if (yy - lastGreen > gap) break
+                yy += 2
+            }
+
+            if (maxX >= 0) {
+                val left = minX
+                val expectedRight = src.width - left          // ızgara ekranda ortalı
+                var right = maxX + 1
+                if (right < expectedRight - 8) right = expectedRight   // sağ köşe resimliydi, yeşil görünmedi
+                val cw = (right - left) / cfg.cols.toDouble()
+                val bottom = lastGreen + 2
+                val rows = if (cw > 0) ((bottom - top) / cw).roundToInt() else 0
+                if (cw >= 20 && rows >= 2) {
+                    GameLog.i(GP, "ızgara sınırları: üst=$top sol=$left sağ=$right (beklenen sağ=$expectedRight, yeşilden bulunan sağ=${maxX + 1}) alt=$bottom hücre=${GameLog.f(cw)}px satır=$rows sütun=${cfg.cols}")
+                    return GridBounds(top, left, right, bottom, cw, rows)
+                }
+                GameLog.d(GP, "aday ızgara reddedildi: üst=$top alt=$bottom cw=${GameLog.f(cw)} rows=$rows")
+            }
+            y = maxOf(y + 1, lastGreen + 4)
+        }
+        return null
+    }
+
     /** Izgara bulunamazsa null döner (ör. oyun ekranı açık değil). */
     fun parse(src: PixelSource): ParsedBoard? {
         GameLog.d(GP, "parse başladı: ekran ${src.width}x${src.height}")
-        // 1) Üst satır: genişliğin en az %30'u yeşil olan ilk satır (köşede resim olsa da bulunur).
-        var top = -1
-        for (y in 0 until src.height) {
-            var g = 0
-            var x = 0
-            while (x < src.width) { if (isGreen(src.rgb(x, y))) g++; x += 3 }
-            if (g * 10 > src.width) { top = y; break }
-        }
-        if (top < 0) {
-            GameLog.w(GP, "Izgara YOK: ekranda ipucu yeşili içeren satır bulunamadı (ekran ${src.width}x${src.height})")
+        // Önce üst satırda %30 yeşil ara; çok resimli üst satırlar için %15'e düş.
+        val bounds = findGridBounds(src, src.width / 10) ?: findGridBounds(src, src.width / 20)
+        if (bounds == null) {
+            GameLog.w(GP, "Izgara YOK: ekranda geçerli ızgara bulunamadı (ekran ${src.width}x${src.height})")
             return null
         }
-
-        // 2) Sol/sağ/alt sınır: üstten aşağı, yeşil görülen her yeri tara; uzun bir boşlukta dur.
-        var minX = Int.MAX_VALUE
-        var maxX = -1
-        var lastGreen = top
-        val gap = (src.width * 0.22).toInt()
-        var yy = top
-        while (yy < src.height) {
-            // Satırda yeterince yeşil yoksa (birkaç tek tük piksel: buton kenarı, rozet, yazı kenarı)
-            // bu satır ızgaraya ait sayılmaz. Bu, tahtanın altını yanlış hesaplamayı önler.
-            var cnt = 0
-            var rMin = Int.MAX_VALUE
-            var rMax = -1
-            var x = 0
-            while (x < src.width) {
-                if (isGreen(src.rgb(x, yy))) {
-                    cnt++
-                    if (x < rMin) rMin = x
-                    if (x > rMax) rMax = x
-                }
-                x += 2
-            }
-            if (cnt >= 10) {
-                lastGreen = yy
-                if (rMin < minX) minX = rMin
-                if (rMax > maxX) maxX = rMax
-            } else if (yy - lastGreen > gap) break
-            yy += 2
-        }
-        if (maxX < 0) {
-            GameLog.w(GP, "Izgara YOK: yeşil sınır bulunamadı (üst=$top)")
-            return null
-        }
-
-        val left = minX
-        val expectedRight = src.width - left          // ızgara ekranda ortalı
-        var right = maxX + 1
-        if (right < expectedRight - 8) right = expectedRight   // sağ köşe resimliydi, yeşil görünmedi
-        val cw = (right - left) / cfg.cols.toDouble()
-        if (cw < 20) {
-            GameLog.w(GP, "Izgara YOK: hücre genişliği çok küçük cw=${GameLog.f(cw)} (sol=$left sağ=$right)")
-            return null
-        }
-
-        val bottom = lastGreen + 2
-        val rows = ((bottom - top) / cw).roundToInt()
-        if (rows < 2) {
-            GameLog.w(GP, "Izgara YOK: satır sayısı çok az rows=$rows (üst=$top alt=$bottom cw=${GameLog.f(cw)})")
-            return null
-        }
+        val (top, left, _, _, cw, rows) = bounds
         val ch = cw                                    // hücreler kare
-        GameLog.i(GP, "ızgara sınırları: üst=$top sol=$left sağ=$right (beklenen sağ=$expectedRight, yeşilden bulunan sağ=${maxX + 1}) alt=$bottom hücre=${GameLog.f(cw)}px satır=$rows sütun=${cfg.cols}")
 
         fun rect(r: Int, c: Int) = Rect(
             (left + c * cw).roundToInt(), (top + r * ch).roundToInt(),
