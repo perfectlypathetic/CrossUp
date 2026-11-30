@@ -208,13 +208,19 @@ private class Ev(val total: Double, val risk: Double)
  *    hipergeometrik tahminle) + skora göre risk ayarı + harf değiştirme / pas kararı.
  *  - Oynanmayan her harf için NEDEN açıklanır (bilgi eksik mi, stratejik mi).
  */
-class Planner(private val st: GameState, private val cfg: PlannerConfig = PlannerConfig()) {
+class Planner(
+    private val st: GameState,
+    private val cfg: PlannerConfig = PlannerConfig(),
+    private val isDictWord: ((String) -> Boolean)? = null,
+    private val hasDictMatch: ((String) -> Boolean)? = null
+) {
     private val inf = Inference(st)
     private val empties: List<CellPos> = st.emptyCells()
     private val baseRefined: Map<WordSlot, List<Candidate>> = inf.refine(st.known)
     private val baseDist: Map<CellPos, Map<Char, Double>> = empties.associateWith { inf.cellDist(it, baseRefined) }
     private val guess = HashMap<CellPos, Char>()
     private val guessP = HashMap<CellPos, Double>()
+    private val dictMatchCache = HashMap<String, Boolean>()
 
     init {
         for (c in empties) {
@@ -263,6 +269,50 @@ class Planner(private val st: GameState, private val cfg: PlannerConfig = Planne
     }
 
     private fun cellLabel(c: CellPos): String = "(${c.r + 1},${c.c + 1})"
+
+    /**
+     * [board] üzerine [cell]→[letter] koyulduğunda etkilenen tüm yuvaların sözlükle uyumlu
+     * kaldığını doğrular:
+     *  - yuva tamamlanıyorsa: 3+ harflilerde sözlükte olmalı; 1-2 harflilerde sözlükte veya adaylarda olmalı,
+     *  - yuva 3+ harfli ve kısmi kalıyorsa: sözlükte bu desene uyan en az bir kelime bulunmalı.
+     */
+    private fun fitsDict(cell: CellPos, letter: Char, board: Map<CellPos, Char>): Boolean {
+        val checkWord = isDictWord
+        val checkPat = hasDictMatch
+        for (slot in st.board.slots) {
+            if (cell !in slot.cells) continue
+            var complete = true
+            val sb = StringBuilder(slot.length)
+            for (c in slot.cells) {
+                val ch = when {
+                    c == cell -> letter
+                    c in board -> board[c]!!
+                    else -> { complete = false; '?' }
+                }
+                sb.append(ch)
+            }
+            val pat = sb.toString()
+            val cands = st.cands[slot].orEmpty()
+            fun matchesCands(): Boolean = cands.any { cand ->
+                val u = cand.word.uppercase(TR)
+                u.length == pat.length && pat.indices.all { i ->
+                    pat[i] == '?' || boardLetterFits(pat[i], u[i])
+                }
+            }
+            if (complete) {
+                if (checkWord != null) {
+                    val ok = if (slot.length >= 3) checkWord(pat) else (checkWord(pat) || matchesCands())
+                    if (!ok) return false
+                } else if (cands.isNotEmpty() && !matchesCands()) {
+                    return false
+                }
+            } else if (slot.length >= 3 && checkPat != null) {
+                val ok = dictMatchCache.getOrPut(pat) { checkPat(pat) }
+                if (!ok) return false
+            }
+        }
+        return true
+    }
 
     private fun choose(n: Int, k: Int): Double {
         if (k < 0 || k > n) return 0.0
@@ -471,6 +521,12 @@ class Planner(private val st: GameState, private val cfg: PlannerConfig = Planne
                 return endNull("hücre ${cellLabel(c)} tahmini %${((guessP[c] ?: 0.0) * 100).toInt()} < %75")
             letterOf[i] = g
         }
+        val fullGuess = HashMap<CellPos, Char>(st.known)
+        for (i in 0 until e) fullGuess[empties[i]] = letterOf[i]
+        for (i in 0 until e) {
+            if (!fitsDict(empties[i], letterOf[i], fullGuess))
+                return endNull("hücre ${cellLabel(empties[i])} tahmini (${letterOf[i]}) sözlükle uyumsuz")
+        }
         // Rafım, boş hücrelerin harfleriyle tutarlı olmalı (rakibin harfleri = kalanlar).
         val need = HashMap<Char, Int>()
         for (ch in letterOf) need[ch] = (need[ch] ?: 0) + 1
@@ -555,14 +611,17 @@ class Planner(private val st: GameState, private val cfg: PlannerConfig = Planne
     // ------------------------------------------------------------------ NORMAL FAZ (ve belirsiz son4)
 
     private fun planHeuristic(rack: List<Char>, ctx: TurnContext): Plan {
-        // 1) Açgözlü zincir: her adımda en olası (harf, hücre); seçileni "doğru" varsayıp yeniden çıkarım.
+        // 1) Açgözlü zincir: her adımda beklenen değeri (tamamlama bonusu - rakip riski dahil) en çok
+        //    artıran (harf, hücre); sözlükte olmayan kelime oluşturan hamleler elenir.
         val base = HashMap<CellPos, Char>(st.known)
         val assumed = HashMap<CellPos, Char>()
         val left = rack.toMutableList()
         val chosen = ArrayList<Placement>()
         while (left.isNotEmpty() && chosen.size < 6) {
-            val refined = inf.refine(base + assumed)
+            val boardNow = base + assumed
+            val refined = inf.refine(boardNow)
             var best: Placement? = null
+            var bestStepEv = Double.NEGATIVE_INFINITY
             var bestFinishes = false
             for (cell in empties) {
                 if (cell in assumed) continue
@@ -572,15 +631,23 @@ class Planner(private val st: GameState, private val cfg: PlannerConfig = Planne
                 }
                 for (l in left.distinct()) {
                     val p = d[l] ?: 0.0
+                    if (p <= 0.05) continue
+                    if (!fitsDict(cell, l, boardNow)) continue
+                    val cand = Placement(l, cell, p)
+                    val stepEv = evalFull(chosen + cand, rack, ctx).total
                     val b0 = best
-                    if (b0 == null || p > b0.p + 1e-6 || (kotlin.math.abs(p - b0.p) <= 1e-6 && finishes && !bestFinishes)) {
-                        best = Placement(l, cell, p)
+                    if (b0 == null ||
+                        stepEv > bestStepEv + 1e-6 ||
+                        (kotlin.math.abs(stepEv - bestStepEv) <= 1e-6 &&
+                            (p > b0.p + 1e-6 || (kotlin.math.abs(p - b0.p) <= 1e-6 && finishes && !bestFinishes)))
+                    ) {
+                        best = cand
+                        bestStepEv = stepEv
                         bestFinishes = finishes
                     }
                 }
             }
-            val b = best
-            if (b == null || b.p <= 0.05) break
+            val b = best ?: break
             chosen.add(b)
             assumed[b.cell] = b.letter
             left.remove(b.letter)

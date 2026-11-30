@@ -445,6 +445,9 @@ class CaptureService : Service() {
     private fun show(a: Analysis) {
         markers.set(a)
         refreshNotes()
+        if (a.noteWarn.isNotEmpty()) {
+            Toast.makeText(this, a.noteWarn, Toast.LENGTH_LONG).show()
+        }
         val p = a.plan
         val moves = when {
             p.swap.isNotEmpty() -> "HARF DEĞİŞTİR: " + p.swap.joinToString(" ")

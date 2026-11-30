@@ -81,6 +81,12 @@ class TdkMatcher(ctx: Context) {
 
     val ready: Boolean get() = db.isLoaded
 
+    /** Kelime TDK sözlüğünde başlık kelime olarak var mı? */
+    fun isWord(word: String): Boolean = db.isLoaded && db.isWord(TdkDb.fold(word))
+
+    /** Desene (ör. "?TR", büyük harf) uyan en az bir TDK kelimesi var mı? */
+    fun hasMatch(pattern: String): Boolean = db.isLoaded && db.hasMatch(pattern)
+
     /** Sözlük yüklenemediyse sebebi (teşhis için). */
     val loadError: String get() = db.lastError
 

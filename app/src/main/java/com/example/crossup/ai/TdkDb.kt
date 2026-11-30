@@ -222,6 +222,14 @@ class TdkDb private constructor(private val ctx: Context) {
     /** Aksansız küçük harfli metin, sözlükte başlık kelime olarak var mı? */
     fun isWord(folded: String): Boolean = folded in wordSet
 
+    /** Verilen uzunluk ve desene (ör. "?TR", büyük harf) uyan en az bir kelime sözlükte var mı? */
+    fun hasMatch(pattern: String): Boolean {
+        if (!isLoaded || pattern.length !in 1..MAX_LEN) return true
+        val b = buckets[pattern.length]
+        for (w in b.words) if (fits(w, pattern)) return true
+        return false
+    }
+
     /**
      * Metin bir Türkçe kelimeye benziyor mu? Başlık kelime olarak var olması ya da
      * (ekleri atılınca, en az 3 harf kalacak şekilde) bir başlık kelimeye dönüşmesi yeterli.

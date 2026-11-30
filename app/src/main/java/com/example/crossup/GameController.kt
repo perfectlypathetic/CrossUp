@@ -86,7 +86,8 @@ class Analysis(
     val board: ParsedBoard, val rack: List<Char>, val plan: Plan,
     val note: String,
     val solvedSlots: Int = 0,
-    val totalSlots: Int = 0
+    val totalSlots: Int = 0,
+    val noteWarn: String = ""
 )
 
 /** "Öğren" butonunun sonucu. */
@@ -510,27 +511,37 @@ class GameController(apiKey: String, ctx: Context) {
 
     /**
      * Kullanıcı notlarını adaylara katar:
-     *  - Veritabanından (ClueDb) gelen adaylar varsa ve notla çelişiyorsa, veritabanı korunur (yalnızca DB
-     *    kullanıcının yazdığının zıttını söyleyebilir). Notla uyan DB adayları NOTE_BOOST ile güçlendirilir.
-     *  - Veritabanında olmayan (TDK / AI) adaylar kullanıcının notuyla çelişemez: uyanlar süzülüp güçlendirilir,
-     *    hiç uyan yoksa ve kelime tam yazılmışsa kullanıcının kelimesi tek aday yapılır, kısmi notta ise
+     *  - Veritabanından (ClueDb) gelen adaylar varsa ve notla çelişiyorsa, kullanıcının o yuvadaki
+     *    notları silinir, veritabanı korunur ve uyarı üretilir. Notla uyan DB adayları NOTE_BOOST ile güçlendirilir.
+     *  - Veritabanında olmayan yuvalarda tam yazılmış bir kelime TDK sözlüğünde yoksa kullanıcının
+     *    o yuvadaki notları silinir ve uyarı üretilir.
+     *  - Diğer durumlarda (TDK / AI) uyanlar süzülüp güçlendirilir, hiç uyan yoksa ve kelime tam
+     *    yazılmışsa (ve sözlükte varsa) kullanıcının kelimesi tek aday yapılır, kısmi notta ise
      *    çelişen sözlük/AI adayları silinir.
-     * Dönen metin analiz notuna eklenir.
+     * Dönen çift: (analiz notu, uyarı metni).
      */
-    private fun applyNotes(st: GameState, board: ParsedBoard): String {
+    private fun applyNotes(st: GameState, board: ParsedBoard): Pair<String, String> {
         notes.prune(board)
         val snap = notes.snapshot()
-        if (snap.isEmpty()) return ""
+        if (snap.isEmpty()) return "" to ""
         if (!useNotes) {
             GameLog.i("Notes", "notlar var (${snap.size}) ama analizde KAPALI")
-            return "Notların (${snap.size} harf) bu analizde kullanılmadı (kapalı)."
+            return "Notların (${snap.size} harf) bu analizde kullanılmadı (kapalı)." to ""
         }
-        var touched = 0; var boosted = 0; var added = 0; var cleared = 0; var conflict = 0
+        val liveSnap = HashMap(snap)
+        fun clearSlotNotes(s: WordSlot) {
+            for (p in s.cells) {
+                if (liveSnap.remove(p) != null) notes.remove(p)
+            }
+        }
+        var touched = 0; var boosted = 0; var added = 0; var cleared = 0
+        var conflict = 0; var notInDict = 0
         val conflictNames = ArrayList<String>()
+        val notInDictNames = ArrayList<String>()
         for (s in board.slots) {
             if (st.emptyIn(s) == 0) continue
             val basePat = s.cells.map { st.known[it] ?: '?' }
-            val userPat = s.cells.mapIndexed { i, p -> if (basePat[i] != '?') basePat[i] else (snap[p] ?: '?') }
+            val userPat = s.cells.mapIndexed { i, p -> if (basePat[i] != '?') basePat[i] else (liveSnap[p] ?: '?') }
             if (userPat == basePat) continue            // bu yuvada not yok
             touched++
             fun fits(w: String): Boolean {
@@ -549,9 +560,15 @@ class GameController(apiKey: String, ctx: Context) {
                     boosted++
                     GameLog.i("Notes", "${slotName(s)} notla uyan ${match.size} DB adayı güçlendirildi (desen=${userPat.joinToString("")})")
                 } else {
+                    clearSlotNotes(s)
                     conflict++; conflictNames.add(slotName(s))
-                    GameLog.i("Notes", "${slotName(s)} not (${userPat.joinToString("")}) veritabanıyla çelişiyor → DB korunuyor")
+                    GameLog.i("Notes", "${slotName(s)} not (${userPat.joinToString("")}) veritabanıyla çelişiyor → kullanıcının notları silindi, DB korunuyor")
                 }
+            } else if (complete && tdk.ready && !tdk.isWord(userPat.joinToString(""))) {
+                val w = userPat.joinToString("")
+                clearSlotNotes(s)
+                notInDict++; notInDictNames.add("${slotName(s)} ($w)")
+                GameLog.i("Notes", "${slotName(s)} yazılan kelime sözlükte yok: $w → notları silindi")
             } else {
                 if (match.isNotEmpty()) {
                     st.cands[s] = match.map { Candidate(it.word, it.weight * NOTE_BOOST, it.fromDb) }
@@ -569,13 +586,21 @@ class GameController(apiKey: String, ctx: Context) {
                 }
             }
         }
-        return buildString {
+        val warn = buildString {
+            if (conflict > 0) append("⚠ $conflict yuvada veritabanıyla çelişen notun silindi: ${conflictNames.take(4).joinToString(" ")}")
+            if (notInDict > 0) {
+                if (isNotEmpty()) append("\n")
+                append("⚠ $notInDict yuvada sözlükte olmayan kelimen silindi: ${notInDictNames.take(4).joinToString(" ")}")
+            }
+        }
+        val info = buildString {
             append("Notların: ${snap.size} harf, $touched yuvada")
             if (boosted > 0) append(" · $boosted yuvada tahminin sözlükle uyuştu (güçlendirildi)")
             if (added > 0) append(" · $added yuvada kendi kelimen aday eklendi")
             if (cleared > 0) append(" · $cleared yuvada çelişen tahmin elendi")
-            if (conflict > 0) append(" · $conflict yuvada veritabanıyla ÇELİŞİYOR: ${conflictNames.take(4).joinToString(" ")}")
+            if (warn.isNotEmpty()) append("\n").append(warn)
         }
+        return info to warn
     }
 
     // ---------- ONAY SİSTEMİ ----------
@@ -752,6 +777,13 @@ class GameController(apiKey: String, ctx: Context) {
 
         val deadline = System.currentTimeMillis() + AI_TIME_LIMIT_MS
 
+        // TDK sözlüğünü yükle (ilk seferde kısa sürer, sonra anında).
+        if (!tdk.ready) {
+            progress("TDK sözlüğü yükleniyor…")
+            tdk.prepare()
+            GameLog.i("Game", "TDK sözlüğü hazırlandı: ${tdk.ready} ${tdk.loadError}")
+        }
+
         // ÖĞRENME: tamamen dolmuş yuvaların ipucu görüntüsünü ve cevabını kaydet.
         if (PendingStore.confirmEnabled(appCtx)) {
             // Onay açık: doğrudan veritabanına yazma; kalıcı onay listesine yaz (kullanıcı onaylayınca kaydedilir).
@@ -762,6 +794,10 @@ class GameController(apiKey: String, ctx: Context) {
                 // Gevşek eşleşmeyle okunmuş (emin olunmayan) harf içeren yuvalardan öğrenme.
                 if (s.cells.all { it in st.known && it !in relaxedCells }) {
                     val word = s.cells.map { st.known[it]!! }.joinToString("")
+                    if (s.length >= 3 && tdk.ready && !tdk.isWord(word)) {
+                        GameLog.w("AutoLearn", "yuva ${slotName(s)} sözlükte yok, kaydedilmedi: \"$word\"")
+                        continue
+                    }
                     val (ck, clue) = clueFor(bmp, s)
                     val resolved = resolveClueKey(ck, clue)
                     GameLog.d("AutoLearn", "yuva ${slotName(s)} tamamen dolu → kaydedilecek: \"$word\" ipucu=${ClueDb.shortId(resolved)}")
@@ -774,13 +810,6 @@ class GameController(apiKey: String, ctx: Context) {
         val todo = board.slots.filter { st.emptyIn(it) > 0 }.sortedBy { st.emptyIn(it) }
         progress("Raf: ${reading.rack.joinToString("")} — ${todo.size} ipucu kontrol ediliyor")
         GameLog.i("Game", "çözülecek yuva: ${todo.size}/${board.slots.size} (tamamen dolu: ${board.slots.size - todo.size})")
-
-        // TDK sözlüğünü yükle (ilk seferde kısa sürer, sonra anında).
-        if (!tdk.ready) {
-            progress("TDK sözlüğü yükleniyor…")
-            tdk.prepare()
-            GameLog.i("Game", "TDK sözlüğü hazırlandı: ${tdk.ready} ${tdk.loadError}")
-        }
 
         // 1. aşama: bellek + telefondaki veritabanı + TDK (kotasız).
         val results = HashMap<WordSlot, List<Candidate>>()
@@ -825,7 +854,7 @@ class GameController(apiKey: String, ctx: Context) {
             }
         }
         for ((s, c) in results) st.cands[s] = c
-        val noteInfo = applyNotes(st, board)
+        val (noteInfo, noteWarn) = applyNotes(st, board)
         GameLog.i("Game", "yuva adayları (nihai):\n" + board.slots.joinToString("\n") { s ->
             "  ${slotName(s)} desen=${s.cells.map { st.known[it] ?: '?' }.joinToString("")} boş=${st.emptyIn(s)} → " + (if (st.emptyIn(s) == 0) "(dolu)" else candsText(st.cands[s]))
         })
@@ -861,7 +890,11 @@ class GameController(apiKey: String, ctx: Context) {
             GameLog.i("Game", "TurnContext: endgame=${ctx.endgame} benimKalanHamle=${ctx.myMovesLeft} sonrasıRakipHamle=${ctx.opponentMovesAfterMe} skor=${ctx.myScore}-${ctx.oppScore} torba=${ctx.poolSize} rakipElinde=${ctx.oppHeld} sıra=${ctx.seq.joinToString("") { if (it) "B" else "R" }}")
 
         val tPlan = System.currentTimeMillis()
-        val plan = Planner(st).plan(reading.rack, ctx)
+        val plan = Planner(
+            st,
+            isDictWord = if (tdk.ready) tdk::isWord else null,
+            hasDictMatch = if (tdk.ready) tdk::hasMatch else null
+        ).plan(reading.rack, ctx)
         GameLog.i("Game", "PLAN (${System.currentTimeMillis() - tPlan}ms): $plan\nsatırlar:\n" + plan.lines.joinToString("\n"))
         prevPlan = plan
 
@@ -916,7 +949,7 @@ class GameController(apiKey: String, ctx: Context) {
             }
         }
         GameLog.i("Game", "ANALİZ tamam: ${System.currentTimeMillis() - tAll}ms | çözülen yuva=$solved/${board.slots.size} | ${GameLog.mem()}\nekranda gösterilecek not:\n$note")
-        return Analysis(board, reading.rack, plan, note, solved, board.slots.size)
+        return Analysis(board, reading.rack, plan, note, solved, board.slots.size, noteWarn)
     }
 
     /**
@@ -940,7 +973,7 @@ class GameController(apiKey: String, ctx: Context) {
         val txtKey = ClueDb.textKey(text)
         val hit = ((if (txtKey != null) db.get(txtKey, s.length) else emptyList()) + db.get(ckey, s.length))
             .distinct()
-            .filter { fits(it) }
+            .filter { fits(it) && (s.length < 3 || !tdk.ready || tdk.isWord(it)) }
         val logKey = txtKey ?: ckey
         GameLog.d("Clue", "${slotName(s)} desen=$pattern ipucu=${ClueDb.shortId(logKey)}: veritabanı → ${if (hit.isEmpty()) "bulunamadı" else hit.joinToString(",")}")
         if (hit.isNotEmpty()) {

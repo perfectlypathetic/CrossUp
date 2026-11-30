@@ -2,7 +2,7 @@
 # CrossUp Auto Commit & Push
 # Değişiklik varsa otomatik commit & push yapar
 
-REPO_DIR="/Users/opus/Projects/CrossUp"
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LOG_FILE="$REPO_DIR/scripts/auto-push.log"
 
 cd "$REPO_DIR" || exit 1
