@@ -300,14 +300,17 @@ class Planner(
                 }
             }
             if (complete) {
-                if (checkWord != null) {
-                    val ok = if (slot.length >= 3) checkWord(pat) else (checkWord(pat) || matchesCands())
-                    if (!ok) return false
+                if (slot.length < 3) {
+                    // 1-2 harfli yuvalarda kısaltma/tek harf/ekler sözlükte olmayabilir:
+                    // adayı varsa adayla/sözlükle doğrula, adayı yoksa engelleme.
+                    if (cands.isNotEmpty() && !matchesCands() && checkWord?.invoke(pat) != true) return false
+                } else if (checkWord != null) {
+                    if (!checkWord(pat) && !matchesCands()) return false
                 } else if (cands.isNotEmpty() && !matchesCands()) {
                     return false
                 }
             } else if (slot.length >= 3 && checkPat != null) {
-                val ok = dictMatchCache.getOrPut(pat) { checkPat(pat) }
+                val ok = dictMatchCache.getOrPut(pat) { checkPat(pat) } || matchesCands()
                 if (!ok) return false
             }
         }
@@ -384,11 +387,10 @@ class Planner(
      */
     private fun totalRisk(placed: Set<CellPos>, rackAfter: List<Char>, ctx: TurnContext): Double {
         if (ctx.opponentMovesAfterMe <= 0) { lastRiskInfo = "rakibin sonraki hamlesi yok → risk 0"; return 0.0 }
+        val uRaw = empties.size - placed.size - rackAfter.size
+        if (uRaw <= 0) { lastRiskInfo = "kalan görülmemiş harf yok → risk 0"; return 0.0 }
         val unseen = unseenCounts(placed, rackAfter)
-        var u = empties.size - placed.size - rackAfter.size
-        val sumUnseen = unseen.values.sum()
-        if (u < sumUnseen) u = sumUnseen
-        if (u < 1) u = 1
+        val u = maxOf(uRaw, unseen.values.sum())
         val cap = maxOf(1, ctx.oppRackSize)
         val held = minOf(ctx.oppHeld.coerceIn(0, cap), u)
         val pool = u - held
@@ -671,10 +673,19 @@ class Planner(
                 if (ev.total > bestEv) { bestEv = ev.total; bestSub = sub }
             }
         } else if (chosen.isNotEmpty()) {
-            val ev = evalFull(chosen, rack, ctx)
-            evals.add(Triple(chosen.joinToString(" ") { "${it.letter}→${cellLabel(it.cell)}" }, ev.total, ev.risk))
-            bestEv = ev.total
-            bestSub = chosen
+            // Normal fazda kesin/güçlü harfleri (p >= minUsefulP) oyna; düşük ihtimalli eklemeler
+            // beklenen değeri düşürüyorsa elenir (ör. %29 tahmin).
+            var reqMask = 0
+            for (i in 0 until k) if (chosen[i].p >= cfg.minUsefulP) reqMask = reqMask or (1 shl i)
+            if (reqMask != 0) bestEv = Double.NEGATIVE_INFINITY
+            for (m in 1 until (1 shl k)) {
+                if ((m and reqMask) != reqMask) continue
+                val sub = ArrayList<Placement>()
+                for (i in 0 until k) if (((m shr i) and 1) == 1) sub.add(chosen[i])
+                val ev = evalFull(sub, rack, ctx)
+                evals.add(Triple(sub.joinToString(" ") { "${it.letter}→${cellLabel(it.cell)}" }, ev.total, ev.risk))
+                if (ev.total > bestEv) { bestEv = ev.total; bestSub = sub }
+            }
         }
 
         GameLog.i("Planner", "alt küme değerlendirmesi (${evals.size} alt küme; EV = beklenen puan - risk; hiç oynamamak EV=0):\n" +
@@ -781,6 +792,8 @@ class Planner(
         val pct = (p * 100).toInt()
         if (p < cfg.minUsefulP) return "DÜŞÜK İHTİMAL: $rc için %$pct, riske değmez"
         if (plan.any { it.cell == cell }) return "$rc hücresi başka harfle dolduruluyor, bu harf sonra"
+        val boardWithPlan = st.known + plan.associate { it.cell to it.letter }
+        if (!fitsDict(cell, l, boardWithPlan)) return "SÖZLÜK DIŞI: $rc %$pct ama oluşan kelime sözlükte yok"
         val baseEv = evalFull(plan, rack, ctx)
         val withIt = ArrayList<Placement>(plan)
         withIt.add(Placement(l, cell, p))

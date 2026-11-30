@@ -905,11 +905,12 @@ class GameController(apiKey: String, ctx: Context) {
         val oppFresh = minOf(6 - oppHeld, pool)                    // rakibin sırası gelince çekeceği yeni harf
         GameLog.i("Game", "torba/rakip eli tahmini: boşHücre=$emptyCount benimTaş=$myTiles (okunamayan=$rackUnread) kalan(rakipEli+torba)=$rest geçmişBilinir=$histKnown tahminiElde=$heldEst → rakipElinde=$oppHeld torba=$pool rakipYeniÇeker=$oppFresh")
 
+        val oppMovesAfter = if ((histKnown || myTiles < 6) && oppHeld == 0 && pool == 0) 0 else 1
         val ctx = if (turns.endgame)
             TurnContext(true, turns.myTurnsLeft.coerceAtLeast(1), turns.oppAfterNextMine,
                 myScore, oppScore, pool, 6, turns.seqFromMyNext, oppHeld)
         else
-            TurnContext(false, 99, 1, myScore, oppScore, pool, 6, emptyList(), oppHeld)
+            TurnContext(false, 99, oppMovesAfter, myScore, oppScore, pool, 6, emptyList(), oppHeld)
             GameLog.i("Game", "TurnContext: endgame=${ctx.endgame} benimKalanHamle=${ctx.myMovesLeft} sonrasıRakipHamle=${ctx.opponentMovesAfterMe} skor=${ctx.myScore}-${ctx.oppScore} torba=${ctx.poolSize} rakipElinde=${ctx.oppHeld} sıra=${ctx.seq.joinToString("") { if (it) "B" else "R" }}")
 
         val tPlan = System.currentTimeMillis()
