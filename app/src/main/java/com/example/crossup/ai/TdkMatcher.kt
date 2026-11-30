@@ -94,8 +94,8 @@ class TdkMatcher(ctx: Context) {
     /** Sözlük yüklenemediyse sebebi (teşhis için). */
     val loadError: String get() = db.lastError
 
-    /** OCR'ın okuduğu tek satır: metin, üst konum ve genişliğin görüntü genişliğine oranı (bilinmiyorsa null). */
-    private class ClueLine(val text: String, val top: Int, val left: Int, val fill: Float?)
+    /** OCR'ın okuduğu tek satır: metin, üst/alt konum ve genişliğin görüntü genişliğine oranı (bilinmiyorsa null). */
+    private class ClueLine(val text: String, val top: Int, val bottom: Int, val left: Int, val fill: Float?)
 
     private suspend fun ocrLines(bmp: Bitmap): List<ClueLine> {
         val big = enlarge(bmp)
@@ -106,7 +106,7 @@ class TdkMatcher(ctx: Context) {
                     val out = ArrayList<ClueLine>()
                     for (b in t.textBlocks) for (l in b.lines) {
                         val bb = l.boundingBox
-                        out.add(ClueLine(l.text, bb?.top ?: 0, bb?.left ?: 0, bb?.let { it.width() / contentW }))
+                        out.add(ClueLine(l.text, bb?.top ?: 0, bb?.bottom ?: 0, bb?.left ?: 0, bb?.let { it.width() / contentW }))
                     }
                     if (cont.isActive) cont.resume(out)
                 }
@@ -117,14 +117,10 @@ class TdkMatcher(ctx: Context) {
         }
     }
 
-    /**
-     * "KOMP_" veya "İ_İN" gibi tek satırlı boşluklu ipuçlarındaki alt çizgiyi (_) görsel olarak bulur.
-     * ML Kit alt çizgiyi ya tamamen atlar ("KOMP") ya da komşu harfle birleştirir ("LİN").
-     * Dönüş: (solVar, sağVar, x0, x1, yTop, yBot) veya null.
-     */
-    private fun findUnderscore(crop: Bitmap): IntArray? {
+    /** İpucu kırpması yeşil arka planlı yazılı ipucu mu (resimli değil)? */
+    private fun isGreenClueBg(crop: Bitmap): Boolean {
         val w = crop.width; val h = crop.height
-        if (w < 16 || h < 16) return null
+        if (w < 16 || h < 16) return false
         var bgGreen = 0; var nonGreenColor = 0; var tot = 0
         var y = 2
         while (y < h - 2) {
@@ -139,7 +135,17 @@ class TdkMatcher(ctx: Context) {
             }
             y += 2
         }
-        if (tot == 0 || bgGreen * 2 < tot || nonGreenColor * 10 > tot) return null
+        return tot > 0 && bgGreen * 2 >= tot && nonGreenColor * 10 <= tot
+    }
+
+    /**
+     * "KOMP_" veya "İ_İN" gibi tek satırlı boşluklu ipuçlarındaki alt çizgiyi (_) görsel olarak bulur.
+     * ML Kit alt çizgiyi ya tamamen atlar ("KOMP") ya da komşu harfle birleştirir ("LİN").
+     * Dönüş: (solVar, sağVar, x0, x1, yTop, yBot) veya null.
+     */
+    private fun findUnderscore(crop: Bitmap): IntArray? {
+        val w = crop.width; val h = crop.height
+        if (!isGreenClueBg(crop)) return null
 
         fun isInk(px: Int, py: Int): Boolean {
             val p = crop.getPixel(px, py)
@@ -228,7 +234,35 @@ class TdkMatcher(ctx: Context) {
                     return res
                 }
             }
-            val lines = ocrLines(crop)
+            val lines = ocrLines(crop).toMutableList()
+            if (lines.isNotEmpty() && isGreenClueBg(crop)) {
+                val scale = (TARGET_H / crop.height.toFloat()).coerceIn(1f, 4f)
+                val lastBotBig = lines.maxOf { it.bottom }
+                val lastBotCrop = ((lastBotBig - PAD) / scale).toInt().coerceIn(0, crop.height)
+                if (crop.height - lastBotCrop >= 14) {
+                    var yMin = crop.height; var yMax = -1; var inkTot = 0
+                    for (py in (lastBotCrop + 3) until (crop.height - 3)) {
+                        var rowInk = 0
+                        for (px in 4 until (crop.width - 6)) {
+                            val p = crop.getPixel(px, py)
+                            if (maxOf((p shr 16) and 0xFF, (p shr 8) and 0xFF, p and 0xFF) < 130) rowInk++
+                        }
+                        if (rowInk >= 2) {
+                            inkTot += rowInk
+                            if (py < yMin) yMin = py
+                            yMax = py
+                        }
+                    }
+                    if (inkTot >= 25 && yMax - yMin >= 6) {
+                        val sub = crop.crop(Rect(0, (yMin - 4).coerceAtLeast(0), crop.width, (yMax + 5).coerceAtMost(crop.height)))
+                        val hc = toBlackOnWhite(sub, 115, 200)
+                        val extra = ocrLines(hc)
+                        for ((idx, el) in extra.withIndex()) {
+                            lines.add(ClueLine(el.text, lastBotBig + 10 + idx * 40, lastBotBig + 40 + idx * 40, el.left, el.fill))
+                        }
+                    }
+                }
+            }
             val joined = joinLines(lines).uppercase(TR)
             GameLog.d(TAG, "OCR ${crop.width}x${crop.height}: ${lines.size} satır: " +
                 lines.joinToString(" | ") { "\"${it.text}\"@${it.top},${it.left},dolgu=${it.fill?.let { f -> GameLog.f(f.toDouble()) } ?: "?"}" } +
@@ -263,16 +297,8 @@ class TdkMatcher(ctx: Context) {
 
             suspend fun ocrScoreBox(rect: Rect): String {
                 val c = bmp.crop(rect)
-                val w = c.width; val h = c.height
-                val px = IntArray(w * h)
-                c.getPixels(px, 0, w, 0, 0, w, h)
-                for (i in px.indices) {
-                    val p = px[i]
-                    val minC = minOf((p shr 16) and 0xFF, (p shr 8) and 0xFF, p and 0xFF)
-                    val g = (((minC - 185) * 255) / 60).coerceIn(0, 255)
-                    px[i] = (0xFF shl 24) or (g shl 16) or (g shl 8) or g
-                }
-                val enh = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
+                val enh = toBlackOnWhite(c, 185, 245)
+                val w = enh.width; val h = enh.height
                 val sw = w * 3; val sh = h * 3
                 val pad = 16
                 val out = Bitmap.createBitmap(sw + 2 * pad, sh + 2 * pad, Bitmap.Config.ARGB_8888)
@@ -292,8 +318,24 @@ class TdkMatcher(ctx: Context) {
 
             val lTxt = ocrScoreBox(Rect(lx0, y0, lx1, y1))
             val rTxt = ocrScoreBox(Rect(rx0, y0, rx1, y1))
-            val my = Regex("\\d+").findAll(lTxt).lastOrNull()?.value?.toIntOrNull()
-            val opp = Regex("^[^\\p{L}\\d]*(\\d+)").find(rTxt)?.groupValues?.get(1)?.toIntOrNull()
+            var my = Regex("\\d+").findAll(lTxt).lastOrNull()?.value?.toIntOrNull()
+            var opp = Regex("^[^\\p{L}\\d]*(\\d+)").find(rTxt)?.groupValues?.get(1)?.toIntOrNull()
+            if (my == null) {
+                val lxNum0 = (mid - cw * 1.40).toInt().coerceIn(lx0, lx1 - 8)
+                val numRect = Rect(lxNum0, y0, lx1, y1)
+                val t = ocrScoreBox(numRect)
+                val norm = if (t.equals("O", ignoreCase = true)) "0" else t
+                my = Regex("\\d+").findAll(norm).lastOrNull()?.value?.toIntOrNull()
+                    ?: if (t.isEmpty() && isZeroGlyph(bmp.crop(numRect))) 0 else null
+            }
+            if (opp == null) {
+                val rxNum1 = (mid + cw * 1.40).toInt().coerceIn(rx0 + 8, rx1)
+                val numRect = Rect(rx0, y0, rxNum1, y1)
+                val t = ocrScoreBox(numRect)
+                val norm = if (t.equals("O", ignoreCase = true)) "0" else t
+                opp = Regex("^[^\\p{L}\\d]*(\\d+)").find(norm)?.groupValues?.get(1)?.toIntOrNull()
+                    ?: if (t.isEmpty() && isZeroGlyph(bmp.crop(numRect))) 0 else null
+            }
             GameLog.d(TAG, "ekran skoru OCR: sol=\"$lTxt\"→${my ?: "?"} sağ=\"$rTxt\"→${opp ?: "?"}")
             my to opp
         } catch (e: CancellationException) {
@@ -327,14 +369,15 @@ class TdkMatcher(ctx: Context) {
         val full = aFill != null && aFill >= FULL_LINE
         // İki parça da kendi başına geçerli Türkçe kelimeyse (ör. "YAPILAN" + "İŞ") birleştirme.
         if (wA && fb.length >= 2 && db.isWord(fb)) return false
-        // 1) Birleşince kelime oluyor, ilk parça kelime değil.
-        if (wJ && !wA && !isRealShortWord(fb)) return true
+        val realShort = isRealShortWord(fb) && b.lowercase(TR) != "ış"
+        // 1) Birleşince kelime oluyor, ilk parça kelime değil (satır doluysa kısa kelime ayrımı da aşılır: KAPATILM + IŞ).
+        if (wJ && !wA && (full || !realShort)) return true
         // 2) Satır dolu + kısa ek parçası + birleşince kelime.
-        if (wJ && full && fa.length >= 6 && fb.length <= 3 && !isRealShortWord(fb)) return true
+        if (wJ && full && fa.length >= 6 && fb.length <= 3 && !realShort) return true
         // 3) Satır dolu (veya ilk parça kelime değil) + ikinci parça kendi başına kelime değil + birleşince kelime (ör. SONUÇLA + NDIRMA).
-        if (wJ && (full || !wA) && !db.looksLikeWord(fb) && !isRealShortWord(fb)) return true
+        if (wJ && (full || !wA) && !db.looksLikeWord(fb) && !realShort) return true
         // 4) Satır dolu + ilk parça kelime değil + 1-2 harflik kuyruk (ör. VAKTİNDE + N).
-        if (full && !wA && fa.length >= 6 && fb.length <= 2 && !isRealShortWord(fb)) return true
+        if (full && !wA && fa.length >= 6 && fb.length <= 2 && !realShort) return true
         return false
     }
 
@@ -463,6 +506,55 @@ class TdkMatcher(ctx: Context) {
             val r = it.score / top
             Candidate(it.word, (r * r).coerceAtLeast(0.05))
         }
+    }
+
+    /** Kontrast germe ile beyaz arka plan üzerinde siyah mürekkep görüntüsü üretir. */
+    private fun toBlackOnWhite(c: Bitmap, blackAt: Int, whiteAt: Int): Bitmap {
+        val w = c.width; val h = c.height
+        val px = IntArray(w * h)
+        c.getPixels(px, 0, w, 0, 0, w, h)
+        val span = (whiteAt - blackAt).coerceAtLeast(1)
+        for (i in px.indices) {
+            val p = px[i]
+            val minC = minOf((p shr 16) and 0xFF, (p shr 8) and 0xFF, p and 0xFF)
+            val g = (((minC - blackAt) * 255) / span).coerceIn(0, 255)
+            px[i] = (0xFF shl 24) or (g shl 16) or (g shl 8) or g
+        }
+        return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
+    }
+
+    /** ML Kit tek başına duran soluk '0' rakamını atladığında, ortalı boş halkayı yapısal olarak tanır. */
+    private fun isZeroGlyph(c: Bitmap): Boolean {
+        val w = c.width; val h = c.height
+        if (w < 12 || h < 12) return false
+        fun isDarkPx(x: Int, y: Int): Boolean {
+            val p = c.getPixel(x, y)
+            return minOf((p shr 16) and 0xFF, (p shr 8) and 0xFF, p and 0xFF) < 205
+        }
+        var bx0 = w; var by0 = h; var bx1 = -1; var by1 = -1
+        for (y in 2 until h - 2) for (x in 2 until w - 2) {
+            if (isDarkPx(x, y)) {
+                if (x < bx0) bx0 = x; if (x > bx1) bx1 = x
+                if (y < by0) by0 = y; if (y > by1) by1 = y
+            }
+        }
+        val bw = bx1 - bx0 + 1; val bh = by1 - by0 + 1
+        if (bw < 6 || bh < 10 || bw > bh * 1.1) return false
+        val cx0 = bx0 + bw / 3; val cx1 = bx1 - bw / 3
+        val cy0 = by0 + bh / 3; val cy1 = by1 - bh / 3
+        if (cx1 < cx0 || cy1 < cy0) return false
+        var cTot = 0; var cBright = 0
+        for (y in cy0..cy1) for (x in cx0..cx1) {
+            cTot++
+            val p = c.getPixel(x, y)
+            if (minOf((p shr 16) and 0xFF, (p shr 8) and 0xFF, p and 0xFF) >= 215) cBright++
+        }
+        if (cTot == 0 || cBright * 5 < cTot * 4) return false
+        val topWall = (bx0..bx1).any { x -> (by0..minOf(by1, by0 + bh / 4)).any { y -> isDarkPx(x, y) } }
+        val botWall = (bx0..bx1).any { x -> (maxOf(by0, by1 - bh / 4)..by1).any { y -> isDarkPx(x, y) } }
+        val leftWall = (by0..by1).any { y -> (bx0..minOf(bx1, bx0 + bw / 4)).any { x -> isDarkPx(x, y) } }
+        val rightWall = (by0..by1).any { y -> (maxOf(bx0, bx1 - bw / 4)..bx1).any { x -> isDarkPx(x, y) } }
+        return topWall && botWall && leftWall && rightWall
     }
 
     /** Küçük yazıyı ML Kit okuyabilsin diye büyütür ve kenarlarına boşluk ekler. */

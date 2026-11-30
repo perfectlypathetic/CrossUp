@@ -1115,7 +1115,14 @@ class GameController(apiKey: String, ctx: Context) {
         GameLog.d("Clue", "${slotName(s)} desen=$pattern ipucu=${ClueDb.shortId(logKey)}: veritabanı → ${if (hit.isEmpty()) "bulunamadı" else hit.joinToString(",")}")
         if (hit.isNotEmpty()) {
             if (DEBUG_TDK) tdkDebug.add("${s.length}h → kayıtlı veritabanından: ${hit.take(3).joinToString(",")}")
-            return hit.map { Candidate(it, 1.0, fromDb = true) }.also { candCache[key] = it }
+            val dbCands = hit.map { Candidate(it, 1.0, fromDb = true) }
+            val merged = if ('_' in text && tdk.ready) {
+                val extra = tdk.candidates(text, s.length, pattern).orEmpty()
+                    .filter { e -> hit.none { it.equals(e.word, ignoreCase = true) } }
+                    .map { Candidate(it.word, it.weight * 0.6) }
+                dbCands + extra
+            } else dbCands
+            return merged.also { candCache[key] = it }
         }
 
         // 3) TDK sözlüğü: ipucu yazısı bir kez okunur (OCR), her seferinde güncel desenle aranır.

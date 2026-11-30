@@ -47,6 +47,7 @@ class CaptureService : Service() {
     private lateinit var status: TextView
     private lateinit var markers: MarkerView
     private var busy = false
+    @Volatile private var progressGen = 0
 
     // ---------- Not (kalem) modu ----------
     private lateinit var markersLp: WindowManager.LayoutParams
@@ -376,6 +377,7 @@ class CaptureService : Service() {
     private fun analyze() {
         if (busy) { GameLog.w("Analyze", "ANALİZ isteği yok sayıldı: başka işlem sürüyor"); return }
         busy = true; status.text = "Ekran yakalanıyor…"
+        val gen = ++progressGen
         scope.launch {
             val tStart = System.currentTimeMillis()
             GameLog.section("ANALİZ (Analiz tuşu)")
@@ -384,15 +386,18 @@ class CaptureService : Service() {
                 val a = withTimeoutOrNull(300_000) {
                     withContext(Dispatchers.Default) {
                         controller.analyze(bmp, { c, g, n -> askLetter(c, g, n) }) { msg ->
-                            status.post { status.text = msg }
+                            status.post { if (progressGen == gen) status.text = msg }
                         }
                     }
                 } ?: error("Zaman aşımı. İnternet/API anahtarı/kota kontrol et.")
+                progressGen++
                 show(a)
                 GameLog.i("Analyze", "ANALİZ bitti, toplam süre=${System.currentTimeMillis() - tStart}ms")
             } catch (e: CancellationException) {
+                progressGen++
                 throw e
             } catch (e: Throwable) {
+                progressGen++
                 android.util.Log.e("CrossUp", "analyze", e)
                 GameLog.e("Analyze", "ANALİZ HATASI", e)
                 status.text = "Hata: ${e.message ?: e.javaClass.simpleName}"
@@ -404,6 +409,7 @@ class CaptureService : Service() {
     private fun learn() {
         if (busy) { GameLog.w("Learn", "ÖĞREN isteği yok sayıldı: başka işlem sürüyor"); return }
         busy = true; status.text = "Ekran yakalanıyor…"
+        val gen = ++progressGen
         scope.launch {
             GameLog.section("ÖĞREN (tuş)")
             try {
@@ -411,10 +417,11 @@ class CaptureService : Service() {
                 val r = withTimeoutOrNull(300_000) {
                     withContext(Dispatchers.Default) {
                         controller.learn(bmp, { c, g, n -> askLetter(c, g, n) }) { msg ->
-                            status.post { status.text = msg }
+                            status.post { if (progressGen == gen) status.text = msg }
                         }
                     }
                 } ?: error("Zaman aşımı.")
+                progressGen++
                 markers.clear()
                 if (r.confirmMode) {
                     val n = r.queued + r.unsolved
@@ -437,8 +444,10 @@ class CaptureService : Service() {
                         "Kayıtlı toplam: ${r.total}"
                 }
             } catch (e: CancellationException) {
+                progressGen++
                 throw e
             } catch (e: Throwable) {
+                progressGen++
                 android.util.Log.e("CrossUp", "learn", e)
                 GameLog.e("Learn", "ÖĞREN HATASI", e)
                 status.text = "Hata: ${e.message ?: e.javaClass.simpleName}"

@@ -153,13 +153,14 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
 
         // 3b) Ortadaki resimli ipucu hücrelerini (FILLED sanılanları) CLUE yap.
         //     Ölçüt: yanında/altında boyutu uygun bir ok üçgeni var, ok açık bir hücreye bakıyor,
-        //     ve (üçgen gibi sivriliyor VEYA kenar halkası resimli).
+        //     ve (üçgen gibi sivriliyor VEYA kenar halkası resimli). Turuncu taslak harf karoları asla CLUE olmaz.
         for (r in 0 until rows) for (c in 0 until cfg.cols) {
             if (kinds[r][c] != CellKind.FILLED) continue
             val rc = rects[r][c]
             val h = rc.y1 - rc.y0
             val w = rc.x1 - rc.x0
             val busy = ringIsBusy(src, rc)
+            if (!busy && isOrangeTile(src, rc)) continue
 
             val rightOpen = c + 1 < cfg.cols && kinds[r][c + 1] != CellKind.CLUE
             val downOpen = r + 1 < rows && kinds[r + 1][c] != CellKind.CLUE
@@ -297,11 +298,39 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
 
     // ---- ok algılama ----
 
+    /** Köşelerdeki yuvarlak karo kenarlarını atlamak için kenar payı (%15). */
+    private fun edgeMargin(len: Int) = maxOf(minOf(8, len / 6), (len * 0.15).toInt())
+
+    /** Hücre turuncu (taslak) harf karosu mu? Kenar halkası düz şeftali/turuncuysa true. */
+    private fun isOrangeTile(src: PixelSource, rc: Rect): Boolean {
+        var n = 0; var orange = 0
+        fun sample(x0: Int, y0: Int, x1: Int, y1: Int) {
+            var y = y0
+            while (y < y1) {
+                var x = x0
+                while (x < x1) {
+                    val p = src.rgb(x, y); n++
+                    val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
+                    if (r >= 220 && g in 175..235 && b in 130..195 && r - b >= 35) orange++
+                    x += 3
+                }
+                y += 3
+            }
+        }
+        val m0 = 8; val m1 = 16
+        sample(rc.x0 + m0, rc.y0 + m0, rc.x1 - m0, rc.y0 + m1)
+        sample(rc.x0 + m0, rc.y1 - m1, rc.x1 - m0, rc.y1 - m0)
+        sample(rc.x0 + m0, rc.y0 + m0, rc.x0 + m1, rc.y1 - m0)
+        sample(rc.x1 - m1, rc.y0 + m0, rc.x1 - m0, rc.y1 - m0)
+        return n > 0 && orange * 2 > n
+    }
+
     /** Hücrenin sağ kenarının hemen dışındaki siyah üçgenin dikey konumu (0..1); yoksa null. */
     private fun rightArrowRatio(src: PixelSource, rc: Rect): Double? {
         val h = rc.y1 - rc.y0
+        val m = edgeMargin(h)
         var sum = 0.0; var count = 0
-        for (y in rc.y0 + 8 until rc.y1 - 8) {
+        for (y in rc.y0 + m until rc.y1 - m) {
             var dark = false
             for (x in rc.x1 + 2..rc.x1 + 15) if (isDark(src.rgb(x, y))) { dark = true; break }
             if (dark) { sum += (y - rc.y0); count++ }
@@ -310,8 +339,10 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
     }
 
     private fun downArrowPresent(src: PixelSource, rc: Rect): Boolean {
+        val w = rc.x1 - rc.x0
+        val m = edgeMargin(w)
         var count = 0
-        for (x in rc.x0 + 8 until rc.x1 - 8) {
+        for (x in rc.x0 + m until rc.x1 - m) {
             var dark = false
             for (y in rc.y1 + 2..rc.y1 + 15) if (isDark(src.rgb(x, y))) { dark = true; break }
             if (dark) count++
@@ -321,8 +352,9 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
 
     /** Sağ kenarın dışında koyu piksel içeren satır sayısı. */
     private fun rightArrowRows(src: PixelSource, rc: Rect): Int {
+        val m = edgeMargin(rc.y1 - rc.y0)
         var count = 0
-        for (y in rc.y0 + 8 until rc.y1 - 8) {
+        for (y in rc.y0 + m until rc.y1 - m) {
             for (x in rc.x1 + 2..rc.x1 + 15) if (isDark(src.rgb(x, y))) { count++; break }
         }
         return count
@@ -330,40 +362,65 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
 
     /** Alt kenarın dışında koyu piksel içeren sütun sayısı. */
     private fun downArrowCols(src: PixelSource, rc: Rect): Int {
+        val m = edgeMargin(rc.x1 - rc.x0)
         var count = 0
-        for (x in rc.x0 + 8 until rc.x1 - 8) {
+        for (x in rc.x0 + m until rc.x1 - m) {
             for (y in rc.y1 + 2..rc.y1 + 15) if (isDark(src.rgb(x, y))) { count++; break }
         }
         return count
     }
 
     /**
-     * Sağdaki koyu şekil üçgen gibi sivriliyor mu? Tabanı (kenara yakın) geniş, ucu (uzak) dar olmalı.
-     * Karo çerçevesi veya komşu resim ise her iki yerde de aynı genişlikte koyu olur.
+     * Sağdaki koyu şekil üçgen gibi sivriliyor ve bitişik bir küme oluşturuyor mu?
+     * Karo çerçevesi/köşesi ise ya uzun bir çizgi olur, ya iki uçta kopuk kalır, ya da ucu dışarı taşmaz.
      */
     private fun rightArrowTapers(src: PixelSource, rc: Rect): Boolean {
-        var base = 0; var far = 0
-        for (y in rc.y0 + 8 until rc.y1 - 8) {
-            var b = false; var f = false
+        val h = rc.y1 - rc.y0
+        val m = edgeMargin(h)
+        var base = 0; var mid = 0; var far = 0; var count = 0
+        var firstY = Int.MAX_VALUE; var lastY = -1
+        for (y in rc.y0 + m until rc.y1 - m) {
+            var b = false; var md = false; var f = false
             for (x in rc.x1 + 2..rc.x1 + 4) if (isDark(src.rgb(x, y))) { b = true; break }
+            for (x in rc.x1 + 5..rc.x1 + 10) if (isDark(src.rgb(x, y))) { md = true; break }
             for (x in rc.x1 + 11..rc.x1 + 15) if (isDark(src.rgb(x, y))) { f = true; break }
+            if (b || md || f) {
+                count++
+                if (y < firstY) firstY = y
+                lastY = y
+            }
             if (b) base++
+            if (md) mid++
             if (f) far++
         }
-        return base >= 6 && far * 2 <= base
+        val span = if (count > 0) lastY - firstY + 1 else 0
+        return base >= 6 && mid >= 3 && far * 2 <= base && count >= 6 &&
+            span <= h * 0.45 && count * 2 >= span
     }
 
-    /** Alttaki koyu şekil üçgen gibi sivriliyor mu? (rightArrowTapers'ın dikey hali) */
+    /** Alttaki koyu şekil üçgen gibi sivriliyor ve bitişik bir küme oluşturuyor mu? */
     private fun downArrowTapers(src: PixelSource, rc: Rect): Boolean {
-        var base = 0; var far = 0
-        for (x in rc.x0 + 8 until rc.x1 - 8) {
-            var b = false; var f = false
+        val w = rc.x1 - rc.x0
+        val m = edgeMargin(w)
+        var base = 0; var mid = 0; var far = 0; var count = 0
+        var firstX = Int.MAX_VALUE; var lastX = -1
+        for (x in rc.x0 + m until rc.x1 - m) {
+            var b = false; var md = false; var f = false
             for (y in rc.y1 + 2..rc.y1 + 4) if (isDark(src.rgb(x, y))) { b = true; break }
+            for (y in rc.y1 + 5..rc.y1 + 10) if (isDark(src.rgb(x, y))) { md = true; break }
             for (y in rc.y1 + 11..rc.y1 + 15) if (isDark(src.rgb(x, y))) { f = true; break }
+            if (b || md || f) {
+                count++
+                if (x < firstX) firstX = x
+                lastX = x
+            }
             if (b) base++
+            if (md) mid++
             if (f) far++
         }
-        return base >= 6 && far * 2 <= base
+        val span = if (count > 0) lastX - firstX + 1 else 0
+        return base >= 6 && mid >= 3 && far * 2 <= base && count >= 6 &&
+            span <= w * 0.45 && count * 2 >= span
     }
 
     /** Üçgen boyutunda mı? Çok küçük (gürültü) veya çok büyük (karo çerçevesi/yazı) olmamalı. */

@@ -131,7 +131,7 @@ class ClueDb private constructor(ctx: Context) {
         /** Yazılı ipucu metninden normalize edilmiş veritabanı anahtarı üretir; anlamlı yazı yoksa null. */
         fun textKey(text: String): String? {
             val norm = text.lowercase(java.util.Locale("tr", "TR"))
-                .replace(Regex("[^\\p{L}\\p{Nd}]+"), " ")
+                .replace(Regex("[^\\p{L}\\p{Nd}_]+"), " ")
                 .trim()
             val alnumCount = norm.count { it.isLetterOrDigit() }
             return if (alnumCount >= 3) "TXT:$norm" else null
