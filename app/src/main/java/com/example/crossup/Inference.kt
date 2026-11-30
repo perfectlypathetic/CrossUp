@@ -58,7 +58,7 @@ class Inference(private val st: GameState) {
 
     /** Hücre için harf olasılık dağılımı; hiçbir yuvadan bilgi yoksa boş map. */
     fun cellDist(p: CellPos, refined: Map<WordSlot, List<Candidate>>): Map<Char, Double> {
-        val dists = ArrayList<Map<Char, Double>>()
+        val dists = ArrayList<Pair<Boolean, Map<Char, Double>>>()
         for (s in st.slotsAt(p)) {
             val list = refined[s] ?: continue
             if (list.isEmpty()) continue
@@ -67,24 +67,27 @@ class Inference(private val st: GameState) {
             if (total <= 0) continue
             val m = HashMap<Char, Double>()
             for (c in list) m.merge(c.word.uppercase(TR)[i], c.weight / total, Double::plus)
-            dists.add(m)
+            dists.add(list.any { it.fromDb } to m)
         }
         if (dists.isEmpty()) return emptyMap()
-        if (dists.size == 1) return dists[0]
+        if (dists.size == 1) return dists[0].second
 
-        var prod: Map<Char, Double> = dists[0]
+        var prod: Map<Char, Double> = dists[0].second
         for (k in 1 until dists.size) {
-            val m = dists[k]
+            val m = dists[k].second
             prod = prod.keys.intersect(m.keys).associateWith { prod[it]!! * m[it]!! }
         }
         val z = prod.values.sum()
         if (z > 0) return prod.mapValues { it.value / z }
 
-        // Çelişki: yuvalar bu hücrede uyuşmuyor. En emin yuvaya (tepe olasılığı en yüksek) güven,
-        // rakip yuva ne kadar eminse o kadar indirim yap.
-        val sorted = dists.sortedByDescending { d -> d.values.maxOrNull() ?: 0.0 }
-        val rivalMax = sorted[1].values.maxOrNull() ?: 0.0
+        // Çelişki: yuvalar bu hücrede uyuşmuyor. Veritabanından gelen yuvaya öncelik ver,
+        // eşitlikte en emin yuvaya (tepe olasılığı en yüksek) güven; rakip yuva kadar indirim yap.
+        val sorted = dists.sortedWith(
+            compareByDescending<Pair<Boolean, Map<Char, Double>>> { it.first }
+                .thenByDescending { it.second.values.maxOrNull() ?: 0.0 }
+        )
+        val rivalMax = sorted[1].second.values.maxOrNull() ?: 0.0
         val f = 1.0 - 0.5 * rivalMax
-        return sorted[0].mapValues { it.value * f }
+        return sorted[0].second.mapValues { it.value * f }
     }
 }

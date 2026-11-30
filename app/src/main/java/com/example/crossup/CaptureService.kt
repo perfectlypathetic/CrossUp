@@ -510,6 +510,7 @@ class CaptureService : Service() {
 
     private fun refreshNotes() {
         markers.notes = controller.notes.snapshot()
+        markers.solved = controller.solvedNotes.snapshot()
         markers.invalidate()
     }
 
@@ -562,7 +563,7 @@ class CaptureService : Service() {
         kb = null; kbLp = null; kbInfo = null
         refreshNotes()
         setOverlayVisible(true)
-        status.text = "Not modu kapandı. ${controller.notes.size} harf not kayıtlı (ekranda mavi görünür).\n" +
+        status.text = "Not modu kapandı. ${controller.notes.size} not (mavi), ${controller.solvedNotes.size} analiz çözümü (yeşil) görünür.\n" +
             "Sıran gelince oyunu normal oyna; Analiz'e basınca notların tahmin olarak dikkate alınır."
         GameLog.i("Notes", "not modu kapandı: not=${controller.notes.size}")
     }
@@ -619,7 +620,7 @@ class CaptureService : Service() {
         val b = noteBoard ?: return
         val sel = noteSel ?: return
         if (b.kinds[sel.r][sel.c] == CellKind.EMPTY) {
-            controller.notes.put(sel, ch)
+            controller.putUserNote(sel, ch)
         }
         val slot = currentSlot()
         if (slot != null) {
@@ -633,8 +634,9 @@ class CaptureService : Service() {
     private fun backspace() {
         val b = noteBoard ?: return
         val sel = noteSel ?: return
-        if (b.kinds[sel.r][sel.c] == CellKind.EMPTY && controller.notes.get(sel) != null) {
-            controller.notes.remove(sel)
+        if (b.kinds[sel.r][sel.c] == CellKind.EMPTY &&
+            (controller.notes.get(sel) != null || controller.solvedNotes.get(sel) != null)) {
+            controller.removeNoteOrSolved(sel)
         } else {
             val slot = currentSlot()
             if (slot != null) {
@@ -642,9 +644,18 @@ class CaptureService : Service() {
                 val prev = slot.cells.getOrNull(i - 1)
                 if (prev != null) {
                     noteSel = prev
-                    if (b.kinds[prev.r][prev.c] == CellKind.EMPTY) controller.notes.remove(prev)
+                    if (b.kinds[prev.r][prev.c] == CellKind.EMPTY) controller.removeNoteOrSolved(prev)
                 }
             }
+        }
+        refreshNoteUi()
+    }
+
+    private fun clearWordNotes() {
+        val b = noteBoard ?: return
+        val slot = currentSlot() ?: return
+        for (p in slot.cells) {
+            if (b.kinds[p.r][p.c] == CellKind.EMPTY) controller.removeNoteOrSolved(p)
         }
         refreshNoteUi()
     }
@@ -656,6 +667,7 @@ class CaptureService : Service() {
         markers.selected = noteSel
         markers.wordCells = slot?.cells ?: emptyList()
         markers.notes = controller.notes.snapshot()
+        markers.solved = controller.solvedNotes.snapshot()
         markers.invalidate()
         val arrow = if (noteDir == Dir.ACROSS) "→" else "↓"
         val info = StringBuilder()
@@ -666,12 +678,12 @@ class CaptureService : Service() {
             val pat = slot.cells.joinToString(" ") { p ->
                 when (b.kinds[p.r][p.c]) {
                     CellKind.FILLED -> (controller.letterAt(p) ?: '•').toString()
-                    else -> (controller.notes.get(p) ?: '_').toString()
+                    else -> (controller.notes.get(p) ?: controller.solvedNotes.get(p) ?: '_').toString()
                 }
             }
             info.append("   ·   ${slot.length} harf:  ").append(pat)
         }
-        info.append("   ·   not: ${controller.notes.size}")
+        info.append("   ·   not: ${controller.notes.size}  çözüm: ${controller.solvedNotes.size}")
         kbInfo?.text = info.toString()
     }
 
@@ -725,7 +737,7 @@ class CaptureService : Service() {
             }
 
             val ctl = LinearLayout(this@CaptureService).apply { orientation = LinearLayout.HORIZONTAL }
-            ctl.addView(key("→ / ↓", 1.3f) {
+            ctl.addView(key("→ / ↓", 1.1f) {
                 val b = noteBoard
                 val sel = noteSel
                 if (b != null && sel != null) {
@@ -734,11 +746,12 @@ class CaptureService : Service() {
                 }
                 refreshNoteUi()
             })
-            val clearBtn = key("Hepsini sil", 1.5f) {}
+            ctl.addView(key("Kelime sil", 1.3f) { clearWordNotes() })
+            val clearBtn = key("Hepsini sil", 1.4f) {}
             clearBtn.setOnClickListener {
                 val now = System.currentTimeMillis()
                 if (now - lastClearTap < 3000) {
-                    controller.notes.clear(); lastClearTap = 0L
+                    controller.clearAllNotes(); lastClearTap = 0L
                     clearBtn.text = "Hepsini sil"
                     refreshNoteUi()
                 } else {
@@ -748,7 +761,7 @@ class CaptureService : Service() {
                 }
             }
             ctl.addView(clearBtn)
-            ctl.addView(key("Bitti", 1.2f) { exitNoteMode() })
+            ctl.addView(key("Bitti", 1.0f) { exitNoteMode() })
             addView(ctl)
         }
 
@@ -809,6 +822,7 @@ class MarkerView(ctx: Context) : View(ctx) {
     /** En son bilinen tahta (analizden veya not modundan); notları çizmek için gerekir. */
     var board: ParsedBoard? = null
     var notes: Map<CellPos, Char> = emptyMap()
+    var solved: Map<CellPos, Char> = emptyMap()
     var showNotes = true
     var selected: CellPos? = null
     var wordCells: List<CellPos> = emptyList()
@@ -823,6 +837,8 @@ class MarkerView(ctx: Context) : View(ctx) {
     private val selLine = Paint().apply { color = 0xFFFF6D00.toInt(); style = Paint.Style.STROKE; strokeWidth = 5f }
     private val noteBg = Paint().apply { color = 0x2E1565C0.toInt(); style = Paint.Style.FILL }
     private val noteTx = Paint().apply { color = 0xFF0D47A1.toInt(); textAlign = Paint.Align.CENTER; isFakeBoldText = true; isAntiAlias = true }
+    private val solvedBg = Paint().apply { color = 0x282E7D32.toInt(); style = Paint.Style.FILL }
+    private val solvedTx = Paint().apply { color = 0xFF1B5E20.toInt(); textAlign = Paint.Align.CENTER; isFakeBoldText = true; isAntiAlias = true }
 
     fun set(x: Analysis) { a = x; board = x.board; invalidate() }
     fun clear() { a = null; invalidate() }
@@ -845,8 +861,19 @@ class MarkerView(ctx: Context) : View(ctx) {
                 c.drawRect(r.x0.toFloat(), r.y0.toFloat(), r.x1.toFloat(), r.y1.toFloat(), selFill)
                 c.drawRect(r.x0.toFloat() + 3f, r.y0.toFloat() + 3f, r.x1.toFloat() - 3f, r.y1.toFloat() - 3f, selLine)
             }
-            // Kullanıcı notları: sadece hâlâ BOŞ olan hücrelerde.
+            // Analizin kendi çözdüğü harfler (yeşil) ve kullanıcı notları (mavi): sadece hâlâ BOŞ olan hücrelerde.
             if (showNotes) {
+                val plannedCells = a?.plan?.placements?.map { it.cell }?.toSet().orEmpty()
+                for ((p, ch) in solved) {
+                    if (p in notes || p in plannedCells) continue
+                    if (p.r !in 0 until b.rows || p.c !in 0 until b.cols) continue
+                    if (b.kinds[p.r][p.c] != CellKind.EMPTY) continue
+                    val r = b.cellRects[p.r][p.c]
+                    c.drawRect(r.x0.toFloat() + 2f, r.y0.toFloat() + 2f, r.x1.toFloat() - 2f, r.y1.toFloat() - 2f, solvedBg)
+                    val cx = (r.x0 + r.x1) / 2f; val cy = (r.y0 + r.y1) / 2f
+                    solvedTx.textSize = (r.x1 - r.x0) * 0.62f
+                    c.drawText(ch.toString(), cx, cy + solvedTx.textSize * 0.35f, solvedTx)
+                }
                 for ((p, ch) in notes) {
                     if (p.r !in 0 until b.rows || p.c !in 0 until b.cols) continue
                     if (b.kinds[p.r][p.c] != CellKind.EMPTY) continue

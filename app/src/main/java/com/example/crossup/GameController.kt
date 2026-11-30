@@ -135,8 +135,41 @@ class GameController(apiKey: String, ctx: Context) {
 
     /** Kullanıcının kalem notları (tahmin harfleri). */
     val notes = NoteBook()
+    /** Analizin kendi çözdüğü/tahmin ettiği harfler (ekranda yeşil görünür, kullanıcı silebilir). */
+    val solvedNotes = NoteBook()
+    /** Kullanıcının yanlış diye sildiği otomatik çözümler; aynı harf bir sonraki analizde geri gelmez. */
+    private val dismissedSolved = ConcurrentHashMap<CellPos, Char>()
     /** false ise notlar ekranda kalır ama analizde KULLANILMAZ. */
     @Volatile var useNotes = true
+
+    fun putUserNote(p: CellPos, ch: Char) {
+        notes.put(p, ch)
+        solvedNotes.remove(p)
+        dismissedSolved.remove(p)
+    }
+
+    fun removeNoteOrSolved(p: CellPos) {
+        notes.remove(p)
+        val ch = solvedNotes.get(p)
+        if (ch != null) {
+            dismissedSolved[p] = ch
+            solvedNotes.remove(p)
+        }
+    }
+
+    fun clearAllNotes() {
+        notes.clear()
+        for ((p, ch) in solvedNotes.snapshot()) dismissedSolved[p] = ch
+        solvedNotes.clear()
+    }
+
+    private fun pruneDismissed(board: ParsedBoard) {
+        for (p in dismissedSolved.keys.toList()) {
+            val ok = p.r in 0 until board.rows && p.c in 0 until board.cols &&
+                board.kinds[p.r][p.c] == CellKind.EMPTY
+            if (!ok) dismissedSolved.remove(p)
+        }
+    }
 
     /** Okunmuş (tahtada duran) harf; bilinmiyorsa null. Not klavyesi kelime desenini göstermek için kullanır. */
     fun letterAt(p: CellPos): Char? = letterCache[p]
@@ -219,6 +252,8 @@ class GameController(apiKey: String, ctx: Context) {
         oppLastPlayed = -1; oppSwapPending = 0; oppSwapApplied = 0
         turns.reset()
         notes.clear()
+        solvedNotes.clear()
+        dismissedSolved.clear()
         gameClues.clear()
         signature = ""
         lastSlotKeys = emptySet()
@@ -414,6 +449,8 @@ class GameController(apiKey: String, ctx: Context) {
                 prevFilled = null; prevPlan = null; prevRack = ""
                 oppLastPlayed = -1; oppSwapPending = 0; oppSwapApplied = 0
                 notes.clear()
+                solvedNotes.clear()
+                dismissedSolved.clear()
                 gameClues.clear()
             }
         }
@@ -465,15 +502,19 @@ class GameController(apiKey: String, ctx: Context) {
         syncSignature(bmp, board)
         captureClues(bmp, board)
         val removed = notes.prune(board)
+        solvedNotes.prune(board)
+        pruneDismissed(board)
         GameLog.i("Notes", "ızgara okundu: ${board.rows}x${board.cols}, not=${notes.size} (oyunda dolduğu için silinen=$removed)")
         return board
     }
 
     /**
      * Kullanıcı notlarını adaylara katar:
-     *  - Notla uyan aday varsa ağırlığı NOTE_BOOST ile çarpılır.
-     *  - Kelime notlarla tamamen yazılmışsa ve uyan aday yoksa, kullanıcının kelimesi aday olarak eklenir.
-     *  - Kısmi not sözlük adaylarıyla çelişiyorsa sözlüğe dokunulmaz (sadece sayılır).
+     *  - Veritabanından (ClueDb) gelen adaylar varsa ve notla çelişiyorsa, veritabanı korunur (yalnızca DB
+     *    kullanıcının yazdığının zıttını söyleyebilir). Notla uyan DB adayları NOTE_BOOST ile güçlendirilir.
+     *  - Veritabanında olmayan (TDK / AI) adaylar kullanıcının notuyla çelişemez: uyanlar süzülüp güçlendirilir,
+     *    hiç uyan yoksa ve kelime tam yazılmışsa kullanıcının kelimesi tek aday yapılır, kısmi notta ise
+     *    çelişen sözlük/AI adayları silinir.
      * Dönen metin analiz notuna eklenir.
      */
     private fun applyNotes(st: GameState, board: ParsedBoard): String {
@@ -484,7 +525,7 @@ class GameController(apiKey: String, ctx: Context) {
             GameLog.i("Notes", "notlar var (${snap.size}) ama analizde KAPALI")
             return "Notların (${snap.size} harf) bu analizde kullanılmadı (kapalı)."
         }
-        var touched = 0; var boosted = 0; var added = 0; var conflict = 0
+        var touched = 0; var boosted = 0; var added = 0; var cleared = 0; var conflict = 0
         val conflictNames = ArrayList<String>()
         for (s in board.slots) {
             if (st.emptyIn(s) == 0) continue
@@ -499,28 +540,41 @@ class GameController(apiKey: String, ctx: Context) {
                 }
             }
             val cur = st.cands[s].orEmpty()
+            val hasDb = cur.any { it.fromDb }
             val match = cur.filter { fits(it.word) }
             val complete = userPat.none { it == '?' }
-            if (match.isNotEmpty()) {
-                st.cands[s] = cur.map { if (fits(it.word)) Candidate(it.word, it.weight * NOTE_BOOST) else it }
-                boosted++
-                GameLog.i("Notes", "${slotName(s)} notla uyan ${match.size} aday güçlendirildi (desen=${userPat.joinToString("")})")
-            } else if (complete) {
-                val w = userPat.joinToString("")
-                val top = (cur.maxOfOrNull { it.weight } ?: 1.0) * NOTE_BOOST   // kullanıcının tam kelimesi öncelikli
-                st.cands[s] = cur + Candidate(w, top)
-                added++
-                GameLog.i("Notes", "${slotName(s)} senin kelimen aday olarak eklendi: $w (ağırlık=${GameLog.f(top)})")
-            } else if (cur.isNotEmpty()) {
-                conflict++; conflictNames.add(slotName(s))
-                GameLog.i("Notes", "${slotName(s)} kısmi not (${userPat.joinToString("")}) sözlük adaylarıyla çelişiyor")
+            if (hasDb) {
+                if (match.isNotEmpty()) {
+                    st.cands[s] = cur.map { if (fits(it.word)) Candidate(it.word, it.weight * NOTE_BOOST, it.fromDb) else it }
+                    boosted++
+                    GameLog.i("Notes", "${slotName(s)} notla uyan ${match.size} DB adayı güçlendirildi (desen=${userPat.joinToString("")})")
+                } else {
+                    conflict++; conflictNames.add(slotName(s))
+                    GameLog.i("Notes", "${slotName(s)} not (${userPat.joinToString("")}) veritabanıyla çelişiyor → DB korunuyor")
+                }
+            } else {
+                if (match.isNotEmpty()) {
+                    st.cands[s] = match.map { Candidate(it.word, it.weight * NOTE_BOOST, it.fromDb) }
+                    boosted++
+                    GameLog.i("Notes", "${slotName(s)} notla uyan ${match.size}/${cur.size} aday süzülüp güçlendirildi (desen=${userPat.joinToString("")})")
+                } else if (complete) {
+                    val w = userPat.joinToString("")
+                    st.cands[s] = listOf(Candidate(w, NOTE_BOOST))
+                    added++
+                    GameLog.i("Notes", "${slotName(s)} senin kelimen tek aday yapıldı: $w (ağırlık=${GameLog.f(NOTE_BOOST)})")
+                } else if (cur.isNotEmpty()) {
+                    st.cands[s] = emptyList()
+                    cleared++
+                    GameLog.i("Notes", "${slotName(s)} kısmi not (${userPat.joinToString("")}) DB dışı ${cur.size} adayla çelişti → adaylar silindi")
+                }
             }
         }
         return buildString {
             append("Notların: ${snap.size} harf, $touched yuvada")
             if (boosted > 0) append(" · $boosted yuvada tahminin sözlükle uyuştu (güçlendirildi)")
             if (added > 0) append(" · $added yuvada kendi kelimen aday eklendi")
-            if (conflict > 0) append(" · $conflict yuvada sözlükle ÇELİŞİYOR: ${conflictNames.take(4).joinToString(" ")}")
+            if (cleared > 0) append(" · $cleared yuvada çelişen tahmin elendi")
+            if (conflict > 0) append(" · $conflict yuvada veritabanıyla ÇELİŞİYOR: ${conflictNames.take(4).joinToString(" ")}")
         }
     }
 
@@ -811,6 +865,14 @@ class GameController(apiKey: String, ctx: Context) {
         GameLog.i("Game", "PLAN (${System.currentTimeMillis() - tPlan}ms): $plan\nsatırlar:\n" + plan.lines.joinToString("\n"))
         prevPlan = plan
 
+        pruneDismissed(board)
+        solvedNotes.clear()
+        for ((p, ch) in plan.guesses) {
+            if (notes.get(p) != null) continue
+            if (dismissedSolved[p] == ch) continue
+            solvedNotes.put(p, ch)
+        }
+
         val solved = board.slots.count { st.emptyIn(it) == 0 || !st.cands[it].isNullOrEmpty() }
 
         // Ekranda gösterilecek kısa not: sadece işe yarar şeyler.
@@ -884,7 +946,7 @@ class GameController(apiKey: String, ctx: Context) {
         GameLog.d("Clue", "${slotName(s)} desen=$pattern ipucu=${ClueDb.shortId(logKey)}: veritabanı → ${if (hit.isEmpty()) "bulunamadı" else hit.joinToString(",")}")
         if (hit.isNotEmpty()) {
             if (DEBUG_TDK) tdkDebug.add("${s.length}h → kayıtlı veritabanından: ${hit.take(3).joinToString(",")}")
-            return hit.map { Candidate(it, 1.0) }.also { candCache[key] = it }
+            return hit.map { Candidate(it, 1.0, fromDb = true) }.also { candCache[key] = it }
         }
 
         // 3) TDK sözlüğü: ipucu yazısı bir kez okunur (OCR), her seferinde güncel desenle aranır.

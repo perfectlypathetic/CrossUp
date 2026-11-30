@@ -36,7 +36,8 @@ data class Plan(
     val swap: List<Char> = emptyList(),
     val held: List<HeldLetter> = emptyList(),
     val unknownCells: List<CellPos> = emptyList(),
-    val lines: List<String> = emptyList()
+    val lines: List<String> = emptyList(),
+    val guesses: Map<CellPos, Char> = emptyMap()
 ) {
     override fun toString(): String =
         if (swap.isNotEmpty()) "DEĞİŞTİR " + swap.joinToString("")
@@ -546,7 +547,7 @@ class Planner(private val st: GameState, private val cfg: PlannerConfig = Planne
         if (placements.isEmpty()) lines.add("  Bu tur PAS en iyisi (rakibi harf oynamaya zorla).")
         for (h in held) lines.add("  ${h.letter}: ${h.reason}")
 
-        val endPlan = Plan(placements, best.value.toDouble(), placements.isEmpty(), emptyList(), held, emptyList(), lines)
+        val endPlan = Plan(placements, best.value.toDouble(), placements.isEmpty(), emptyList(), held, emptyList(), lines, HashMap(guess))
         GameLog.i("Planner", "SON4 planı: $endPlan\n" + lines.joinToString("\n"))
         return endPlan
     }
@@ -694,7 +695,7 @@ class Planner(private val st: GameState, private val cfg: PlannerConfig = Planne
         }
 
         val hp = Plan(finalPl, if (swap.isNotEmpty()) 0.0 else bestEv, finalPl.isEmpty() && swap.isEmpty(),
-            swap, held, unknownCells, lines)
+            swap, held, unknownCells, lines, HashMap(guess))
         GameLog.i("Planner", "SEZGİSEL plan: $hp\n" + lines.joinToString("\n"))
         return hp
     }
