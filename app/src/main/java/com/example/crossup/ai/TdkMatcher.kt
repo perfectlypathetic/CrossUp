@@ -7,6 +7,10 @@ import android.graphics.Paint
 import android.util.Log
 import com.example.crossup.GameLog
 import com.example.crossup.game.Candidate
+import com.example.crossup.game.TR
+import com.example.crossup.parser.ParsedBoard
+import com.example.crossup.parser.Rect
+import com.example.crossup.parser.crop
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -93,28 +97,139 @@ class TdkMatcher(ctx: Context) {
     /** OCR'ın okuduğu tek satır: metin, üst konum ve genişliğin görüntü genişliğine oranı (bilinmiyorsa null). */
     private class ClueLine(val text: String, val top: Int, val left: Int, val fill: Float?)
 
+    private suspend fun ocrLines(bmp: Bitmap): List<ClueLine> {
+        val big = enlarge(bmp)
+        val contentW = (big.width - 2 * PAD).toFloat().coerceAtLeast(1f)
+        return suspendCancellableCoroutine { cont ->
+            recognizer.process(InputImage.fromBitmap(big, 0))
+                .addOnSuccessListener { t ->
+                    val out = ArrayList<ClueLine>()
+                    for (b in t.textBlocks) for (l in b.lines) {
+                        val bb = l.boundingBox
+                        out.add(ClueLine(l.text, bb?.top ?: 0, bb?.left ?: 0, bb?.let { it.width() / contentW }))
+                    }
+                    if (cont.isActive) cont.resume(out)
+                }
+                .addOnFailureListener {
+                    GameLog.w(TAG, "OCR (ML Kit) hata verdi: ${it.message}")
+                    if (cont.isActive) cont.resume(emptyList())
+                }
+        }
+    }
+
+    /**
+     * "KOMP_" veya "İ_İN" gibi tek satırlı boşluklu ipuçlarındaki alt çizgiyi (_) görsel olarak bulur.
+     * ML Kit alt çizgiyi ya tamamen atlar ("KOMP") ya da komşu harfle birleştirir ("LİN").
+     * Dönüş: (solVar, sağVar, x0, x1, yTop, yBot) veya null.
+     */
+    private fun findUnderscore(crop: Bitmap): IntArray? {
+        val w = crop.width; val h = crop.height
+        if (w < 16 || h < 16) return null
+        var bgGreen = 0; var nonGreenColor = 0; var tot = 0
+        var y = 2
+        while (y < h - 2) {
+            var x = 2
+            while (x < w - 2) {
+                val p = crop.getPixel(x, y)
+                val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
+                tot++
+                if (kotlin.math.abs(r - 0xD7) + kotlin.math.abs(g - 0xF1) + kotlin.math.abs(b - 0xCA) < 45) bgGreen++
+                else if (maxOf(r, g, b) > 125 && maxOf(r, g, b) - minOf(r, g, b) > 25) nonGreenColor++
+                x += 2
+            }
+            y += 2
+        }
+        if (tot == 0 || bgGreen * 2 < tot || nonGreenColor * 10 > tot) return null
+
+        fun isInk(px: Int, py: Int): Boolean {
+            val p = crop.getPixel(px, py)
+            return maxOf((p shr 16) and 0xFF, (p shr 8) and 0xFF, p and 0xFF) < 120
+        }
+
+        val xMin = 3; val xMax = w - 3
+        val yMin = 3; val yMax = h - 3
+        if (xMax <= xMin || yMax <= yMin) return null
+        val rowHas = BooleanArray(yMax - yMin) { ry ->
+            val py = yMin + ry
+            (xMin until xMax).any { px -> isInk(px, py) }
+        }
+        val gapMax = maxOf(2, h / 32)
+        val bands = ArrayList<Pair<Int, Int>>()
+        var i = 0
+        while (i < rowHas.size) {
+            if (!rowHas[i]) { i++; continue }
+            val s = i
+            while (i < rowHas.size) {
+                if (rowHas[i]) { i++; continue }
+                var next = -1
+                for (d in 1..gapMax) if (i + d < rowHas.size && rowHas[i + d]) { next = i + d; break }
+                if (next >= 0) i = next else break
+            }
+            bands.add((yMin + s) to (yMin + i - 1))
+        }
+        if (bands.size != 1) return null
+        val (yt, yb) = bands[0]
+        val lh = yb - yt + 1
+        if (lh < 8) return null
+
+        val topCut = yt + (lh * 0.72).toInt()
+        val botCut = yb - maxOf(2, (lh * 0.22).toInt())
+        val cols = xMax - xMin
+        var bestS = -1; var bestE = -1; var curS = -1
+        for (ci in 0 until cols) {
+            val px = xMin + ci
+            val hasUpper = (yt until topCut).any { py -> isInk(px, py) }
+            val hasLower = (botCut..yb).any { py -> isInk(px, py) }
+            val isBar = hasLower && !hasUpper
+            if (isBar) {
+                if (curS < 0) curS = ci
+            } else if (curS >= 0) {
+                if (ci - 1 - curS > bestE - bestS) { bestS = curS; bestE = ci - 1 }
+                curS = -1
+            }
+        }
+        if (curS >= 0 && cols - 1 - curS > bestE - bestS) { bestS = curS; bestE = cols - 1 }
+        if (bestS < 0) return null
+
+        val bw = bestE - bestS + 1
+        val bx0 = xMin + bestS; val bx1 = xMin + bestE
+        if (bw < maxOf(4, (lh * 0.35).toInt()) || bw > (w * 0.65).toInt()) return null
+        // Alt çizgi yatay olarak harften kopuk olmalı (L harfinin alt çizgisi sol dikmeye yapışıktır).
+        val leftConn = bx0 > xMin && (botCut..yb).any { py -> isInk(bx0 - 1, py) }
+        val rightConn = bx1 + 1 < xMax && (botCut..yb).any { py -> isInk(bx1 + 1, py) }
+        if (leftConn || rightConn) return null
+
+        val hasLeft = (xMin until (bx0 - 1)).any { px -> (yt..yb).any { py -> isInk(px, py) } }
+        val hasRight = ((bx1 + 2) until xMax).any { px -> (yt..yb).any { py -> isInk(px, py) } }
+        if (!hasLeft && !hasRight) return null
+        return intArrayOf(if (hasLeft) 1 else 0, if (hasRight) 1 else 0, bx0, bx1, yt, yb)
+    }
+
     /** İpucu görüntüsündeki yazıyı okur. Okunamazsa boş metin döner. Ortadan bölünmüş kelimeler birleştirilir. */
     suspend fun readClue(crop: Bitmap): String {
         if (!db.isLoaded) return ""
         return try {
-            val big = enlarge(crop)
-            val contentW = (big.width - 2 * PAD).toFloat().coerceAtLeast(1f)
-            val lines = suspendCancellableCoroutine<List<ClueLine>> { cont ->
-                recognizer.process(InputImage.fromBitmap(big, 0))
-                    .addOnSuccessListener { t ->
-                        val out = ArrayList<ClueLine>()
-                        for (b in t.textBlocks) for (l in b.lines) {
-                            val bb = l.boundingBox
-                            out.add(ClueLine(l.text, bb?.top ?: 0, bb?.left ?: 0, bb?.let { it.width() / contentW }))
-                        }
-                        if (cont.isActive) cont.resume(out)
-                    }
-                    .addOnFailureListener {
-                        GameLog.w(TAG, "OCR (ML Kit) hata verdi: ${it.message}")
-                        if (cont.isActive) cont.resume(emptyList())
-                    }
+            val under = findUnderscore(crop)
+            if (under != null) {
+                val hasLeft = under[0] == 1; val hasRight = under[1] == 1
+                val bx0 = under[2]; val bx1 = under[3]
+                val leftTxt = if (hasLeft) {
+                    val lc = crop.crop(Rect(0, 0, (bx0 - 1).coerceAtLeast(2), crop.height))
+                    joinLines(ocrLines(lc)).replace(Regex("\\s+"), "").uppercase(TR)
+                } else ""
+                val rightTxt = if (hasRight) {
+                    val rc = crop.crop(Rect((bx1 + 2).coerceAtMost(crop.width - 2), 0, crop.width, crop.height))
+                    joinLines(ocrLines(rc)).replace(Regex("\\s+"), "").uppercase(TR)
+                } else ""
+                if (leftTxt.isNotEmpty() || rightTxt.isNotEmpty()) {
+                    val res = "${leftTxt}_${rightTxt}"
+                    lastJoins = ""
+                    GameLog.d(TAG, "OCR ${crop.width}x${crop.height} (altçizgi x=$bx0..$bx1): \"$res\"")
+                    return res
+                }
             }
-            val joined = joinLines(lines)
+            val lines = ocrLines(crop)
+            val joined = joinLines(lines).uppercase(TR)
             GameLog.d(TAG, "OCR ${crop.width}x${crop.height}: ${lines.size} satır: " +
                 lines.joinToString(" | ") { "\"${it.text}\"@${it.top},${it.left},dolgu=${it.fill?.let { f -> GameLog.f(f.toDouble()) } ?: "?"}" } +
                 " → \"$joined\" birleştirmeler=[$lastJoins]")
@@ -124,6 +239,58 @@ class TdkMatcher(ctx: Context) {
         } catch (e: Exception) {
             GameLog.e(TAG, "OCR istisna", e)
             ""
+        }
+    }
+
+    /**
+     * Tahtanın üstündeki "Sen <puan>" ve "<puan> <rakip>" kutularından gerçek oyun skorlarını okur.
+     * Okunamayan taraf null döner.
+     */
+    suspend fun readScreenScores(bmp: Bitmap, board: ParsedBoard): Pair<Int?, Int?> {
+        return try {
+            val r0 = board.cellRects[0][0]
+            val cw = (r0.x1 - r0.x0).toDouble()
+            val top = r0.y0
+            val left = r0.x0
+            val right = board.cellRects[0].last().x1
+            val mid = bmp.width / 2
+            val y0 = (top - cw * 0.92).toInt().coerceIn(0, bmp.height - 8)
+            val y1 = (top - cw * 0.50).toInt().coerceIn(y0 + 8, bmp.height)
+            val lx0 = (left + cw * 0.60).toInt().coerceIn(0, mid - 8)
+            val lx1 = (mid - cw * 0.65).toInt().coerceIn(lx0 + 8, bmp.width)
+            val rx0 = (mid + cw * 0.65).toInt().coerceIn(0, bmp.width - 8)
+            val rx1 = (right - cw * 0.60).toInt().coerceIn(rx0 + 8, bmp.width)
+
+            suspend fun ocrScoreBox(rect: Rect): String {
+                val c = bmp.crop(rect)
+                val w = c.width; val h = c.height
+                val px = IntArray(w * h)
+                c.getPixels(px, 0, w, 0, 0, w, h)
+                for (i in px.indices) {
+                    val p = px[i]
+                    val minC = minOf((p shr 16) and 0xFF, (p shr 8) and 0xFF, p and 0xFF)
+                    val g = (((minC - 185) * 255) / 60).coerceIn(0, 255)
+                    px[i] = (0xFF shl 24) or (g shl 16) or (g shl 8) or g
+                }
+                val enh = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
+                val big = Bitmap.createScaledBitmap(enh, w * 3, h * 3, true)
+                return suspendCancellableCoroutine { cont ->
+                    recognizer.process(InputImage.fromBitmap(big, 0))
+                        .addOnSuccessListener { t -> if (cont.isActive) cont.resume(t.text.trim()) }
+                        .addOnFailureListener { if (cont.isActive) cont.resume("") }
+                }
+            }
+
+            val lTxt = ocrScoreBox(Rect(lx0, y0, lx1, y1))
+            val rTxt = ocrScoreBox(Rect(rx0, y0, rx1, y1))
+            val my = Regex("\\d+").findAll(lTxt).lastOrNull()?.value?.toIntOrNull()
+            val opp = Regex("^\\s*(\\d+)").find(rTxt)?.groupValues?.get(1)?.toIntOrNull()
+            GameLog.d(TAG, "ekran skoru OCR: sol=\"$lTxt\"→${my ?: "?"} sağ=\"$rTxt\"→${opp ?: "?"}")
+            my to opp
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null to null
         }
     }
 
@@ -153,7 +320,9 @@ class TdkMatcher(ctx: Context) {
         if (wJ && !wA) return true
         // 2) Satır dolu + kısa ek parçası + birleşince kelime.
         if (wJ && full && fa.length >= 6 && fb.length <= 3 && !isRealShortWord(fb)) return true
-        // 3) Satır dolu + ilk parça kelime değil + 1-2 harflik kuyruk (ör. VAKTİNDE + N).
+        // 3) Satır dolu (veya ilk parça kelime değil) + ikinci parça kendi başına kelime değil + birleşince kelime (ör. SONUÇLA + NDIRMA).
+        if (wJ && (full || !wA) && !db.looksLikeWord(fb) && !isRealShortWord(fb)) return true
+        // 4) Satır dolu + ilk parça kelime değil + 1-2 harflik kuyruk (ör. VAKTİNDE + N).
         if (full && !wA && fa.length >= 6 && fb.length <= 2 && !isRealShortWord(fb)) return true
         return false
     }

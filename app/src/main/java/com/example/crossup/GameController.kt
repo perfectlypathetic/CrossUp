@@ -207,6 +207,8 @@ class GameController(apiKey: String, ctx: Context) {
     private var prevFilled: Set<CellPos>? = null
     private var prevRack = ""
     private var prevPlan: Plan? = null
+    private var prevScreenMyScore: Int? = null
+    private var prevScreenOppScore: Int? = null
     private var lastSlotKeys: Set<String> = emptySet()
 
     // ---------- Rakibin eli takibi ----------
@@ -250,6 +252,7 @@ class GameController(apiKey: String, ctx: Context) {
         GameLog.i("Game", "sıfırlanmadan önce: ${scoreLabel()} | ${turns.label}")
         myScore = 0; oppScore = 0
         prevFilled = null; prevPlan = null; prevRack = ""
+        prevScreenMyScore = null; prevScreenOppScore = null
         oppLastPlayed = -1; oppSwapPending = 0; oppSwapApplied = 0
         turns.reset()
         notes.clear()
@@ -267,7 +270,14 @@ class GameController(apiKey: String, ctx: Context) {
      * Raf değiştiyse ve önceki planımdaki hücreler dolduysa onlar benimdir; kalanlar rakibindir.
      * Rakibin yanlış koyduğu (geri giden) harfler görünmez, gerekirse elle düzelt.
      */
-    private fun trackScores(board: ParsedBoard, st: GameState, rack: List<Char>, rackUnread: Int = 0): String {
+    private fun trackScores(
+        board: ParsedBoard,
+        st: GameState,
+        rack: List<Char>,
+        rackUnread: Int = 0,
+        scrMy: Int? = null,
+        scrOpp: Int? = null
+    ): String {
         val filledNow: Set<CellPos> = board.cellsOf(CellKind.FILLED).toSet()
         val pf = prevFilled
         val oldPlan = prevPlan
@@ -275,28 +285,40 @@ class GameController(apiKey: String, ctx: Context) {
         var msg = ""
         turnChanged = false
         oppCellsNow = 0
-        GameLog.i("Score", "skor takibi: önceki doluluk=${pf?.size ?: "yok (ilk analiz)"} şimdi=${filledNow.size} raf=$rackNow önceki raf=${prevRack.ifEmpty { "yok" }} önceki plan=${oldPlan ?: "yok"}")
+        val psm = prevScreenMyScore
+        val pso = prevScreenOppScore
+        val oppScoredZero = scrOpp != null && pso != null && scrOpp == pso
+        GameLog.i("Score", "skor takibi: önceki doluluk=${pf?.size ?: "yok (ilk analiz)"} şimdi=${filledNow.size} raf=$rackNow önceki raf=${prevRack.ifEmpty { "yok" }} önceki plan=${oldPlan ?: "yok"} | ekranSkor=${scrMy ?: "?"}-${scrOpp ?: "?"} (önceki=${psm ?: "?"}-${pso ?: "?"})")
+        if (pf == null) {
+            if (scrMy != null) myScore = scrMy
+            if (scrOpp != null) oppScore = scrOpp
+        }
         if (pf != null) {
             val newCells = filledNow.filter { it !in pf }
             GameLog.i("Score", "yeni dolan hücreler (${newCells.size}): ${newCells.joinToString(" ") { "(${it.r + 1},${it.c + 1})" }}")
             if (newCells.isNotEmpty()) {
-                val iPlayed = oldPlan != null && oldPlan.placements.isNotEmpty() && rackNow != prevRack
-                GameLog.i("Score", "ben oynadım mı=$iPlayed (önceki plan yerleştirme=${oldPlan?.placements?.size ?: 0}, raf değişti=${rackNow != prevRack})")
+                val iPlayed = (oldPlan != null && oldPlan.placements.isNotEmpty() && rackNow != prevRack) ||
+                    (oppScoredZero && rackNow != prevRack && newCells.size <= 6)
+                GameLog.i("Score", "ben oynadım mı=$iPlayed (önceki plan yerleştirme=${oldPlan?.placements?.size ?: 0}, raf değişti=${rackNow != prevRack}, ekranRakipSıfırFark=$oppScoredZero)")
                 val mine = HashSet<CellPos>()
                 val mineLetters = ArrayList<Char>()
-                if (iPlayed && oldPlan != null) {
-                    for (pl in oldPlan.placements) {
-                        if (pl.cell in newCells) {
-                            val k = st.known[pl.cell]
-                            if (k == null || k.uppercaseChar() == pl.letter.uppercaseChar()) {
-                                mine.add(pl.cell)
-                                mineLetters.add(k?.uppercaseChar() ?: pl.letter.uppercaseChar())
+                if (iPlayed) {
+                    if (oldPlan != null) {
+                        for (pl in oldPlan.placements) {
+                            if (pl.cell in newCells) {
+                                val k = st.known[pl.cell]
+                                if (k == null || k.uppercaseChar() == pl.letter.uppercaseChar()) {
+                                    mine.add(pl.cell)
+                                    mineLetters.add(k?.uppercaseChar() ?: pl.letter.uppercaseChar())
+                                }
                             }
                         }
                     }
                     // Planın öngörmediği ama kullanıcının kendi rafından koyduğu ek harfleri yakala:
-                    // rafımdaki bir harf önceki turdan bu yana raftan eksildiyse (ve yer değiştirme olmadıysa) ben oynamışımdır.
-                    if (mine.isNotEmpty() && rackUnread == 0 && prevRack.isNotEmpty() && mine.size < 6) {
+                    // 1) Önce raftan eksilen (yeni rafta olmayan) harfleri eşle.
+                    // 2) Rakip puan almadıysa (oppScoredZero) ya da 6 yeni hücrenin tamamı önceki raftan çıkıyorsa,
+                    //    oyuncu oynayıp torbadan aynı harfi yeniden çekmiş olabilir: rackNow çıkarmadan da eşle.
+                    if ((mine.isNotEmpty() || oppScoredZero) && rackUnread == 0 && prevRack.isNotEmpty() && mine.size < 6) {
                         val need = HashMap<Char, Int>()
                         for (ch in prevRack) need[ch] = (need[ch] ?: 0) + 1
                         for (ch in rackNow) {
@@ -314,8 +336,40 @@ class GameController(apiKey: String, ctx: Context) {
                                 if (c in mine) continue
                                 if (st.known[c]?.uppercaseChar() == ch) {
                                     mine.add(c)
+                                    mineLetters.add(ch)
                                     rem--
                                     GameLog.i("Score", "plan dışı kendi harfim raf farkından eşlendi: $ch→(${c.r + 1},${c.c + 1})")
+                                }
+                            }
+                        }
+                        if (mine.size < 6) {
+                            val remCells = newCells.filter { it !in mine }
+                            if (remCells.isNotEmpty() && remCells.size <= 6 - mine.size) {
+                                val remPool = HashMap<Char, Int>()
+                                for (ch in prevRack) remPool[ch] = (remPool[ch] ?: 0) + 1
+                                for (ch in mineLetters) {
+                                    val v = remPool[ch] ?: 0
+                                    if (v > 1) remPool[ch] = v - 1 else remPool.remove(ch)
+                                }
+                                val temp = HashMap(remPool)
+                                val allFit = remCells.all { c ->
+                                    val ch = st.known[c]?.uppercaseChar() ?: return@all false
+                                    val v = temp[ch] ?: 0
+                                    if (v > 0) { temp[ch] = v - 1; true } else false
+                                }
+                                val allowRedrawn = oppScoredZero || (scrOpp == null && newCells.size == 6 && prevRack.length == 6 && allFit)
+                                if (allowRedrawn) {
+                                    for (c in remCells) {
+                                        if (mine.size >= 6) break
+                                        val ch = st.known[c]?.uppercaseChar() ?: continue
+                                        val v = remPool[ch] ?: 0
+                                        if (v > 0) {
+                                            remPool[ch] = v - 1
+                                            mine.add(c)
+                                            mineLetters.add(ch)
+                                            GameLog.i("Score", "plan dışı kendi harfim (aynı harf torbadan yeniden çekilmiş) eşlendi: $ch→(${c.r + 1},${c.c + 1})")
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -350,6 +404,14 @@ class GameController(apiKey: String, ctx: Context) {
                 if (opp.size >= 6) dOpp += BONUS_6_LETTERS else if (opp.size >= 5) dOpp += BONUS_5_LETTERS
                 myScore += dMine
                 oppScore += dOpp
+                if (scrMy != null && scrOpp != null) {
+                    val screenUpdated = (psm != null && scrMy > psm) || (pso != null && scrOpp > pso)
+                    if (screenUpdated && (scrMy != myScore || scrOpp != oppScore)) {
+                        GameLog.i("Score", "ekran skoruyla eşitlendi: tahmin=$myScore-$oppScore → ekran=$scrMy-$scrOpp")
+                        myScore = scrMy
+                        oppScore = scrOpp
+                    }
+                }
                 msg = "son hamleler: ben +$dMine, rakip +$dOpp"
                 GameLog.i("Score", "SKOR GÜNCELLENDİ: ben +$dMine (harf=${mine.size}, bitiren harf=$finMineCount), rakip +$dOpp (harf=${opp.size}, bitiren harf=$finOppCount) → ben=$myScore rakip=$oppScore | rakibin son turda koyduğu harf=${opp.size}")
                 oppLastPlayed = opp.size       // rakibin elinde kalan harf = 6 - bu sayı
@@ -366,8 +428,16 @@ class GameController(apiKey: String, ctx: Context) {
                     oppLastPlayed = 0
                     turnChanged = true
                 }
+            } else if (scrMy != null && scrOpp != null && scrMy >= myScore && scrOpp >= oppScore &&
+                (scrMy != myScore || scrOpp != oppScore)
+            ) {
+                GameLog.i("Score", "ekran skoruyla eşitlendi (tahta değişmedi): tahmin=$myScore-$oppScore → ekran=$scrMy-$scrOpp")
+                myScore = scrMy
+                oppScore = scrOpp
             }
         }
+        if (scrMy != null) prevScreenMyScore = scrMy
+        if (scrOpp != null) prevScreenOppScore = scrOpp
         GameLog.i("Score", "takip sonucu: turnChanged=$turnChanged skor ben=$myScore rakip=$oppScore rakipSonOynadığı=$oppLastPlayed")
         prevFilled = filledNow
         prevRack = rackNow
@@ -475,6 +545,7 @@ class GameController(apiKey: String, ctx: Context) {
                 turns.reset()
                 myScore = 0; oppScore = 0
                 prevFilled = null; prevPlan = null; prevRack = ""
+                prevScreenMyScore = null; prevScreenOppScore = null
                 oppLastPlayed = -1; oppSwapPending = 0; oppSwapApplied = 0
                 notes.clear()
                 solvedNotes.clear()
@@ -805,8 +876,9 @@ class GameController(apiKey: String, ctx: Context) {
         val rackUnread = letters.lastUnresolvedRack
         GameLog.i("Game", "raf: ${reading.rack.joinToString("")} (okunamayan raf karosu=$rackUnread) | tahtada dolu=${filled.size} harfi bilinen=${filled.count { it in st.known }} gevşek okunan=${relaxedCells.size}")
 
-        // Skor takibi: önceki analizden bu yana tahtaya eklenenler.
-        val scoreMsg = trackScores(board, st, reading.rack, rackUnread)
+        // Skor takibi: önceki analizden bu yana tahtaya eklenenler (üst bardaki gerçek skorlarla da desteklenir).
+        val (scrMy, scrOpp) = tdk.readScreenScores(bmp, board)
+        val scoreMsg = trackScores(board, st, reading.rack, rackUnread, scrMy, scrOpp)
         if (oppSwapPending > 0) {
             if (oppCellsNow > 0) {
                 // Rakip tahtaya harf koyduysa aynı turda harf değiştirmiş olamaz (hamle ya biri ya diğeri).

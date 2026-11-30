@@ -871,11 +871,13 @@ class MarkerView(ctx: Context) : View(ctx) {
         }
         val an = a ?: return
         for (uc in an.plan.unknownCells) {
+            if (b != null && (uc.r !in 0 until b.rows || uc.c !in 0 until b.cols || b.kinds[uc.r][uc.c] != CellKind.EMPTY)) continue
             val r = an.board.cellRects[uc.r][uc.c]
             val cx = (r.x0 + r.x1) / 2f; val cy = (r.y0 + r.y1) / 2f
             c.drawCircle(cx, cy, (r.x1 - r.x0) * 0.09f, unk)
         }
         for (pl in an.plan.placements) {
+            if (b != null && (pl.cell.r !in 0 until b.rows || pl.cell.c !in 0 until b.cols || b.kinds[pl.cell.r][pl.cell.c] != CellKind.EMPTY)) continue
             val r = an.board.cellRects[pl.cell.r][pl.cell.c]
             val cx = (r.x0 + r.x1) / 2f; val cy = (r.y0 + r.y1) / 2f
             val rad = (r.x1 - r.x0) * 0.38f
