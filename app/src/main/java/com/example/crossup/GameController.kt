@@ -5,8 +5,6 @@ import android.graphics.Bitmap
 import com.example.crossup.GameLog
 import com.example.crossup.ai.AskLetter
 import com.example.crossup.ai.ClueDb
-import com.example.crossup.ai.ClueQuery
-import com.example.crossup.ai.GeminiClueSolver
 import com.example.crossup.ai.LetterReader
 import com.example.crossup.ai.LetterDb
 import com.example.crossup.ai.PendingEntry
@@ -103,17 +101,8 @@ class LearnResult(
 /** Onay listesine yazılan kayıtların özeti. */
 class PendResult(val words: Int, val unsolved: Int)
 
-class GameController(apiKey: String, ctx: Context) {
+class GameController(ctx: Context) {
     companion object {
-        /** Bir analizde AI ile ipucu çözmeye ayrılan toplam süre. */
-        const val AI_TIME_LIMIT_MS = 120_000L
-
-        /**
-         * Yapay zeka şalteri. false = AI hiç kullanılmaz (kota harcanmaz, API anahtarı gerekmez).
-         * Tekrar açmak istersen true yap.
-         */
-        const val USE_AI = false
-
         /**
          * TDK teşhisi. true = analiz notunda her ipucu için OCR'ın okuduğu yazı ve
          * sözlüğün neden çözdüğü / çözemediği görünür. Sorun çözülünce false yap.
@@ -125,7 +114,6 @@ class GameController(apiKey: String, ctx: Context) {
     }
 
     private val parser = GridParser()
-    private val solver by lazy { GeminiClueSolver(apiKey) }
     private val letters = LetterReader(ctx)
     private val db = ClueDb.get(ctx)
     private val tdk = TdkMatcher(ctx)
@@ -180,9 +168,9 @@ class GameController(apiKey: String, ctx: Context) {
     /** Okunmuş (tahtada duran) harf; bilinmiyorsa null. Not klavyesi kelime desenini göstermek için kullanır. */
     fun letterAt(p: CellPos): Char? = letterCache[p]
 
-        init {
-            GameLog.i("Game", "GameController oluşturuldu: USE_AI=$USE_AI DEBUG_TDK=$DEBUG_TDK apiAnahtarı=${if (apiKey.isBlank()) "yok" else "var"} | kayıtlı kelime=${db.size()} | harf şablonu=${LetterDb.get(ctx).size()} | TDK yüklü=${tdk.ready}")
-        }
+    init {
+        GameLog.i("Game", "GameController oluşturuldu: DEBUG_TDK=$DEBUG_TDK | kayıtlı kelime=${db.size()} | harf şablonu=${LetterDb.get(ctx).size()} | TDK yüklü=${tdk.ready}")
+    }
 
     private var signature = ""
     private val letterCache = HashMap<CellPos, Char>()
@@ -198,10 +186,6 @@ class GameController(apiKey: String, ctx: Context) {
     private val ocrCache = ConcurrentHashMap<String, String>()
     /** OCR'ın yazı bulamadığı (resimli) ipuçları; sadece bu oyun için, yeni oyunda sıfırlanır. */
     private val ocrEmpty: MutableSet<String> = ConcurrentHashMap.newKeySet()
-    /** AI'a bir kez sorulmuş ipuçları (görüntü parmak izi + uzunluk). */
-    private val asked: MutableSet<String> = ConcurrentHashMap.newKeySet()
-    /** Son AI hatası (sadece "hata oldu mu" bilgisi için). */
-    @Volatile private var lastAiError = ""
     /** Bu analizde TDK ile çözülen ipucu sayısı. */
     private var tdkHits = 0
     /** Teşhis satırları (DEBUG_TDK açıkken). */
@@ -470,9 +454,6 @@ class GameController(apiKey: String, ctx: Context) {
         return msg
     }
 
-    /** AI'a sorulması gereken yuva. */
-    private class Pending(val slot: WordSlot, val key: String, val pattern: String, val crop: Bitmap)
-
     private fun slotKey(s: WordSlot) = "${s.dir}${s.clueCell.r},${s.clueCell.c}:${s.length}"
 
     /** Önbellek anahtarı: ipucu görüntüsünün parmak izi + cevap uzunluğu. */
@@ -626,9 +607,9 @@ class GameController(apiKey: String, ctx: Context) {
      *      DB korunur ve uyarı üretilir. Notla uyan DB adayları NOTE_BOOST ile güçlendirilir.
      *  - Veritabanında olmayan 3+ harfli yuvalarda tam yazılmış bir kelime TDK sözlüğünde yoksa
      *    kullanıcının o yuvadaki notları silinir ve uyarı üretilir.
-     *  - Diğer durumlarda (TDK / AI) uyanlar süzülüp güçlendirilir, hiç uyan yoksa ve kelime tam
+     *  - Diğer durumlarda (TDK) uyanlar süzülüp güçlendirilir, hiç uyan yoksa ve kelime tam
      *    yazılmışsa (ve sözlükte varsa) kullanıcının kelimesi tek aday yapılır, kısmi notta ise
-     *    çelişen sözlük/AI adayları silinir.
+     *    çelişen sözlük adayları silinir.
      * Dönen çift: (analiz notu, uyarı metni).
      */
     private fun applyNotes(st: GameState, board: ParsedBoard): Pair<String, String> {
@@ -725,7 +706,7 @@ class GameController(apiKey: String, ctx: Context) {
                     boosted++
                     GameLog.i("Notes", "${slotName(s)} kısmi not (${userPat.joinToString("")}) ile TDK yeniden çözdü: ${refined.take(5).joinToString(",") { it.word }}")
                 } else if (cur.isNotEmpty()) {
-                    // Kesişen başka bir yuvadaki tek hatalı not, mevcut TDK/AI adaylarının çoğunlukla uyuştuğu
+                    // Kesişen başka bir yuvadaki tek hatalı not, mevcut TDK adaylarının çoğunlukla uyuştuğu
                     // güçlü bir çözümü (ör. 4/5 notu tutan KAYMAKAM'ı) tamamen yok etmemeli.
                     val scored = cur.mapNotNull { cand ->
                         val u = cand.word.uppercase(TR)
@@ -884,8 +865,7 @@ class GameController(apiKey: String, ctx: Context) {
      * harf varsa kullanıcıya sorarak harfleri tanır; 29 harf de tanındıktan sonra
      * harf tanıma (sorma/ML Kit) asla yapılmaz. Ardından analiz/plan yapılır.
      * Sadece RAFTAKİ harfler okunamazsa durur. Tahtadaki tanınmayan hücreler yok sayılır.
-     * İpuçları: önce bellek, telefondaki veritabanı ve TDK sözlüğü.
-     * USE_AI açıksa kalanlar TEK TOPLU istekle AI'a sorulur; kapalıysa çözümsüz kalır.
+     * İpuçları: bellek, telefondaki veritabanı ve TDK sözlüğü.
      */
     suspend fun analyze(rawBmp: Bitmap, ask: AskLetter? = null, progress: (String) -> Unit = {}): Analysis {
         runNo++
@@ -898,10 +878,8 @@ class GameController(apiKey: String, ctx: Context) {
         progress("Harfler okunuyor…")
 
         captureClues(bmp, board)
-        lastAiError = ""
         tdkHits = 0
         tdkDebug.clear()
-        var unsolvedNoAi = 0
 
         val st = GameState(board)
         val filled = board.cellsOf(CellKind.FILLED)
@@ -945,8 +923,6 @@ class GameController(apiKey: String, ctx: Context) {
         st.myScore = myScore
         st.oppScore = oppScore
 
-        val deadline = System.currentTimeMillis() + AI_TIME_LIMIT_MS
-
         // TDK sözlüğünü yükle (ilk seferde kısa sürer, sonra anında).
         if (!tdk.ready) {
             progress("TDK sözlüğü yükleniyor…")
@@ -988,53 +964,31 @@ class GameController(apiKey: String, ctx: Context) {
         progress("Raf: ${reading.rack.joinToString("")} — ${todo.size} ipucu kontrol ediliyor")
         GameLog.i("Game", "çözülecek yuva: ${todo.size}/${board.slots.size} (tamamen dolu: ${board.slots.size - todo.size})")
 
-        // 1. aşama: bellek + telefondaki veritabanı + TDK (kotasız).
+        // Bellek + telefondaki veritabanı + TDK.
         val dbSizeNow = db.size()
         if (dbSizeNow != candCacheDbSize) {
             candCache.clear()
             candCacheDbSize = dbSizeNow
         }
         val results = HashMap<WordSlot, List<Candidate>>()
-        val pending = ArrayList<Pending>()
+        val unsolved = ArrayList<WordSlot>()
         for (s in todo) {
             val pattern = s.cells.map { st.known[it] ?: '?' }.joinToString("")
             val (ckey, crop) = clueFor(bmp, s)      // oyun başında yakalanan orijinal ipucu (silikleşmeden)
             val key = clueId(ckey, s.length)
             val local = localCands(s, key, ckey, pattern, crop)
-            if (local != null) results[s] = local else pending.add(Pending(s, key, pattern, crop))
-        }
-        GameLog.i("Game", "1. aşama (bellek/veritabanı/TDK): çözülen=${results.size} AI'a kalan=${pending.size} TDK ile çözülen=$tdkHits")
-        if (tdkHits > 0) progress("TDK ile $tdkHits ipucu çözüldü, ${pending.size} ipucu kaldı")
-
-        // 2. aşama: kalanlar (SON ÇARE: AI). Şalter kapalıysa AI'a hiç sorulmaz.
-        if (pending.isNotEmpty()) {
-            if (!USE_AI) {
-                unsolvedNoAi = pending.size
-                GameLog.w("Game", "AI kapalı: ${pending.size} ipucu çözümsüz bırakıldı: " + pending.joinToString(" ") { slotName(it.slot) })
-                for (p in pending) results[p.slot] = emptyList()
-            } else if (deadline - System.currentTimeMillis() < 3000) {
-                lastAiError = "süre doldu"
-                for (p in pending) results[p.slot] = emptyList()
+            if (local != null) {
+                results[s] = local
             } else {
-                progress("Yapay zekaya ${pending.size} ipucu toplu soruluyor…")
-                val answers = solver.solveBatch(
-                    pending.map { ClueQuery(it.crop.toPng(), it.slot.length, it.pattern) }, deadline
-                )
-                var missing = 0
-                pending.forEachIndexed { i, p ->
-                    val a = answers.getOrNull(i)
-                    if (a != null) {
-                        candCache[p.key] = a
-                        asked.add(p.key)        // cevap geldi: bu oyunda bir daha sorulmaz
-                        results[p.slot] = a
-                    } else {
-                        missing++               // asked'e eklenmez, sonraki analizde yeniden denenir
-                        results[p.slot] = emptyList()
-                    }
-                }
-                if (missing > 0) lastAiError = solver.lastError.ifEmpty { "bazı ipuçları için cevap gelmedi" }
+                unsolved.add(s)
+                results[s] = emptyList()
             }
         }
+        GameLog.i("Game", "ipucu çözümü (bellek/veritabanı/TDK): çözülen=${results.size - unsolved.size} çözülemeyen=${unsolved.size} TDK ile çözülen=$tdkHits")
+        if (unsolved.isNotEmpty()) {
+            GameLog.w("Game", "çözülemeyen ${unsolved.size} ipucu: " + unsolved.joinToString(" ") { slotName(it) })
+        }
+        if (tdkHits > 0) progress("TDK ile $tdkHits ipucu çözüldü, ${unsolved.size} ipucu çözülemedi")
         for ((s, c) in results) st.cands[s] = c
         val (noteInfo, noteWarn) = applyNotes(st, board)
         GameLog.i("Game", "yuva adayları (nihai):\n" + board.slots.joinToString("\n") { s ->
@@ -1125,13 +1079,9 @@ class GameController(apiKey: String, ctx: Context) {
                 if (isNotEmpty()) append("\n")
                 append("TDK ile çözülen: $tdkHits ipucu")
             }
-            if (unsolvedNoAi > 0) {
+            if (unsolved.isNotEmpty()) {
                 if (isNotEmpty()) append("\n")
-                append("$unsolvedNoAi ipucu çözülemedi (yapay zeka kapalı).")
-            }
-            if (lastAiError.isNotEmpty()) {
-                if (isNotEmpty()) append("\n")
-                append("Yapay zeka cevap vermedi (kota dolmuş olabilir). Sonuç eksik, biraz sonra tekrar Analiz'e bas.")
+                append("${unsolved.size} ipucu çözülemedi.")
             }
             if (DEBUG_TDK) {
                 if (isNotEmpty()) append("\n")
@@ -1179,8 +1129,8 @@ class GameController(apiKey: String, ctx: Context) {
     }
 
     /**
-     * AI'sız çözüm: 1) bellek  2) telefondaki veritabanı  3) TDK sözlüğü.
-     * Liste dönerse yuva çözülmüştür (boş olabilir). null dönerse AI'a sorulmalıdır.
+     * Yerel çözüm: 1) bellek  2) telefondaki veritabanı  3) TDK sözlüğü.
+     * Liste dönerse yuva çözülmüştür. null dönerse çözülemedi demektir.
      */
     private suspend fun localCands(s: WordSlot, key: String, ckey: String, pattern: String, crop: Bitmap): List<Candidate>? {
         // Tahtadan okunan harf nokta/çengel kaçırmış olabilir (Ö→O, İ→I…): onları uyumlu say.
@@ -1191,8 +1141,8 @@ class GameController(apiKey: String, ctx: Context) {
         candCache[key]?.let { c ->
             val f = c.filter { fits(it.word) }
             val ocrTxt = ocrCache[ckey]?.take(50) ?: if (ckey in ocrEmpty) "<resim/boş>" else "<okunmadı>"
-            GameLog.d("Clue", "${slotName(s)} desen=$pattern ipucu=${ClueDb.shortId(ckey)} OCR=\"$ocrTxt\": bellekte ${c.size} aday, desene uyan ${f.size} [${f.take(5).joinToString(",") { it.word }}]${if (key in asked) " (AI sorulmuş)" else ""}")
-            if (f.isNotEmpty() || key in asked) return f   // AI zaten sorulduysa bir daha sorma
+            GameLog.d("Clue", "${slotName(s)} desen=$pattern ipucu=${ClueDb.shortId(ckey)} OCR=\"$ocrTxt\": bellekte ${c.size} aday, desene uyan ${f.size} [${f.take(5).joinToString(",") { it.word }}]")
+            if (f.isNotEmpty()) return f
         }
 
         // 2) Telefondaki veritabanı (yazılı ipuçlarında metin anahtarı öncelikli, eski kayıtlar için görsel anahtar yedek)
@@ -1219,7 +1169,7 @@ class GameController(apiKey: String, ctx: Context) {
 
         // 3) TDK sözlüğü: ipucu yazısı bir kez okunur (OCR), her seferinde güncel desenle aranır.
         //    Güven düşükse / resimli ipucuysa null döner.
-        if (tdk.ready && key !in asked) {
+        if (tdk.ready) {
             val t = tdk.candidates(text, s.length, pattern)
             GameLog.i("Clue", "${slotName(s)} desen=$pattern ipucu=${ClueDb.shortId(ckey)} OCR=\"${text.take(60)}\" → ${if (t == null) "TDK ÇÖZEMEDİ (${tdk.lastReason})" else "TDK çözdü: " + t.take(5).joinToString(",") { it.word }}")
             if (DEBUG_TDK) tdkDebug.add("${s.length}h \"${text.take(40)}\" → ${tdk.lastReason}")
@@ -1227,12 +1177,10 @@ class GameController(apiKey: String, ctx: Context) {
                 tdkHits++
                 return t
             }
-        } else if (DEBUG_TDK && !tdk.ready) {
+        } else if (DEBUG_TDK) {
             tdkDebug.add("${s.length}h → sözlük yüklü değil")
         }
 
-        // 4) AI zaten sorulduysa tekrar sorma.
-        if (key in asked) return emptyList()
         return null
     }
 }

@@ -18,13 +18,15 @@ import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+class Reading(val rack: List<Char>, val letters: Map<CellPos, Char>)
+
 /** Bilinmeyen harf için kullanıcıya sorar. (kırpılmış görüntü, tahmin, kalan bilinmeyen sayısı) -> harf veya null (atla). */
 typealias AskLetter = suspend (Bitmap, Char?, Int) -> Char?
 
 const val TR_ALPHABET = "ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ"
 
 /**
- * Yapay zekasız harf okuyucu.
+ * Yerel harf okuyucu.
  * Sıra: 1) şablon eşleştirme  2) ML Kit tahmini (sadece öneri; tüm harfler kayıtlıysa yapılmaz)  3) kullanıcıya sor.
  * Sadece kullanıcının onayladığı harfler şablon olarak kaydedilir.
  */

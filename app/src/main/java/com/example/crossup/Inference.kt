@@ -50,7 +50,7 @@ class Inference(private val st: GameState) {
             for ((s, list) in cur) {
                 if (list.isEmpty()) continue
                 // Yalnızca güvenilir kaynaklar (veritabanı veya kullanıcı notu) kesişen yuvaları
-                // kesin olarak budar; TDK/AI'ın gürültülü ilk-10 tahminleri birbirini yok etmez.
+                // kesin olarak budar; TDK'nin gürültülü ilk-10 tahminleri birbirini yok etmez.
                 if (!list.any { it.fromDb || it.weight > 1.0 }) continue
                 val ups = list.map { it.word.uppercase(TR) }
                 for (i in s.cells.indices) {
@@ -109,7 +109,7 @@ class Inference(private val st: GameState) {
         val z = prod.values.sum()
         if (z > 0) {
             // Güvenilir kaynak (DB veya kullanıcı notu) yoksa çok küçük kesişim (z < 0.20),
-            // gürültülü TDK/AI tahminlerinin tesadüfi çakışmasını %80-%100 kesinlik gibi şişirmemeli.
+            // gürültülü TDK tahminlerinin tesadüfi çakışmasını %80-%100 kesinlik gibi şişirmemeli.
             val anyTrusted = dists.any { it.second }
             val conf = if (!anyTrusted && z < UNTRUSTED_Z_FULL) z / UNTRUSTED_Z_FULL else 1.0
             val norm = prod.mapValues { (it.value / z) * conf }

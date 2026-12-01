@@ -4,7 +4,6 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
-import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -28,7 +27,6 @@ import com.example.crossup.ai.TdkDb
 import com.example.crossup.service.CaptureService
 
 class MainActivity : Activity() {
-    private lateinit var keyBox: EditText
     private lateinit var goBtn: Button
     private lateinit var calBar: CalibrationBarView
     private lateinit var rootScroll: ScrollView
@@ -69,12 +67,9 @@ class MainActivity : Activity() {
         super.onCreate(s)
         GameLog.init(this)
         GameLog.i("Main", "MainActivity.onCreate | sürüm v${BuildConfig.BUILD_NUMBER}")
-        val prefs = getSharedPreferences("p", Context.MODE_PRIVATE)
-        keyBox = EditText(this).apply { hint = "Gemini API anahtarı (AI Studio)"; setText(prefs.getString("key", "")) }
         goBtn = Button(this).apply { text = "Başlat"; setOnClickListener {
             if (checkingStartup) return@setOnClickListener
-            GameLog.i("Main", "BUTON: Başlat (üstteGösterme izni=${Settings.canDrawOverlays(this@MainActivity)}, API anahtarı ${if (keyBox.text.toString().isBlank()) "YOK" else "var"})")
-            prefs.edit().putString("key", keyBox.text.toString().trim()).apply()
+            GameLog.i("Main", "BUTON: Başlat (üstteGösterme izni=${Settings.canDrawOverlays(this@MainActivity)})")
             if (!Settings.canDrawOverlays(this@MainActivity)) {
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
                 Toast.makeText(this@MainActivity, "Üstte gösterme iznini ver, sonra tekrar Başlat", Toast.LENGTH_LONG).show()
@@ -207,7 +202,7 @@ class MainActivity : Activity() {
         rootScroll = ScrollView(this).apply {
             addView(LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL; setPadding(40, 80, 40, 40)
-                addView(keyBox); addView(goBtn); addView(calBar)
+                addView(goBtn); addView(calBar)
                 addView(confirmSwitch); addView(pendBtn)
                 addView(filterNote)
                 addView(info)
@@ -248,8 +243,7 @@ class MainActivity : Activity() {
                     "• Kayıtlı kelimeler: $words\n" +
                     "• Harf şablonları: $letters\n" +
                     "• Onay bekleyen bulmacalar: $pend\n" +
-                    "• Varsa bağlı eşitleme dosyası (sync) bağlantısı\n\n" +
-                    "Gemini API anahtarın korunacak."
+                    "• Varsa bağlı eşitleme dosyası (sync) bağlantısı"
             )
             .setPositiveButton("Evet, sıfırla") { _, _ ->
                 GameLog.i("Main", "BUTON: Veritabanını sıfırla")
@@ -465,7 +459,6 @@ class MainActivity : Activity() {
             "Kayıtlı harf şablonu: ${LetterDb.get(this).size()}\n" +
             tdkLine + "\n" +
             cloud + "\n" +
-            "API anahtarı buluta kaydedilmez, yeni cihazda elle yapıştır.\n" +
             GameLog.statusLine()
     }
 
@@ -546,7 +539,6 @@ class MainActivity : Activity() {
             val svcIntent = Intent(this, CaptureService::class.java)
                 .putExtra("code", res)
                 .putExtra("data", data)
-                .putExtra("key", keyBox.text.toString().trim())
             if (calRects != null) svcIntent.putExtra(CaptureService.EXTRA_CAL_RECTS, calRects)
             startForegroundService(svcIntent)
         }

@@ -12,8 +12,8 @@
 - `CaptureService.kt` (`CaptureService`, `MarkerView`): foreground overlay, screen capture, tap automation.
 - `GameController.kt` (`GameController`, `NoteBook`, `TurnTracker`): main turn loop & orchestration.
 - `GridParser.kt` (`GridParser`, `ParsedBoard`, `WordSlot`), `BitmapPixelSource.kt`: board geometry & cell parsing.
-- `BoardReader.kt` (`GeminiBoardReader`), `LetterReader.kt` (`LetterReader`), `LetterDb.kt` (`LetterDb`, `LetterFp`): OCR & letter fingerprinting.
-- `ClueDb.kt` (`ClueDb`), `ClueSolver.kt` (`GeminiClueSolver`), `PendingStore.kt` (`PendingStore`), `CloudSync.kt`: clue cache, Gemini clue solver, pending queue & sync.
+- `LetterReader.kt` (`LetterReader`, `Reading`), `LetterDb.kt` (`LetterDb`, `LetterFp`): OCR & letter fingerprinting.
+- `ClueDb.kt` (`ClueDb`), `PendingStore.kt` (`PendingStore`), `CloudSync.kt`: clue cache, pending queue & sync.
 - `Planner.kt` (`Planner`, `EndgameSolver`), `Inference.kt`, `GameState.kt`: move planning & crossword inference.
 - `ai/TdkDb.kt`, `ai/TdkMatcher.kt`: TDK word lookup & matching (`assets/tdk.txt`).
-- `GeminiHttp.kt` (`GeminiHttp`, `Models`), `GameLog.kt` (`GameLog`), `Updater.kt` (`Updater`): Gemini HTTP client, logging, app updater.
+- `GameLog.kt` (`GameLog`), `Updater.kt` (`Updater`): logging & app updater.

@@ -2,7 +2,6 @@ package com.example.crossup.parser
 
 import android.graphics.Bitmap
 import com.example.crossup.GameLog
-import java.io.ByteArrayOutputStream
 
 class BitmapPixelSource(private val bmp: Bitmap) : PixelSource {
     override val width get() = bmp.width
@@ -18,9 +17,6 @@ fun Bitmap.crop(r: Rect): Bitmap {
     val x1 = r.x1.coerceIn(x0 + 1, width); val y1 = r.y1.coerceIn(y0 + 1, height)
     return Bitmap.createBitmap(this, x0, y0, x1 - x0, y1 - y0)
 }
-
-fun Bitmap.toPng(): ByteArray = ByteArrayOutputStream().also { compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
-fun Bitmap.toJpeg(q: Int = 85): ByteArray = ByteArrayOutputStream().also { compress(Bitmap.CompressFormat.JPEG, q, it) }.toByteArray()
 
 /**
  * Night light / mavi ışık filtresi / ekran karartması düzeltmesi.

@@ -88,12 +88,10 @@ class CaptureService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val code = intent?.getIntExtra("code", 0) ?: 0
         val data: Intent? = intent?.getParcelableExtra("data")
-        val key = intent?.getStringExtra("key") ?: ""
         val calRects = intent?.getIntArrayExtra(EXTRA_CAL_RECTS)
         GameLog.init(applicationContext, forceNew = true)
         GameLog.section("SERVİS BAŞLADI")
-        GameLog.i("Service", "onStartCommand: kod=$code veri=${data != null} cal=${calRects?.size ?: 0} anahtar=${if (key.isBlank()) "yok" else "var (${key.length} karakter)"} USE_AI=${GameController.USE_AI} DEBUG_TDK=${GameController.DEBUG_TDK}")
-        // API anahtarı artık zorunlu değil (yapay zeka kapalı).
+        GameLog.i("Service", "onStartCommand: kod=$code veri=${data != null} cal=${calRects?.size ?: 0} DEBUG_TDK=${GameController.DEBUG_TDK}")
         if (data == null) {
             GameLog.e("Service", "ekran yakalama izni verisi yok → servis kapanıyor")
             startupPending = true
@@ -130,9 +128,9 @@ class CaptureService : Service() {
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         setupCapture()
         if (calRects != null && calRects.size >= 10) {
-            startupJob = scope.launch { runStartupFilterCheck(key, calRects) }
+            startupJob = scope.launch { runStartupFilterCheck(calRects) }
         } else {
-            finishStartupOk(key)
+            finishStartupOk()
         }
         return START_NOT_STICKY
     }
@@ -142,7 +140,7 @@ class CaptureService : Service() {
      * gerçek yakalanan kareden ölçerek Twilight / mavi ışık / karartma / gri tonlama filtresi olup olmadığını doğrular.
      * Renk değişimi tespit edilirse overlay hiç açılmaz, kullanıcı uyarılır ve servis kapatılır.
      */
-    private suspend fun runStartupFilterCheck(key: String, calRects: IntArray) {
+    private suspend fun runStartupFilterCheck(calRects: IntArray) {
         delay(250) // Ekran yakalama izin penceresinin kapanma animasyonu bitsin.
         val screenW = calRects[8]
         val screenH = calRects[9]
@@ -174,7 +172,7 @@ class CaptureService : Service() {
                     val colorOk = cMaxDiff < 14
                     if (whiteOk && colorOk) {
                         GameLog.i("Filter", "başlangıç renk kontrolü TEMİZ (deneme #$attempt): beyaz=($wr,$wg,$wb) mavi=($cr,$cg,$cb)")
-                        finishStartupOk(key)
+                        finishStartupOk()
                         return
                     }
                     GameLog.d("Filter", "başlangıç renk kontrolü deneme #$attempt: beyaz=($wr,$wg,$wb) [sapma=$wMaxDiff ton=$wTint] mavi=($cr,$cg,$cb) [sapma=$cMaxDiff]")
@@ -187,7 +185,7 @@ class CaptureService : Service() {
         val cRgb = lastBlue
         if (wRgb == null || cRgb == null) {
             GameLog.w("Filter", "başlangıç renk kontrolü: kare/örnek alınamadı (frames=$frames), kontrol atlanıp devam ediliyor")
-            finishStartupOk(key)
+            finishStartupOk()
             return
         }
 
@@ -221,8 +219,8 @@ class CaptureService : Service() {
         stopSelf()
     }
 
-    private fun finishStartupOk(key: String) {
-        controller = GameController(key, applicationContext)
+    private fun finishStartupOk() {
+        controller = GameController(applicationContext)
         GameLog.i("Service", "GameController hazır")
         setupOverlay()
         GameLog.i("Service", "yakalama + overlay kuruldu | ${GameLog.mem()}")
@@ -556,7 +554,7 @@ class CaptureService : Service() {
                             status.post { if (progressGen == gen) status.text = msg }
                         }
                     }
-                } ?: error("Zaman aşımı. İnternet/API anahtarı/kota kontrol et.")
+                } ?: error("Analiz zaman aşımına uğradı.")
                 progressGen++
                 show(a)
                 GameLog.i("Analyze", "ANALİZ bitti, toplam süre=${System.currentTimeMillis() - tStart}ms")
