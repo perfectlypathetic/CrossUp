@@ -119,7 +119,7 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
                 val left = minX
                 val expectedRight = src.width - left          // ızgara ekranda ortalı
                 var right = maxX + 1
-                if (right < expectedRight - symTol) right = expectedRight   // sağ köşe resimliydi, yeşil görünmedi
+                if (right < expectedRight - symTol || right > expectedRight + 2) right = expectedRight   // sağ köşe resimli veya +1 rozeti taşmış
                 val cw = (right - left) / cfg.cols.toDouble()
                 val bottom = lastGreen + 2
                 val rows = if (cw > 0) ((bottom - top) / cw).roundToInt() else 0
@@ -282,7 +282,9 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
                 val p = src.rgb(x, y)
                 val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
                 val lum = (r * 30 + g * 59 + b * 11) / 100
-                if (lum < 175 || (b - r >= 25 && r < 160)) ink++
+                // Turuncu/sarı rakip isim rozeti ("wiwi" vb.) boş hücrenin alt kenarına taşabilir;
+                // harf mürekkebi ya koyu nötr (r-b < 35) ya da mavi harftir.
+                if ((lum < 175 && r - b < 35) || (b - r >= 25 && r < 160)) ink++
                 total++
                 x += 3
             }

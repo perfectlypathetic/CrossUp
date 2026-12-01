@@ -474,6 +474,19 @@ class TdkMatcher(ctx: Context) {
         return null
     }
 
+    /** "KUZEY (KIS.)" gibi 1 harflik kısaltma ipuçları için ilk sözcüğün baş harfini döner. */
+    private fun abbrevSingleLetter(clueText: String, length: Int, pattern: String): String? {
+        if (length != 1) return null
+        val folded = TdkDb.fold(clueText)
+        if (!folded.contains("(kis") && !folded.contains("kis.") && !folded.contains("kisalt")) return null
+        val upper = clueText.uppercase(TR)
+        val firstWord = upper.split(Regex("[^A-ZÇĞİÖŞÜÂÎÛ]+")).firstOrNull { it.length >= 2 } ?: return null
+        if (TdkDb.fold(firstWord).startsWith("kis")) return null
+        val ch = firstWord[0]
+        if (pattern.isNotEmpty() && pattern[0] != '?' && pattern[0] != ch) return null
+        return ch.toString()
+    }
+
     /**
      * OCR metninden aday üretir.
      * null  = güven düşük / yazı yok / TDK'da uygun kelime yok.
@@ -531,6 +544,11 @@ class TdkMatcher(ctx: Context) {
 
         val hits = db.search(length, pattern, q)
         if (hits.isEmpty()) {
+            abbrevSingleLetter(clueText, length, pattern)?.let { ch ->
+                lastReason = "ÇÖZÜLDÜ (kısaltma): $ch"
+                GameLog.d(TAG, "TDK kısaltma: \"$clueText\" -> $ch")
+                return listOf(Candidate(ch, 1.0))
+            }
             GameLog.d(TAG, "TDK arama: kökler=$q uzunluk=$length desen=$pattern → 0 sonuç")
             lastReason = "sözlükte eşleşme yok"
             return null

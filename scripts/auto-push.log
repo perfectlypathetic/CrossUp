@@ -166,3 +166,6 @@ To https://github.com/perfectlypathetic/CrossUp.git
 To https://github.com/perfectlypathetic/CrossUp.git
    c28a1ce..b0a9818  main -> main
 [2026-12-01 14:59:33] ✅ GitHub'a yüklendi (1 commit): Auto: Update scripts/auto-push.log
+To https://github.com/perfectlypathetic/CrossUp.git
+   b0a9818..321e54e  main -> main
+[2026-12-01 15:05:51] ✅ GitHub'a yüklendi (1 commit): Auto: Update app/src/main/java/com/example/crossup/CaptureService.kt and 2 more

@@ -687,9 +687,13 @@ class GameController(ctx: Context) {
                     GameLog.i("Notes", "${slotName(s)} not (${userPat.joinToString("")}) veritabanıyla çelişiyor (notlar başka tam kelimeyle korunduğu için silinmedi, DB korunuyor)")
                 }
             } else if (match.isNotEmpty()) {
-                st.cands[s] = match.map { Candidate(it.word, it.weight * NOTE_BOOST, it.fromDb) }
+                // Kısmi notla süzülen DB-dışı TDK adayını NOTE_BOOST (3.0) ile büyütme; yoksa
+                // Inference bunu kesin/DB kaynak (weight > 1.0) sanıp kesişen yuvadaki harfi ezer.
+                val mult = if (complete) NOTE_BOOST else 1.0
+                st.cands[s] = match.map { Candidate(it.word, it.weight * mult, it.fromDb) }
                 boosted++
-                GameLog.i("Notes", "${slotName(s)} notla uyan ${match.size}/${cur.size} aday süzülüp güçlendirildi (desen=${userPat.joinToString("")})")
+                GameLog.i("Notes", "${slotName(s)} notla uyan ${match.size}/${cur.size} aday süzüldü" +
+                    (if (complete) " ve güçlendirildi" else "") + " (desen=${userPat.joinToString("")})")
             } else if (complete) {
                 st.cands[s] = listOf(Candidate(w, NOTE_BOOST))
                 added++

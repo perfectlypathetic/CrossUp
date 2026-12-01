@@ -907,7 +907,7 @@ class CaptureService : Service() {
         val d = dm.density
         val screenH = wm.currentWindowMetrics.bounds.height()
         val keyRadius = 6f * d
-        val mH = (2 * d).toInt()
+        val mH = (1.5f * d).toInt().coerceAtLeast(1)
         val mV = (3 * d).toInt()
 
         fun keyBg(normal: Int, pressed: Int) = StateListDrawable().apply {
@@ -923,7 +923,7 @@ class CaptureService : Service() {
             label: String,
             w: Float = 1f,
             heightDp: Int = 48,
-            sp: Float = 18f,
+            sp: Float = 16f,
             bg: Int = 0xFF2C2F36.toInt(),
             pressedBg: Int = 0xFF5C85D6.toInt(),
             fg: Int = Color.WHITE,
@@ -966,33 +966,26 @@ class CaptureService : Service() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xF014161A.toInt())
-            val padH = (3 * d).toInt()
+            val padH = (2 * d).toInt()
             setPadding(padH, 0, padH, (6 * d).toInt())
             addView(handle); addView(info)
 
-            // 1) Türkçe özel harfler: ayrı üst satırda geniş tuşlar (ana QWERTY 10 tuşta kalsın)
-            val trRow = LinearLayout(this@CaptureService).apply { orientation = LinearLayout.HORIZONTAL }
-            for (c in "ÇĞİÖŞÜ") {
-                trRow.addView(key(c.toString(), heightDp = 42, bg = 0xFF3A3F4B.toInt()) { typeLetter(c) })
-            }
-            addView(trRow)
-
-            // 2) Standart mobil 10 tuşlu QWERTY düzeni (geniş dokunma alanı)
-            val qwertyRows = listOf("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
+            // Standart Türkçe Q klavye düzeni (özel harfler kendi yerlerinde)
+            val qwertyRows = listOf("QWERTYUIOPĞÜ", "ASDFGHJKLŞİ", "ZXCVBNMÖÇ")
             for ((idx, rowLetters) in qwertyRows.withIndex()) {
                 val r = LinearLayout(this@CaptureService).apply { orientation = LinearLayout.HORIZONTAL }
                 when (idx) {
-                    1 -> r.addView(spacer(0.4f))
-                    2 -> r.addView(spacer(0.6f))
+                    1 -> r.addView(spacer(0.5f))
+                    2 -> r.addView(spacer(1.0f))
                 }
                 for (c in rowLetters) {
                     val fg = if (c == 'Q' || c == 'W' || c == 'X') 0xFF777C87.toInt() else Color.WHITE
                     r.addView(key(c.toString(), fg = fg) { typeLetter(c) })
                 }
                 when (idx) {
-                    1 -> r.addView(spacer(0.4f))
+                    1 -> r.addView(spacer(0.5f))
                     2 -> r.addView(
-                        key("⌫", w = 2.4f, sp = 20f, bg = 0xFF4A2E2E.toInt(), pressedBg = 0xFF7A3E3E.toInt()) {
+                        key("⌫", w = 2.0f, sp = 18f, bg = 0xFF4A2E2E.toInt(), pressedBg = 0xFF7A3E3E.toInt()) {
                             backspace()
                         }
                     )
