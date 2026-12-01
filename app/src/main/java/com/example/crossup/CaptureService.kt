@@ -432,25 +432,76 @@ class CaptureService : Service() {
             x = (dm.widthPixels * 0.04f).toInt(); y = (dm.heightPixels * 0.55f).toInt()
         }
 
-        // Sürükleme tutamacı: buradan tutup paneli istediğin yere taşı.
+        // Sürükleme tutamacı (görsel ipucu; panelin herhangi bir yerinden tutup sürüklenebilir).
         val handle = TextView(this).apply {
             text = "⠿ sürükle ⠿"; setTextColor(0xFFBBBBBB.toInt()); textSize = 11f
             gravity = Gravity.CENTER; setPadding(0, 6, 0, 8)
-            var sx = 0; var sy = 0; var ox = 0f; var oy = 0f
-            setOnTouchListener { _, e ->
-                when (e.action) {
-                    MotionEvent.ACTION_DOWN -> { sx = panelLp.x; sy = panelLp.y; ox = e.rawX; oy = e.rawY }
-                    MotionEvent.ACTION_MOVE -> {
-                        panelLp.x = (sx + (e.rawX - ox).toInt()).coerceIn(0, dm.widthPixels - panelLp.width)
-                        panelLp.y = (sy + (e.rawY - oy).toInt()).coerceIn(0, dm.heightPixels - 100)
-                        wm.updateViewLayout(panel, panelLp)
-                    }
-                }
-                true
-            }
         }
 
-        panel = LinearLayout(this).apply {
+        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
+        panel = object : LinearLayout(this@CaptureService) {
+            private var sx = 0
+            private var sy = 0
+            private var ox = 0f
+            private var oy = 0f
+            private var dragging = false
+            private var touchInScroll = false
+
+            private fun updatePos(rawX: Float, rawY: Float) {
+                panelLp.x = (sx + (rawX - ox).toInt()).coerceIn(0, dm.widthPixels - panelLp.width)
+                panelLp.y = (sy + (rawY - oy).toInt()).coerceIn(0, dm.heightPixels - 100)
+                wm.updateViewLayout(this, panelLp)
+            }
+
+            override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        sx = panelLp.x; sy = panelLp.y
+                        ox = ev.rawX; oy = ev.rawY
+                        dragging = false
+                        touchInScroll = ev.x >= scroll.left && ev.x <= scroll.right &&
+                            ev.y >= scroll.top && ev.y <= scroll.bottom
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = ev.rawX - ox
+                        val dy = ev.rawY - oy
+                        if (dx * dx + dy * dy > touchSlop * touchSlop) {
+                            val canScrollText = touchInScroll &&
+                                kotlin.math.abs(dy) > kotlin.math.abs(dx) &&
+                                ((dy < 0f && scroll.canScrollVertically(1)) || (dy > 0f && scroll.canScrollVertically(-1)))
+                            if (!canScrollText) {
+                                dragging = true
+                                sx = panelLp.x; sy = panelLp.y
+                                ox = ev.rawX; oy = ev.rawY
+                                return true
+                            }
+                        }
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> dragging = false
+                }
+                return false
+            }
+
+            override fun onTouchEvent(ev: MotionEvent): Boolean {
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        sx = panelLp.x; sy = panelLp.y
+                        ox = ev.rawX; oy = ev.rawY
+                        dragging = true
+                        return true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        if (dragging) updatePos(ev.rawX, ev.rawY)
+                        return true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        dragging = false
+                        return true
+                    }
+                }
+                return super.onTouchEvent(ev)
+            }
+        }.apply {
             orientation = LinearLayout.VERTICAL; setBackgroundColor(0xCC000000.toInt()); setPadding(14, 0, 14, 6)
             addView(handle); addView(scroll); addView(row); addView(extraPanel)
         }

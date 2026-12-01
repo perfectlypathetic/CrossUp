@@ -243,7 +243,7 @@ class LetterReader(ctx: Context) {
         val bottom = board.cellRects.last()[0].y1
         val h = bmp.height
         val info = StringBuilder("ekran ${bmp.width}x$h, tahta alt=$bottom, hücre=$cw")
-        val yStart = bottom + 6
+        val yStart = bottom + maxOf(3, (cw * 0.04).roundToInt())
         val yEnd = minOf(h - 1, bottom + (cw * 1.6).toInt())
         if (yStart >= yEnd) {
             lastRackInfo = info.append("; raf alanı ekranın dışında").toString()
@@ -267,6 +267,7 @@ class LetterReader(ctx: Context) {
         val w = bmp.width
 
         // Karoların dikey aralığı: arka plandan farklı piksel oranı yüksek satırlar.
+        val gapBreak = maxOf(6, (cw * 0.08).roundToInt())
         var top = -1; var bot = -1
         for (y in yStart..yEnd) {
             val bg = bmp.getPixel(3, y)
@@ -280,7 +281,7 @@ class LetterReader(ctx: Context) {
             if (d.toDouble() / n > 0.06) {
                 if (top < 0) top = y
                 bot = y
-            } else if (top >= 0 && y - bot > 12) break
+            } else if (top >= 0 && y - bot > gapBreak) break
         }
         info.append("; bant=$top..$bot")
         if (top < 0 || bot - top < cw / 2) return emptyList()
@@ -305,11 +306,12 @@ class LetterReader(ctx: Context) {
                 start = -1
             }
         }
+        val runGap = maxOf(2, (cw * 0.027).roundToInt())
         for (x in 0 until w) {
             if (inkAt(x)) {
                 if (start < 0) start = x
                 lastD = x
-            } else if (start >= 0 && x - lastD > 4) close()
+            } else if (start >= 0 && x - lastD > runGap) close()
         }
         close()
         return runs
@@ -352,11 +354,12 @@ class LetterReader(ctx: Context) {
                 start = -1
             }
         }
+        val runGap = maxOf(2, (cw * 0.027).roundToInt())
         for (x in 0 until w) {
             if (isTile(bmp.getPixel(x, line))) {
                 if (start < 0) start = x
                 lastD = x
-            } else if (start >= 0 && x - lastD > 4) close()
+            } else if (start >= 0 && x - lastD > runGap) close()
         }
         close()
         info.append("; şeftali bant=$top..$bot")
@@ -369,11 +372,12 @@ class LetterReader(ctx: Context) {
      */
     private fun locateByInk(bmp: Bitmap, cw: Int, yStart: Int, yEnd: Int, info: StringBuilder): List<Rect> {
         val w = bmp.width; val h = bmp.height
+        val minInkCols = maxOf(6, (cw * 0.08).roundToInt())
         var top = -1
         for (y in yStart..yEnd) {
             var n = 0; var x = 0
             while (x < w) { if (isInk(bmp.getPixel(x, y))) n++; x += 2 }
-            if (n >= 12) { top = y; break }
+            if (n >= minInkCols) { top = y; break }
         }
         if (top < 0) { info.append("; koyu piksel yok"); return emptyList() }
         val tileW = cw * 0.985

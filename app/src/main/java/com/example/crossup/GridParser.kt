@@ -77,6 +77,9 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
 
     private fun findGridBounds(src: PixelSource, minG: Int): GridBounds? {
         val gap = (src.width * 0.35).toInt()
+        val confirmDy = maxOf(2, (src.width * 0.0055).roundToInt())
+        val minRowGreen = maxOf(6, src.width / 100)
+        val symTol = maxOf(4, (src.width * 0.0075).roundToInt())
         var y = 0
         var maxG3 = 0
         var lastReject = ""
@@ -84,7 +87,7 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             val g0 = greenCount3(src, y)
             if (g0 > maxG3) maxG3 = g0
             if (g0 <= minG) { y++; continue }
-            if (y + 6 < src.height && greenCount3(src, y + 6) <= minG) { y++; continue }
+            if (y + confirmDy < src.height && greenCount3(src, y + confirmDy) <= minG) { y++; continue }
 
             val top = y
             var minX = Int.MAX_VALUE
@@ -104,7 +107,7 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
                     }
                     x += 2
                 }
-                if (cnt >= 10) {
+                if (cnt >= minRowGreen) {
                     lastGreen = yy
                     if (rMin < minX) minX = rMin
                     if (rMax > maxX) maxX = rMax
@@ -116,7 +119,7 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
                 val left = minX
                 val expectedRight = src.width - left          // ızgara ekranda ortalı
                 var right = maxX + 1
-                if (right < expectedRight - 8) right = expectedRight   // sağ köşe resimliydi, yeşil görünmedi
+                if (right < expectedRight - symTol) right = expectedRight   // sağ köşe resimliydi, yeşil görünmedi
                 val cw = (right - left) / cfg.cols.toDouble()
                 val bottom = lastGreen + 2
                 val rows = if (cw > 0) ((bottom - top) / cw).roundToInt() else 0
@@ -247,7 +250,9 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
                 y += 2
             }
         }
-        val m0 = 6; val m1 = 16
+        val len = minOf(rc.x1 - rc.x0, rc.y1 - rc.y0)
+        val m0 = maxOf(2, (len * 0.04).roundToInt())
+        val m1 = maxOf(m0 + 4, (len * 0.11).roundToInt())
         sample(rc.x0 + m0, rc.y0 + m0, rc.x1 - m0, rc.y0 + m1)       // üst şerit
         sample(rc.x0 + m0, rc.y1 - m1, rc.x1 - m0, rc.y1 - m0)       // alt şerit
         sample(rc.x0 + m0, rc.y0 + m0, rc.x0 + m1, rc.y1 - m0)       // sol şerit
@@ -283,13 +288,19 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             }
             y += 3
         }
-        return total > 0 && ink >= 6 && ink * 50 >= total
+        val minInk = maxOf(3, (minOf(cw, ch) * 0.04).roundToInt())
+        return total > 0 && ink >= minInk && ink * 50 >= total
     }
 
     // ---- ok algılama ----
 
     /** Köşelerdeki yuvarlak karo kenarlarını atlamak için kenar payı (%15). */
     private fun edgeMargin(len: Int) = maxOf(minOf(8, len / 6), (len * 0.15).toInt())
+
+    /** Hücre kenarından dışarı ok tarama mesafeleri (hücre boyutuna orantılı; 150px'de 2..15, min=6). */
+    private fun arrowStart(len: Int) = maxOf(1, (len * 0.015).roundToInt())
+    private fun arrowEnd(len: Int) = maxOf(6, (len * 0.10).roundToInt())
+    private fun arrowMinPx(len: Int) = maxOf(3, (len * 0.04).roundToInt())
 
     /** Hücre turuncu (taslak) harf karosu mu? Kenar halkası düz şeftali/turuncuysa true. */
     private fun isOrangeTile(src: PixelSource, rc: Rect): Boolean {
@@ -302,12 +313,14 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
                     val p = src.rgb(x, y); n++
                     val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
                     if (r >= 220 && g in 175..235 && b in 130..195 && r - b >= 35) orange++
-                    x += 3
+                    x += 2
                 }
-                y += 3
+                y += 2
             }
         }
-        val m0 = 8; val m1 = 16
+        val len = minOf(rc.x1 - rc.x0, rc.y1 - rc.y0)
+        val m0 = maxOf(3, (len * 0.053).roundToInt())
+        val m1 = maxOf(m0 + 4, (len * 0.11).roundToInt())
         sample(rc.x0 + m0, rc.y0 + m0, rc.x1 - m0, rc.y0 + m1)
         sample(rc.x0 + m0, rc.y1 - m1, rc.x1 - m0, rc.y1 - m0)
         sample(rc.x0 + m0, rc.y0 + m0, rc.x0 + m1, rc.y1 - m0)
@@ -319,43 +332,49 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
     private fun rightArrowRatio(src: PixelSource, rc: Rect): Double? {
         val h = rc.y1 - rc.y0
         val m = edgeMargin(h)
+        val a0 = arrowStart(h); val a1 = arrowEnd(h)
         var sum = 0.0; var count = 0
         for (y in rc.y0 + m until rc.y1 - m) {
             var dark = false
-            for (x in rc.x1 + 2..rc.x1 + 15) if (isDark(src.rgb(x, y))) { dark = true; break }
+            for (x in rc.x1 + a0..rc.x1 + a1) if (isDark(src.rgb(x, y))) { dark = true; break }
             if (dark) { sum += (y - rc.y0); count++ }
         }
-        return if (count < 6) null else (sum / count) / h
+        return if (count < arrowMinPx(h)) null else (sum / count) / h
     }
 
     private fun downArrowPresent(src: PixelSource, rc: Rect): Boolean {
         val w = rc.x1 - rc.x0
         val m = edgeMargin(w)
+        val a0 = arrowStart(w); val a1 = arrowEnd(w)
         var count = 0
         for (x in rc.x0 + m until rc.x1 - m) {
             var dark = false
-            for (y in rc.y1 + 2..rc.y1 + 15) if (isDark(src.rgb(x, y))) { dark = true; break }
+            for (y in rc.y1 + a0..rc.y1 + a1) if (isDark(src.rgb(x, y))) { dark = true; break }
             if (dark) count++
         }
-        return count >= 6
+        return count >= arrowMinPx(w)
     }
 
     /** Sağ kenarın dışında koyu piksel içeren satır sayısı. */
     private fun rightArrowRows(src: PixelSource, rc: Rect): Int {
-        val m = edgeMargin(rc.y1 - rc.y0)
+        val h = rc.y1 - rc.y0
+        val m = edgeMargin(h)
+        val a0 = arrowStart(h); val a1 = arrowEnd(h)
         var count = 0
         for (y in rc.y0 + m until rc.y1 - m) {
-            for (x in rc.x1 + 2..rc.x1 + 15) if (isDark(src.rgb(x, y))) { count++; break }
+            for (x in rc.x1 + a0..rc.x1 + a1) if (isDark(src.rgb(x, y))) { count++; break }
         }
         return count
     }
 
     /** Alt kenarın dışında koyu piksel içeren sütun sayısı. */
     private fun downArrowCols(src: PixelSource, rc: Rect): Int {
-        val m = edgeMargin(rc.x1 - rc.x0)
+        val w = rc.x1 - rc.x0
+        val m = edgeMargin(w)
+        val a0 = arrowStart(w); val a1 = arrowEnd(w)
         var count = 0
         for (x in rc.x0 + m until rc.x1 - m) {
-            for (y in rc.y1 + 2..rc.y1 + 15) if (isDark(src.rgb(x, y))) { count++; break }
+            for (y in rc.y1 + a0..rc.y1 + a1) if (isDark(src.rgb(x, y))) { count++; break }
         }
         return count
     }
@@ -367,13 +386,17 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
     private fun rightArrowTapers(src: PixelSource, rc: Rect): Boolean {
         val h = rc.y1 - rc.y0
         val m = edgeMargin(h)
+        val s0 = arrowStart(h)
+        val s1 = maxOf(s0 + 1, (h * 0.027).roundToInt())
+        val s2 = maxOf(s1 + 2, (h * 0.067).roundToInt())
+        val s3 = maxOf(s2 + 2, arrowEnd(h))
         var base = 0; var mid = 0; var far = 0; var count = 0
         var firstY = Int.MAX_VALUE; var lastY = -1
         for (y in rc.y0 + m until rc.y1 - m) {
             var b = false; var md = false; var f = false
-            for (x in rc.x1 + 2..rc.x1 + 4) if (isDark(src.rgb(x, y))) { b = true; break }
-            for (x in rc.x1 + 5..rc.x1 + 10) if (isDark(src.rgb(x, y))) { md = true; break }
-            for (x in rc.x1 + 11..rc.x1 + 15) if (isDark(src.rgb(x, y))) { f = true; break }
+            for (x in rc.x1 + s0..rc.x1 + s1) if (isDark(src.rgb(x, y))) { b = true; break }
+            for (x in rc.x1 + s1 + 1..rc.x1 + s2) if (isDark(src.rgb(x, y))) { md = true; break }
+            for (x in rc.x1 + s2 + 1..rc.x1 + s3) if (isDark(src.rgb(x, y))) { f = true; break }
             if (b || md || f) {
                 count++
                 if (y < firstY) firstY = y
@@ -384,7 +407,9 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             if (f) far++
         }
         val span = if (count > 0) lastY - firstY + 1 else 0
-        return base >= 6 && mid >= 3 && far * 2 <= base && count >= 6 &&
+        val minBase = arrowMinPx(h)
+        val minMid = maxOf(2, (h * 0.02).roundToInt())
+        return base >= minBase && mid >= minMid && far * 2 <= base && count >= minBase &&
             span <= h * 0.45 && count * 2 >= span
     }
 
@@ -392,13 +417,17 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
     private fun downArrowTapers(src: PixelSource, rc: Rect): Boolean {
         val w = rc.x1 - rc.x0
         val m = edgeMargin(w)
+        val s0 = arrowStart(w)
+        val s1 = maxOf(s0 + 1, (w * 0.027).roundToInt())
+        val s2 = maxOf(s1 + 2, (w * 0.067).roundToInt())
+        val s3 = maxOf(s2 + 2, arrowEnd(w))
         var base = 0; var mid = 0; var far = 0; var count = 0
         var firstX = Int.MAX_VALUE; var lastX = -1
         for (x in rc.x0 + m until rc.x1 - m) {
             var b = false; var md = false; var f = false
-            for (y in rc.y1 + 2..rc.y1 + 4) if (isDark(src.rgb(x, y))) { b = true; break }
-            for (y in rc.y1 + 5..rc.y1 + 10) if (isDark(src.rgb(x, y))) { md = true; break }
-            for (y in rc.y1 + 11..rc.y1 + 15) if (isDark(src.rgb(x, y))) { f = true; break }
+            for (y in rc.y1 + s0..rc.y1 + s1) if (isDark(src.rgb(x, y))) { b = true; break }
+            for (y in rc.y1 + s1 + 1..rc.y1 + s2) if (isDark(src.rgb(x, y))) { md = true; break }
+            for (y in rc.y1 + s2 + 1..rc.y1 + s3) if (isDark(src.rgb(x, y))) { f = true; break }
             if (b || md || f) {
                 count++
                 if (x < firstX) firstX = x
@@ -409,21 +438,27 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             if (f) far++
         }
         val span = if (count > 0) lastX - firstX + 1 else 0
-        return base >= 6 && mid >= 3 && far * 2 <= base && count >= 6 &&
+        val minBase = arrowMinPx(w)
+        val minMid = maxOf(2, (w * 0.02).roundToInt())
+        return base >= minBase && mid >= minMid && far * 2 <= base && count >= minBase &&
             span <= w * 0.45 && count * 2 >= span
     }
 
     /** Üçgen boyutunda mı? Çok küçük (gürültü) veya çok büyük (karo çerçevesi/yazı) olmamalı. */
-    private fun isArrowSize(count: Int, len: Int) = count >= 6 && count <= len * 0.4
+    private fun isArrowSize(count: Int, len: Int) = count >= arrowMinPx(len) && count <= len * 0.4
 
     // ---- yardımcılar ----
 
     private fun halves(rc: Rect): Pair<Rect, Rect> {
+        val p = maxOf(2, ((rc.x1 - rc.x0) * 0.02).roundToInt())
         val mid = (rc.y0 + rc.y1) / 2
-        return Rect(rc.x0 + 3, rc.y0 + 3, rc.x1 - 3, mid - 1) to Rect(rc.x0 + 3, mid + 1, rc.x1 - 3, rc.y1 - 3)
+        return Rect(rc.x0 + p, rc.y0 + p, rc.x1 - p, mid - 1) to Rect(rc.x0 + p, mid + 1, rc.x1 - p, rc.y1 - p)
     }
 
-    private fun inset(rc: Rect) = Rect(rc.x0 + 3, rc.y0 + 3, rc.x1 - 3, rc.y1 - 3)
+    private fun inset(rc: Rect): Rect {
+        val p = maxOf(2, ((rc.x1 - rc.x0) * 0.02).roundToInt())
+        return Rect(rc.x0 + p, rc.y0 + p, rc.x1 - p, rc.y1 - p)
+    }
 
     /** Ipucu yeşili: renge yakın VE gerçekten yeşilimsi (açık gri butonlar yeşil sayılmaz). */
     private fun isGreen(p: Int): Boolean {
