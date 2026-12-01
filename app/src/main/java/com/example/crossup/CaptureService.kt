@@ -4,6 +4,8 @@ import android.app.*
 import android.content.Context
 import android.content.Intent
 import android.graphics.*
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.Image
@@ -906,13 +908,46 @@ class CaptureService : Service() {
         val dm = resources.displayMetrics
         val d = dm.density
         val screenH = wm.currentWindowMetrics.bounds.height()
+        val keyRadius = 6f * d
+        val mH = (2 * d).toInt()
+        val mV = (3 * d).toInt()
 
-        fun key(label: String, w: Float = 1f, onClick: () -> Unit) = Button(this).apply {
-            text = label; textSize = 14f; isAllCaps = false
-            minWidth = 0; minimumWidth = 0; minHeight = 0; minimumHeight = 0
-            setPadding(0, 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(0, (40 * d).toInt(), w).apply { setMargins(1, 1, 1, 1) }
-            setOnClickListener { onClick() }
+        fun keyBg(normal: Int, pressed: Int) = StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_pressed), GradientDrawable().apply {
+                setColor(pressed); cornerRadius = keyRadius
+            })
+            addState(intArrayOf(), GradientDrawable().apply {
+                setColor(normal); cornerRadius = keyRadius
+            })
+        }
+
+        fun key(
+            label: String,
+            w: Float = 1f,
+            heightDp: Int = 48,
+            sp: Float = 18f,
+            bg: Int = 0xFF2C2F36.toInt(),
+            pressedBg: Int = 0xFF5C85D6.toInt(),
+            fg: Int = Color.WHITE,
+            onClick: () -> Unit
+        ) = TextView(this).apply {
+            text = label
+            textSize = sp
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(fg)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            maxLines = 1
+            isClickable = true
+            isFocusable = false
+            background = keyBg(bg, pressedBg)
+            layoutParams = LinearLayout.LayoutParams(0, (heightDp * d).toInt(), w).apply {
+                setMargins(mH, mV, mH, mV)
+            }
+            setOnClickListener {
+                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                onClick()
+            }
         }
 
         fun spacer(w: Float) = Space(this).apply {
@@ -920,38 +955,55 @@ class CaptureService : Service() {
         }
 
         val info = TextView(this).apply {
-            setTextColor(Color.WHITE); textSize = 12f
-            setPadding(8, 0, 8, 6)
+            setTextColor(0xFFE0E0E0.toInt()); textSize = 12f
+            setPadding((6 * d).toInt(), 0, (6 * d).toInt(), (4 * d).toInt())
         }
         kbInfo = info
 
         val handle = TextView(this).apply {
-            text = "⠿ sürükle (klavyeyi taşı) ⠿"; setTextColor(0xFFBBBBBB.toInt()); textSize = 11f
-            gravity = Gravity.CENTER; setPadding(0, 8, 0, 8)
+            text = "⠿ sürükle (klavyeyi taşı) ⠿"; setTextColor(0xFFAAAAAA.toInt()); textSize = 11f
+            gravity = Gravity.CENTER; setPadding(0, (6 * d).toInt(), 0, (4 * d).toInt())
         }
 
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xEE000000.toInt()); setPadding(6, 0, 6, 6)
+            setBackgroundColor(0xF014161A.toInt())
+            val padH = (3 * d).toInt()
+            setPadding(padH, 0, padH, (6 * d).toInt())
             addView(handle); addView(info)
 
-            val qwertyRows = listOf("QWERTYUIOPĞÜ", "ASDFGHJKLŞİ", "ZXCVBNMÖÇ")
+            // 1) Türkçe özel harfler: ayrı üst satırda geniş tuşlar (ana QWERTY 10 tuşta kalsın)
+            val trRow = LinearLayout(this@CaptureService).apply { orientation = LinearLayout.HORIZONTAL }
+            for (c in "ÇĞİÖŞÜ") {
+                trRow.addView(key(c.toString(), heightDp = 42, bg = 0xFF3A3F4B.toInt()) { typeLetter(c) })
+            }
+            addView(trRow)
+
+            // 2) Standart mobil 10 tuşlu QWERTY düzeni (geniş dokunma alanı)
+            val qwertyRows = listOf("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
             for ((idx, rowLetters) in qwertyRows.withIndex()) {
                 val r = LinearLayout(this@CaptureService).apply { orientation = LinearLayout.HORIZONTAL }
                 when (idx) {
-                    1 -> r.addView(spacer(0.5f))
-                    2 -> r.addView(spacer(1f))
+                    1 -> r.addView(spacer(0.4f))
+                    2 -> r.addView(spacer(0.6f))
                 }
-                for (c in rowLetters) r.addView(key(c.toString()) { typeLetter(c) })
+                for (c in rowLetters) {
+                    val fg = if (c == 'Q' || c == 'W' || c == 'X') 0xFF777C87.toInt() else Color.WHITE
+                    r.addView(key(c.toString(), fg = fg) { typeLetter(c) })
+                }
                 when (idx) {
-                    1 -> r.addView(spacer(0.5f))
-                    2 -> r.addView(key("⌫", 2f) { backspace() })
+                    1 -> r.addView(spacer(0.4f))
+                    2 -> r.addView(
+                        key("⌫", w = 2.4f, sp = 20f, bg = 0xFF4A2E2E.toInt(), pressedBg = 0xFF7A3E3E.toInt()) {
+                            backspace()
+                        }
+                    )
                 }
                 addView(r)
             }
 
             val ctl = LinearLayout(this@CaptureService).apply { orientation = LinearLayout.HORIZONTAL }
-            ctl.addView(key("→ / ↓", 1.1f) {
+            ctl.addView(key("→ / ↓", w = 1.0f, heightDp = 42, sp = 13f, bg = 0xFF343A46.toInt()) {
                 val b = noteBoard
                 val sel = noteSel
                 if (b != null && sel != null) {
@@ -960,22 +1012,36 @@ class CaptureService : Service() {
                 }
                 refreshNoteUi()
             })
-            ctl.addView(key("Kelime sil", 1.3f) { clearWordNotes() })
-            val clearBtn = key("Hepsini sil", 1.4f) {}
+            ctl.addView(key("Kelime sil", w = 1.2f, heightDp = 42, sp = 13f, bg = 0xFF343A46.toInt()) {
+                clearWordNotes()
+            })
+            val clearBtn = key(
+                "Hepsini sil", w = 1.3f, heightDp = 42, sp = 13f,
+                bg = 0xFF4A2E2E.toInt(), pressedBg = 0xFF7A3E3E.toInt()
+            ) {}
             clearBtn.setOnClickListener {
+                clearBtn.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 val now = System.currentTimeMillis()
                 if (now - lastClearTap < 3000) {
                     controller.clearAllNotes(); lastClearTap = 0L
                     clearBtn.text = "Hepsini sil"
+                    clearBtn.background = keyBg(0xFF4A2E2E.toInt(), 0xFF7A3E3E.toInt())
                     refreshNoteUi()
                 } else {
                     lastClearTap = now
                     clearBtn.text = "Emin misin?"
-                    clearBtn.postDelayed({ clearBtn.text = "Hepsini sil" }, 3000)
+                    clearBtn.background = keyBg(0xFFB71C1C.toInt(), 0xFFD32F2F.toInt())
+                    clearBtn.postDelayed({
+                        clearBtn.text = "Hepsini sil"
+                        clearBtn.background = keyBg(0xFF4A2E2E.toInt(), 0xFF7A3E3E.toInt())
+                    }, 3000)
                 }
             }
             ctl.addView(clearBtn)
-            ctl.addView(key("Bitti", 1.0f) { exitNoteMode() })
+            ctl.addView(key(
+                "Bitti", w = 1.1f, heightDp = 42, sp = 14f,
+                bg = 0xFF2E7D32.toInt(), pressedBg = 0xFF43A047.toInt()
+            ) { exitNoteMode() })
             addView(ctl)
         }
 
@@ -986,7 +1052,7 @@ class CaptureService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = 0; y = (screenH - 240 * d).toInt().coerceAtLeast(0)
+            x = 0; y = (screenH - 320 * d).toInt().coerceAtLeast(0)
         }
         kbLp = lp
 
@@ -1003,6 +1069,12 @@ class CaptureService : Service() {
         }
         wm.addView(box, lp)
         kb = box
+        box.post {
+            if (kb === box && box.height > 0) {
+                lp.y = (screenH - box.height - (16 * d).toInt()).coerceAtLeast(0)
+                runCatching { wm.updateViewLayout(box, lp) }
+            }
+        }
     }
 
     private fun notification(): Notification {
