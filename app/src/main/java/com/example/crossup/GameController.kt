@@ -755,6 +755,10 @@ class GameController(ctx: Context) {
                 }
             }
         }
+        st.cellNotes.clear()
+        for ((pos, ch) in notes.snapshot()) {
+            if (!st.isFilled(pos)) st.cellNotes[pos] = ch.toString().uppercase(TR)[0]
+        }
         val warn = buildString {
             if (conflict > 0) append("⚠ $conflict yuvada veritabanıyla çelişen notun silindi: ${conflictNames.take(4).joinToString(" ")}")
             if (notInDict > 0) {

@@ -601,6 +601,67 @@ class TdkMatcher(ctx: Context) {
         return ans
     }
 
+    /** "BİN (ROMEN)", "ELLİ (ROMEN)", "50 (ROMEN)" gibi Romen rakamı ipuçlarını çözer. */
+    private fun romanNumeral(clueText: String, length: Int, pattern: String): String? {
+        val folded = TdkDb.fold(clueText)
+        if (!folded.contains("romen") && !folded.contains("roma")) return null
+        val tokens = folded.split(Regex("[^a-z0-9]+")).filter {
+            it.isNotEmpty() && !it.startsWith("romen") && !it.startsWith("roma") && !it.startsWith("rakam") && !it.startsWith("sayi")
+        }
+        if (tokens.isEmpty()) return null
+        var num = tokens.firstNotNullOfOrNull { it.toIntOrNull() }
+        if (num == null) {
+            val units = mapOf("bir" to 1, "iki" to 2, "uc" to 3, "dort" to 4, "bes" to 5, "alti" to 6, "yedi" to 7, "sekiz" to 8, "dokuz" to 9)
+            val tens = mapOf("on" to 10, "yirmi" to 20, "otuz" to 30, "kirk" to 40, "elli" to 50, "altmis" to 60, "yetmis" to 70, "seksen" to 80, "doksan" to 90)
+            var total = 0; var cur = 0; var any = false
+            for (t in tokens) {
+                when {
+                    t in units -> { cur += units[t]!!; any = true }
+                    t in tens -> { cur += tens[t]!!; any = true }
+                    t == "yuz" -> { cur = (if (cur == 0) 1 else cur) * 100; any = true }
+                    t == "bin" -> { total += (if (cur == 0) 1 else cur) * 1000; cur = 0; any = true }
+                    else -> return null
+                }
+            }
+            if (!any) return null
+            num = total + cur
+        }
+        if (num !in 1..3999) return null
+        val vals = intArrayOf(1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1)
+        val syms = arrayOf("M", "CM", "D", "CD", "C", "XC", "L", "XL", "X", "IX", "V", "IV", "I")
+        var n = num
+        val sb = StringBuilder()
+        for (i in vals.indices) {
+            while (n >= vals[i]) { sb.append(syms[i]); n -= vals[i] }
+        }
+        val ans = sb.toString()
+        if (ans.length != length) return null
+        for (i in ans.indices) if (pattern[i] != '?' && pattern[i] != ans[i]) return null
+        return ans
+    }
+
+    /** "4. NOTA", "DÖRDÜNCÜ NOTA", "İLK NOTA" gibi sıralı nota ipuçlarını çözer (1=DO..7=Sİ). */
+    private fun ordinalNote(clueText: String, length: Int, pattern: String): String? {
+        val folded = TdkDb.fold(clueText)
+        if (!Regex("\\bnota(?:si)?\\b").containsMatchIn(folded)) return null
+        val notes = arrayOf("DO", "RE", "Mİ", "FA", "SOL", "LA", "Sİ")
+        val idx = Regex("\\b([1-7])\\s*\\.?\\s*nota").find(folded)?.groupValues?.get(1)?.toIntOrNull()
+            ?: when {
+                Regex("\\b(?:birinci|ilk)\\b").containsMatchIn(folded) -> 1
+                Regex("\\bikinci\\b").containsMatchIn(folded) -> 2
+                Regex("\\bucuncu\\b").containsMatchIn(folded) -> 3
+                Regex("\\bdorduncu\\b").containsMatchIn(folded) -> 4
+                Regex("\\bbesinci\\b").containsMatchIn(folded) -> 5
+                Regex("\\baltinci\\b").containsMatchIn(folded) -> 6
+                Regex("\\b(?:yedinci|son)\\b").containsMatchIn(folded) -> 7
+                else -> null
+            } ?: return null
+        val ans = notes[idx - 1]
+        if (ans.length != length) return null
+        for (i in ans.indices) if (pattern[i] != '?' && pattern[i] != ans[i]) return null
+        return ans
+    }
+
     /** "KUZEY (KIS.)" gibi 1 harflik kısaltma ipuçları için ilk sözcüğün baş harfini döner. */
     private fun abbrevSingleLetter(clueText: String, length: Int, pattern: String): String? {
         if (length != 1) return null
@@ -669,6 +730,16 @@ class TdkMatcher(ctx: Context) {
         letterName(clueText, length, pattern)?.let { name ->
             lastReason = "ÇÖZÜLDÜ (harf adı): $name"
             return listOf(Candidate(name, 1.0))
+        }
+
+        romanNumeral(clueText, length, pattern)?.let { rom ->
+            lastReason = "ÇÖZÜLDÜ (romen): $rom"
+            return listOf(Candidate(rom, 1.0))
+        }
+
+        ordinalNote(clueText, length, pattern)?.let { note ->
+            lastReason = "ÇÖZÜLDÜ (nota): $note"
+            return listOf(Candidate(note, 1.0))
         }
 
         val q = TdkDb.stems(clueText)

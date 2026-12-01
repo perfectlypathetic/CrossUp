@@ -34,6 +34,8 @@ class GameState(
 ) {
     val known = HashMap<CellPos, Char>()
     val cands = HashMap<WordSlot, List<Candidate>>()
+    /** Kullanıcının boş hücrelere yazdığı (çelişkisiz) not harfleri; adayı olmayan yuvalarda Inference yedeği. */
+    val cellNotes = HashMap<CellPos, Char>()
 
     /** Dolu sayılan hücreler: harfi okunmuş olanlar + FILLED türündekiler. */
     fun isFilled(p: CellPos) = p in known || board.kinds[p.r][p.c] == CellKind.FILLED

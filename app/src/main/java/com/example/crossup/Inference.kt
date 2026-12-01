@@ -98,7 +98,10 @@ class Inference(private val st: GameState) {
             for (c in list) m.merge(c.word.uppercase(TR)[i], c.weight / total, Double::plus)
             dists.add(Triple(s, list.any { it.fromDb || it.weight > 1.0 }, m))
         }
-        if (dists.isEmpty()) return emptyMap()
+        if (dists.isEmpty()) {
+            val note = st.cellNotes[p]
+            return if (note != null) mapOf(note to 1.0) else emptyMap()
+        }
         if (dists.size == 1) return dists[0].third
 
         var prod: Map<Char, Double> = dists[0].third
