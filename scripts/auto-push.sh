@@ -12,6 +12,17 @@ cd "$REPO_DIR" || exit 1
 
 TIMESTAMP=$(date '+%Y-%m-%d %H:%M:%S')
 
+# Yarıda kalmış rebase/merge veya detached HEAD varsa durdur
+if [ -d "$REPO_DIR/.git/rebase-merge" ] || [ -d "$REPO_DIR/.git/rebase-apply" ] || [ -f "$REPO_DIR/.git/MERGE_HEAD" ]; then
+    echo "[$TIMESTAMP] ❌ Devam eden bir rebase/merge var! Önce 'git status' ile çözün veya 'git rebase --abort' çalıştırın." | tee -a "$LOG_FILE"
+    exit 1
+fi
+CURRENT_BRANCH=$(git symbolic-ref --short HEAD 2>/dev/null || true)
+if [ "$CURRENT_BRANCH" != "main" ]; then
+    echo "[$TIMESTAMP] ❌ Şu an 'main' dalında değilsiniz (${CURRENT_BRANCH:-detached HEAD}). Önce 'git checkout main' çalıştırın." | tee -a "$LOG_FILE"
+    exit 1
+fi
+
 has_github_credentials() {
     local creds
     creds=$(printf "protocol=https\nhost=github.com\n\n" | GIT_TERMINAL_PROMPT=0 git credential fill 2>/dev/null || true)
@@ -45,6 +56,12 @@ if [ -n "$(git status --porcelain)" ]; then
     fi
 
     git commit -m "$COMMIT_MSG" || exit 1
+fi
+
+# Diğer PC'den gelen değişiklikleri çek (rebase ile temiz geçmiş)
+if ! GIT_TERMINAL_PROMPT=0 git pull --rebase origin main 2>> "$LOG_FILE"; then
+    echo "[$TIMESTAMP] ❌ Pull/rebase sırasında çakışma oluştu! 'git status' ile çözüp 'git rebase --continue' çalıştırın." | tee -a "$LOG_FILE"
+    exit 1
 fi
 
 # Gönderilmeyi bekleyen commit var mı?
