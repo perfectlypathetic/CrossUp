@@ -30,6 +30,15 @@ import kotlin.coroutines.resume
 
 /** Foreground servis: ekranı yakalar, overlay panel + hücre işaretleri gösterir. */
 class CaptureService : Service() {
+    companion object {
+        const val EXTRA_CAL_RECTS = "cal_rects"
+        const val STARTUP_OK = 1
+        const val STARTUP_FILTER = 2
+        const val STARTUP_ABORTED = 3
+        const val CAL_BLUE = 0xFF2196F3.toInt()
+        @Volatile var onStartupResult: ((Int, String?) -> Unit)? = null
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private lateinit var wm: WindowManager
     private var projection: MediaProjection? = null
@@ -40,6 +49,8 @@ class CaptureService : Service() {
     private var held: Image? = null
     @Volatile private var heldAt = 0L
     @Volatile private var frames = 0
+    private var startupJob: Job? = null
+    private var startupPending = false
 
     private lateinit var controller: GameController
     private lateinit var panel: LinearLayout
@@ -66,35 +77,188 @@ class CaptureService : Service() {
 
     override fun onBind(i: Intent?): IBinder? = null
 
+    private fun notifyStartup(code: Int, msg: String? = null) {
+        if (!startupPending) return
+        startupPending = false
+        val cb = onStartupResult
+        onStartupResult = null
+        if (cb != null) Handler(Looper.getMainLooper()).post { cb(code, msg) }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val code = intent?.getIntExtra("code", 0) ?: 0
         val data: Intent? = intent?.getParcelableExtra("data")
         val key = intent?.getStringExtra("key") ?: ""
+        val calRects = intent?.getIntArrayExtra(EXTRA_CAL_RECTS)
         GameLog.init(applicationContext, forceNew = true)
         GameLog.section("SERVİS BAŞLADI")
-        GameLog.i("Service", "onStartCommand: kod=$code veri=${data != null} anahtar=${if (key.isBlank()) "yok" else "var (${key.length} karakter)"} USE_AI=${GameController.USE_AI} DEBUG_TDK=${GameController.DEBUG_TDK}")
+        GameLog.i("Service", "onStartCommand: kod=$code veri=${data != null} cal=${calRects?.size ?: 0} anahtar=${if (key.isBlank()) "yok" else "var (${key.length} karakter)"} USE_AI=${GameController.USE_AI} DEBUG_TDK=${GameController.DEBUG_TDK}")
         // API anahtarı artık zorunlu değil (yapay zeka kapalı).
         if (data == null) {
             GameLog.e("Service", "ekran yakalama izni verisi yok → servis kapanıyor")
+            startupPending = true
+            notifyStartup(STARTUP_ABORTED)
             stopSelf(); return START_NOT_STICKY
         }
 
+        // Önceki çalışmadan kalan kaynak varsa temizle (Başlat tekrarlandıysa).
+        startupJob?.cancel(); startupJob = null
+        if (::wm.isInitialized) {
+            kb?.let { v -> runCatching { wm.removeView(v) } }; kb = null
+            if (::panel.isInitialized) runCatching { wm.removeView(panel) }
+            if (::markers.isInitialized) runCatching { wm.removeView(markers) }
+        }
+        synchronized(lock) { held?.close(); held = null; heldAt = 0L; frames = 0 }
+        vd?.release(); vd = null
+        reader?.close(); reader = null
+        val oldProj = projection
+        projection = null
+        oldProj?.stop()
+
+        startupPending = true
         startForeground(1, notification())          // Android 14: önce foreground, sonra projection
         val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        projection = mpm.getMediaProjection(code, data).also {
-            it.registerCallback(object : MediaProjection.Callback() {
-                override fun onStop() {
-                    GameLog.w("Service", "MediaProjection durduruldu (sistem/kullanıcı) → servis kapanıyor")
-                    stopSelf()
-                }
-            }, Handler(Looper.getMainLooper()))
-        }
+        val proj = mpm.getMediaProjection(code, data)
+        projection = proj
+        proj.registerCallback(object : MediaProjection.Callback() {
+            override fun onStop() {
+                if (projection !== proj) return
+                GameLog.w("Service", "MediaProjection durduruldu (sistem/kullanıcı) → servis kapanıyor")
+                stopSelf()
+            }
+        }, Handler(Looper.getMainLooper()))
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        setupCapture()
+        if (calRects != null && calRects.size >= 10) {
+            startupJob = scope.launch { runStartupFilterCheck(key, calRects) }
+        } else {
+            finishStartupOk(key)
+        }
+        return START_NOT_STICKY
+    }
+
+    /**
+     * Başlatma sırasında MainActivity'deki bilinen referans şeridini (beyaz #FFFFFF + mavi #2196F3)
+     * gerçek yakalanan kareden ölçerek Twilight / mavi ışık / karartma / gri tonlama filtresi olup olmadığını doğrular.
+     * Renk değişimi tespit edilirse overlay hiç açılmaz, kullanıcı uyarılır ve servis kapatılır.
+     */
+    private suspend fun runStartupFilterCheck(key: String, calRects: IntArray) {
+        delay(250) // Ekran yakalama izin penceresinin kapanma animasyonu bitsin.
+        val screenW = calRects[8]
+        val screenH = calRects[9]
+        var lastBmp: Bitmap? = null
+        var lastWhite: Triple<Int, Int, Int>? = null
+        var lastBlue: Triple<Int, Int, Int>? = null
+
+        for (attempt in 1..8) {
+            val bmp = synchronized(lock) { held?.toBitmap() }
+            if (bmp != null) {
+                val sx = if (screenW > 0) bmp.width.toFloat() / screenW else 1f
+                val sy = if (screenH > 0) bmp.height.toFloat() / screenH else 1f
+                val wRgb = sampleMedianRgb(bmp, calRects[0], calRects[1], calRects[2], calRects[3], sx, sy)
+                val cRgb = sampleMedianRgb(bmp, calRects[4], calRects[5], calRects[6], calRects[7], sx, sy)
+                if (wRgb != null && cRgb != null) {
+                    lastBmp = bmp
+                    lastWhite = wRgb
+                    lastBlue = cRgb
+                    val (wr, wg, wb) = wRgb
+                    val (cr, cg, cb) = cRgb
+                    val wMaxDiff = maxOf(255 - wr, 255 - wg, 255 - wb)
+                    val wTint = maxOf(wr, wg, wb) - minOf(wr, wg, wb)
+                    val cMaxDiff = maxOf(
+                        kotlin.math.abs(cr - 0x21),
+                        kotlin.math.abs(cg - 0x96),
+                        kotlin.math.abs(cb - 0xF3)
+                    )
+                    val whiteOk = wMaxDiff < 10 && wTint < 8
+                    val colorOk = cMaxDiff < 14
+                    if (whiteOk && colorOk) {
+                        GameLog.i("Filter", "başlangıç renk kontrolü TEMİZ (deneme #$attempt): beyaz=($wr,$wg,$wb) mavi=($cr,$cg,$cb)")
+                        finishStartupOk(key)
+                        return
+                    }
+                    GameLog.d("Filter", "başlangıç renk kontrolü deneme #$attempt: beyaz=($wr,$wg,$wb) [sapma=$wMaxDiff ton=$wTint] mavi=($cr,$cg,$cb) [sapma=$cMaxDiff]")
+                }
+            }
+            if (attempt < 8) delay(150)
+        }
+
+        val wRgb = lastWhite
+        val cRgb = lastBlue
+        if (wRgb == null || cRgb == null) {
+            GameLog.w("Filter", "başlangıç renk kontrolü: kare/örnek alınamadı (frames=$frames), kontrol atlanıp devam ediliyor")
+            finishStartupOk(key)
+            return
+        }
+
+        val (wr, wg, wb) = wRgb
+        val (cr, cg, cb) = cRgb
+        val wMaxDiff = maxOf(255 - wr, 255 - wg, 255 - wb)
+        val wTint = maxOf(wr, wg, wb) - minOf(wr, wg, wb)
+        lastBmp?.let { GameLog.d("Filter", "başlangıç filtre görüntüsü: " + GameLog.saveShot(it, "startup_filter")) }
+        GameLog.w("Filter", "başlangıç renk kontrolü BAŞARISIZ: beyaz=($wr,$wg,$wb) [beklenen 255,255,255] mavi=($cr,$cg,$cb) [beklenen 33,150,243] → başlatma iptal")
+
+        val msg = when {
+            wTint >= 8 ->
+                "Ekranda renk değişimi tespit edildi (saf beyaz $wr,$wg,$wb görünüyor).\n\n" +
+                    "Twilight, gece ışığı, göz konforu veya benzeri bir ekran filtresi açık görünüyor. " +
+                    "Renkler değiştiği için harf ve tahta okuma hatalı çalışır.\n\n" +
+                    "Başlatmak için önce filtreyi kapatmalısın."
+            wMaxDiff >= 10 && wr < 40 && wg < 40 && wb < 40 ->
+                "Ekranda renk ters çevirme veya aşırı karartma tespit edildi (saf beyaz $wr,$wg,$wb görünüyor).\n\n" +
+                    "Başlatmak için önce bu ekran filtresini kapatmalısın."
+            wMaxDiff >= 10 ->
+                "Ekranda karartma filtresi tespit edildi (saf beyaz $wr,$wg,$wb görünüyor).\n\n" +
+                    "Twilight karartması, Ekstra karartma (Extra dim) veya benzeri bir filtre açık görünüyor. " +
+                    "Başlatmak için önce filtreyi kapatmalısın."
+            else ->
+                "Ekranda renk filtresi tespit edildi (referans mavi $cr,$cg,$cb görünüyor).\n\n" +
+                    "Gri tonlama (Uyku modu), renk düzeltme veya benzeri bir ekran filtresi açık görünüyor. " +
+                    "Başlatmak için önce filtreyi kapatmalısın."
+        }
+
+        notifyStartup(STARTUP_FILTER, msg)
+        stopSelf()
+    }
+
+    private fun finishStartupOk(key: String) {
         controller = GameController(key, applicationContext)
         GameLog.i("Service", "GameController hazır")
-        setupCapture(); setupOverlay()
+        setupOverlay()
         GameLog.i("Service", "yakalama + overlay kuruldu | ${GameLog.mem()}")
-        return START_NOT_STICKY
+        notifyStartup(STARTUP_OK)
+    }
+
+    private fun sampleMedianRgb(
+        bmp: Bitmap, x0: Int, y0: Int, x1: Int, y1: Int, sx: Float, sy: Float
+    ): Triple<Int, Int, Int>? {
+        val rx0 = (x0 * sx).toInt()
+        val ry0 = (y0 * sy).toInt()
+        val rx1 = (x1 * sx).toInt()
+        val ry1 = (y1 * sy).toInt()
+        val rw = rx1 - rx0
+        val rh = ry1 - ry0
+        if (rw < 6 || rh < 4) return null
+        val ix0 = (rx0 + rw * 20 / 100).coerceIn(0, bmp.width - 1)
+        val ix1 = (rx1 - rw * 20 / 100).coerceIn(ix0 + 1, bmp.width)
+        val iy0 = (ry0 + rh * 25 / 100).coerceIn(0, bmp.height - 1)
+        val iy1 = (ry1 - rh * 25 / 100).coerceIn(iy0 + 1, bmp.height)
+        val rs = ArrayList<Int>(40)
+        val gs = ArrayList<Int>(40)
+        val bs = ArrayList<Int>(40)
+        for (row in 0 until 4) {
+            val y = (iy0 + (iy1 - iy0) * (row * 2 + 1) / 8).coerceIn(0, bmp.height - 1)
+            for (col in 0 until 10) {
+                val x = (ix0 + (ix1 - ix0) * (col * 2 + 1) / 20).coerceIn(0, bmp.width - 1)
+                val p = bmp.getPixel(x, y)
+                rs.add((p shr 16) and 0xFF)
+                gs.add((p shr 8) and 0xFF)
+                bs.add(p and 0xFF)
+            }
+        }
+        if (rs.isEmpty()) return null
+        rs.sort(); gs.sort(); bs.sort()
+        return Triple(rs[rs.size / 2], gs[gs.size / 2], bs[bs.size / 2])
     }
 
     // ---------- yakalama (VirtualDisplay bir kez kurulur, Android 14 tek kullanımlık token) ----------
@@ -816,8 +980,12 @@ class CaptureService : Service() {
     override fun onDestroy() {
         GameLog.section("SERVİS KAPANIYOR")
         scope.cancel()
-        kb?.let { v -> runCatching { wm.removeView(v) } }
-        runCatching { wm.removeView(panel); wm.removeView(markers) }
+        notifyStartup(STARTUP_ABORTED)
+        if (::wm.isInitialized) {
+            kb?.let { v -> runCatching { wm.removeView(v) } }
+            if (::panel.isInitialized) runCatching { wm.removeView(panel) }
+            if (::markers.isInitialized) runCatching { wm.removeView(markers) }
+        }
         synchronized(lock) { held?.close(); held = null }
         vd?.release(); reader?.close(); projection?.stop(); thread.quitSafely()
         GameLog.i("Service", "servis kapandı")

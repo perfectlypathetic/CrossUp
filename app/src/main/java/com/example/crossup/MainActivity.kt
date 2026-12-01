@@ -5,10 +5,20 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import android.view.View
 import android.widget.*
 import com.example.crossup.ai.ClueDb
 import com.example.crossup.ai.CloudSync
@@ -19,9 +29,28 @@ import com.example.crossup.service.CaptureService
 
 class MainActivity : Activity() {
     private lateinit var keyBox: EditText
+    private lateinit var goBtn: Button
+    private lateinit var calBar: CalibrationBarView
+    private lateinit var rootScroll: ScrollView
     private lateinit var info: TextView
     private lateinit var updInfo: TextView
     private lateinit var pendBtn: Button
+
+    // Başlatma sırasında renk filtresi / Twilight kontrolü durumu
+    private var checkingStartup = false
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private val calRefreshRunnable = object : Runnable {
+        override fun run() {
+            if (!checkingStartup) return
+            calBar.invalidate()
+            uiHandler.postDelayed(this, 120L)
+        }
+    }
+    private val startupTimeoutRunnable = Runnable {
+        if (!checkingStartup) return@Runnable
+        GameLog.w("Main", "başlangıç renk kontrolü zaman aşımına uğradı")
+        finishStartupCheck()
+    }
 
     // Güncelleme kontrolü için yardımcı değişkenler
     private var lastCheck = 0L                       // en son ne zaman kontrol edildi
@@ -42,18 +71,28 @@ class MainActivity : Activity() {
         GameLog.i("Main", "MainActivity.onCreate | sürüm v${BuildConfig.BUILD_NUMBER}")
         val prefs = getSharedPreferences("p", Context.MODE_PRIVATE)
         keyBox = EditText(this).apply { hint = "Gemini API anahtarı (AI Studio)"; setText(prefs.getString("key", "")) }
-        val go = Button(this).apply { text = "Başlat"; setOnClickListener {
+        goBtn = Button(this).apply { text = "Başlat"; setOnClickListener {
+            if (checkingStartup) return@setOnClickListener
             GameLog.i("Main", "BUTON: Başlat (üstteGösterme izni=${Settings.canDrawOverlays(this@MainActivity)}, API anahtarı ${if (keyBox.text.toString().isBlank()) "YOK" else "var"})")
             prefs.edit().putString("key", keyBox.text.toString().trim()).apply()
             if (!Settings.canDrawOverlays(this@MainActivity)) {
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
                 Toast.makeText(this@MainActivity, "Üstte gösterme iznini ver, sonra tekrar Başlat", Toast.LENGTH_LONG).show()
+            } else if (checkSystemFiltersAndWarn()) {
+                return@setOnClickListener
             } else if (prefs.getBoolean("skipFilterGuide", false)) {
                 startCaptureRequest()
             } else {
                 showFilterGuide(prefs)
             }
         } }
+        val calH = (14 * resources.displayMetrics.density).toInt().coerceAtLeast(18)
+        val calM = (4 * resources.displayMetrics.density).toInt()
+        calBar = CalibrationBarView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, calH).apply {
+                topMargin = calM; bottomMargin = calM
+            }
+        }
 
         // Kelime onayı: yeni kelimeler kaydedilmeden önce sana sorulsun mu?
         val confirmSwitch = Switch(this).apply {
@@ -165,10 +204,10 @@ class MainActivity : Activity() {
                 Toast.LENGTH_SHORT).show()
         }
 
-        setContentView(ScrollView(this).apply {
+        rootScroll = ScrollView(this).apply {
             addView(LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL; setPadding(40, 80, 40, 40)
-                addView(keyBox); addView(go)
+                addView(keyBox); addView(goBtn); addView(calBar)
                 addView(confirmSwitch); addView(pendBtn)
                 addView(filterNote); addView(openDisplay); addView(openAccess)
                 addView(info)
@@ -176,7 +215,8 @@ class MainActivity : Activity() {
                 addView(cloudNew); addView(cloudPick); addView(resetDb)
                 addView(logSwitch); addView(logShare); addView(logClear)
             })
-        })
+        }
+        setContentView(rootScroll)
         // Güncelleme kontrolü onResume'da otomatik yapılır (uygulama her açıldığında).
 
         // Uygulama yeni açıldıysa ve önceki oyundan onay bekleyen bir şey kaldıysa (ör. telefon kapanmıştı) sor.
@@ -232,24 +272,37 @@ class MainActivity : Activity() {
 
     // ---------- Ekran filtresi uyarısı ----------
 
-    private fun startCaptureRequest() {
+    private fun checkSystemFiltersAndWarn(): Boolean {
         val active = activeScreenFilters()
-        if (active.isNotEmpty()) {
-            GameLog.w("Main", "yakalama başlatılamadı: aktif ekran filtreleri=${active.joinToString(", ")}")
-            AlertDialog.Builder(this)
-                .setTitle("Ekran filtresi açık")
-                .setMessage(
-                    "Şu ekran filtreleri açık görünüyor:\n• " + active.joinToString("\n• ") +
-                        "\n\nRenkleri bozdukları için harf ve resim tanıma hatalı çalışır. " +
-                        "Başlatmak için önce bu filtreleri kapatmalısın."
-                )
-                .setPositiveButton("Ekran ayarları") { _, _ -> openSettings(Settings.ACTION_DISPLAY_SETTINGS) }
-                .setNegativeButton("Tamam", null)
-                .show()
-            return
-        }
+        if (active.isEmpty()) return false
+        GameLog.w("Main", "yakalama başlatılamadı: aktif ekran filtreleri=${active.joinToString(", ")}")
+        showFilterBlockedDialog(
+            "Şu ekran filtreleri açık görünüyor:\n• " + active.joinToString("\n• ") +
+                "\n\nRenkleri bozdukları için harf ve resim tanıma hatalı çalışır. " +
+                "Başlatmak için önce bu filtreleri kapatmalısın."
+        )
+        return true
+    }
+
+    private fun showFilterBlockedDialog(message: String) {
+        if (isFinishing || isDestroyed) return
+        AlertDialog.Builder(this)
+            .setTitle("Ekran filtresi açık")
+            .setMessage(message)
+            .setPositiveButton("Ekran ayarları") { _, _ -> openSettings(Settings.ACTION_DISPLAY_SETTINGS) }
+            .setNegativeButton("Tamam", null)
+            .show()
+    }
+
+    private fun startCaptureRequest() {
+        if (checkSystemFiltersAndWarn()) return
         val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        startActivityForResult(mpm.createScreenCaptureIntent(), REQ_PROJECTION)
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            mpm.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+        } else {
+            mpm.createScreenCaptureIntent()
+        }
+        startActivityForResult(intent, REQ_PROJECTION)
     }
 
     private fun activeScreenFilters(): List<String> {
@@ -258,10 +311,25 @@ class MainActivity : Activity() {
         fun sys(key: String) = runCatching { Settings.System.getInt(contentResolver, key, 0) == 1 }.getOrDefault(false)
         if (sec("night_display_activated")) found += "Gece ışığı (Night Light)"
         if (sys("blue_light_filter")) found += "Göz konforu kalkanı (Mavi ışık filtresi)"
+        if (sys("screen_paper_mode_enabled")) found += "Okuma modu (Xiaomi)"
+        if (sys("eyes_protection_mode") || sys("oem_eyecare_enable") || sys("oplus_customize_eye_protect_enable")) {
+            found += "Göz konforu / mavi ışık filtresi"
+        }
         if (sec("reduce_bright_colors_activated")) found += "Ekstra karartma (Extra dim)"
         if (sec(Settings.Secure.ACCESSIBILITY_DISPLAY_INVERSION_ENABLED)) found += "Renk ters çevirme"
         if (sec("accessibility_display_daltonizer_enabled")) found += "Renk düzeltme"
         return found
+    }
+
+    private fun finishStartupCheck() {
+        checkingStartup = false
+        CaptureService.onStartupResult = null
+        uiHandler.removeCallbacks(calRefreshRunnable)
+        uiHandler.removeCallbacks(startupTimeoutRunnable)
+        if (::goBtn.isInitialized) {
+            goBtn.isEnabled = true
+            goBtn.text = "Başlat"
+        }
     }
 
     private fun openSettings(action: String) {
@@ -386,7 +454,7 @@ class MainActivity : Activity() {
         if (pending != null && packageManager.canRequestPackageInstalls()) {
             pendingRel = null
             startUpdate(pending)
-        } else {
+        } else if (!checkingStartup) {
             checkUpdate()
         }
 
@@ -429,6 +497,11 @@ class MainActivity : Activity() {
             GameLog.statusLine()
     }
 
+    override fun onDestroy() {
+        finishStartupCheck()
+        super.onDestroy()
+    }
+
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
         super.onActivityResult(req, res, data)
         GameLog.i("Main", "onActivityResult istek=$req sonuç=${if (res == RESULT_OK) "TAMAM" else res.toString()} veri=${data != null}")
@@ -436,10 +509,8 @@ class MainActivity : Activity() {
 
         when (req) {
             REQ_PROJECTION -> {
-                GameLog.i("Main", "ekran yakalama izni verildi → servis başlatılıyor")
-                startForegroundService(Intent(this, CaptureService::class.java)
-                    .putExtra("code", res).putExtra("data", data).putExtra("key", keyBox.text.toString().trim()))
-                moveTaskToBack(true)   // Bundle'a geç
+                GameLog.i("Main", "ekran yakalama izni verildi → başlangıç renk kontrolü ile servis başlatılıyor")
+                launchCaptureWithStartupCheck(res, data)
             }
             REQ_CLOUD_NEW, REQ_CLOUD_PICK -> {
                 val uri = data.data ?: return
@@ -453,6 +524,91 @@ class MainActivity : Activity() {
                     }
                 }.start()
             }
+        }
+    }
+
+    private fun launchCaptureWithStartupCheck(res: Int, data: Intent) {
+        checkingStartup = true
+        goBtn.isEnabled = false
+        goBtn.text = "Ekran renkleri kontrol ediliyor…"
+
+        val vis = Rect()
+        if (!calBar.getGlobalVisibleRect(vis) || vis.height() < 12) {
+            rootScroll.scrollTo(0, 0)
+        }
+
+        calBar.post {
+            if (isFinishing || isDestroyed) {
+                finishStartupCheck()
+                return@post
+            }
+            val loc = IntArray(2)
+            calBar.getLocationOnScreen(loc)
+            val cw = calBar.width
+            val ch = calBar.height
+            val bounds = windowManager.currentWindowMetrics.bounds
+            val calRects = if (cw >= 20 && ch >= 10) {
+                val x0 = loc[0]; val y0 = loc[1]; val midX = x0 + cw / 2
+                intArrayOf(x0, y0, midX, y0 + ch, midX, y0, x0 + cw, y0 + ch, bounds.width(), bounds.height())
+            } else null
+
+            CaptureService.onStartupResult = { resultCode, filterMsg ->
+                finishStartupCheck()
+                when (resultCode) {
+                    CaptureService.STARTUP_OK -> {
+                        if (!isFinishing && !isDestroyed) moveTaskToBack(true) // Bundle'a geç
+                    }
+                    CaptureService.STARTUP_FILTER -> {
+                        val msg = filterMsg
+                            ?: "Ekranda renk değişimi tespit edildi. Twilight veya ekran filtresini kapatıp tekrar dene."
+                        showFilterBlockedDialog(msg)
+                    }
+                }
+            }
+
+            uiHandler.removeCallbacks(calRefreshRunnable)
+            uiHandler.postDelayed(calRefreshRunnable, 120L)
+            uiHandler.removeCallbacks(startupTimeoutRunnable)
+            uiHandler.postDelayed(startupTimeoutRunnable, 4000L)
+
+            val svcIntent = Intent(this, CaptureService::class.java)
+                .putExtra("code", res)
+                .putExtra("data", data)
+                .putExtra("key", keyBox.text.toString().trim())
+            if (calRects != null) svcIntent.putExtra(CaptureService.EXTRA_CAL_RECTS, calRects)
+            startForegroundService(svcIntent)
+        }
+    }
+
+    /**
+     * Başlatma sırasında ekran filtresi / Twilight tespiti için sabit renkli referans şerit.
+     * Bitmap ile çizildiği ve force-dark kapatıldığı için OEM koyu tema müdahalesinden etkilenmez.
+     * Sol yarı: saf beyaz (#FFFFFF), sağ yarı: referans mavi (#2196F3).
+     */
+    private class CalibrationBarView(ctx: Context) : View(ctx) {
+        private val bmp = Bitmap.createBitmap(2, 1, Bitmap.Config.ARGB_8888).apply {
+            setPixel(0, 0, Color.WHITE)
+            setPixel(1, 0, CaptureService.CAL_BLUE)
+        }
+        private val paint = Paint().apply {
+            isFilterBitmap = false
+            isDither = false
+        }
+        private val srcLeft = Rect(0, 0, 1, 1)
+        private val srcRight = Rect(1, 0, 2, 1)
+        private val dstLeft = Rect()
+        private val dstRight = Rect()
+
+        init {
+            isForceDarkAllowed = false
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val mid = width / 2
+            dstLeft.set(0, 0, mid, height)
+            dstRight.set(mid, 0, width, height)
+            canvas.drawBitmap(bmp, srcLeft, dstLeft, paint)
+            canvas.drawBitmap(bmp, srcRight, dstRight, paint)
         }
     }
 }
