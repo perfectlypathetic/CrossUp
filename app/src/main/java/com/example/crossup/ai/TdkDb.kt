@@ -9,8 +9,8 @@ import java.io.IOException
 import java.io.InputStream
 import kotlin.math.ln
 
-/** Bir sözlük kelimesi ve tanımına göre aldığı puan. */
-class TdkHit(val word: String, val score: Double)
+/** Bir sözlük kelimesi, tanımına göre aldığı puan ve eşleşen sorgu kökü sayısı. */
+class TdkHit(val word: String, val score: Double, val matched: Int = 1)
 
 /**
  * TDK sözlüğü. Önce telefondaki yüklenmiş kopyaya (filesDir/tdk.txt), yoksa assets/tdk.txt'ye bakar.
@@ -271,27 +271,74 @@ class TdkDb private constructor(private val ctx: Context) {
         return true
     }
 
+    /** 5 harfli Türkçe köklerde ünsüz yumuşaması/sertleşmesi eşdeğeri (ör. kagid <-> kagit, kitab <-> kitap). */
+    private fun consonantVariant(q: String): String? {
+        if (q.length != STEM_LEN) return null
+        val alt = when (q.last()) {
+            'd' -> 't'
+            't' -> 'd'
+            'b' -> 'p'
+            'p' -> 'b'
+            'g' -> 'k'
+            'k' -> 'g'
+            else -> return null
+        }
+        return q.dropLast(1) + alt
+    }
+
     /**
      * Verilen uzunluk ve desene (ör. "A??E?") uyan kelimeleri, tanımlarının
      * sorgu köklerini ne kadar içerdiğine göre puanlar. En yüksek puan başta.
      */
     fun search(length: Int, pattern: String, query: Set<String>): List<TdkHit> {
         if (!isLoaded || length !in 1..MAX_LEN || query.isEmpty()) return emptyList()
-        val qw = HashMap<Int, Double>()
-        for (q in query) stemId[q]?.let { qw[it] = idf[it] }
-        if (qw.isEmpty()) return emptyList()
+        // Her sorgu kökü kendi grubuna atanır; ünsüz yumuşaması varyantı aynı grupta yer alır
+        // ki bir tanımda ikisi birden geçse bile çift puan yazılmasın.
+        val idToGroup = HashMap<Int, Int>()
+        val idToWeight = HashMap<Int, Double>()
+        var groups = 0
+        for (q in query) {
+            val g = groups
+            var any = false
+            stemId[q]?.let { id ->
+                idToGroup[id] = g
+                idToWeight[id] = idf[id]
+                any = true
+            }
+            consonantVariant(q)?.let { alt ->
+                stemId[alt]?.let { id ->
+                    if (id !in idToGroup) {
+                        idToGroup[id] = g
+                        idToWeight[id] = idf[id]
+                        any = true
+                    }
+                }
+            }
+            if (any) groups++
+        }
+        if (groups == 0) return emptyList()
 
         val b = buckets[length]
         val out = ArrayList<TdkHit>()
+        val bestPerGroup = DoubleArray(groups)
         for (i in b.words.indices) {
             val w = b.words[i]
             if (!fits(w, pattern)) continue
-            var s = 0.0
+            bestPerGroup.fill(0.0)
+            var hitAny = false
             for (id in b.stems[i]) {
-                val x = qw[id]
-                if (x != null) s += x
+                val g = idToGroup[id] ?: continue
+                val x = idToWeight[id]!!
+                if (x > bestPerGroup[g]) bestPerGroup[g] = x
+                hitAny = true
             }
-            if (s > 0.0) out.add(TdkHit(w, s))
+            if (!hitAny) continue
+            var s = 0.0
+            var m = 0
+            for (g in 0 until groups) {
+                if (bestPerGroup[g] > 0.0) { s += bestPerGroup[g]; m++ }
+            }
+            if (s > 0.0) out.add(TdkHit(w, s, m))
         }
         out.sortByDescending { it.score }
         return out

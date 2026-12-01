@@ -228,7 +228,8 @@ class Planner(
     private val inf = Inference(st)
     private val empties: List<CellPos> = st.emptyCells()
     private val baseRefined: Map<WordSlot, List<Candidate>> = inf.refine(st.known, logDetails = true)
-    private val baseDist: Map<CellPos, Map<Char, Double>> = empties.associateWith { inf.cellDist(it, baseRefined, logConflict = true) }
+    private val baseDist: MutableMap<CellPos, Map<Char, Double>> = HashMap(empties.associateWith { inf.cellDist(it, baseRefined, logConflict = true) })
+    private val rackInferred = HashMap<CellPos, Char>()
     private val guess = HashMap<CellPos, Char>()
     private val guessP = HashMap<CellPos, Double>()
     private val dictMatchCache = HashMap<String, Boolean>()
@@ -428,7 +429,7 @@ class Planner(
             return 0.0
         }
         val unseen = unseenCounts(placed, rackAfter)
-        val u = maxOf(uRaw, unseen.values.sum())
+        val u = uRaw
         val cap = maxOf(1, ctx.oppRackSize)
         val held = minOf(ctx.oppHeld.coerceIn(0, cap), u)
         val pool = u - held
@@ -530,8 +531,36 @@ class Planner(
 
     // ------------------------------------------------------------------ ana giriş
 
+    /**
+     * Tahtada tek bir bilgisiz hücre varsa ve raftaki bir harf diğer boş hücrelerin hepsinde
+     * olabilecek sayıdan daha fazlaysa, o harf kesinlikle bu tek bilgisiz hücreye aittir.
+     */
+    private fun inferSingleUnknownFromRack(rack: List<Char>) {
+        val unknown = empties.filter { baseDist[it].isNullOrEmpty() }
+        if (unknown.size != 1) return
+        val uCell = unknown[0]
+        val rackCounts = HashMap<Char, Int>()
+        for (l in rack) rackCounts[l] = (rackCounts[l] ?: 0) + 1
+        val forced = ArrayList<Pair<Char, Int>>()
+        for ((l, cnt) in rackCounts) {
+            val possibleElsewhere = empties.count { c -> c != uCell && (baseDist[c]?.get(l) ?: 0.0) > 0.0 }
+            if (cnt > possibleElsewhere && fitsDict(uCell, l, st.known)) {
+                forced.add(l to possibleElsewhere)
+            }
+        }
+        if (forced.size == 1) {
+            val (l, possibleElsewhere) = forced[0]
+            rackInferred[uCell] = l
+            baseDist[uCell] = mapOf(l to 1.0)
+            guess[uCell] = l
+            guessP[uCell] = 1.0
+            GameLog.i("Planner", "raf elemesi (güvercin yuvası): tek bilgisiz hücre ${cellLabel(uCell)} → $l (rafta ${rackCounts[l]} adet, diğer hücrelerde en fazla $possibleElsewhere)")
+        }
+    }
+
     fun plan(rack: List<Char>, ctx: TurnContext): Plan {
         val r = rack.map { it.uppercaseChar() }
+        inferSingleUnknownFromRack(r)
         GameLog.i("Planner", "plan() raf=${r.joinToString("")} endgame=${ctx.endgame} sıraUzunluğu=${ctx.seq.size} boşHücre=${empties.size} skor=${ctx.myScore}-${ctx.oppScore} torba=${ctx.poolSize} rakipElinde=${ctx.oppHeld}")
         if (ctx.endgame && ctx.seq.isNotEmpty()) {
             val ep = planEndgame(r, ctx)
@@ -677,7 +706,7 @@ class Planner(
             var anyAboveMinP = false
             for (cell in empties) {
                 if (cell in assumed) continue
-                val d = inf.cellDist(cell, refined)
+                val d = rackInferred[cell]?.let { mapOf(it to 1.0) } ?: inf.cellDist(cell, refined)
                 val finishes = st.board.slots.any { slot ->
                     cell in slot.cells && slot.cells.count { it !in base && it !in assumed && it != cell } == 0
                 }

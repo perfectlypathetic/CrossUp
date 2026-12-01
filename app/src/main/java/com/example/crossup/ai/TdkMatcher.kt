@@ -64,8 +64,11 @@ class TdkMatcher(ctx: Context) {
         private const val FULL_LINE = 0.80f
         /** Tek başına gerçek kelime olan kısa parçalar: bunlar bölünmüş ek sayılmaz. */
         private val SHORT_WORDS = hashSetOf("ve", "mi", "mu", "de", "da", "ki", "bu", "su", "ya", "ne", "na", "ise", "ile", "is")
-        /** Sözlükte nota/harf olarak geçen ama satır sonunda ek parçası olabilen 2 harfliler (ör. "YÖNETİCİ" + "Sİ"). */
-        private val NOTE_SUFFIX_WORDS = hashSetOf("si", "la", "fa", "re", "do")
+        /** Sözlükte nota/element/harf olarak geçen ama satır sonunda ek parçası olabilen 2 harfliler (ör. "YÖNETİCİ" + "Sİ", "BAHARAT" + "LI"). */
+        private val NOTE_SUFFIX_WORDS = hashSetOf(
+            "si", "la", "fa", "re", "do",
+            "li", "lu", "ci", "cu", "ce", "ca", "le", "ti", "tu", "di", "du", "ni", "nu", "sa", "se", "ma", "me"
+        )
 
         /** Element adı (aksansız, küçük harf) -> sembol. Semboller bilerek büyük harfle yazıldı. */
         private val ELEMENTS: List<Pair<String, String>> = listOf(
@@ -553,9 +556,14 @@ class TdkMatcher(ctx: Context) {
             lastReason = "sözlükte eşleşme yok"
             return null
         }
-        GameLog.d(TAG, "TDK arama: kökler=$q uzunluk=$length desen=$pattern → ${hits.size} sonuç, ilk 5: " + hits.take(5).joinToString(", ") { it.word + "=" + GameLog.f(it.score) })
+        GameLog.d(TAG, "TDK arama: kökler=$q uzunluk=$length desen=$pattern → ${hits.size} sonuç, ilk 5: " + hits.take(5).joinToString(", ") { "${it.word}=${GameLog.f(it.score)}(${it.matched}/${q.size})" })
 
         val top = hits[0].score
+        if (length <= 2 && q.size >= 2 && hits[0].matched < 2) {
+            lastReason = "kısa kelime: tek kök eşleşmesi (${hits[0].word}=${String.format("%.1f", top)})"
+            GameLog.d(TAG, "TDK tek kök reddi (kısa): \"$clueText\" → ${hits[0].word} (${GameLog.f(top)}, eşleşen=${hits[0].matched}/${q.size})")
+            return null
+        }
         val minTop = if (length <= 2) MIN_TOP_SHORT else MIN_TOP
         if (top < minTop) {
             lastReason = "düşük güven (" + String.format("%.1f", top) + ") en iyi: " + hits.first().word
