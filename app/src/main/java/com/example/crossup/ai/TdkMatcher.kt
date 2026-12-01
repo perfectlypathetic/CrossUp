@@ -238,6 +238,93 @@ class TdkMatcher(ctx: Context) {
         return intArrayOf(if (hasLeft) 1 else 0, if (hasRight) 1 else 0, bx0, bx1, yt, yb)
     }
 
+    /**
+     * Alt çizgisi temizlenmiş kırpmada ML Kit sembollerini x konumuna göre sol/sağ olarak ayırır.
+     * Tek harfli dar kırpmalarda ML Kit'in harfi çiftlemesini ("U" -> "UU") önler.
+     */
+    private suspend fun ocrSplitAtX(cleaned: Bitmap, splitXCrop: Float): Pair<String, String> {
+        val scale = (TARGET_H / cleaned.height.toFloat()).coerceIn(1f, 4f)
+        val splitBig = PAD + splitXCrop * scale
+        val big = enlarge(cleaned)
+        return suspendCancellableCoroutine { cont ->
+            recognizer.process(InputImage.fromBitmap(big, 0))
+                .addOnSuccessListener { t ->
+                    val leftSyms = ArrayList<Pair<Int, String>>()
+                    val rightSyms = ArrayList<Pair<Int, String>>()
+                    for (b in t.textBlocks) for (l in b.lines) for (el in l.elements) {
+                        val syms = el.symbols
+                        if (syms.isNotEmpty()) {
+                            for (s in syms) {
+                                val bb = s.boundingBox ?: continue
+                                val cx = (bb.left + bb.right) * 0.5f
+                                if (cx < splitBig) leftSyms.add(bb.left to s.text)
+                                else rightSyms.add(bb.left to s.text)
+                            }
+                        } else {
+                            val bb = el.boundingBox ?: continue
+                            val cx = (bb.left + bb.right) * 0.5f
+                            if (cx < splitBig) leftSyms.add(bb.left to el.text)
+                            else rightSyms.add(bb.left to el.text)
+                        }
+                    }
+                    val l = leftSyms.sortedBy { it.first }.joinToString("") { it.second }
+                        .replace(Regex("\\s+"), "").uppercase(TR)
+                    val r = rightSyms.sortedBy { it.first }.joinToString("") { it.second }
+                        .replace(Regex("\\s+"), "").uppercase(TR)
+                    if (cont.isActive) cont.resume(l to r)
+                }
+                .addOnFailureListener {
+                    if (cont.isActive) cont.resume("" to "")
+                }
+        }
+    }
+
+    /**
+     * ML Kit'in atladığı tek başına ince dikey 'I' veya 'İ' harfini yapısal olarak tanır
+     * (ör. "MAKSATL" + alt satırda tek "I").
+     */
+    private fun detectSingleI(crop: Bitmap, yMin: Int, yMax: Int, xStart: Int = 4, xEnd: Int = crop.width - 6): String? {
+        val bh = yMax - yMin + 1
+        if (bh < 10) return null
+        val xs = xStart.coerceIn(0, crop.width)
+        val xe = xEnd.coerceIn(xs, crop.width)
+        var xMin = xe; var xMax = -1; var ink = 0
+        val rowInk = IntArray(bh)
+        for (py in yMin..yMax) {
+            var r = 0
+            for (px in xs until xe) {
+                val p = crop.getPixel(px, py)
+                if (maxOf((p shr 16) and 0xFF, (p shr 8) and 0xFF, p and 0xFF) < 130) {
+                    r++
+                    if (px < xMin) xMin = px
+                    if (px > xMax) xMax = px
+                }
+            }
+            rowInk[py - yMin] = r
+            ink += r
+        }
+        if (xMax < xMin) return null
+        val bw = xMax - xMin + 1
+        if (bw < 2 || bw > maxOf(5, (bh * 0.42).toInt())) return null
+        // Üst bölgede boş satır aralığı varsa noktalı 'İ', kesintisiz dikey çubuksa 'I'.
+        val dotLimit = (bh * 0.42).toInt().coerceAtLeast(2)
+        var gapStart = -1; var gapEnd = -1
+        for (i in 1 until dotLimit) {
+            if (rowInk[i] == 0) {
+                if (gapStart < 0) gapStart = i
+                gapEnd = i
+            } else if (gapStart >= 0) break
+        }
+        if (gapStart > 0 && gapEnd < bh - 4) {
+            val dotRows = (0 until gapStart).count { rowInk[it] > 0 }
+            val stemRows = (gapEnd + 1 until bh).count { rowInk[it] > 0 }
+            val stemSpan = bh - (gapEnd + 1)
+            if (dotRows >= 1 && stemRows * 10 >= stemSpan * 8 && stemSpan * 10 >= bh * 5) return "İ"
+        }
+        val filledRows = rowInk.count { it > 0 }
+        return if (filledRows * 10 >= bh * 8 && ink * 10 >= bw * bh * 5) "I" else null
+    }
+
     /** İpucu görüntüsündeki yazıyı okur. Okunamazsa boş metin döner. Ortadan bölünmüş kelimeler birleştirilir. */
     suspend fun readClue(crop: Bitmap): String {
         if (!db.isLoaded) return ""
@@ -246,14 +333,25 @@ class TdkMatcher(ctx: Context) {
             if (under != null) {
                 val hasLeft = under[0] == 1; val hasRight = under[1] == 1
                 val bx0 = under[2]; val bx1 = under[3]
-                val leftTxt = if (hasLeft) {
-                    val lc = crop.crop(Rect(0, 0, bx0.coerceAtLeast(2), crop.height))
+                val yt = under[4]; val yb = under[5]
+                // Alt çizgiyi arka plan rengiyle boyayıp tam kutuda oku (dar tek-harf kırpma halüsinasyonunu önler).
+                val cleaned = crop.copy(Bitmap.Config.ARGB_8888, true)
+                val bgPx = (0xFF shl 24) or (crop.getPixel(minOf(1, crop.width - 1), minOf(1, crop.height - 1)) and 0xFFFFFF)
+                for (py in yt..yb) for (px in bx0..bx1) cleaned.setPixel(px, py, bgPx)
+                val (sLeft, sRight) = ocrSplitAtX(cleaned, (bx0 + bx1) * 0.5f)
+                val y0Tight = (yt - 4).coerceAtLeast(0)
+                val y1Tight = (yb + 5).coerceAtMost(crop.height)
+                val leftTxt = if (!hasLeft) "" else sLeft.ifEmpty {
+                    val lc = crop.crop(Rect(0, y0Tight, bx0.coerceAtLeast(2), y1Tight))
                     joinLines(ocrLines(lc)).replace(Regex("\\s+"), "").uppercase(TR)
-                } else ""
-                val rightTxt = if (hasRight) {
-                    val rc = crop.crop(Rect((bx1 + 1).coerceAtMost(crop.width - 2), 0, crop.width, crop.height))
+                        .ifEmpty { detectSingleI(crop, yt, yb, 2, bx0) ?: "" }
+                }
+                val rightTxt = if (!hasRight) "" else sRight.ifEmpty {
+                    val rx = (bx1 + 1).coerceAtMost(crop.width - 2)
+                    val rc = crop.crop(Rect(rx, y0Tight, crop.width, y1Tight))
                     joinLines(ocrLines(rc)).replace(Regex("\\s+"), "").uppercase(TR)
-                } else ""
+                        .ifEmpty { detectSingleI(crop, yt, yb, rx, crop.width - 2) ?: "" }
+                }
                 if (leftTxt.isNotEmpty() || rightTxt.isNotEmpty()) {
                     val res = "${leftTxt}_${rightTxt}"
                     lastJoins = ""
@@ -283,7 +381,12 @@ class TdkMatcher(ctx: Context) {
                     if (inkTot >= 25 && yMax - yMin >= 6) {
                         val sub = crop.crop(Rect(0, (yMin - 4).coerceAtLeast(0), crop.width, (yMax + 5).coerceAtMost(crop.height)))
                         val hc = toBlackOnWhite(sub, 115, 200)
-                        val extra = ocrLines(hc)
+                        val extra = ocrLines(hc).toMutableList()
+                        if (extra.isEmpty()) {
+                            detectSingleI(crop, yMin, yMax)?.let { ch ->
+                                extra.add(ClueLine(ch, 0, 0, 0, 0.1f))
+                            }
+                        }
                         GameLog.d(TAG, "ek alt satır OCR (y=$yMin..$yMax, mürekkep=$inkTot): ${extra.size} satır [${extra.joinToString(",") { it.text }}]")
                         for ((idx, el) in extra.withIndex()) {
                             lines.add(ClueLine(el.text, lastBotBig + 10 + idx * 40, lastBotBig + 40 + idx * 40, el.left, el.fill))
@@ -347,11 +450,13 @@ class TdkMatcher(ctx: Context) {
             val lTxt = ocrScoreBox(Rect(lx0, y0, lx1, y1))
             val rTxt = ocrScoreBox(Rect(rx0, y0, rx1, y1))
             var my = Regex("\\d+").findAll(lTxt).lastOrNull()?.value?.toIntOrNull()
+                ?: if (Regex("(?:^|\\s)[Oo][^\\p{L}\\d]*$").containsMatchIn(lTxt)) 0 else null
             var opp = Regex("^[^\\p{L}\\d]*(\\d+)").find(rTxt)?.groupValues?.get(1)?.toIntOrNull()
+                ?: if (Regex("^[^\\p{L}\\d]*[Oo](?:\\s|$)").containsMatchIn(rTxt)) 0 else null
             var myFallback = ""
             var oppFallback = ""
             if (my == null) {
-                val lxNum0 = (mid - cw * 1.40).toInt().coerceIn(lx0, lx1 - 8)
+                val lxNum0 = (mid - cw * 1.25).toInt().coerceIn(lx0, lx1 - 8)
                 val numRect = Rect(lxNum0, y0, lx1, y1)
                 val t = ocrScoreBox(numRect)
                 val norm = if (t.equals("O", ignoreCase = true)) "0" else t
@@ -361,7 +466,7 @@ class TdkMatcher(ctx: Context) {
                 myFallback = " [solYedek=\"$t\" sıfırGlif=$zeroGlyph]"
             }
             if (opp == null) {
-                val rxNum1 = (mid + cw * 1.40).toInt().coerceIn(rx0 + 8, rx1)
+                val rxNum1 = (mid + cw * 1.25).toInt().coerceIn(rx0 + 8, rx1)
                 val numRect = Rect(rx0, y0, rxNum1, y1)
                 val t = ocrScoreBox(numRect)
                 val norm = if (t.equals("O", ignoreCase = true)) "0" else t
@@ -486,6 +591,16 @@ class TdkMatcher(ctx: Context) {
         return null
     }
 
+    /** "K'NİN ADI", "M HARFİNİN ADI" gibi ünsüz harf adı ipuçları için 2 harflik okunuşu döner (K -> KE). */
+    private fun letterName(clueText: String, length: Int, pattern: String): String? {
+        if (length != 2) return null
+        val m = Regex("^([BCÇDFGĞHJKLMNPRSŞTVYZ])(?:\\s+HARF[İI]N[İI]N|['’\\s]*N[İI]N)\\s+(?:AD[Iİ]|OKUNUŞU)$")
+            .find(clueText.uppercase(TR).trim()) ?: return null
+        val ans = "${m.groupValues[1]}E"
+        for (i in ans.indices) if (pattern[i] != '?' && pattern[i] != ans[i]) return null
+        return ans
+    }
+
     /** "KUZEY (KIS.)" gibi 1 harflik kısaltma ipuçları için ilk sözcüğün baş harfini döner. */
     private fun abbrevSingleLetter(clueText: String, length: Int, pattern: String): String? {
         if (length != 1) return null
@@ -549,6 +664,11 @@ class TdkMatcher(ctx: Context) {
         elementSymbol(clueText, length, pattern)?.let { sym ->
             lastReason = "ÇÖZÜLDÜ (element): $sym"
             return listOf(Candidate(sym, 1.0))
+        }
+
+        letterName(clueText, length, pattern)?.let { name ->
+            lastReason = "ÇÖZÜLDÜ (harf adı): $name"
+            return listOf(Candidate(name, 1.0))
         }
 
         val q = TdkDb.stems(clueText)
