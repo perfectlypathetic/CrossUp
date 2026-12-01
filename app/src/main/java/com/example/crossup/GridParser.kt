@@ -44,7 +44,8 @@ class ParsedBoard(
     val cols: Int,
     val kinds: List<List<CellKind>>,
     val cellRects: List<List<Rect>>,
-    val slots: List<WordSlot>
+    val slots: List<WordSlot>,
+    val orangeSkipped: Int = 0
 ) {
     fun cellsOf(kind: CellKind): List<CellPos> =
         (0 until rows).flatMap { r -> (0 until cols).map { c -> CellPos(r, c) } }
@@ -229,7 +230,7 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             CellKind.EMPTY -> emptyCnt++
             CellKind.FILLED -> filledCnt++
         }
-        val pb = ParsedBoard(rows, cfg.cols, kinds, rects, slots)
+        val pb = ParsedBoard(rows, cfg.cols, kinds, rects, slots, orangeSkipped)
         GameLog.i(GP, "Izgara okundu: $rows satır x ${cfg.cols} sütun, ${slots.size} yuva (ipucu=$clueCnt boş=$emptyCnt dolu=$filledCnt turuncuAtlanan=$orangeSkipped)\n" + pb.dump() + "\n" + pb.describeSlots())
         return pb
     }

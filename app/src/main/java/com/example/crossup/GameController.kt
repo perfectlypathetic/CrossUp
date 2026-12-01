@@ -285,6 +285,7 @@ class GameController(ctx: Context) {
             if (scrMy != null) myScore = scrMy
             if (scrOpp != null) oppScore = scrOpp
         }
+        var keepPrevRack = false
         if (pf != null) {
             val missingCells = pf.filter { it !in filledNow }
             if (missingCells.isNotEmpty()) {
@@ -424,7 +425,20 @@ class GameController(ctx: Context) {
                 oppCellsNow = opp.size
                 turnChanged = true
             } else if (prevRack.isNotEmpty() && rackNow != prevRack) {
-                if (oldPlan != null && oldPlan.swap.isNotEmpty()) {
+                val isSubRack = board.orangeSkipped > 0 && rackNow.length + board.orangeSkipped <= prevRack.length && run {
+                    val counts = HashMap<Char, Int>()
+                    for (ch in prevRack) counts[ch] = (counts[ch] ?: 0) + 1
+                    rackNow.all { ch ->
+                        val v = counts[ch] ?: 0
+                        if (v > 0) { counts[ch] = v - 1; true } else false
+                    }
+                }
+                if (isSubRack) {
+                    // Kullanıcı raftan bazı harfleri tahtaya koymuş ama henüz onaylamamış (turuncu taş).
+                    // Aynı tur içindeyiz: tur değişmedi, önceki tam rafı koru.
+                    keepPrevRack = true
+                    GameLog.i("Score", "tahtada ${board.orangeSkipped} onaylanmamış turuncu taş var → raf farkı aynı tur içi yerleştirme, tur değişmedi")
+                } else if (oldPlan != null && oldPlan.swap.isNotEmpty()) {
                     // Ben harf değiştirdim: bu benim hamlemdi, sıra rakibe geçti. Rakibin ne yaptığı henüz bilinmiyor
                     // (yeni harf yok); rakibin elini etkileyen bir şey değişmedi.
                     GameLog.i("Score", "tahtaya yeni harf yok, rafım değişti ve planım HARF DEĞİŞTİRMEKTİ → kendi değiştirmem (hamlem bitti, sıra rakipte)")
@@ -449,7 +463,7 @@ class GameController(ctx: Context) {
         if (scrOpp != null) prevScreenOppScore = scrOpp
         GameLog.i("Score", "takip sonucu: turnChanged=$turnChanged skor ben=$myScore rakip=$oppScore rakipSonOynadığı=$oppLastPlayed")
         prevFilled = filledNow
-        prevRack = rackNow
+        if (!keepPrevRack) prevRack = rackNow
         prevPlan = null
         return msg
     }
@@ -488,7 +502,7 @@ class GameController(ctx: Context) {
                 }
             }
         }
-        return ParsedBoard(can.rows, can.cols, mergedKinds, cur.cellRects, can.slots)
+        return ParsedBoard(can.rows, can.cols, mergedKinds, cur.cellRects, can.slots, cur.orangeSkipped)
     }
 
     /** Yeni oyun mu? İpucu hücrelerinin düzeni veya ipucu içerikleri değiştiyse her şeyi sıfırla. */
@@ -706,7 +720,9 @@ class GameController(ctx: Context) {
                 val refined = if (tdk.ready && !clueText.isNullOrEmpty())
                     tdk.candidates(clueText, s.length, userPat.joinToString("")) else null
                 if (!refined.isNullOrEmpty()) {
-                    st.cands[s] = refined.map { Candidate(it.word, it.weight * NOTE_BOOST) }
+                    // Kısmi nottan TDK yeniden çözümü hâlâ DB-dışı TDK adayıdır; NOTE_BOOST (3.0) ile
+                    // büyütme, yoksa Inference bunu DB/kesin kaynak (weight > 1.0) sanıp kesişen yuvayı ezer.
+                    st.cands[s] = refined
                     boosted++
                     GameLog.i("Notes", "${slotName(s)} kısmi not (${userPat.joinToString("")}) ile TDK yeniden çözdü: ${refined.take(5).joinToString(",") { it.word }}")
                 } else if (cur.isNotEmpty()) {
@@ -998,15 +1014,15 @@ class GameController(ctx: Context) {
         // Rakibin eli: son turda oynamadığı harfler (6 - oynadığı - değiştirdiği); sırası gelince
         // eksikleri torbadan rastgele çeker. Torba = benim dışımdaki harfler - rakibin eli.
         val emptyCount = st.emptyCells().size
-        val myTiles = reading.rack.size + rackUnread
+        val myTiles = reading.rack.size + rackUnread + board.orangeSkipped
         val rest = maxOf(0, emptyCount - myTiles)                  // rakip eli + torba
         val histKnown = oppLastPlayed >= 0 || oppSwapApplied > 0
         val heldEst = if (histKnown) (6 - maxOf(0, oppLastPlayed) - oppSwapApplied).coerceIn(0, 6) else 0
         val oppHeld: Int       // rakibin şu an elinde tuttuğu harf sayısı
         val pool: Int          // torbada kalan harf sayısı
-        if (myTiles < 6) {
-            // Rafım dolmadıysa torba bitmiştir; kalan her harf rakipte.
-            oppHeld = minOf(6, rest); pool = 0
+        if (myTiles < 6 && rest <= 6) {
+            // Rafım dolmadıysa ve kalan harf <= 6 ise torba bitmiştir; kalan her harf rakipte.
+            oppHeld = rest; pool = 0
         } else if (histKnown) {
             oppHeld = minOf(heldEst, rest); pool = rest - oppHeld
         } else {

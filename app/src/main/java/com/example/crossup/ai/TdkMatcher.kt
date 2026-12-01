@@ -196,8 +196,8 @@ class TdkMatcher(ctx: Context) {
         val lh = yb - yt + 1
         if (lh < 8) return null
 
-        val topCut = yt + (lh * 0.72).toInt()
-        val botCut = yb - maxOf(2, (lh * 0.22).toInt())
+        val botCut = yb - maxOf(1, (lh * 0.18).toInt())
+        val topCut = botCut
         val cols = xMax - xMin
         var bestS = -1; var bestE = -1; var curS = -1
         for (ci in 0 until cols) {
@@ -218,9 +218,18 @@ class TdkMatcher(ctx: Context) {
         val bw = bestE - bestS + 1
         val bx0 = xMin + bestS; val bx1 = xMin + bestE
         if (bw < maxOf(4, (lh * 0.35).toInt()) || bw > (w * 0.65).toInt()) return null
+        // Alt çizginin gerçek dikey aralığını bul (harf tabanının altında kalabilir;
+        // ör. "_AYIK"ta A'nın sol ayağı üst satırda biterken alt çizgi daha aşağıdadır).
+        var barY0 = yb; var barY1 = botCut
+        for (py in botCut..yb) {
+            if ((bx0..bx1).any { px -> isInk(px, py) }) {
+                if (py < barY0) barY0 = py
+                if (py > barY1) barY1 = py
+            }
+        }
         // Alt çizgi yatay olarak harften kopuk olmalı (L harfinin alt çizgisi sol dikmeye yapışıktır).
-        val leftConn = bx0 > xMin && (botCut..yb).any { py -> isInk(bx0 - 1, py) }
-        val rightConn = bx1 + 1 < xMax && (botCut..yb).any { py -> isInk(bx1 + 1, py) }
+        val leftConn = bx0 > xMin && (barY0..barY1).any { py -> isInk(bx0 - 1, py) }
+        val rightConn = bx1 + 1 < xMax && (barY0..barY1).any { py -> isInk(bx1 + 1, py) }
         if (leftConn || rightConn) return null
 
         val hasLeft = (xMin until (bx0 - 1)).any { px -> (yt..yb).any { py -> isInk(px, py) } }
@@ -238,11 +247,11 @@ class TdkMatcher(ctx: Context) {
                 val hasLeft = under[0] == 1; val hasRight = under[1] == 1
                 val bx0 = under[2]; val bx1 = under[3]
                 val leftTxt = if (hasLeft) {
-                    val lc = crop.crop(Rect(0, 0, (bx0 - 1).coerceAtLeast(2), crop.height))
+                    val lc = crop.crop(Rect(0, 0, bx0.coerceAtLeast(2), crop.height))
                     joinLines(ocrLines(lc)).replace(Regex("\\s+"), "").uppercase(TR)
                 } else ""
                 val rightTxt = if (hasRight) {
-                    val rc = crop.crop(Rect((bx1 + 2).coerceAtMost(crop.width - 2), 0, crop.width, crop.height))
+                    val rc = crop.crop(Rect((bx1 + 1).coerceAtMost(crop.width - 2), 0, crop.width, crop.height))
                     joinLines(ocrLines(rc)).replace(Regex("\\s+"), "").uppercase(TR)
                 } else ""
                 if (leftTxt.isNotEmpty() || rightTxt.isNotEmpty()) {
