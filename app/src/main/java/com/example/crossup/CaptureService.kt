@@ -774,8 +774,8 @@ class CaptureService : Service() {
         kb = null; kbLp = null; kbInfo = null
         refreshNotes()
         setOverlayVisible(true)
-        status.text = "Not modu kapandı. ${controller.notes.size} not (mavi), ${controller.solvedNotes.size} analiz çözümü (yeşil) görünür.\n" +
-            "Sıran gelince oyunu normal oyna; Analiz'e basınca notların tahmin olarak dikkate alınır."
+        status.text = if (controller.notes.size > 0) "Notlar kaydedildi (${controller.notes.size} harf)."
+            else "Not modu kapandı."
         GameLog.i("Notes", "not modu kapandı: not=${controller.notes.size}")
     }
 
@@ -886,21 +886,19 @@ class CaptureService : Service() {
         markers.solved = controller.solvedNotes.snapshot()
         markers.invalidate()
         val arrow = if (noteDir == Dir.ACROSS) "→" else "↓"
-        val info = StringBuilder()
-        val sel = noteSel
-        if (sel != null) info.append("Seçili: satır ${sel.r + 1}, sütun ${sel.c + 1}  $arrow")
-        else info.append("Bir hücreye dokun")
-        if (slot != null && b != null) {
+        kbInfo?.text = if (slot != null && b != null) {
             val pat = slot.cells.joinToString(" ") { p ->
                 when (b.kinds[p.r][p.c]) {
                     CellKind.FILLED -> (controller.letterAt(p) ?: '•').toString()
                     else -> (controller.notes.get(p) ?: controller.solvedNotes.get(p) ?: '_').toString()
                 }
             }
-            info.append("   ·   ${slot.length} harf:  ").append(pat)
+            "$arrow  $pat  (${slot.length})"
+        } else if (noteSel != null) {
+            arrow
+        } else {
+            "Bir hücreye dokun"
         }
-        info.append("   ·   not: ${controller.notes.size}  çözüm: ${controller.solvedNotes.size}")
-        kbInfo?.text = info.toString()
     }
 
     private fun showKeyboard() {

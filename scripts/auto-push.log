@@ -163,3 +163,6 @@ error: failed to push some refs to 'https://github.com/perfectlypathetic/CrossUp
 To https://github.com/perfectlypathetic/CrossUp.git
    7b5dac0..c28a1ce  main -> main
 [2026-12-01 14:59:22] ✅ GitHub'a yüklendi (3 commit): Auto: Update scripts/auto-push.log
+To https://github.com/perfectlypathetic/CrossUp.git
+   c28a1ce..b0a9818  main -> main
+[2026-12-01 14:59:33] ✅ GitHub'a yüklendi (1 commit): Auto: Update scripts/auto-push.log

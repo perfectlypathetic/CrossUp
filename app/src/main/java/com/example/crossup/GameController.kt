@@ -107,7 +107,7 @@ class GameController(ctx: Context) {
          * TDK teşhisi. true = analiz notunda her ipucu için OCR'ın okuduğu yazı ve
          * sözlüğün neden çözdüğü / çözemediği görünür. Sorun çözülünce false yap.
          */
-        const val DEBUG_TDK = true
+        const val DEBUG_TDK = false
 
         /** Notla uyuşan adayların ağırlığı bununla çarpılır (kullanıcının tahmini = güçlü ipucu, kesin değil). */
         const val NOTE_BOOST = 3.0
@@ -742,14 +742,8 @@ class GameController(ctx: Context) {
                 append("⚠ $notInDict yuvada sözlükte olmayan kelimen silindi: ${notInDictNames.take(4).joinToString(" ")}")
             }
         }
-        val info = buildString {
-            append("Notların: ${snap.size} harf, $touched yuvada")
-            if (boosted > 0) append(" · $boosted yuvada tahminin sözlükle uyuştu (güçlendirildi)")
-            if (added > 0) append(" · $added yuvada kendi kelimen aday eklendi")
-            if (cleared > 0) append(" · $cleared yuvada çelişen tahmin elendi")
-            if (warn.isNotEmpty()) append("\n").append(warn)
-        }
-        return info to warn
+        GameLog.i("Notes", "not özeti: ${snap.size} harf, $touched yuva | güçlendirilen=$boosted eklenen=$added elenen=$cleared çelişen=$conflict sözlükDışı=$notInDict")
+        return warn to warn
     }
 
     // ---------- ONAY SİSTEMİ ----------
@@ -1075,14 +1069,6 @@ class GameController(ctx: Context) {
                 append("Rafta $rackUnread karo okunamadı, kalan ${reading.rack.size} harfle planlandı.")
             }
             if (turns.endgame && !turns.nextIsMine && !turns.finished) append(" (rakibin hamlesini bekle)")
-            if (tdkHits > 0) {
-                if (isNotEmpty()) append("\n")
-                append("TDK ile çözülen: $tdkHits ipucu")
-            }
-            if (unsolved.isNotEmpty()) {
-                if (isNotEmpty()) append("\n")
-                append("${unsolved.size} ipucu çözülemedi.")
-            }
             if (DEBUG_TDK) {
                 if (isNotEmpty()) append("\n")
                 append("[TDK teşhis] sözlük: ")
