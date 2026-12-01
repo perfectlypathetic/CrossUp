@@ -200,9 +200,17 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
 
             val rightOpen = c + 1 < cfg.cols && kinds[r][c + 1] != CellKind.CLUE && CellPos(r, c + 1) !in orangeCells
             val downOpen = r + 1 < rows && kinds[r + 1][c] != CellKind.CLUE && CellPos(r + 1, c) !in orangeCells
-            val ratioRight = if (rightOpen) rightArrowRatio(src, rc) else null
-            val ratioDown = if (downOpen) downArrowPresent(src, rc) else false
-            GameLog.d(GP, "ipucu hücresi (${r + 1},${c + 1}): sağAçık=$rightOpen sağOkOranı=${if (ratioRight == null) "yok" else GameLog.f(ratioRight)} aşağıAçık=$downOpen aşağıOk=$ratioDown")
+            var ratioRight = if (rightOpen) rightArrowRatio(src, rc) else null
+            var ratioDown = if (downOpen) downArrowPresent(src, rc) else false
+            var orangeCoveredNote = ""
+            if (rightOpen && !downOpen && ratioRight == null && isRightEdgeOrangeCovered(src, rc)) {
+                ratioRight = 0.5
+                orangeCoveredNote = " (sağ ok turuncu çerçeveyle örtülü → eklendi)"
+            } else if (downOpen && !rightOpen && !ratioDown && isBottomEdgeOrangeCovered(src, rc)) {
+                ratioDown = true
+                orangeCoveredNote = " (aşağı ok turuncu çerçeveyle örtülü → eklendi)"
+            }
+            GameLog.d(GP, "ipucu hücresi (${r + 1},${c + 1}): sağAçık=$rightOpen sağOkOranı=${if (ratioRight == null) "yok" else GameLog.f(ratioRight)} aşağıAçık=$downOpen aşağıOk=$ratioDown$orangeCoveredNote")
 
             // İki ipucu üst üste mi? Sağ okun yüksekliğinden anlaşılır.
             val (acrossRect, downRect) = when {
@@ -356,6 +364,37 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             if (dark) count++
         }
         return count >= arrowMinPx(w)
+    }
+
+    /** Rakip son hamle vurgusu (turuncu çerçeve) sağ ok şeridini örtüyor mu? */
+    private fun isRightEdgeOrangeCovered(src: PixelSource, rc: Rect): Boolean {
+        val h = rc.y1 - rc.y0
+        val m = edgeMargin(h)
+        val a0 = arrowStart(h); val a1 = arrowEnd(h)
+        var orangeRows = 0; var total = 0
+        for (y in rc.y0 + m until rc.y1 - m) {
+            total++
+            for (x in rc.x1 + a0..rc.x1 + a1) if (isOrangeHighlight(src.rgb(x, y))) { orangeRows++; break }
+        }
+        return total > 0 && orangeRows * 2 >= total
+    }
+
+    /** Rakip son hamle vurgusu (turuncu çerçeve) alt ok şeridini örtüyor mu? */
+    private fun isBottomEdgeOrangeCovered(src: PixelSource, rc: Rect): Boolean {
+        val w = rc.x1 - rc.x0
+        val m = edgeMargin(w)
+        val a0 = arrowStart(w); val a1 = arrowEnd(w)
+        var orangeCols = 0; var total = 0
+        for (x in rc.x0 + m until rc.x1 - m) {
+            total++
+            for (y in rc.y1 + a0..rc.y1 + a1) if (isOrangeHighlight(src.rgb(x, y))) { orangeCols++; break }
+        }
+        return total > 0 && orangeCols * 2 >= total
+    }
+
+    private fun isOrangeHighlight(p: Int): Boolean {
+        val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
+        return r >= 185 && g in 105..215 && r - b >= 50
     }
 
     /** Sağ kenarın dışında koyu piksel içeren satır sayısı. */

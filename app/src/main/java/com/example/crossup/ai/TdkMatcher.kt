@@ -196,7 +196,8 @@ class TdkMatcher(ctx: Context) {
         val lh = yb - yt + 1
         if (lh < 8) return null
 
-        val botCut = yb - maxOf(1, (lh * 0.18).toInt())
+        // Ş/Ç çengeli yb'yi alt çizginin altına çekebilir; alt %30 bandı alt çizgiyi güvenle kapsar.
+        val botCut = yb - maxOf(2, (lh * 0.30).toInt())
         val topCut = botCut
         val cols = xMax - xMin
         var bestS = -1; var bestE = -1; var curS = -1
@@ -240,7 +241,8 @@ class TdkMatcher(ctx: Context) {
 
     /**
      * Alt çizgisi temizlenmiş kırpmada ML Kit sembollerini x konumuna göre sol/sağ olarak ayırır.
-     * Tek harfli dar kırpmalarda ML Kit'in harfi çiftlemesini ("U" -> "UU") önler.
+     * Tek harfli dar kırpmalarda ML Kit'in harfi çiftlemesini ("U" -> "UU") ve üst üste binen blok
+     * tekrarlarını ("İZ" -> "İİZZ") önler.
      */
     private suspend fun ocrSplitAtX(cleaned: Bitmap, splitXCrop: Float): Pair<String, String> {
         val scale = (TARGET_H / cleaned.height.toFloat()).coerceIn(1f, 4f)
@@ -249,34 +251,74 @@ class TdkMatcher(ctx: Context) {
         return suspendCancellableCoroutine { cont ->
             recognizer.process(InputImage.fromBitmap(big, 0))
                 .addOnSuccessListener { t ->
-                    val leftSyms = ArrayList<Pair<Int, String>>()
-                    val rightSyms = ArrayList<Pair<Int, String>>()
+                    val leftSyms = ArrayList<Triple<Int, Int, String>>()
+                    val rightSyms = ArrayList<Triple<Int, Int, String>>()
                     for (b in t.textBlocks) for (l in b.lines) for (el in l.elements) {
                         val syms = el.symbols
                         if (syms.isNotEmpty()) {
                             for (s in syms) {
                                 val bb = s.boundingBox ?: continue
                                 val cx = (bb.left + bb.right) * 0.5f
-                                if (cx < splitBig) leftSyms.add(bb.left to s.text)
-                                else rightSyms.add(bb.left to s.text)
+                                val sym = Triple(bb.left, bb.right, s.text)
+                                if (cx < splitBig) leftSyms.add(sym) else rightSyms.add(sym)
                             }
                         } else {
                             val bb = el.boundingBox ?: continue
                             val cx = (bb.left + bb.right) * 0.5f
-                            if (cx < splitBig) leftSyms.add(bb.left to el.text)
-                            else rightSyms.add(bb.left to el.text)
+                            val sym = Triple(bb.left, bb.right, el.text)
+                            if (cx < splitBig) leftSyms.add(sym) else rightSyms.add(sym)
                         }
                     }
-                    val l = leftSyms.sortedBy { it.first }.joinToString("") { it.second }
-                        .replace(Regex("\\s+"), "").uppercase(TR)
-                    val r = rightSyms.sortedBy { it.first }.joinToString("") { it.second }
-                        .replace(Regex("\\s+"), "").uppercase(TR)
+                    fun mergeDedup(list: List<Triple<Int, Int, String>>): String {
+                        val kept = ArrayList<Triple<Int, Int, String>>()
+                        for (s in list.sortedWith(compareBy({ it.first }, { it.second }))) {
+                            val prev = kept.lastOrNull()
+                            if (prev != null) {
+                                val ov = minOf(prev.second, s.second) - maxOf(prev.first, s.first)
+                                val minW = minOf(prev.second - prev.first, s.second - s.first).coerceAtLeast(1)
+                                if (ov * 10 >= minW * 4) continue
+                            }
+                            kept.add(s)
+                        }
+                        return kept.joinToString("") { it.third }.replace(Regex("\\s+"), "").uppercase(TR)
+                    }
+                    val l = mergeDedup(leftSyms)
+                    val r = mergeDedup(rightSyms)
                     if (cont.isActive) cont.resume(l to r)
                 }
                 .addOnFailureListener {
                     if (cont.isActive) cont.resume("" to "")
                 }
         }
+    }
+
+    /** Verilen yatay aralıktaki bağımsız mürekkep sütun kümelerinin sayısını döner (harf sayısı tahmini). */
+    private fun countInkClusters(crop: Bitmap, yMin: Int, yMax: Int, xStart: Int, xEnd: Int): Int {
+        val xs = xStart.coerceIn(0, crop.width)
+        val xe = xEnd.coerceIn(xs, crop.width)
+        var clusters = 0
+        var inInk = false
+        for (px in xs until xe) {
+            var has = false
+            for (py in yMin..yMax) {
+                val p = crop.getPixel(px, py)
+                if (maxOf((p shr 16) and 0xFF, (p shr 8) and 0xFF, p and 0xFF) < 120) {
+                    has = true; break
+                }
+            }
+            if (has && !inInk) { clusters++; inInk = true }
+            else if (!has) inInk = false
+        }
+        return clusters
+    }
+
+    /** ML Kit her harfi iki kez okuduğunda ("İİZZ" -> "İZ", "UU" -> "U") mürekkep kümesi sayısıyla doğrulanmışsa düzeltir. */
+    private fun collapseDoubledOcr(s: String, clusters: Int): String {
+        if (s.length < 2 || s.length % 2 != 0 || clusters != s.length / 2) return s
+        for (i in 0 until s.length step 2) if (s[i] != s[i + 1]) return s
+        val sb = StringBuilder(s.length / 2)
+        for (i in 0 until s.length step 2) sb.append(s[i])
+        return sb.toString()
     }
 
     /**
@@ -341,21 +383,24 @@ class TdkMatcher(ctx: Context) {
                 val (sLeft, sRight) = ocrSplitAtX(cleaned, (bx0 + bx1) * 0.5f)
                 val y0Tight = (yt - 4).coerceAtLeast(0)
                 val y1Tight = (yb + 5).coerceAtMost(crop.height)
-                val leftTxt = if (!hasLeft) "" else sLeft.ifEmpty {
+                val leftRaw = if (!hasLeft) "" else sLeft.ifEmpty {
                     val lc = crop.crop(Rect(0, y0Tight, bx0.coerceAtLeast(2), y1Tight))
                     joinLines(ocrLines(lc)).replace(Regex("\\s+"), "").uppercase(TR)
                         .ifEmpty { detectSingleI(crop, yt, yb, 2, bx0) ?: "" }
                 }
-                val rightTxt = if (!hasRight) "" else sRight.ifEmpty {
+                val rightRaw = if (!hasRight) "" else sRight.ifEmpty {
                     val rx = (bx1 + 1).coerceAtMost(crop.width - 2)
                     val rc = crop.crop(Rect(rx, y0Tight, crop.width, y1Tight))
                     joinLines(ocrLines(rc)).replace(Regex("\\s+"), "").uppercase(TR)
                         .ifEmpty { detectSingleI(crop, yt, yb, rx, crop.width - 2) ?: "" }
                 }
+                val leftTxt = if (leftRaw.isEmpty()) "" else collapseDoubledOcr(leftRaw, countInkClusters(crop, yt, yb, 3, bx0))
+                val rightTxt = if (rightRaw.isEmpty()) "" else collapseDoubledOcr(rightRaw, countInkClusters(crop, yt, yb, bx1 + 1, crop.width - 3))
                 if (leftTxt.isNotEmpty() || rightTxt.isNotEmpty()) {
                     val res = "${leftTxt}_${rightTxt}"
                     lastJoins = ""
-                    GameLog.d(TAG, "OCR ${crop.width}x${crop.height} (altçizgi x=$bx0..$bx1): \"$res\"")
+                    val fixNote = if (leftTxt != leftRaw || rightTxt != rightRaw) " (çiftleme düzeltildi: ${leftRaw}_${rightRaw})" else ""
+                    GameLog.d(TAG, "OCR ${crop.width}x${crop.height} (altçizgi x=$bx0..$bx1): \"$res\"$fixNote")
                     return res
                 }
             }
@@ -716,6 +761,11 @@ class TdkMatcher(ctx: Context) {
 
         if (clueText.contains('_')) {
             return blankFill(clueText, length, pattern)
+        }
+        // Alt çizgi ML Kit tarafından başta/sonda '-' olarak okunmuşsa ("-ŞARI" gibi) boşluk doldurmayı dene.
+        val trimmedClue = clueText.trim()
+        if (!trimmedClue.contains(' ') && (trimmedClue.startsWith('-') || trimmedClue.endsWith('-'))) {
+            blankFill(trimmedClue.replace('-', '_'), length, pattern)?.let { return it }
         }
 
         if (clueText.count { it.isLetter() } < MIN_LETTERS) {
