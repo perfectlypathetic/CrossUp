@@ -1,0 +1,1822 @@
+==================== CROSSUP LOG ====================
+Dosya       : crossup_log.txt (tek dosya, her açılışta sona eklenir)
+Açılış      : 20261201_194010
+Sürüm       : v221 (repo=perfectlypathetic/CrossUp)
+Cihaz       : samsung SM-X520 | Android 16 (API 36)
+Ekran       : 1440x2278 dpi=280 yoğunluk=1.75
+Dil/Saat    : en_GB | Europe/Istanbul
+Bellek      : bellek 22MB/256MB
+Uygulama içi: /data/user/0/com.example.crossup/files/logs/crossup_log.txt
+İndirilenler: İndirilenler/CrossUp/crossup_log.txt
+Saat biçimi : AA-GG SS:DD:ss.mmm SEVİYE [iş parçacığı] ETİKET: mesaj  (D=ayrıntı I=bilgi W=uyarı E=hata)
+Not         : Tahta çizimlerinde satır/sütun 1'den başlar, ekranda gösterilen (satır,sütun) ile aynıdır.
+=====================================================
+12-01 19:40:10.509 I [GameLogWriter] GameLog: loglar silindi, yeni log dosyası açıldı
+12-01 19:40:11.274 I [main] Review: onay ekranı yüklendi: bulmaca=1796143183299 öğe=16 (kelime=0, çözülmemiş=16)
+12-01 19:40:12.779 I [Thread-40] CloudSync: eşitleme başladı: content://com.android.providers.downloads.documents/document/661 | yerel: 911 kelime, 31 harf şablonu
+12-01 19:40:13.192 I [Thread-40] ClueDb: buluttan birleştirme: +0 kelime (toplam 911, atlanan eski kayıt=0)
+12-01 19:40:13.193 I [Thread-40] LetterDb: buluttan birleştirme: +0 şablon (toplam 31)
+12-01 19:40:13.193 I [Thread-40] CloudSync: buluttan okundu: 191532 karakter, yeni kayıt=0
+12-01 19:40:13.206 I [Thread-40] CloudSync: buluta yazıldı: 192819 bayt
+12-01 19:40:13.207 I [Thread-40] CloudSync: sonuç: Bulut eşitlendi (buluttan 0 yeni kayıt)
+12-01 19:40:13.725 I [main] Main: BUTON: Başlat (üstteGösterme izni=true)
+12-01 19:40:14.509 I [main] Main: onActivityResult istek=100 sonuç=TAMAM veri=true
+12-01 19:40:14.510 I [main] Main: ekran yakalama izni verildi → başlangıç renk kontrolü ile servis başlatılıyor
+12-01 19:40:14.513 I [Thread-42] CloudSync: eşitleme başladı: content://com.android.providers.downloads.documents/document/661 | yerel: 911 kelime, 31 harf şablonu
+12-01 19:40:14.533 I [main] ====: ========== SERVİS BAŞLADI ==========
+12-01 19:40:14.533 I [main] Service: onStartCommand: kod=-1 veri=true cal=10 DEBUG_TDK=false
+12-01 19:40:14.561 I [main] Service: yakalama kuruldu: 1440x2304 dpi=280
+12-01 19:40:14.830 D [main] Filter: başlangıç renk kontrolü deneme #1: beyaz=(208,208,208) [sapma=47 ton=0] mavi=(27,122,198) [sapma=45]
+12-01 19:40:14.979 I [Thread-42] ClueDb: buluttan birleştirme: +0 kelime (toplam 911, atlanan eski kayıt=0)
+12-01 19:40:14.979 I [Thread-42] LetterDb: buluttan birleştirme: +0 şablon (toplam 31)
+12-01 19:40:14.979 I [Thread-42] CloudSync: buluttan okundu: 191532 karakter, yeni kayıt=0
+12-01 19:40:14.993 I [Thread-42] CloudSync: buluta yazıldı: 192819 bayt
+12-01 19:40:14.993 I [Thread-42] CloudSync: sonuç: Bulut eşitlendi (buluttan 0 yeni kayıt)
+12-01 19:40:14.996 I [main] Filter: başlangıç renk kontrolü TEMİZ (deneme #2): beyaz=(255,255,255) mavi=(33,150,243)
+12-01 19:40:14.997 I [main] Game: GameController oluşturuldu: DEBUG_TDK=false | kayıtlı kelime=911 | harf şablonu=31 | TDK yüklü=true
+12-01 19:40:14.997 I [main] Service: GameController hazır
+12-01 19:40:15.007 D [main] Panel: panel metni: 
+12-01 19:40:15.007 D [main] Panel: panel metni: Hazır. 'Analiz'e bas.
+        📋 Onay bekleyen 1 bulmaca var ('Bekleyen' tuşuna bas).
+12-01 19:40:15.017 I [main] Overlay: panel eklendi: x=57 y=1252 genişlik=1324
+12-01 19:40:15.017 I [main] Service: yakalama + overlay kuruldu | bellek 36MB/256MB
+12-01 19:40:19.449 I [main] UI: BUTON: 'Analiz' | Skor: ben 0 – rakip 0 | normal faz
+12-01 19:40:19.449 D [main] Panel: panel metni: Ekran yakalanıyor…
+12-01 19:40:19.452 I [main] ====: ========== ANALİZ (Analiz tuşu) ==========
+12-01 19:40:20.216 I [main] Capture: ekran yakalandı (analiz): 1440x2304 | son kare 116ms önce geldi | toplam kare=229 (bekleme sırasında yeni=10) | süre=764ms | bellek 36MB/256MB
+12-01 19:40:20.311 I [GameLogWriter] Shot: ekran görüntüsü kaydedildi: İndirilenler/CrossUp/crossup_shot_20261201_194010_3_analiz.jpg (1440x2304)
+12-01 19:40:20.227 D [main] Capture: ekran görüntüsü dosyası: crossup_shot_20261201_194010_3_analiz.jpg
+12-01 19:40:20.227 I [DefaultDispatcher-worker-2] ====: ========== ANALİZ #1 (GameController) ==========
+12-01 19:40:20.228 I [DefaultDispatcher-worker-2] Game: analiz başlıyor | Skor: ben 0 – rakip 0 | tur: normal faz | rakipSonOynadığı=-1 rakipDeğiştirdi(uygulanan)=0 bekleyen=0 | önbellek: harf=0 aday=0 ocr=0 | bellek 36MB/256MB
+12-01 19:40:20.228 D [DefaultDispatcher-worker-2] Tint: renk filtresi yok (sol kenar rengi 255,255,255)
+12-01 19:40:20.228 D [DefaultDispatcher-worker-2] GridParser: parse başladı: ekran 1440x2304
+12-01 19:40:20.260 D [main] Panel: panel metni: Izgara aranıyor…
+12-01 19:40:20.441 I [DefaultDispatcher-worker-2] GridParser: ızgara sınırları: üst=429 sol=232 sağ=1207 (beklenen sağ=1208, yeşilden bulunan sağ=1207) alt=1685 hücre=139.29px satır=9 sütun=7
+12-01 19:40:20.461 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,1): sağAçık=false sağOkOranı=yok aşağıAçık=false aşağıOk=false
+12-01 19:40:20.462 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,2): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:40:20.462 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,3): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:40:20.462 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,4): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:40:20.463 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,5): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:40:20.463 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,6): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:40:20.463 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:40:20.463 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (2,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-01 19:40:20.463 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (3,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-01 19:40:20.464 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (4,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-01 19:40:20.464 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (4,6): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true
+12-01 19:40:20.464 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (5,1): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-01 19:40:20.465 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (5,4): sağAçık=true sağOkOranı=0.26 aşağıAçık=true aşağıOk=true
+12-01 19:40:20.465 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (6,1): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-01 19:40:20.465 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (6,3): sağAçık=true sağOkOranı=0.26 aşağıAçık=true aşağıOk=true
+12-01 19:40:20.466 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (6,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:40:20.466 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (7,1): sağAçık=true sağOkOranı=0.52 aşağıAçık=false aşağıOk=false
+12-01 19:40:20.466 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (8,1): sağAçık=true sağOkOranı=0.53 aşağıAçık=false aşağıOk=false
+12-01 19:40:20.466 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (9,1): sağAçık=true sağOkOranı=0.53 aşağıAçık=false aşağıOk=false
+12-01 19:40:20.467 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (9,4): sağAçık=true sağOkOranı=0.53 aşağıAçık=false aşağıOk=false
+12-01 19:40:20.467 I [DefaultDispatcher-worker-2] GridParser: Izgara okundu: 9 satır x 7 sütun, 22 yuva (ipucu=20 boş=43 dolu=0 turuncuAtlanan=0)
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] .  .  .  .  .  . 
+        r3  [#] .  .  .  .  .  . 
+        r4  [#] .  .  .  . [#] . 
+        r5  [#] .  . [#] .  .  . 
+        r6  [#] . [#] .  .  . [#]
+        r7  [#] .  .  .  .  .  . 
+        r8  [#] .  .  .  .  .  . 
+        r9  [#] .  . [#] .  .  . 
+        yuva ipucu(1,2) ↓ uzunluk=8 hücreler=(2,2)..(9,2) ipucuKutusu=[374,432-508,565]
+        yuva ipucu(1,3) ↓ uzunluk=4 hücreler=(2,3)..(5,3) ipucuKutusu=[514,432-647,565]
+        yuva ipucu(1,4) ↓ uzunluk=3 hücreler=(2,4)..(4,4) ipucuKutusu=[653,432-786,565]
+        yuva ipucu(1,5) ↓ uzunluk=8 hücreler=(2,5)..(9,5) ipucuKutusu=[792,432-925,565]
+        yuva ipucu(1,6) ↓ uzunluk=2 hücreler=(2,6)..(3,6) ipucuKutusu=[931,432-1065,565]
+        yuva ipucu(1,7) ↓ uzunluk=4 hücreler=(2,7)..(5,7) ipucuKutusu=[1071,432-1204,565]
+        yuva ipucu(2,1) → uzunluk=6 hücreler=(2,2)..(2,7) ipucuKutusu=[235,571-368,705]
+        yuva ipucu(3,1) → uzunluk=6 hücreler=(3,2)..(3,7) ipucuKutusu=[235,711-368,844]
+        yuva ipucu(4,1) → uzunluk=4 hücreler=(4,2)..(4,5) ipucuKutusu=[235,850-368,983]
+        yuva ipucu(4,6) → uzunluk=1 hücreler=(4,7)..(4,7) ipucuKutusu=[931,850-1065,915]
+        yuva ipucu(4,6) ↓ uzunluk=5 hücreler=(5,6)..(9,6) ipucuKutusu=[931,917-1065,983]
+        yuva ipucu(5,1) → uzunluk=2 hücreler=(5,2)..(5,3) ipucuKutusu=[235,989-368,1122]
+        yuva ipucu(5,4) → uzunluk=3 hücreler=(5,5)..(5,7) ipucuKutusu=[653,989-786,1054]
+        yuva ipucu(5,4) ↓ uzunluk=3 hücreler=(6,4)..(8,4) ipucuKutusu=[653,1056-786,1122]
+        yuva ipucu(6,1) → uzunluk=1 hücreler=(6,2)..(6,2) ipucuKutusu=[235,1128-368,1262]
+        yuva ipucu(6,3) → uzunluk=3 hücreler=(6,4)..(6,6) ipucuKutusu=[514,1128-647,1194]
+        yuva ipucu(6,3) ↓ uzunluk=3 hücreler=(7,3)..(9,3) ipucuKutusu=[514,1196-647,1262]
+        yuva ipucu(6,7) ↓ uzunluk=3 hücreler=(7,7)..(9,7) ipucuKutusu=[1071,1128-1204,1262]
+        yuva ipucu(7,1) → uzunluk=6 hücreler=(7,2)..(7,7) ipucuKutusu=[235,1268-368,1401]
+        yuva ipucu(8,1) → uzunluk=6 hücreler=(8,2)..(8,7) ipucuKutusu=[235,1407-368,1540]
+        yuva ipucu(9,1) → uzunluk=2 hücreler=(9,2)..(9,3) ipucuKutusu=[235,1546-368,1680]
+        yuva ipucu(9,4) → uzunluk=3 hücreler=(9,5)..(9,7) ipucuKutusu=[653,1546-786,1680]
+12-01 19:40:20.467 I [DefaultDispatcher-worker-2] Game: ızgara 239ms'de okundu: 9x7, 22 yuva
+12-01 19:40:20.467 I [DefaultDispatcher-worker-2] Game: ızgara imzası değişti: yuva=22 önceki yuva=0 örtüşme=0.00 ipucu(aynı=0,farklı=0) → ilk okuma
+12-01 19:40:20.467 D [main] Panel: panel metni: Harfler okunuyor…
+12-01 19:40:20.477 D [DefaultDispatcher-worker-2] Clue: ipucu görüntüsü yakalandı: +22 (toplam=22/22)
+12-01 19:40:20.477 I [DefaultDispatcher-worker-2] LetterReader: okuma başladı: tahtadan okunacak hücre=0 rafOku=true gevşekTahta=true kullanıcıyaSorabilir=false 29harfTamam=true şablon=31 (A:1 B:1 C:1 D:1 E:1 F:1 G:1 H:1 I:1 J:1 K:1 L:1 M:1 N:1 O:1 P:1 R:1 S:1 T:1 U:1 V:1 Y:1 Z:1 Ç:1 Ö:1 Ü:1 Ğ:2 İ:2 Ş:1)
+12-01 19:40:20.490 I [DefaultDispatcher-worker-2] LetterReader: raf karoları: 6 adet [241,1721-381,1861] [404,1721-545,1861] [568,1721-708,1861] [732,1721-872,1861] [896,1721-1036,1861] [1060,1721-1200,1861] | ekran 1440x2304, tahta alt=1683, hücre=139; bant=1721..1860; bulunan karo=6
+12-01 19:40:20.492 I [DefaultDispatcher-worker-2] LetterReader: raf arama özeti: ekran 1440x2304, tahta alt=1683, hücre=139; bant=1721..1860; bulunan karo=6; harfi çıkarılamayan karo=0
+12-01 19:40:20.492 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme raf#1: M | en yakın: M=5 H=85 N=91 | en/boy=1.07
+12-01 19:40:20.492 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme raf#2: L | en yakın: L=0 E=54 U=86 | en/boy=0.66
+12-01 19:40:20.492 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme raf#3: E | en yakın: E=0 F=43 L=54 | en/boy=0.70
+12-01 19:40:20.492 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme raf#4: L | en yakın: L=0 E=55 U=86 | en/boy=0.64
+12-01 19:40:20.492 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme raf#5: A | en yakın: A=4 Ğ=125 K=130 | en/boy=0.96
+12-01 19:40:20.492 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme raf#6: E | en yakın: E=0 F=43 L=54 | en/boy=0.70
+12-01 19:40:20.492 I [DefaultDispatcher-worker-2] LetterReader: okuma özeti: raf=MLELAE [#1:M(M=5) #2:L(L=0) #3:E(E=0) #4:L(L=0) #5:A(A=4) #6:E(E=0)] rafOkunamayan=0 tahtaOkunamayan=0 gevşekOkunan=0 toplamÇözülemeyen=0 şablonSayısı=31
+12-01 19:40:20.492 I [DefaultDispatcher-worker-2] Game: harf kaynağı: önbellekten=0 yeniOkunan=0 [yok] | gevşek=yok
+12-01 19:40:20.492 I [DefaultDispatcher-worker-2] Game: tahta (okunan harflerle):
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] .  .  .  .  .  . 
+        r3  [#] .  .  .  .  .  . 
+        r4  [#] .  .  .  . [#] . 
+        r5  [#] .  . [#] .  .  . 
+        r6  [#] . [#] .  .  . [#]
+        r7  [#] .  .  .  .  .  . 
+        r8  [#] .  .  .  .  .  . 
+        r9  [#] .  . [#] .  .  . 
+12-01 19:40:20.492 I [DefaultDispatcher-worker-2] Game: raf: MLELAE (okunamayan raf karosu=0) | tahtada dolu=0 harfi bilinen=0 gevşek okunan=0
+12-01 19:40:20.746 D [DefaultDispatcher-worker-2] TdkMatcher: ekran skoru OCR: sol="Sen"→0 [solYedek="" sıfırGlif=true] sağ="kisg"→0 [sağYedek="" sıfırGlif=true]
+12-01 19:40:20.746 I [DefaultDispatcher-worker-2] Score: skor takibi: önceki doluluk=yok (ilk analiz) şimdi=0 raf=AEELLM önceki raf=yok önceki plan=yok | ekranSkor=0-0 (önceki=?-?)
+12-01 19:40:20.746 I [DefaultDispatcher-worker-2] Score: takip sonucu: turnChanged=false skor ben=0 rakip=0 rakipSonOynadığı=-1
+12-01 19:40:20.746 D [DefaultDispatcher-worker-2] Game: rakip değiştirme: uygulanan=0 bekleyen=0 turnChanged=false
+12-01 19:40:20.813 D [DefaultDispatcher-worker-2] TdkMatcher: OCR 134x133: 0 satır:  → "" birleştirmeler=[]
+12-01 19:40:20.828 D [DefaultDispatcher-worker-2] ClueDb: get 9fe64261@105 uzunluk=8: en yakın kayıt 84202ef6@92 oran=1.02 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:20.885 D [DefaultDispatcher-worker-2] TdkMatcher: OCR 133x133: 0 satır:  → "" birleştirmeler=[]
+12-01 19:40:20.893 D [DefaultDispatcher-worker-2] ClueDb: get e5bfe8f2@99 uzunluk=4: en yakın kayıt 8d3078d@102 oran=1.68 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:20.974 D [DefaultDispatcher-worker-2] TdkMatcher: OCR 133x133: 1 satır: "TANI SETİ"@152,56,dolgu=0.88 → "TANI SETİ" birleştirmeler=[]
+12-01 19:40:20.975 D [DefaultDispatcher-worker-2] ClueDb: get txt:tanı seti uzunluk=3: BULUNDU (metin) → KİT
+12-01 19:40:20.988 D [DefaultDispatcher-worker-2] ClueDb: get 6c977f5@520 uzunluk=3: en yakın kayıt 69f7ec9d@102 oran=1.72 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:21.105 D [DefaultDispatcher-worker-2] TdkMatcher: OCR 133x133: 2 satır: "DÜZ"@103,136,dolgu=0.40 | "işçiLİK"@193,84,dolgu=0.69 → "DÜZ İŞÇİLİK" birleştirmeler=[]
+12-01 19:40:21.106 D [DefaultDispatcher-worker-2] ClueDb: get txt:düz işçilik uzunluk=8: bulunamadı
+12-01 19:40:21.113 D [DefaultDispatcher-worker-2] ClueDb: get 623f1f85@138 uzunluk=8: en yakın kayıt 5c3ed8c4@146 oran=2.30 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:21.187 D [DefaultDispatcher-worker-2] TdkMatcher: OCR 134x133: 1 satır: "Z'NİN ADI"@156,45,dolgu=0.91 → "Z'NİN ADI" birleştirmeler=[]
+12-01 19:40:21.188 D [DefaultDispatcher-worker-2] ClueDb: get txt:z nin adı uzunluk=2: bulunamadı
+12-01 19:40:21.194 D [DefaultDispatcher-worker-2] ClueDb: get 77f1c70c@442 uzunluk=2: en yakın kayıt 9dbb0d6b@102 oran=1.56 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:21.259 D [DefaultDispatcher-worker-2] TdkMatcher: OCR 133x133: 1 satır: "ÇEVİK"@147,104,dolgu=0.61 → "ÇEVİK" birleştirmeler=[]
+12-01 19:40:21.260 D [DefaultDispatcher-worker-2] ClueDb: get txt:çevik uzunluk=4: bulunamadı
+12-01 19:40:21.274 D [DefaultDispatcher-worker-2] ClueDb: get ad783676@253 uzunluk=4: en yakın kayıt 2b8573f4@102 oran=1.72 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:21.363 D [DefaultDispatcher-worker-2] TdkMatcher: OCR 133x134: 3 satır: "UYANIK"@80,64,dolgu=0.75 | "OLMA"@168,92,dolgu=0.58 | "HALİ"@239,149,dolgu=0.42 → "UYANIK OLMA HALİ" birleştirmeler=[]
+12-01 19:40:21.363 D [DefaultDispatcher-worker-2] ClueDb: get txt:uyanık olma hali uzunluk=6: bulunamadı
+12-01 19:40:21.371 D [DefaultDispatcher-worker-2] ClueDb: get 94661dc7@115 uzunluk=6: en yakın kayıt 1564a463@97 oran=2.54 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:21.438 D [DefaultDispatcher-worker-2] TdkMatcher: OCR 133x133: 1 satır: "GİTME İŞİ"@150,32,dolgu=0.91 → "GİTME İŞİ" birleştirmeler=[]
+12-01 19:40:21.440 D [DefaultDispatcher-worker-2] ClueDb: get txt:gitme işi uzunluk=6: bulunamadı
+12-01 19:40:21.453 D [DefaultDispatcher-worker-2] ClueDb: get ccf83b9a@319 uzunluk=6: en yakın kayıt 9dbb0d6b@102 oran=1.60 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:21.498 D [DefaultDispatcher-worker-2] TdkMatcher: OCR 133x133: 0 satır:  → "" birleştirmeler=[]
+12-01 19:40:21.509 D [DefaultDispatcher-worker-2] ClueDb: get 34700d2e@99 uzunluk=4: en yakın kayıt 1217af1c@138 oran=1.20 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:21.596 D [DefaultDispatcher-worker-2] TdkMatcher: OCR 134x65: 2 satır: "EN İNCE"@21,100,dolgu=0.74 | "HARF"@172,164,dolgu=0.51 → "EN İNCE HARF" birleştirmeler=[]
+12-01 19:40:21.597 D [DefaultDispatcher-worker-2] ClueDb: get txt:en ince harf uzunluk=1: bulunamadı
+12-01 19:40:21.611 D [DefaultDispatcher-worker-2] ClueDb: get 7f316a6a@200 uzunluk=1: en yakın kayıt 399a8a09@105 oran=2.28 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:21.672 D [DefaultDispatcher-worker-2] TdkMatcher: OCR 134x66: 2 satır: "ASKIDA"@60,108,dolgu=0.71 | "DURAN"@184,120,dolgu=0.67 → "ASKIDA DURAN" birleştirmeler=[]
+12-01 19:40:21.674 D [DefaultDispatcher-worker-2] ClueDb: get txt:askıda duran uzunluk=5: bulunamadı
+12-01 19:40:21.689 D [DefaultDispatcher-worker-2] ClueDb: get baeb4ed6@192 uzunluk=5: en yakın kayıt 5c3ed8c4@146 oran=1.93 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:21.797 D [DefaultDispatcher-worker-2] TdkMatcher: OCR 133x133: 2 satır: "TAN_MA"@134,30,dolgu=0.92 | "K"@224,176,dolgu=0.13 → "TAN_MAK" birleştirmeler=[TAN_MA+K]
+12-01 19:40:21.798 D [DefaultDispatcher-worker-2] ClueDb: get txt:tan_mak uzunluk=2: bulunamadı
+12-01 19:40:21.811 D [DefaultDispatcher-worker-2] ClueDb: get 1f4d1c4e@168 uzunluk=2: en yakın kayıt f3441c38@74 oran=3.23 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:21.906 D [DefaultDispatcher-worker-2] TdkMatcher: OCR 133x65: 2 satır: "ZAMK"@52,140,dolgu=0.57 | "MADDEsİ"@155,58,dolgu=0.88 → "ZAMK MADDESİ" birleştirmeler=[]
+12-01 19:40:21.907 D [DefaultDispatcher-worker-2] ClueDb: get txt:zamk maddesi uzunluk=3: BULUNDU (metin) → LAK
+12-01 19:40:21.916 D [DefaultDispatcher-worker-2] ClueDb: get 549a80b4@234 uzunluk=3: en yakın kayıt 5c3ed8c4@146 oran=1.96 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:22.084 D [DefaultDispatcher-worker-2] TdkMatcher: ek alt satır OCR (y=42..60, mürekkep=145): 1 satır [N]
+12-01 19:40:22.084 D [DefaultDispatcher-worker-2] TdkMatcher: OCR 133x66: 2 satır: "KATIŞIKSI"@61,48,dolgu=0.90 | "N"@177,259,dolgu=0.12 → "KATIŞIKSI N" birleştirmeler=[]
+12-01 19:40:22.085 D [DefaultDispatcher-worker-2] ClueDb: get txt:katışıksı n uzunluk=3: bulunamadı
+12-01 19:40:22.097 D [DefaultDispatcher-worker-2] ClueDb: get bfe2002a@244 uzunluk=3: en yakın kayıt f3441c38@74 oran=2.90 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:22.170 D [DefaultDispatcher-worker-2] TdkMatcher: OCR 133x134: 2 satır: "METRO"@131,69,dolgu=0.71 | "iŞARETİ"@206,62,dolgu=0.75 → "METRO İŞARETİ" birleştirmeler=[]
+12-01 19:40:22.172 D [DefaultDispatcher-worker-2] ClueDb: get txt:metro işareti uzunluk=1: BULUNDU (metin) → M
+12-01 19:40:22.185 D [DefaultDispatcher-worker-2] ClueDb: get 8a22b721@169 uzunluk=1: en yakın kayıt 5c3ed8c4@146 oran=2.01 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:22.274 D [DefaultDispatcher-worker-2] TdkMatcher: OCR 133x66: 1 satır: "SEDA"@111,148,dolgu=0.52 → "SEDA" birleştirmeler=[]
+12-01 19:40:22.275 D [DefaultDispatcher-worker-2] ClueDb: get txt:seda uzunluk=3: bulunamadı
+12-01 19:40:22.289 D [DefaultDispatcher-worker-2] ClueDb: get e9561ce0@355 uzunluk=3: en yakın kayıt 2b8573f4@102 oran=1.76 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:22.351 D [DefaultDispatcher-worker-2] TdkMatcher: OCR 133x66: 1 satır: "YERME"@128,102,dolgu=0.70 → "YERME" birleştirmeler=[]
+12-01 19:40:22.352 D [DefaultDispatcher-worker-2] ClueDb: get txt:yerme uzunluk=3: bulunamadı
+12-01 19:40:22.369 D [DefaultDispatcher-worker-2] ClueDb: get 1ab08b9b@470 uzunluk=3: en yakın kayıt 2b8573f4@102 oran=1.34 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:22.456 D [DefaultDispatcher-worker-2] TdkMatcher: OCR 133x134: 0 satır:  → "" birleştirmeler=[]
+12-01 19:40:22.472 D [DefaultDispatcher-worker-2] ClueDb: get f2de2170@90 uzunluk=3: en yakın kayıt 6cb18abc@124 oran=2.23 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:22.570 D [DefaultDispatcher-worker-2] TdkMatcher: OCR 133x133: 2 satır: "EKSİLME"@122,44,dolgu=0.86 | "DURUMU"@221,39,dolgu=0.87 → "EKSİLME DURUMU" birleştirmeler=[]
+12-01 19:40:22.571 D [DefaultDispatcher-worker-2] ClueDb: get txt:eksilme durumu uzunluk=6: bulunamadı
+12-01 19:40:22.585 D [DefaultDispatcher-worker-2] ClueDb: get 42a2f3be@168 uzunluk=6: en yakın kayıt 5c3ed8c4@146 oran=2.00 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:22.637 D [DefaultDispatcher-worker-2] TdkMatcher: OCR 133x133: 0 satır:  → "" birleştirmeler=[]
+12-01 19:40:22.656 D [DefaultDispatcher-worker-2] ClueDb: get cf0bf6de@96 uzunluk=6: en yakın kayıt 3446b336@100 oran=1.47 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:22.745 D [DefaultDispatcher-worker-2] TdkMatcher: OCR 133x134 (altçizgi x=72..97): "İLH_"
+12-01 19:40:22.747 D [DefaultDispatcher-worker-2] ClueDb: get txt:ilh_ uzunluk=2: BULUNDU (metin) → AM
+12-01 19:40:22.765 D [DefaultDispatcher-worker-2] ClueDb: get 36e31067@231 uzunluk=2: en yakın kayıt 50545e99@88 oran=2.75 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:22.838 D [DefaultDispatcher-worker-2] TdkMatcher: OCR 133x134: 0 satır:  → "" birleştirmeler=[]
+12-01 19:40:22.849 D [DefaultDispatcher-worker-2] ClueDb: get d0ae3675@135 uzunluk=3: BULUNDU a53f1437@135 oran=0.39 [yeni] ikinci=1.43 → KIŞ
+12-01 19:40:22.928 I [DefaultDispatcher-worker-2] Pending: kayıt güncellendi: bulmaca=1796143222849 yuva=17 (kelime=0, çözülmemiş=17)
+12-01 19:40:22.928 I [DefaultDispatcher-worker-2] Pending: onay listesi: yeni kelime=0 çözülmemiş yuva=17 (kayıt sayısı=17)
+12-01 19:40:22.928 I [DefaultDispatcher-worker-2] Game: çözülecek yuva: 22/22 (tamamen dolu: 0)
+12-01 19:40:22.928 D [DefaultDispatcher-worker-2] ClueDb: get txt:en ince harf uzunluk=1: bulunamadı
+12-01 19:40:22.928 D [main] Panel: panel metni: Raf: MLELAE — 22 ipucu kontrol ediliyor
+12-01 19:40:22.934 D [DefaultDispatcher-worker-2] ClueDb: get 7f316a6a@200 uzunluk=1: en yakın kayıt 399a8a09@105 oran=2.28 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:22.934 D [DefaultDispatcher-worker-2] Clue: →(4,6)×1 desen=? ipucu=txt:en ince harf OCR="EN İNCE HARF": veritabanı(yok) → bulunamadı
+12-01 19:40:22.934 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[ince, harf] uzunluk=1 desen=? → 0 sonuç
+12-01 19:40:22.934 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=1 desen=? yazı="EN İNCE HARF" → ÇÖZÜLEMEDİ | neden: sözlükte eşleşme yok
+12-01 19:40:22.934 I [DefaultDispatcher-worker-2] Clue: →(4,6)×1 desen=? ipucu=7f316a6a@200 OCR="EN İNCE HARF" → TDK ÇÖZEMEDİ (sözlükte eşleşme yok)
+12-01 19:40:22.934 D [DefaultDispatcher-worker-2] ClueDb: get txt:metro işareti uzunluk=1: BULUNDU (metin) → M
+12-01 19:40:22.935 D [DefaultDispatcher-worker-2] Clue: →(6,1)×1 desen=? ipucu=txt:metro işareti OCR="METRO İŞARETİ": veritabanı(metin) → M
+12-01 19:40:22.935 D [DefaultDispatcher-worker-2] ClueDb: get txt:z nin adı uzunluk=2: bulunamadı
+12-01 19:40:22.940 D [DefaultDispatcher-worker-2] ClueDb: get 77f1c70c@442 uzunluk=2: en yakın kayıt 9dbb0d6b@102 oran=1.56 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:22.940 D [DefaultDispatcher-worker-2] Clue: ↓(1,6)×2 desen=?? ipucu=txt:z nin adı OCR="Z'NİN ADI": veritabanı(yok) → bulunamadı
+12-01 19:40:22.940 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=2 desen=?? yazı="Z'NİN ADI" → ZE(1.00) | neden: ÇÖZÜLDÜ (harf adı): ZE
+12-01 19:40:22.941 I [DefaultDispatcher-worker-2] Clue: ↓(1,6)×2 desen=?? ipucu=77f1c70c@442 OCR="Z'NİN ADI" → TDK çözdü: ZE
+12-01 19:40:22.941 D [DefaultDispatcher-worker-2] ClueDb: get txt:tan_mak uzunluk=2: bulunamadı
+12-01 19:40:22.945 D [DefaultDispatcher-worker-2] ClueDb: get 1f4d1c4e@168 uzunluk=2: en yakın kayıt f3441c38@74 oran=3.23 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:22.945 D [DefaultDispatcher-worker-2] Clue: →(5,1)×2 desen=?? ipucu=txt:tan_mak OCR="TAN_MAK": veritabanı(yok) → bulunamadı
+12-01 19:40:22.959 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=2 desen=?? yazı="TAN_MAK" → IL(1.00),IN(1.00),IŞ(1.00),IT(1.00),LA(1.00) | neden: ÇÖZÜLDÜ (boşluk): IL,IN,IŞ
+12-01 19:40:22.959 I [DefaultDispatcher-worker-2] Clue: →(5,1)×2 desen=?? ipucu=1f4d1c4e@168 OCR="TAN_MAK" → TDK çözdü: IL,IN,IŞ,IT,LA
+12-01 19:40:22.959 D [DefaultDispatcher-worker-2] ClueDb: get txt:ilh_ uzunluk=2: BULUNDU (metin) → AM
+12-01 19:40:22.959 D [DefaultDispatcher-worker-2] Clue: →(9,1)×2 desen=?? ipucu=txt:ilh_ OCR="İLH_": veritabanı(metin) → AM
+12-01 19:40:22.966 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=2 desen=?? yazı="İLH_" → AK(1.00),AM(1.00),AN(1.00) | neden: ÇÖZÜLDÜ (boşluk): AK,AM,AN
+12-01 19:40:22.967 D [DefaultDispatcher-worker-2] ClueDb: get txt:tanı seti uzunluk=3: BULUNDU (metin) → KİT
+12-01 19:40:22.967 D [DefaultDispatcher-worker-2] Clue: ↓(1,4)×3 desen=??? ipucu=txt:tanı seti OCR="TANI SETİ": veritabanı(metin) → KİT
+12-01 19:40:22.967 D [DefaultDispatcher-worker-2] ClueDb: get txt:zamk maddesi uzunluk=3: BULUNDU (metin) → LAK
+12-01 19:40:22.967 D [DefaultDispatcher-worker-2] Clue: →(5,4)×3 desen=??? ipucu=txt:zamk maddesi OCR="ZAMK MADDESİ": veritabanı(metin) → LAK
+12-01 19:40:22.967 D [DefaultDispatcher-worker-2] ClueDb: get txt:katışıksı n uzunluk=3: bulunamadı
+12-01 19:40:22.971 D [DefaultDispatcher-worker-2] ClueDb: get bfe2002a@244 uzunluk=3: en yakın kayıt f3441c38@74 oran=2.90 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:22.971 D [DefaultDispatcher-worker-2] Clue: ↓(5,4)×3 desen=??? ipucu=txt:katışıksı n OCR="KATIŞIKSI N": veritabanı(yok) → bulunamadı
+12-01 19:40:22.971 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[katis] uzunluk=3 desen=??? → 1 sonuç, ilk 5: SAF=7.96(1/1)
+12-01 19:40:22.971 D [DefaultDispatcher-worker-2] TdkMatcher: TDK çözüldü: "KATIŞIKSI N" -> SAF(7.96)
+12-01 19:40:22.971 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=3 desen=??? yazı="KATIŞIKSI N" → SAF(1.00) | neden: ÇÖZÜLDÜ: SAF
+12-01 19:40:22.971 I [DefaultDispatcher-worker-2] Clue: ↓(5,4)×3 desen=??? ipucu=bfe2002a@244 OCR="KATIŞIKSI N" → TDK çözdü: SAF
+12-01 19:40:22.971 D [DefaultDispatcher-worker-2] ClueDb: get txt:seda uzunluk=3: bulunamadı
+12-01 19:40:22.975 D [DefaultDispatcher-worker-2] ClueDb: get e9561ce0@355 uzunluk=3: en yakın kayıt 2b8573f4@102 oran=1.76 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:22.975 D [DefaultDispatcher-worker-2] Clue: →(6,3)×3 desen=??? ipucu=txt:seda OCR="SEDA": veritabanı(yok) → bulunamadı
+12-01 19:40:22.975 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[seda] uzunluk=3 desen=??? → 1 sonuç, ilk 5: SES=9.35(1/1)
+12-01 19:40:22.975 D [DefaultDispatcher-worker-2] TdkMatcher: TDK çözüldü: "SEDA" -> SES(9.35)
+12-01 19:40:22.975 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=3 desen=??? yazı="SEDA" → SES(1.00) | neden: ÇÖZÜLDÜ: SES
+12-01 19:40:22.975 I [DefaultDispatcher-worker-2] Clue: →(6,3)×3 desen=??? ipucu=e9561ce0@355 OCR="SEDA" → TDK çözdü: SES
+12-01 19:40:22.975 D [DefaultDispatcher-worker-2] ClueDb: get txt:yerme uzunluk=3: bulunamadı
+12-01 19:40:22.979 D [DefaultDispatcher-worker-2] ClueDb: get 1ab08b9b@470 uzunluk=3: en yakın kayıt 2b8573f4@102 oran=1.34 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:22.979 D [DefaultDispatcher-worker-2] Clue: ↓(6,3)×3 desen=??? ipucu=txt:yerme OCR="YERME": veritabanı(yok) → bulunamadı
+12-01 19:40:22.979 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[yerme] uzunluk=3 desen=??? → 2 sonuç, ilk 5: PEH=8.07(1/1), ZEM=8.07(1/1)
+12-01 19:40:22.979 D [DefaultDispatcher-worker-2] TdkMatcher: TDK çözüldü: "YERME" -> PEH(8.07), ZEM(8.07)
+12-01 19:40:22.979 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=3 desen=??? yazı="YERME" → PEH(1.00),ZEM(1.00) | neden: ÇÖZÜLDÜ: PEH,ZEM
+12-01 19:40:22.979 I [DefaultDispatcher-worker-2] Clue: ↓(6,3)×3 desen=??? ipucu=1ab08b9b@470 OCR="YERME" → TDK çözdü: PEH,ZEM
+12-01 19:40:22.983 D [DefaultDispatcher-worker-2] ClueDb: get f2de2170@90 uzunluk=3: en yakın kayıt 6cb18abc@124 oran=2.23 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:22.983 D [DefaultDispatcher-worker-2] Clue: ↓(6,7)×3 desen=??? ipucu=f2de2170@90 OCR="": veritabanı(yok) → bulunamadı
+12-01 19:40:22.983 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=3 desen=??? yazı="" → ÇÖZÜLEMEDİ | neden: yazı okunamadı (resimli?)
+12-01 19:40:22.983 I [DefaultDispatcher-worker-2] Clue: ↓(6,7)×3 desen=??? ipucu=f2de2170@90 OCR="" → TDK ÇÖZEMEDİ (yazı okunamadı (resimli?))
+12-01 19:40:22.987 D [DefaultDispatcher-worker-2] ClueDb: get d0ae3675@135 uzunluk=3: BULUNDU a53f1437@135 oran=0.39 [yeni] ikinci=1.43 → KIŞ
+12-01 19:40:22.987 D [DefaultDispatcher-worker-2] Clue: →(9,4)×3 desen=??? ipucu=d0ae3675@135 OCR="": veritabanı(görsel) → KIŞ
+12-01 19:40:22.990 D [DefaultDispatcher-worker-2] ClueDb: get e5bfe8f2@99 uzunluk=4: en yakın kayıt 8d3078d@102 oran=1.68 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:22.990 D [DefaultDispatcher-worker-2] Clue: ↓(1,3)×4 desen=???? ipucu=e5bfe8f2@99 OCR="": veritabanı(yok) → bulunamadı
+12-01 19:40:22.990 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=4 desen=???? yazı="" → ÇÖZÜLEMEDİ | neden: yazı okunamadı (resimli?)
+12-01 19:40:22.990 I [DefaultDispatcher-worker-2] Clue: ↓(1,3)×4 desen=???? ipucu=e5bfe8f2@99 OCR="" → TDK ÇÖZEMEDİ (yazı okunamadı (resimli?))
+12-01 19:40:22.990 D [DefaultDispatcher-worker-2] ClueDb: get txt:çevik uzunluk=4: bulunamadı
+12-01 19:40:22.994 D [DefaultDispatcher-worker-2] ClueDb: get ad783676@253 uzunluk=4: en yakın kayıt 2b8573f4@102 oran=1.72 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:22.994 D [DefaultDispatcher-worker-2] Clue: ↓(1,7)×4 desen=???? ipucu=txt:çevik OCR="ÇEVİK": veritabanı(yok) → bulunamadı
+12-01 19:40:22.995 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[cevik] uzunluk=4 desen=???? → 6 sonuç, ilk 5: ACAR=6.99(1/1), ATAK=6.99(1/1), ATİK=6.99(1/1), KEDİ=6.99(1/1), PARS=6.99(1/1)
+12-01 19:40:22.995 D [DefaultDispatcher-worker-2] TdkMatcher: TDK çözüldü: "ÇEVİK" -> ACAR(6.99), ATAK(6.99), ATİK(6.99), KEDİ(6.99), PARS(6.99), TAZI(6.99)
+12-01 19:40:22.995 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=4 desen=???? yazı="ÇEVİK" → ACAR(1.00),ATAK(1.00),ATİK(1.00),KEDİ(1.00),PARS(1.00),TAZI(1.00) | neden: ÇÖZÜLDÜ: ACAR,ATAK,ATİK
+12-01 19:40:22.995 I [DefaultDispatcher-worker-2] Clue: ↓(1,7)×4 desen=???? ipucu=ad783676@253 OCR="ÇEVİK" → TDK çözdü: ACAR,ATAK,ATİK,KEDİ,PARS
+12-01 19:40:22.999 D [DefaultDispatcher-worker-2] ClueDb: get 34700d2e@99 uzunluk=4: en yakın kayıt 1217af1c@138 oran=1.20 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:22.999 D [DefaultDispatcher-worker-2] Clue: →(4,1)×4 desen=???? ipucu=34700d2e@99 OCR="": veritabanı(yok) → bulunamadı
+12-01 19:40:22.999 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=4 desen=???? yazı="" → ÇÖZÜLEMEDİ | neden: yazı okunamadı (resimli?)
+12-01 19:40:22.999 I [DefaultDispatcher-worker-2] Clue: →(4,1)×4 desen=???? ipucu=34700d2e@99 OCR="" → TDK ÇÖZEMEDİ (yazı okunamadı (resimli?))
+12-01 19:40:22.999 D [DefaultDispatcher-worker-2] ClueDb: get txt:askıda duran uzunluk=5: bulunamadı
+12-01 19:40:23.002 D [DefaultDispatcher-worker-2] ClueDb: get baeb4ed6@192 uzunluk=5: en yakın kayıt 5c3ed8c4@146 oran=1.93 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:23.002 D [DefaultDispatcher-worker-2] Clue: ↓(4,6)×5 desen=????? ipucu=txt:askıda duran OCR="ASKIDA DURAN": veritabanı(yok) → bulunamadı
+12-01 19:40:23.004 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[askid, duran] uzunluk=5 desen=????? → 12 sonuç, ilk 5: ASILI=6.61(1/2), AYLAK=6.61(1/2), AYRIK=6.61(1/2), BAĞLI=6.61(1/2), KARIŞ=6.61(1/2)
+12-01 19:40:23.004 D [DefaultDispatcher-worker-2] TdkMatcher: TDK çözüldü: "ASKIDA DURAN" -> ASILI(6.61), AYLAK(6.61), AYRIK(6.61), BAĞLI(6.61), KARIŞ(6.61), KAŞAR(6.61), LAVUK(6.61), PIHTI(6.61), SAHİL(6.61), SALTA(6.61)
+12-01 19:40:23.004 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=5 desen=????? yazı="ASKIDA DURAN" → ASILI(1.00),AYLAK(1.00),AYRIK(1.00),BAĞLI(1.00),KARIŞ(1.00),KAŞAR(1.00),LAVUK(1.00),PIHTI(1.00),SAHİL(1.00),SALTA(1.00) | neden: ÇÖZÜLDÜ: ASILI,AYLAK,AYRIK
+12-01 19:40:23.004 I [DefaultDispatcher-worker-2] Clue: ↓(4,6)×5 desen=????? ipucu=baeb4ed6@192 OCR="ASKIDA DURAN" → TDK çözdü: ASILI,AYLAK,AYRIK,BAĞLI,KARIŞ
+12-01 19:40:23.005 D [DefaultDispatcher-worker-2] ClueDb: get txt:uyanık olma hali uzunluk=6: bulunamadı
+12-01 19:40:23.008 D [DefaultDispatcher-worker-2] ClueDb: get 94661dc7@115 uzunluk=6: en yakın kayıt 1564a463@97 oran=2.54 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:23.008 D [DefaultDispatcher-worker-2] Clue: →(2,1)×6 desen=?????? ipucu=txt:uyanık olma hali OCR="UYANIK OLMA HALİ": veritabanı(yok) → bulunamadı
+12-01 19:40:23.010 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[uyani, hali] uzunluk=6 desen=?????? → 19 sonuç, ilk 5: AĞARTI=6.97(1/2), CİNLİK=6.97(1/2), GEÇMİŞ=6.97(1/2), KİTARA=6.97(1/2), NUMARA=6.97(1/2)
+12-01 19:40:23.010 D [DefaultDispatcher-worker-2] TdkMatcher: TDK çözüldü: "UYANIK OLMA HALİ" -> AĞARTI(6.97), CİNLİK(6.97), GEÇMİŞ(6.97), KİTARA(6.97), NUMARA(6.97), PSİKOZ(6.97), SAKLIK(6.97), UYANIK(6.97), UYANIŞ(6.97), YAKAZA(6.97)
+12-01 19:40:23.010 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=6 desen=?????? yazı="UYANIK OLMA HALİ" → AĞARTI(1.00),CİNLİK(1.00),GEÇMİŞ(1.00),KİTARA(1.00),NUMARA(1.00),PSİKOZ(1.00),SAKLIK(1.00),UYANIK(1.00),UYANIŞ(1.00),YAKAZA(1.00) | neden: ÇÖZÜLDÜ: AĞARTI,CİNLİK,GEÇMİŞ
+12-01 19:40:23.010 I [DefaultDispatcher-worker-2] Clue: →(2,1)×6 desen=?????? ipucu=94661dc7@115 OCR="UYANIK OLMA HALİ" → TDK çözdü: AĞARTI,CİNLİK,GEÇMİŞ,KİTARA,NUMARA
+12-01 19:40:23.011 D [DefaultDispatcher-worker-2] ClueDb: get txt:gitme işi uzunluk=6: bulunamadı
+12-01 19:40:23.014 D [DefaultDispatcher-worker-2] ClueDb: get ccf83b9a@319 uzunluk=6: en yakın kayıt 9dbb0d6b@102 oran=1.60 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:23.014 D [DefaultDispatcher-worker-2] Clue: →(3,1)×6 desen=?????? ipucu=txt:gitme işi OCR="GİTME İŞİ": veritabanı(yok) → bulunamadı
+12-01 19:40:23.016 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[gitme, isi] uzunluk=6 desen=?????? → 463 sonuç, ilk 5: OTURMA=7.41(2/2), ANİDEN=5.51(1/2), ARAMAK=5.51(1/2), BAKAYA=5.51(1/2), BELALI=5.51(1/2)
+12-01 19:40:23.017 D [DefaultDispatcher-worker-2] TdkMatcher: TDK çözüldü: "GİTME İŞİ" -> OTURMA(7.41), ANİDEN(5.51), ARAMAK(5.51), BAKAYA(5.51), BELALI(5.51), BIKMAK(5.51), BİNMEK(5.51), CAYMAK(5.51), ÇIKMAK(5.51), DAVUDİ(5.51)
+12-01 19:40:23.017 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=6 desen=?????? yazı="GİTME İŞİ" → OTURMA(1.00),ANİDEN(0.55),ARAMAK(0.55),BAKAYA(0.55),BELALI(0.55),BIKMAK(0.55),BİNMEK(0.55),CAYMAK(0.55),ÇIKMAK(0.55),DAVUDİ(0.55) | neden: ÇÖZÜLDÜ: OTURMA,ANİDEN,ARAMAK
+12-01 19:40:23.017 I [DefaultDispatcher-worker-2] Clue: →(3,1)×6 desen=?????? ipucu=ccf83b9a@319 OCR="GİTME İŞİ" → TDK çözdü: OTURMA,ANİDEN,ARAMAK,BAKAYA,BELALI
+12-01 19:40:23.017 D [DefaultDispatcher-worker-2] ClueDb: get txt:eksilme durumu uzunluk=6: bulunamadı
+12-01 19:40:23.020 D [DefaultDispatcher-worker-2] ClueDb: get 42a2f3be@168 uzunluk=6: en yakın kayıt 5c3ed8c4@146 oran=2.00 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:23.020 D [DefaultDispatcher-worker-2] Clue: →(7,1)×6 desen=?????? ipucu=txt:eksilme durumu OCR="EKSİLME DURUMU": veritabanı(yok) → bulunamadı
+12-01 19:40:23.022 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[eksil, durum] uzunluk=6 desen=?????? → 302 sonuç, ilk 5: MİHNET=7.37(1/2), TENKİS=7.37(1/2), USTACA=7.37(1/2), YERİNE=7.37(1/2), ACIKIŞ=2.29(1/2)
+12-01 19:40:23.022 D [DefaultDispatcher-worker-2] TdkMatcher: TDK çözüldü: "EKSİLME DURUMU" -> MİHNET(7.37), TENKİS(7.37), USTACA(7.37), YERİNE(7.37)
+12-01 19:40:23.022 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=6 desen=?????? yazı="EKSİLME DURUMU" → MİHNET(1.00),TENKİS(1.00),USTACA(1.00),YERİNE(1.00) | neden: ÇÖZÜLDÜ: MİHNET,TENKİS,USTACA
+12-01 19:40:23.022 I [DefaultDispatcher-worker-2] Clue: →(7,1)×6 desen=?????? ipucu=42a2f3be@168 OCR="EKSİLME DURUMU" → TDK çözdü: MİHNET,TENKİS,USTACA,YERİNE
+12-01 19:40:23.026 D [DefaultDispatcher-worker-2] ClueDb: get cf0bf6de@96 uzunluk=6: en yakın kayıt 3446b336@100 oran=1.47 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:23.026 D [DefaultDispatcher-worker-2] Clue: →(8,1)×6 desen=?????? ipucu=cf0bf6de@96 OCR="": veritabanı(yok) → bulunamadı
+12-01 19:40:23.026 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=6 desen=?????? yazı="" → ÇÖZÜLEMEDİ | neden: yazı okunamadı (resimli?)
+12-01 19:40:23.026 I [DefaultDispatcher-worker-2] Clue: →(8,1)×6 desen=?????? ipucu=cf0bf6de@96 OCR="" → TDK ÇÖZEMEDİ (yazı okunamadı (resimli?))
+12-01 19:40:23.029 D [DefaultDispatcher-worker-2] ClueDb: get 9fe64261@105 uzunluk=8: en yakın kayıt 84202ef6@92 oran=1.02 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:23.030 D [DefaultDispatcher-worker-2] Clue: ↓(1,2)×8 desen=???????? ipucu=9fe64261@105 OCR="": veritabanı(yok) → bulunamadı
+12-01 19:40:23.030 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=8 desen=???????? yazı="" → ÇÖZÜLEMEDİ | neden: yazı okunamadı (resimli?)
+12-01 19:40:23.030 I [DefaultDispatcher-worker-2] Clue: ↓(1,2)×8 desen=???????? ipucu=9fe64261@105 OCR="" → TDK ÇÖZEMEDİ (yazı okunamadı (resimli?))
+12-01 19:40:23.030 D [DefaultDispatcher-worker-2] ClueDb: get txt:düz işçilik uzunluk=8: bulunamadı
+12-01 19:40:23.033 D [DefaultDispatcher-worker-2] ClueDb: get 623f1f85@138 uzunluk=8: en yakın kayıt 5c3ed8c4@146 oran=2.30 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:40:23.033 D [DefaultDispatcher-worker-2] Clue: ↓(1,5)×8 desen=???????? ipucu=txt:düz işçilik OCR="DÜZ İŞÇİLİK": veritabanı(yok) → bulunamadı
+12-01 19:40:23.035 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[duz, iscil] uzunluk=8 desen=???????? → 21 sonuç, ilk 5: HEYAMOLA=7.20(1/2), İŞÇİBAŞI=7.20(1/2), KADROSUZ=7.20(1/2), KÖSTEKLİ=7.20(1/2), SAVURMAK=7.20(1/2)
+12-01 19:40:23.035 D [DefaultDispatcher-worker-2] TdkMatcher: TDK çözüldü: "DÜZ İŞÇİLİK" -> HEYAMOLA(7.20), İŞÇİBAŞI(7.20), KADROSUZ(7.20), KÖSTEKLİ(7.20), SAVURMAK(7.20), ÇAPRAŞIK(6.08), DÜZLEMEK(6.08), DÜZTABAN(6.08), İNCİNMEK(6.08), KABARTMA(6.08)
+12-01 19:40:23.035 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=8 desen=???????? yazı="DÜZ İŞÇİLİK" → HEYAMOLA(1.00),İŞÇİBAŞI(1.00),KADROSUZ(1.00),KÖSTEKLİ(1.00),SAVURMAK(1.00),ÇAPRAŞIK(0.71),DÜZLEMEK(0.71),DÜZTABAN(0.71),İNCİNMEK(0.71),KABARTMA(0.71) | neden: ÇÖZÜLDÜ: HEYAMOLA,İŞÇİBAŞI,KADROSUZ
+12-01 19:40:23.035 I [DefaultDispatcher-worker-2] Clue: ↓(1,5)×8 desen=???????? ipucu=623f1f85@138 OCR="DÜZ İŞÇİLİK" → TDK çözdü: HEYAMOLA,İŞÇİBAŞI,KADROSUZ,KÖSTEKLİ,SAVURMAK
+12-01 19:40:23.035 I [DefaultDispatcher-worker-2] Game: ipucu çözümü (bellek/veritabanı/TDK): çözülen=16 çözülemeyen=6 TDK ile çözülen=11
+12-01 19:40:23.035 W [DefaultDispatcher-worker-2] Game: çözülemeyen 6 ipucu: →(4,6)×1 ↓(6,7)×3 ↓(1,3)×4 →(4,1)×4 →(8,1)×6 ↓(1,2)×8
+12-01 19:40:23.036 I [DefaultDispatcher-worker-2] Game: yuva adayları (nihai):
+          ↓(1,2)×8 desen=???????? boş=8 → ADAY YOK
+          ↓(1,3)×4 desen=???? boş=4 → ADAY YOK
+          ↓(1,4)×3 desen=??? boş=3 → KİT(1.00)
+          ↓(1,5)×8 desen=???????? boş=8 → HEYAMOLA(1.00),İŞÇİBAŞI(1.00),KADROSUZ(1.00),KÖSTEKLİ(1.00),SAVURMAK(1.00),ÇAPRAŞIK(0.71) …+4
+          ↓(1,6)×2 desen=?? boş=2 → ZE(1.00)
+          ↓(1,7)×4 desen=???? boş=4 → ACAR(1.00),ATAK(1.00),ATİK(1.00),KEDİ(1.00),PARS(1.00),TAZI(1.00)
+          →(2,1)×6 desen=?????? boş=6 → AĞARTI(1.00),CİNLİK(1.00),GEÇMİŞ(1.00),KİTARA(1.00),NUMARA(1.00),PSİKOZ(1.00) …+4
+          →(3,1)×6 desen=?????? boş=6 → OTURMA(1.00),ANİDEN(0.55),ARAMAK(0.55),BAKAYA(0.55),BELALI(0.55),BIKMAK(0.55) …+4
+          →(4,1)×4 desen=???? boş=4 → ADAY YOK
+          →(4,6)×1 desen=? boş=1 → ADAY YOK
+          ↓(4,6)×5 desen=????? boş=5 → ASILI(1.00),AYLAK(1.00),AYRIK(1.00),BAĞLI(1.00),KARIŞ(1.00),KAŞAR(1.00) …+4
+          →(5,1)×2 desen=?? boş=2 → IL(1.00),IN(1.00),IŞ(1.00),IT(1.00),LA(1.00)
+          →(5,4)×3 desen=??? boş=3 → LAK(1.00)
+          ↓(5,4)×3 desen=??? boş=3 → SAF(1.00)
+          →(6,1)×1 desen=? boş=1 → M(1.00)
+          →(6,3)×3 desen=??? boş=3 → SES(1.00)
+          ↓(6,3)×3 desen=??? boş=3 → PEH(1.00),ZEM(1.00)
+          ↓(6,7)×3 desen=??? boş=3 → ADAY YOK
+          →(7,1)×6 desen=?????? boş=6 → MİHNET(1.00),TENKİS(1.00),USTACA(1.00),YERİNE(1.00)
+          →(8,1)×6 desen=?????? boş=6 → ADAY YOK
+          →(9,1)×2 desen=?? boş=2 → AM(1.00),AK(0.60),AN(0.60)
+          →(9,4)×3 desen=??? boş=3 → KIŞ(1.00)
+12-01 19:40:23.036 D [main] Panel: panel metni: TDK ile 11 ipucu çözüldü, 6 ipucu çözülemedi
+12-01 19:40:23.036 I [DefaultDispatcher-worker-2] Game: torba/rakip eli tahmini: boşHücre=43 benimTaş=6 (okunamayan=0) kalan(rakipEli+torba)=37 geçmişBilinir=false tahminiElde=0 → rakipElinde=0 torba=31 rakipYeniÇeker=6
+12-01 19:40:23.036 I [DefaultDispatcher-worker-2] Game: TurnContext: endgame=false benimKalanHamle=99 sonrasıRakipHamle=1 skor=0-0 torba=31 rakipElinde=0 sıra=
+12-01 19:40:23.036 D [DefaultDispatcher-worker-2] Inference: kesişim @(2,4) z=0.20: ↓(1,4)×3:[K:100%] & →(2,1)×6:[A:30%,K:20%] → K:100%
+12-01 19:40:23.036 D [DefaultDispatcher-worker-2] Inference: kesişim @(2,5) z=0.03 güven=0.16: ↓(1,5)×8:[K:31%,İ:19%] & →(2,1)×6:[A:30%,L:20%] → K:15%
+12-01 19:40:23.036 D [DefaultDispatcher-worker-2] Inference: kesişim @(2,6) z=0.10 güven=0.50: ↓(1,6)×2:[Z:100%] & →(2,1)×6:[I:30%,İ:20%] → Z:50%
+12-01 19:40:23.037 D [DefaultDispatcher-worker-2] Inference: kesişim @(2,7) z=0.20: ↓(1,7)×4:[A:50%,P:16%] & →(2,1)×6:[A:30%,K:30%] → A:75% K:25%
+12-01 19:40:23.037 D [DefaultDispatcher-worker-2] Inference: kesişim @(3,4) z=0.09: ↓(1,4)×3:[İ:100%] & →(3,1)×6:[K:27%,U:16%] → İ:100%
+12-01 19:40:23.037 D [DefaultDispatcher-worker-2] Inference: kesişim @(3,5) z=0.07 güven=0.37: ↓(1,5)×8:[A:39%,Ü:16%] & →(3,1)×6:[M:46%,A:18%] → A:37%
+12-01 19:40:23.037 D [DefaultDispatcher-worker-2] Inference: kesişim @(3,6) z=0.19 güven=0.93: ↓(1,6)×2:[E:100%] & →(3,1)×6:[A:37%,E:18%] → E:92%
+12-01 19:40:23.037 D [DefaultDispatcher-worker-2] Inference: kesişim @(3,7) z=0.09 güven=0.43: ↓(1,7)×4:[A:33%,T:33%] & →(3,1)×6:[K:46%,A:25%] → A:43%
+12-01 19:40:23.037 D [DefaultDispatcher-worker-2] Inference: kesişim @(5,5) z=0.08: ↓(1,5)×8:[İ:19%,A:19%] & →(5,4)×3:[L:100%] → L:100%
+12-01 19:40:23.037 D [DefaultDispatcher-worker-2] Inference: kesişim @(6,5) z=0.20 güven=1.00: ↓(1,5)×8:[R:19%,E:19%] & →(6,3)×3:[E:100%] → E:99%
+12-01 19:40:23.037 D [DefaultDispatcher-worker-2] Inference: kesişim @(6,6) z=0.10 güven=0.50: ↓(4,6)×5:[A:60%,Y:20%] & →(6,3)×3:[S:100%] → S:50%
+12-01 19:40:23.037 W [DefaultDispatcher-worker-2] Inference: hücre çelişkisi @(7,3): ↓(6,3)×3(db=false)=P:50%,Z:50% vs →(7,1)×6(db=false)=E:50%,İ:25% → kazanan=↓(6,3)×3 indirim=0.75 (rakipTepe=0.50)
+12-01 19:40:23.037 W [DefaultDispatcher-worker-2] Inference: hücre çelişkisi @(7,4): ↓(5,4)×3(db=false)=A:100% vs →(7,1)×6(db=false)=R:25%,T:25% → kazanan=↓(5,4)×3 indirim=0.88 (rakipTepe=0.25)
+12-01 19:40:23.037 D [DefaultDispatcher-worker-2] Inference: kesişim @(7,5) z=0.06 güven=0.29: ↓(1,5)×8:[M:28%,A:11%] & →(7,1)×6:[İ:25%,A:25%] → A:14% K:14%
+12-01 19:40:23.037 W [DefaultDispatcher-worker-2] Inference: hücre çelişkisi @(7,6): →(7,1)×6(db=false)=İ:25%,C:25% vs ↓(4,6)×5(db=false)=R:20%,H:20% → kazanan=→(7,1)×6 indirim=0.90 (rakipTepe=0.20)
+12-01 19:40:23.038 D [DefaultDispatcher-worker-2] Inference: kesişim @(9,3) z=0.23: ↓(6,3)×3:[H:50%,M:50%] & →(9,1)×2:[M:45%,K:27%] → M:100%
+12-01 19:40:23.038 D [main] Panel: panel metni: Hamle planlanıyor…
+12-01 19:40:23.038 I [DefaultDispatcher-worker-2] Planner: PLANNER çıkarım: boş hücre=43, bilinen harf=0, kesin tahmin (>=%60)=20
+          hücre (2,2) → U:20% P:10% A:10% S:10%
+          hücre (2,3) → İ:20% A:20% Y:20% S:10%
+          hücre (2,4) → K:100%  [tahmin K]
+          hücre (2,5) → K:15%
+          hücre (2,6) → Z:50%
+          hücre (2,7) → A:75% K:25%  [tahmin A]
+          hücre (3,2) → B:37% A:18% O:16% C:9%
+          hücre (3,3) → A:27% I:18% T:16% İ:9%
+          hücre (3,4) → İ:100%  [tahmin İ]
+          hücre (3,5) → A:37%
+          hücre (3,6) → E:92%  [tahmin E]
+          hücre (3,7) → A:43%
+          hücre (4,2) → BİLGİ YOK
+          hücre (4,3) → BİLGİ YOK
+          hücre (4,4) → T:100%  [tahmin T]
+          hücre (4,5) → Z:16% S:11% D:11% V:11%
+          hücre (4,7) → A:33% İ:16% R:16% D:16%
+          hücre (5,2) → I:80% L:20%  [tahmin I]
+          hücre (5,3) → A:20% T:20% L:20% Ş:20%
+          hücre (5,5) → L:100%  [tahmin L]
+          hücre (5,6) → A:100%  [tahmin A]
+          hücre (5,7) → K:100%  [tahmin K]
+          hücre (6,2) → M:100%  [tahmin M]
+          hücre (6,4) → S:100%  [tahmin S]
+          hücre (6,5) → E:99%  [tahmin E]
+          hücre (6,6) → S:50%
+          hücre (7,2) → T:25% U:25% Y:25% M:25%
+          hücre (7,3) → P:37% Z:37%
+          hücre (7,4) → A:87%  [tahmin A]
+          hücre (7,5) → A:14% K:14%
+          hücre (7,6) → İ:22% C:22% E:22% N:22%
+          hücre (7,7) → A:25% S:25% T:25% E:25%
+          hücre (8,2) → BİLGİ YOK
+          hücre (8,3) → E:100%  [tahmin E]
+          hücre (8,4) → F:100%  [tahmin F]
+          hücre (8,5) → L:23% A:19% E:16% U:11%
+          hücre (8,6) → A:20% T:20% I:20% L:20%
+          hücre (8,7) → BİLGİ YOK
+          hücre (9,2) → A:100%  [tahmin A]
+          hücre (9,3) → M:100%  [tahmin M]
+          hücre (9,5) → K:100%  [tahmin K]
+          hücre (9,6) → I:100%  [tahmin I]
+          hücre (9,7) → Ş:100%  [tahmin Ş]
+        yuva budama (aday sayısı: çözücüden → tahtayla budanmış):
+          (1,2)↓8 boş=8 aday=0 → 0
+          (1,3)↓4 boş=4 aday=0 → 0
+          (1,4)↓3 boş=3 aday=1 → 1
+          (1,5)↓8 boş=8 aday=10 → 10
+          (1,6)↓2 boş=2 aday=1 → 1
+          (1,7)↓4 boş=4 aday=6 → 6
+          (2,1)→6 boş=6 aday=10 → 10
+          (3,1)→6 boş=6 aday=10 → 10
+          (4,1)→4 boş=4 aday=0 → 0
+          (4,6)→1 boş=1 aday=0 → 0
+          (4,6)↓5 boş=5 aday=10 → 10
+          (5,1)→2 boş=2 aday=5 → 5
+          (5,4)→3 boş=3 aday=1 → 1
+          (5,4)↓3 boş=3 aday=1 → 1
+          (6,1)→1 boş=1 aday=1 → 1
+          (6,3)→3 boş=3 aday=1 → 1
+          (6,3)↓3 boş=3 aday=2 → 2
+          (6,7)↓3 boş=3 aday=0 → 0
+          (7,1)→6 boş=6 aday=4 → 4
+          (8,1)→6 boş=6 aday=0 → 0
+          (9,1)→2 boş=2 aday=3 → 3
+          (9,4)→3 boş=3 aday=1 → 1
+        
+12-01 19:40:23.038 I [DefaultDispatcher-worker-2] Planner: plan() raf=MLELAE endgame=false sıraUzunluğu=0 boşHücre=43 skor=0-0 torba=31 rakipElinde=0
+12-01 19:40:23.051 I [DefaultDispatcher-worker-2] Planner: açgözlü zincir: M→(6,2) %100  A→(5,6) %100  E→(6,5) %99  E→(8,3) %100  L→(5,5) %100  L→(8,6) %33 | bitiş=raftaki tüm harfler yerleştirildi
+          adımlar: #1:M→(6,2)(%100,EV=2.14,harf=1.00,bitir=1.00,risk=-0.14) ; #2:A→(5,6)(%100,EV=3.13,harf=2.00,bitir=1.00,risk=-0.13) ; #3:E→(6,5)(%99,EV=4.08,harf=3.00,bitir=1.00,risk=-0.08) ; #4:E→(8,3)(%100,EV=5.02,harf=4.00,bitir=1.00,risk=-0.02) ; #5:L→(5,5)(%100,EV=5.66,harf=5.00,bitir=1.00,risk=0.34) ; #6:L→(8,6)(%33,EV=7.29,harf=4.67,bitir=1.00,risk=0.37)
+          sözlükle elenen adaylar (p>=%15): L→(5,2) %20 [(1,2)↓8 kısmi="???LM???" (eşleşen kelime yok)]
+12-01 19:40:23.051 I [DefaultDispatcher-worker-2] Planner: rakip tamamlama riski şu an=0.91 riskÇarpanı=1.00 | u=37 elde=0 torba=37 yeniÇekilecek=6 toplamEl=6 torbaTamamenRakipte=false w=0.35 görülmeyen={İ=1, A=3, S=1, T=1, E=1, F=1, I=2, K=3, M=1, Ş=1}
+          riskli yuvalar(önce): (4,6)→1(kalan=1,pRand=21%,pYeni=21%)=0.21 (6,1)→1(kalan=1,pRand=13%,pYeni=13%)=0.14 (5,1)→2(kalan=2,pRand=6%,pYeni=6%)=0.13 (9,1)→2(kalan=2,pRand=5%,pYeni=5%)=0.12 (1,6)↓2(kalan=2,pRand=3%,pYeni=3%)=0.07 (9,4)→3(kalan=3,pRand=1%,pYeni=1%)=0.05
+12-01 19:40:23.052 I [DefaultDispatcher-worker-2] Planner: alt küme değerlendirmesi (2 alt küme; EV = harf + bitir + bonus - netRisk; hiç oynamamak EV=0):
+          [M→(6,2) A→(5,6) E→(6,5) E→(8,3) L→(5,5) L→(8,6)] EV=7.29 (harf=4.67 bitir=1.00 6h=2.00 netRisk=0.37 [0.91→1.28] biten=(6,1)→1(+1h,%100))
+          [M→(6,2) A→(5,6) E→(6,5) E→(8,3) L→(5,5)] EV=5.66 (harf=5.00 bitir=1.00 netRisk=0.34 [0.91→1.24] biten=(6,1)→1(+1h,%100))
+          SEÇİLEN: EV=7.29 M→(6,2) A→(5,6) E→(6,5) E→(8,3) L→(5,5) L→(8,6)
+          riskli yuvalar(sonra): (5,4)→3(kalan=1,pRand=35%,pYeni=35%)=0.36 (4,6)→1(kalan=1,pRand=21%,pYeni=21%)=0.21 (5,1)→2(kalan=2,pRand=6%,pYeni=6%)=0.13 (9,1)→2(kalan=2,pRand=5%,pYeni=5%)=0.12 (1,6)↓2(kalan=2,pRand=3%,pYeni=3%)=0.07 (6,3)→3(kalan=2,pRand=3%,pYeni=3%)=0.07
+12-01 19:40:23.052 I [DefaultDispatcher-worker-2] Planner: bilgi durumu: bilgisiz hücre=4 [(4,2) (4,3) (8,2) (8,7)] kelimesiz yuva=6 [(1,2)↓8 (1,3)↓4 (4,1)→4 (4,6)→1 (6,7)↓3 (8,1)→6] çelişen yuva=0 []
+12-01 19:40:23.052 I [DefaultDispatcher-worker-2] Planner: rafta harf başına en iyi hücre: M→(6,2) %100  L→(5,5) %100  E→(8,3) %100  A→(5,6) %100
+12-01 19:40:23.052 D [DefaultDispatcher-worker-2] Planner: harf değiştirme kontrolü: endgame=false torba=31(>=2) bilgisizHücre=4(<=2) ölüHarfler(0)=
+12-01 19:40:23.052 I [DefaultDispatcher-worker-2] Planner: SEZGİSEL plan: M→(6,2) %100, A→(5,6) %100, E→(6,5) %99, E→(8,3) %100, L→(5,5) %100, L→(8,6) %33  EV=7.29
+        Kelimesi BULUNAMAYAN yuva (6): (1,2)↓8 (1,3)↓4 (4,1)→4 (4,6)→1 …  [sarı noktalı hücreler]
+12-01 19:40:23.052 I [DefaultDispatcher-worker-2] Game: PLAN (16ms): M→(6,2) %100, A→(5,6) %100, E→(6,5) %99, E→(8,3) %100, L→(5,5) %100, L→(8,6) %33  EV=7.29
+        satırlar:
+        Kelimesi BULUNAMAYAN yuva (6): (1,2)↓8 (1,3)↓4 (4,1)→4 (4,6)→1 …  [sarı noktalı hücreler]
+12-01 19:40:23.052 I [DefaultDispatcher-worker-2] Game: tahmin notları: yeşil=[K→(2,4) A→(2,7) İ→(3,4) E→(3,6) T→(4,4) I→(5,2) L→(5,5) A→(5,6) K→(5,7) M→(6,2) S→(6,4) E→(6,5) A→(7,4) E→(8,3) F→(8,4) A→(9,2) M→(9,3) K→(9,5) I→(9,6) Ş→(9,7)] reddedilen=[yok]
+12-01 19:40:23.052 I [DefaultDispatcher-worker-2] Game: planlı tahta görünümü (*=hamle, n=kullanıcı notu, ~=yeşil tahmin, !=bilgisiz):
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] .  . ~K  .  . ~A 
+        r3  [#] .  . ~İ  . ~E  . 
+        r4  [#] !  ! ~T  . [#] . 
+        r5  [#]~I  . [#]*L *A ~K 
+        r6  [#]*M [#]~S *E  . [#]
+        r7  [#] .  . ~A  .  .  . 
+        r8  [#] ! *E ~F  . *L  ! 
+        r9  [#]~A ~M [#]~K ~I ~Ş 
+12-01 19:40:23.052 I [DefaultDispatcher-worker-2] Game: ANALİZ tamam: 2825ms | çözülen yuva=16/22 | bellek 40MB/256MB
+        ekranda gösterilecek not:
+        Skor: ben 0 – rakip 0
+        Boş hücre: 43 · torba ≈ 31 · rakip eli bilinmiyor (ilk analiz; bir sonraki turdan itibaren takip edilir)
+12-01 19:40:23.053 D [main] Panel: panel metni: Raf: MLELAE
+        M → (6,2)   A → (5,6)   E → (6,5)   E → (8,3)   L → (5,5)   L → (8,6)
+        Kelimesi BULUNAMAYAN yuva (6): (1,2)↓8 (1,3)↓4 (4,1)→4 (4,6)→1 …  [sarı noktalı hücreler]
+        Skor: ben 0 – rakip 0
+        Boş hücre: 43 · torba ≈ 31 · rakip eli bilinmiyor (ilk analiz; bir sonraki turdan itibaren takip edilir)
+12-01 19:40:23.055 I [main] Show: KULLANICIYA GÖSTERİLEN:
+        Raf: MLELAE
+        M → (6,2)   A → (5,6)   E → (6,5)   E → (8,3)   L → (5,5)   L → (8,6)
+        Kelimesi BULUNAMAYAN yuva (6): (1,2)↓8 (1,3)↓4 (4,1)→4 (4,6)→1 …  [sarı noktalı hücreler]
+        Skor: ben 0 – rakip 0
+        Boş hücre: 43 · torba ≈ 31 · rakip eli bilinmiyor (ilk analiz; bir sonraki turdan itibaren takip edilir)
+12-01 19:40:23.055 D [main] Show: işaret: M → hücre(6,2) piksel=[371,1125-511,1265] olasılık=1.00
+12-01 19:40:23.055 D [main] Show: işaret: A → hücre(5,6) piksel=[928,986-1068,1125] olasılık=1.00
+12-01 19:40:23.056 D [main] Show: işaret: E → hücre(6,5) piksel=[789,1125-928,1265] olasılık=1.00
+12-01 19:40:23.056 D [main] Show: işaret: E → hücre(8,3) piksel=[511,1404-650,1543] olasılık=1.00
+12-01 19:40:23.056 D [main] Show: işaret: L → hücre(5,5) piksel=[789,986-928,1125] olasılık=1.00
+12-01 19:40:23.056 D [main] Show: işaret: L → hücre(8,6) piksel=[928,1404-1068,1543] olasılık=0.33
+12-01 19:40:23.056 I [main] Analyze: ANALİZ bitti, toplam süre=3604ms
+12-01 19:40:23.057 I [Thread-71] CloudSync: eşitleme başladı: content://com.android.providers.downloads.documents/document/661 | yerel: 911 kelime, 31 harf şablonu
+12-01 19:40:23.532 I [Thread-71] ClueDb: buluttan birleştirme: +0 kelime (toplam 911, atlanan eski kayıt=0)
+12-01 19:40:23.532 I [Thread-71] LetterDb: buluttan birleştirme: +0 şablon (toplam 31)
+12-01 19:40:23.532 I [Thread-71] CloudSync: buluttan okundu: 191532 karakter, yeni kayıt=0
+12-01 19:40:23.549 I [Thread-71] CloudSync: buluta yazıldı: 192819 bayt
+12-01 19:40:23.550 I [Thread-71] CloudSync: sonuç: Bulut eşitlendi (buluttan 0 yeni kayıt)
+12-01 19:40:28.389 I [main] UI: BUTON: '✏ Not' | Skor: ben 0 – rakip 0 | normal faz
+12-01 19:40:28.390 D [main] Panel: panel metni: Tahta okunuyor…
+12-01 19:40:28.392 I [main] ====: ========== NOT MODU AÇILIYOR (tuş) ==========
+12-01 19:40:29.157 I [main] Capture: ekran yakalandı (not): 1440x2304 | son kare 68ms önce geldi | toplam kare=478 (bekleme sırasında yeni=10) | süre=764ms | bellek 17MB/256MB
+12-01 19:40:29.247 I [GameLogWriter] Shot: ekran görüntüsü kaydedildi: İndirilenler/CrossUp/crossup_shot_20261201_194010_4_not.jpg (1440x2304)
+12-01 19:40:29.167 D [main] Capture: ekran görüntüsü dosyası: crossup_shot_20261201_194010_4_not.jpg
+12-01 19:40:29.168 I [DefaultDispatcher-worker-2] ====: ========== IZGARA OKU (not modu) ==========
+12-01 19:40:29.171 D [DefaultDispatcher-worker-2] Tint: renk filtresi yok (sol kenar rengi 255,255,255)
+12-01 19:40:29.171 D [DefaultDispatcher-worker-2] GridParser: parse başladı: ekran 1440x2304
+12-01 19:40:29.404 I [DefaultDispatcher-worker-2] GridParser: ızgara sınırları: üst=429 sol=232 sağ=1207 (beklenen sağ=1208, yeşilden bulunan sağ=1207) alt=1685 hücre=139.29px satır=9 sütun=7
+12-01 19:40:29.424 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,1): sağAçık=false sağOkOranı=yok aşağıAçık=false aşağıOk=false
+12-01 19:40:29.425 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,2): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:40:29.425 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,3): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:40:29.425 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,4): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:40:29.425 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,5): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:40:29.426 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,6): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:40:29.426 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:40:29.426 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (2,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-01 19:40:29.426 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (3,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-01 19:40:29.427 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (4,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-01 19:40:29.427 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (4,6): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true
+12-01 19:40:29.427 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (5,1): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-01 19:40:29.428 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (5,4): sağAçık=true sağOkOranı=0.26 aşağıAçık=true aşağıOk=true
+12-01 19:40:29.428 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (6,1): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-01 19:40:29.428 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (6,3): sağAçık=true sağOkOranı=0.26 aşağıAçık=true aşağıOk=true
+12-01 19:40:29.429 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (6,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:40:29.429 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (7,1): sağAçık=true sağOkOranı=0.52 aşağıAçık=false aşağıOk=false
+12-01 19:40:29.429 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (8,1): sağAçık=true sağOkOranı=0.53 aşağıAçık=false aşağıOk=false
+12-01 19:40:29.429 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (9,1): sağAçık=true sağOkOranı=0.53 aşağıAçık=false aşağıOk=false
+12-01 19:40:29.430 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (9,4): sağAçık=true sağOkOranı=0.53 aşağıAçık=false aşağıOk=false
+12-01 19:40:29.430 I [DefaultDispatcher-worker-2] GridParser: Izgara okundu: 9 satır x 7 sütun, 22 yuva (ipucu=20 boş=43 dolu=0 turuncuAtlanan=0)
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] .  .  .  .  .  . 
+        r3  [#] .  .  .  .  .  . 
+        r4  [#] .  .  .  . [#] . 
+        r5  [#] .  . [#] .  .  . 
+        r6  [#] . [#] .  .  . [#]
+        r7  [#] .  .  .  .  .  . 
+        r8  [#] .  .  .  .  .  . 
+        r9  [#] .  . [#] .  .  . 
+        yuva ipucu(1,2) ↓ uzunluk=8 hücreler=(2,2)..(9,2) ipucuKutusu=[374,432-508,565]
+        yuva ipucu(1,3) ↓ uzunluk=4 hücreler=(2,3)..(5,3) ipucuKutusu=[514,432-647,565]
+        yuva ipucu(1,4) ↓ uzunluk=3 hücreler=(2,4)..(4,4) ipucuKutusu=[653,432-786,565]
+        yuva ipucu(1,5) ↓ uzunluk=8 hücreler=(2,5)..(9,5) ipucuKutusu=[792,432-925,565]
+        yuva ipucu(1,6) ↓ uzunluk=2 hücreler=(2,6)..(3,6) ipucuKutusu=[931,432-1065,565]
+        yuva ipucu(1,7) ↓ uzunluk=4 hücreler=(2,7)..(5,7) ipucuKutusu=[1071,432-1204,565]
+        yuva ipucu(2,1) → uzunluk=6 hücreler=(2,2)..(2,7) ipucuKutusu=[235,571-368,705]
+        yuva ipucu(3,1) → uzunluk=6 hücreler=(3,2)..(3,7) ipucuKutusu=[235,711-368,844]
+        yuva ipucu(4,1) → uzunluk=4 hücreler=(4,2)..(4,5) ipucuKutusu=[235,850-368,983]
+        yuva ipucu(4,6) → uzunluk=1 hücreler=(4,7)..(4,7) ipucuKutusu=[931,850-1065,915]
+        yuva ipucu(4,6) ↓ uzunluk=5 hücreler=(5,6)..(9,6) ipucuKutusu=[931,917-1065,983]
+        yuva ipucu(5,1) → uzunluk=2 hücreler=(5,2)..(5,3) ipucuKutusu=[235,989-368,1122]
+        yuva ipucu(5,4) → uzunluk=3 hücreler=(5,5)..(5,7) ipucuKutusu=[653,989-786,1054]
+        yuva ipucu(5,4) ↓ uzunluk=3 hücreler=(6,4)..(8,4) ipucuKutusu=[653,1056-786,1122]
+        yuva ipucu(6,1) → uzunluk=1 hücreler=(6,2)..(6,2) ipucuKutusu=[235,1128-368,1262]
+        yuva ipucu(6,3) → uzunluk=3 hücreler=(6,4)..(6,6) ipucuKutusu=[514,1128-647,1194]
+        yuva ipucu(6,3) ↓ uzunluk=3 hücreler=(7,3)..(9,3) ipucuKutusu=[514,1196-647,1262]
+        yuva ipucu(6,7) ↓ uzunluk=3 hücreler=(7,7)..(9,7) ipucuKutusu=[1071,1128-1204,1262]
+        yuva ipucu(7,1) → uzunluk=6 hücreler=(7,2)..(7,7) ipucuKutusu=[235,1268-368,1401]
+        yuva ipucu(8,1) → uzunluk=6 hücreler=(8,2)..(8,7) ipucuKutusu=[235,1407-368,1540]
+        yuva ipucu(9,1) → uzunluk=2 hücreler=(9,2)..(9,3) ipucuKutusu=[235,1546-368,1680]
+        yuva ipucu(9,4) → uzunluk=3 hücreler=(9,5)..(9,7) ipucuKutusu=[653,1546-786,1680]
+12-01 19:40:29.430 I [DefaultDispatcher-worker-2] Game: ızgara 259ms'de okundu: 9x7, 22 yuva
+12-01 19:40:29.440 I [DefaultDispatcher-worker-2] Notes: ızgara okundu: 9x7, not=0 (oyunda dolduğu için silinen=0)
+12-01 19:40:29.486 I [main] Notes: not modu açıldı: not=0
+12-01 19:40:31.582 D [main] Notes: not yazıldı: R→(4,2) toplamNot=1
+12-01 19:40:32.123 D [main] Notes: not yazıldı: A→(4,3) toplamNot=2
+12-01 19:40:32.676 D [main] Notes: not yazıldı: T→(4,4) toplamNot=3
+12-01 19:40:32.826 D [main] Notes: not yazıldı: E→(4,5) toplamNot=4
+12-01 19:40:38.175 D [main] Panel: panel metni: Notlar kaydedildi (4 harf).
+12-01 19:40:38.175 I [main] Notes: not modu kapandı: not=4
+12-01 19:40:47.225 I [main] UI: BUTON: '✏ Not' | Skor: ben 0 – rakip 0 | normal faz
+12-01 19:40:47.225 D [main] Panel: panel metni: Tahta okunuyor…
+12-01 19:40:47.227 I [main] ====: ========== NOT MODU AÇILIYOR (tuş) ==========
+12-01 19:40:47.980 I [main] Capture: ekran yakalandı (not): 1440x2304 | son kare 60ms önce geldi | toplam kare=1088 (bekleme sırasında yeni=43) | süre=753ms | bellek 25MB/256MB
+12-01 19:40:48.078 I [GameLogWriter] Shot: ekran görüntüsü kaydedildi: İndirilenler/CrossUp/crossup_shot_20261201_194010_5_not.jpg (1440x2304)
+12-01 19:40:47.990 D [main] Capture: ekran görüntüsü dosyası: crossup_shot_20261201_194010_5_not.jpg
+12-01 19:40:47.990 I [DefaultDispatcher-worker-2] ====: ========== IZGARA OKU (not modu) ==========
+12-01 19:40:48.010 D [DefaultDispatcher-worker-2] Tint: kenar renkli (248,193,191) ama tahta ortası temiz (yeşil=21%, beyaz=57%) → düzeltme atlandı
+12-01 19:40:48.010 D [DefaultDispatcher-worker-2] GridParser: parse başladı: ekran 1440x2304
+12-01 19:40:48.241 I [DefaultDispatcher-worker-2] GridParser: ızgara sınırları: üst=429 sol=232 sağ=1207 (beklenen sağ=1208, yeşilden bulunan sağ=1207) alt=1685 hücre=139.29px satır=9 sütun=7
+12-01 19:40:48.266 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,1): sağAçık=false sağOkOranı=yok aşağıAçık=false aşağıOk=false
+12-01 19:40:48.266 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,2): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:40:48.266 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,3): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:40:48.267 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,4): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:40:48.267 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,5): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:40:48.267 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,6): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:40:48.268 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:40:48.268 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (2,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-01 19:40:48.268 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (3,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-01 19:40:48.269 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (4,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-01 19:40:48.269 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (4,6): sağAçık=true sağOkOranı=0.25 aşağıAçık=false aşağıOk=false
+12-01 19:40:48.269 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (5,1): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-01 19:40:48.270 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (5,4): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:40:48.270 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (6,1): sağAçık=false sağOkOranı=yok aşağıAçık=false aşağıOk=false
+12-01 19:40:48.270 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (6,3): sağAçık=true sağOkOranı=0.26 aşağıAçık=true aşağıOk=true
+12-01 19:40:48.270 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (6,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:40:48.271 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (7,1): sağAçık=true sağOkOranı=0.52 aşağıAçık=false aşağıOk=false
+12-01 19:40:48.271 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (8,1): sağAçık=true sağOkOranı=0.53 aşağıAçık=false aşağıOk=false
+12-01 19:40:48.271 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (9,1): sağAçık=true sağOkOranı=0.53 aşağıAçık=false aşağıOk=false
+12-01 19:40:48.272 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (9,4): sağAçık=true sağOkOranı=0.53 aşağıAçık=false aşağıOk=false
+12-01 19:40:48.272 I [DefaultDispatcher-worker-2] GridParser: Izgara okundu: 9 satır x 7 sütun, 19 yuva (ipucu=20 boş=43 dolu=0 turuncuAtlanan=6)
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] .  .  .  .  .  . 
+        r3  [#] .  .  .  .  .  . 
+        r4  [#] .  .  .  . [#] . 
+        r5  [#] .  . [#] .  .  . 
+        r6  [#] . [#] .  .  . [#]
+        r7  [#] .  .  .  .  .  . 
+        r8  [#] .  .  .  .  .  . 
+        r9  [#] .  . [#] .  .  . 
+        yuva ipucu(1,2) ↓ uzunluk=8 hücreler=(2,2)..(9,2) ipucuKutusu=[374,432-508,565]
+        yuva ipucu(1,3) ↓ uzunluk=4 hücreler=(2,3)..(5,3) ipucuKutusu=[514,432-647,565]
+        yuva ipucu(1,4) ↓ uzunluk=3 hücreler=(2,4)..(4,4) ipucuKutusu=[653,432-786,565]
+        yuva ipucu(1,5) ↓ uzunluk=8 hücreler=(2,5)..(9,5) ipucuKutusu=[792,432-925,565]
+        yuva ipucu(1,6) ↓ uzunluk=2 hücreler=(2,6)..(3,6) ipucuKutusu=[931,432-1065,565]
+        yuva ipucu(1,7) ↓ uzunluk=4 hücreler=(2,7)..(5,7) ipucuKutusu=[1071,432-1204,565]
+        yuva ipucu(2,1) → uzunluk=6 hücreler=(2,2)..(2,7) ipucuKutusu=[235,571-368,705]
+        yuva ipucu(3,1) → uzunluk=6 hücreler=(3,2)..(3,7) ipucuKutusu=[235,711-368,844]
+        yuva ipucu(4,1) → uzunluk=4 hücreler=(4,2)..(4,5) ipucuKutusu=[235,850-368,983]
+        yuva ipucu(4,6) → uzunluk=1 hücreler=(4,7)..(4,7) ipucuKutusu=[931,850-1065,983]
+        yuva ipucu(5,1) → uzunluk=2 hücreler=(5,2)..(5,3) ipucuKutusu=[235,989-368,1122]
+        yuva ipucu(5,4) ↓ uzunluk=3 hücreler=(6,4)..(8,4) ipucuKutusu=[653,989-786,1122]
+        yuva ipucu(6,3) → uzunluk=3 hücreler=(6,4)..(6,6) ipucuKutusu=[514,1128-647,1194]
+        yuva ipucu(6,3) ↓ uzunluk=3 hücreler=(7,3)..(9,3) ipucuKutusu=[514,1196-647,1262]
+        yuva ipucu(6,7) ↓ uzunluk=3 hücreler=(7,7)..(9,7) ipucuKutusu=[1071,1128-1204,1262]
+        yuva ipucu(7,1) → uzunluk=6 hücreler=(7,2)..(7,7) ipucuKutusu=[235,1268-368,1401]
+        yuva ipucu(8,1) → uzunluk=6 hücreler=(8,2)..(8,7) ipucuKutusu=[235,1407-368,1540]
+        yuva ipucu(9,1) → uzunluk=2 hücreler=(9,2)..(9,3) ipucuKutusu=[235,1546-368,1680]
+        yuva ipucu(9,4) → uzunluk=3 hücreler=(9,5)..(9,7) ipucuKutusu=[653,1546-786,1680]
+12-01 19:40:48.272 I [DefaultDispatcher-worker-2] Game: ızgara 262ms'de okundu: 9x7, 19 yuva
+12-01 19:40:48.285 I [DefaultDispatcher-worker-2] Game: ızgara geçici okuma farkı (yuva=19→22 korundu, eksik=DOWN3,5:5 ACROSS4,3:3 ACROSS5,0:1) → harf önbelleği korundu
+12-01 19:40:48.285 I [DefaultDispatcher-worker-2] Notes: ızgara okundu: 9x7, not=4 (oyunda dolduğu için silinen=0)
+12-01 19:40:48.317 I [main] Notes: not modu açıldı: not=4
+12-01 19:40:50.708 D [main] Notes: not yazıldı: Z→(2,6) toplamNot=5
+12-01 19:40:51.148 D [main] Notes: not yazıldı: E→(3,6) toplamNot=6
+12-01 19:40:54.819 D [main] Notes: not yazıldı: A→(2,7) toplamNot=7
+12-01 19:40:55.507 D [main] Notes: not yazıldı: T→(3,7) toplamNot=8
+12-01 19:40:55.639 D [main] Notes: not yazıldı: İ→(4,7) toplamNot=9
+12-01 19:40:59.794 D [main] Notes: not yazıldı: A→(5,6) toplamNot=10
+12-01 19:41:00.027 D [main] Notes: not yazıldı: S→(6,6) toplamNot=11
+12-01 19:41:00.940 D [main] Notes: not yazıldı: I→(7,6) toplamNot=12
+12-01 19:41:01.172 D [main] Notes: not yazıldı: L→(8,6) toplamNot=13
+12-01 19:41:01.357 D [main] Notes: not yazıldı: I→(9,6) toplamNot=14
+12-01 19:41:03.548 D [main] Notes: not yazıldı: D→(8,2) toplamNot=15
+12-01 19:41:03.764 D [main] Notes: not yazıldı: E→(8,3) toplamNot=16
+12-01 19:41:04.196 D [main] Notes: not yazıldı: F→(8,4) toplamNot=17
+12-01 19:41:04.389 D [main] Notes: not yazıldı: İ→(8,5) toplamNot=18
+12-01 19:41:04.845 D [main] Notes: not yazıldı: L→(8,6) toplamNot=18
+12-01 19:41:05.011 D [main] Notes: not yazıldı: E→(8,7) toplamNot=19
+12-01 19:41:06.904 D [main] Notes: not yazıldı: Ş→(7,7) toplamNot=20
+12-01 19:41:07.921 D [main] Panel: panel metni: Notlar kaydedildi (20 harf).
+12-01 19:41:07.923 I [main] Notes: not modu kapandı: not=20
+12-01 19:41:10.626 I [main] UI: BUTON: 'Analiz' | Skor: ben 0 – rakip 0 | normal faz
+12-01 19:41:10.626 D [main] Panel: panel metni: Ekran yakalanıyor…
+12-01 19:41:10.629 I [main] ====: ========== ANALİZ (Analiz tuşu) ==========
+12-01 19:41:11.393 I [main] Capture: ekran yakalandı (analiz): 1440x2304 | son kare 109ms önce geldi | toplam kare=1909 (bekleme sırasında yeni=11) | süre=764ms | bellek 33MB/256MB
+12-01 19:41:11.510 I [GameLogWriter] Shot: ekran görüntüsü kaydedildi: İndirilenler/CrossUp/crossup_shot_20261201_194010_6_analiz.jpg (1440x2304)
+12-01 19:41:11.406 D [main] Capture: ekran görüntüsü dosyası: crossup_shot_20261201_194010_6_analiz.jpg
+12-01 19:41:11.407 I [DefaultDispatcher-worker-2] ====: ========== ANALİZ #2 (GameController) ==========
+12-01 19:41:11.408 I [DefaultDispatcher-worker-2] Game: analiz başlıyor | Skor: ben 0 – rakip 0 | tur: normal faz | rakipSonOynadığı=-1 rakipDeğiştirdi(uygulanan)=0 bekleyen=0 | önbellek: harf=0 aday=5 ocr=16 | bellek 33MB/256MB
+12-01 19:41:11.410 D [DefaultDispatcher-worker-2] Tint: renk filtresi yok (sol kenar rengi 255,255,255)
+12-01 19:41:11.411 D [DefaultDispatcher-worker-2] GridParser: parse başladı: ekran 1440x2304
+12-01 19:41:11.436 D [main] Panel: panel metni: Izgara aranıyor…
+12-01 19:41:11.650 I [DefaultDispatcher-worker-2] GridParser: ızgara sınırları: üst=429 sol=232 sağ=1207 (beklenen sağ=1208, yeşilden bulunan sağ=1207) alt=1685 hücre=139.29px satır=9 sütun=7
+12-01 19:41:11.682 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,1): sağAçık=false sağOkOranı=yok aşağıAçık=false aşağıOk=false
+12-01 19:41:11.682 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,2): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:41:11.682 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,3): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:41:11.682 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,4): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:41:11.683 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,5): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:41:11.683 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,6): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:41:11.683 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:41:11.684 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (2,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-01 19:41:11.684 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (3,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-01 19:41:11.684 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (4,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-01 19:41:11.685 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (4,6): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true
+12-01 19:41:11.685 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (5,1): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-01 19:41:11.686 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (5,4): sağAçık=true sağOkOranı=0.26 aşağıAçık=true aşağıOk=true
+12-01 19:41:11.686 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (6,1): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-01 19:41:11.686 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (6,3): sağAçık=true sağOkOranı=0.26 aşağıAçık=true aşağıOk=true
+12-01 19:41:11.687 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (6,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:41:11.687 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (7,1): sağAçık=true sağOkOranı=0.52 aşağıAçık=false aşağıOk=false
+12-01 19:41:11.687 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (8,1): sağAçık=true sağOkOranı=0.53 aşağıAçık=false aşağıOk=false
+12-01 19:41:11.687 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (9,1): sağAçık=true sağOkOranı=0.53 aşağıAçık=false aşağıOk=false
+12-01 19:41:11.688 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (9,4): sağAçık=true sağOkOranı=0.53 aşağıAçık=false aşağıOk=false
+12-01 19:41:11.688 I [DefaultDispatcher-worker-2] GridParser: Izgara okundu: 9 satır x 7 sütun, 22 yuva (ipucu=20 boş=31 dolu=12 turuncuAtlanan=0)
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] .  ?  .  .  .  . 
+        r3  [#] .  ?  .  .  .  . 
+        r4  [#] .  ?  .  . [#] . 
+        r5  [#] ?  ? [#] ?  ?  . 
+        r6  [#] ? [#] .  ?  . [#]
+        r7  [#] .  .  .  .  .  . 
+        r8  [#] .  ?  .  .  ?  . 
+        r9  [#] .  . [#] .  ?  . 
+        yuva ipucu(1,2) ↓ uzunluk=8 hücreler=(2,2)..(9,2) ipucuKutusu=[374,432-508,565]
+        yuva ipucu(1,3) ↓ uzunluk=4 hücreler=(2,3)..(5,3) ipucuKutusu=[514,432-647,565]
+        yuva ipucu(1,4) ↓ uzunluk=3 hücreler=(2,4)..(4,4) ipucuKutusu=[653,432-786,565]
+        yuva ipucu(1,5) ↓ uzunluk=8 hücreler=(2,5)..(9,5) ipucuKutusu=[792,432-925,565]
+        yuva ipucu(1,6) ↓ uzunluk=2 hücreler=(2,6)..(3,6) ipucuKutusu=[931,432-1065,565]
+        yuva ipucu(1,7) ↓ uzunluk=4 hücreler=(2,7)..(5,7) ipucuKutusu=[1071,432-1204,565]
+        yuva ipucu(2,1) → uzunluk=6 hücreler=(2,2)..(2,7) ipucuKutusu=[235,571-368,705]
+        yuva ipucu(3,1) → uzunluk=6 hücreler=(3,2)..(3,7) ipucuKutusu=[235,711-368,844]
+        yuva ipucu(4,1) → uzunluk=4 hücreler=(4,2)..(4,5) ipucuKutusu=[235,850-368,983]
+        yuva ipucu(4,6) → uzunluk=1 hücreler=(4,7)..(4,7) ipucuKutusu=[931,850-1065,915]
+        yuva ipucu(4,6) ↓ uzunluk=5 hücreler=(5,6)..(9,6) ipucuKutusu=[931,917-1065,983]
+        yuva ipucu(5,1) → uzunluk=2 hücreler=(5,2)..(5,3) ipucuKutusu=[235,989-368,1122]
+        yuva ipucu(5,4) → uzunluk=3 hücreler=(5,5)..(5,7) ipucuKutusu=[653,989-786,1054]
+        yuva ipucu(5,4) ↓ uzunluk=3 hücreler=(6,4)..(8,4) ipucuKutusu=[653,1056-786,1122]
+        yuva ipucu(6,1) → uzunluk=1 hücreler=(6,2)..(6,2) ipucuKutusu=[235,1128-368,1262]
+        yuva ipucu(6,3) → uzunluk=3 hücreler=(6,4)..(6,6) ipucuKutusu=[514,1128-647,1194]
+        yuva ipucu(6,3) ↓ uzunluk=3 hücreler=(7,3)..(9,3) ipucuKutusu=[514,1196-647,1262]
+        yuva ipucu(6,7) ↓ uzunluk=3 hücreler=(7,7)..(9,7) ipucuKutusu=[1071,1128-1204,1262]
+        yuva ipucu(7,1) → uzunluk=6 hücreler=(7,2)..(7,7) ipucuKutusu=[235,1268-368,1401]
+        yuva ipucu(8,1) → uzunluk=6 hücreler=(8,2)..(8,7) ipucuKutusu=[235,1407-368,1540]
+        yuva ipucu(9,1) → uzunluk=2 hücreler=(9,2)..(9,3) ipucuKutusu=[235,1546-368,1680]
+        yuva ipucu(9,4) → uzunluk=3 hücreler=(9,5)..(9,7) ipucuKutusu=[653,1546-786,1680]
+12-01 19:41:11.688 I [DefaultDispatcher-worker-2] Game: ızgara 277ms'de okundu: 9x7, 22 yuva
+12-01 19:41:11.700 I [DefaultDispatcher-worker-2] LetterReader: okuma başladı: tahtadan okunacak hücre=12 rafOku=true gevşekTahta=true kullanıcıyaSorabilir=false 29harfTamam=true şablon=31 (A:1 B:1 C:1 D:1 E:1 F:1 G:1 H:1 I:1 J:1 K:1 L:1 M:1 N:1 O:1 P:1 R:1 S:1 T:1 U:1 V:1 Y:1 Z:1 Ç:1 Ö:1 Ü:1 Ğ:2 İ:2 Ş:1)
+12-01 19:41:11.700 D [main] Panel: panel metni: Harfler okunuyor…
+12-01 19:41:11.715 I [DefaultDispatcher-worker-2] LetterReader: raf karoları: 6 adet [241,1721-381,1861] [404,1721-545,1861] [568,1721-708,1861] [732,1721-872,1861] [896,1721-1036,1861] [1060,1721-1200,1861] | ekran 1440x2304, tahta alt=1683, hücre=139; bant=1721..1860; bulunan karo=6
+12-01 19:41:11.719 I [DefaultDispatcher-worker-2] LetterReader: raf arama özeti: ekran 1440x2304, tahta alt=1683, hücre=139; bant=1721..1860; bulunan karo=6; harfi çıkarılamayan karo=0
+12-01 19:41:11.724 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme raf#1: E | en yakın: E=0 F=43 L=54 | en/boy=0.70
+12-01 19:41:11.724 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme raf#2: İ | en yakın: İ=5 I=71 A=125 | en/boy=0.17
+12-01 19:41:11.724 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme raf#3: Z | en yakın: Z=4 E=83 T=86 | en/boy=0.79
+12-01 19:41:11.724 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme raf#4: T | en yakın: T=0 Y=73 Z=84 | en/boy=0.81
+12-01 19:41:11.724 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme raf#5: A | en yakın: A=4 Ğ=125 K=130 | en/boy=0.96
+12-01 19:41:11.724 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme raf#6: İ | en yakın: İ=5 I=71 A=125 | en/boy=0.17
+12-01 19:41:11.724 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(2,3): A | en yakın: A=13 İ=127 V=132 | en/boy=0.95
+12-01 19:41:11.724 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(3,3): Z | en yakın: Z=4 E=82 T=87 | en/boy=0.77
+12-01 19:41:11.725 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(4,3): A | en yakın: A=13 İ=127 V=132 | en/boy=0.95
+12-01 19:41:11.725 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(5,2): I | en yakın: I=0 İ=33 B=105 | en/boy=0.21
+12-01 19:41:11.725 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(5,3): T | en yakın: T=0 Y=72 Z=85 | en/boy=0.82
+12-01 19:41:11.725 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(5,5): L | en yakın: L=0 E=54 U=86 | en/boy=0.66
+12-01 19:41:11.725 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(5,6): A | en yakın: A=11 İ=121 Ğ=131 | en/boy=0.97
+12-01 19:41:11.725 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(6,2): M | en yakın: M=6 H=88 N=92 | en/boy=1.08
+12-01 19:41:11.725 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(6,5): E | en yakın: E=0 F=43 L=55 | en/boy=0.71
+12-01 19:41:11.725 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(8,3): E | en yakın: E=0 F=43 L=54 | en/boy=0.69
+12-01 19:41:11.725 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(8,6): L | en yakın: L=0 E=54 U=86 | en/boy=0.66
+12-01 19:41:11.725 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(9,6): I | en yakın: I=0 İ=33 B=105 | en/boy=0.21
+12-01 19:41:11.725 D [DefaultDispatcher-worker-2] LetterReader: nokta/çengel kontrolü raf#2: İ korundu (üst=1,alt=0,boşlukÜst=true)
+12-01 19:41:11.726 D [DefaultDispatcher-worker-2] LetterReader: nokta/çengel kontrolü raf#6: İ korundu (üst=1,alt=0,boşlukÜst=true)
+12-01 19:41:11.726 I [DefaultDispatcher-worker-2] LetterReader: okuma özeti: raf=EİZTAİ [#1:E(E=0) #2:İ(İ=5) #3:Z(Z=4) #4:T(T=0) #5:A(A=4) #6:İ(İ=5)] rafOkunamayan=0 tahtaOkunamayan=0 gevşekOkunan=0 toplamÇözülemeyen=0 şablonSayısı=31
+12-01 19:41:11.727 I [DefaultDispatcher-worker-2] Game: harf kaynağı: önbellekten=0 yeniOkunan=12 [(2,3)=A (3,3)=Z (4,3)=A (5,2)=I (5,3)=T (5,5)=L (5,6)=A (6,2)=M (6,5)=E (8,3)=E (8,6)=L (9,6)=I] | gevşek=yok
+12-01 19:41:11.727 I [DefaultDispatcher-worker-2] Game: tahta (okunan harflerle):
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] .  A  .  .  .  . 
+        r3  [#] .  Z  .  .  .  . 
+        r4  [#] .  A  .  . [#] . 
+        r5  [#] I  T [#] L  A  . 
+        r6  [#] M [#] .  E  . [#]
+        r7  [#] .  .  .  .  .  . 
+        r8  [#] .  E  .  .  L  . 
+        r9  [#] .  . [#] .  I  . 
+12-01 19:41:11.727 I [DefaultDispatcher-worker-2] Game: raf: EİZTAİ (okunamayan raf karosu=0) | tahtada dolu=12 harfi bilinen=12 gevşek okunan=0
+12-01 19:41:11.848 D [DefaultDispatcher-worker-2] TdkMatcher: ekran skoru OCR: sol="Sen
+        13"→13 sağ="18
+        kisg"→18
+12-01 19:41:11.849 I [DefaultDispatcher-worker-2] Score: skor takibi: önceki doluluk=0 şimdi=12 raf=AETZİİ önceki raf=AEELLM önceki plan=M→(6,2) %100, A→(5,6) %100, E→(6,5) %99, E→(8,3) %100, L→(5,5) %100, L→(8,6) %33  EV=7.29 | ekranSkor=13-18 (önceki=0-0)
+12-01 19:41:11.849 I [DefaultDispatcher-worker-2] Score: yeni dolan hücreler (12): (2,3)=A (3,3)=Z (4,3)=A (5,2)=I (5,3)=T (5,5)=L (5,6)=A (6,2)=M (6,5)=E (8,3)=E (8,6)=L (9,6)=I
+12-01 19:41:11.849 I [DefaultDispatcher-worker-2] Score: ben oynadım mı=true (önceki plan yerleştirme=6, raf değişti=true, ekranRakipSıfırFark=false, ekranBenArtış=true)
+12-01 19:41:11.849 I [DefaultDispatcher-worker-2] Score: hücre sahipliği: benim=[(5,5)=L (5,6)=A (8,3)=E (6,2)=M (8,6)=L (6,5)=E] rakibin=[(3,3)=Z (2,3)=A (5,2)=I (9,6)=I (5,3)=T (4,3)=A]
+12-01 19:41:11.849 I [DefaultDispatcher-worker-2] Score: yuva TAMAMLANDI ↓(1,3)×4 kelime="AZAT" → rakip bitirdi (yeni=4 harf x +2)
+12-01 19:41:11.849 I [DefaultDispatcher-worker-2] Score: yuva TAMAMLANDI →(5,1)×2 kelime="IT" → rakip bitirdi (yeni=2 harf x +2)
+12-01 19:41:11.849 I [DefaultDispatcher-worker-2] Score: yuva TAMAMLANDI →(6,1)×1 kelime="M" → ben bitirdi (yeni=1 harf x +2)
+12-01 19:41:11.849 I [DefaultDispatcher-worker-2] Score: SKOR GÜNCELLENDİ: ben +13 (hesap=+13, harf=6, bitiren harf=1), rakip +18 (hesap=+18, harf=6, bitiren harf=6) → ben=13 rakip=18 | rakibin son turda koyduğu harf=6
+12-01 19:41:11.849 I [DefaultDispatcher-worker-2] Score: takip sonucu: turnChanged=true skor ben=13 rakip=18 rakipSonOynadığı=6
+12-01 19:41:11.849 D [DefaultDispatcher-worker-2] Game: rakip değiştirme: uygulanan=0 bekleyen=0 turnChanged=true
+12-01 19:41:11.885 I [DefaultDispatcher-worker-2] Pending: kayıt güncellendi: bulmaca=1796143222849 yuva=17 (kelime=2, çözülmemiş=15)
+12-01 19:41:11.885 I [DefaultDispatcher-worker-2] Pending: onay listesi: yeni kelime=2 çözülmemiş yuva=15 (kayıt sayısı=17)
+12-01 19:41:11.885 I [DefaultDispatcher-worker-2] Game: çözülecek yuva: 19/22 (tamamen dolu: 3)
+12-01 19:41:11.885 D [main] Panel: panel metni: Raf: EİZTAİ — 19 ipucu kontrol ediliyor
+12-01 19:41:11.885 D [DefaultDispatcher-worker-2] ClueDb: get txt:en ince harf uzunluk=1: bulunamadı
+12-01 19:41:11.890 D [DefaultDispatcher-worker-2] ClueDb: get 7f316a6a@200 uzunluk=1: en yakın kayıt 399a8a09@105 oran=2.28 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:41:11.891 D [DefaultDispatcher-worker-2] Clue: →(4,6)×1 desen=? ipucu=txt:en ince harf OCR="EN İNCE HARF": veritabanı(yok) → bulunamadı
+12-01 19:41:11.891 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[ince, harf] uzunluk=1 desen=? → 0 sonuç
+12-01 19:41:11.891 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=1 desen=? yazı="EN İNCE HARF" → ÇÖZÜLEMEDİ | neden: sözlükte eşleşme yok
+12-01 19:41:11.891 I [DefaultDispatcher-worker-2] Clue: →(4,6)×1 desen=? ipucu=7f316a6a@200 OCR="EN İNCE HARF" → TDK ÇÖZEMEDİ (sözlükte eşleşme yok)
+12-01 19:41:11.891 D [DefaultDispatcher-worker-2] Clue: →(5,4)×3 desen=LA? ipucu=549a80b4@234 OCR="ZAMK MADDESİ": bellekte 1 aday, desene uyan 1 [LAK]
+12-01 19:41:11.891 D [DefaultDispatcher-worker-2] ClueDb: get txt:z nin adı uzunluk=2: bulunamadı
+12-01 19:41:11.895 D [DefaultDispatcher-worker-2] ClueDb: get 77f1c70c@442 uzunluk=2: en yakın kayıt 9dbb0d6b@102 oran=1.56 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:41:11.895 D [DefaultDispatcher-worker-2] Clue: ↓(1,6)×2 desen=?? ipucu=txt:z nin adı OCR="Z'NİN ADI": veritabanı(yok) → bulunamadı
+12-01 19:41:11.895 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=2 desen=?? yazı="Z'NİN ADI" → ZE(1.00) | neden: ÇÖZÜLDÜ (harf adı): ZE
+12-01 19:41:11.895 I [DefaultDispatcher-worker-2] Clue: ↓(1,6)×2 desen=?? ipucu=77f1c70c@442 OCR="Z'NİN ADI" → TDK çözdü: ZE
+12-01 19:41:11.895 D [DefaultDispatcher-worker-2] ClueDb: get txt:askıda duran uzunluk=5: bulunamadı
+12-01 19:41:11.900 D [DefaultDispatcher-worker-2] ClueDb: get baeb4ed6@192 uzunluk=5: en yakın kayıt 5c3ed8c4@146 oran=1.93 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:41:11.900 D [DefaultDispatcher-worker-2] Clue: ↓(4,6)×5 desen=A??LI ipucu=txt:askıda duran OCR="ASKIDA DURAN": veritabanı(yok) → bulunamadı
+12-01 19:41:11.901 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[askid, duran] uzunluk=5 desen=A??LI → 1 sonuç, ilk 5: ASILI=6.61(1/2)
+12-01 19:41:11.901 D [DefaultDispatcher-worker-2] TdkMatcher: TDK çözüldü: "ASKIDA DURAN" -> ASILI(6.61)
+12-01 19:41:11.901 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=5 desen=A??LI yazı="ASKIDA DURAN" → ASILI(1.00) | neden: ÇÖZÜLDÜ: ASILI
+12-01 19:41:11.901 I [DefaultDispatcher-worker-2] Clue: ↓(4,6)×5 desen=A??LI ipucu=baeb4ed6@192 OCR="ASKIDA DURAN" → TDK çözdü: ASILI
+12-01 19:41:11.901 D [DefaultDispatcher-worker-2] ClueDb: get txt:seda uzunluk=3: bulunamadı
+12-01 19:41:11.905 D [DefaultDispatcher-worker-2] ClueDb: get e9561ce0@355 uzunluk=3: en yakın kayıt 2b8573f4@102 oran=1.76 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:41:11.905 D [DefaultDispatcher-worker-2] Clue: →(6,3)×3 desen=?E? ipucu=txt:seda OCR="SEDA": veritabanı(yok) → bulunamadı
+12-01 19:41:11.905 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[seda] uzunluk=3 desen=?E? → 1 sonuç, ilk 5: SES=9.35(1/1)
+12-01 19:41:11.906 D [DefaultDispatcher-worker-2] TdkMatcher: TDK çözüldü: "SEDA" -> SES(9.35)
+12-01 19:41:11.906 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=3 desen=?E? yazı="SEDA" → SES(1.00) | neden: ÇÖZÜLDÜ: SES
+12-01 19:41:11.906 I [DefaultDispatcher-worker-2] Clue: →(6,3)×3 desen=?E? ipucu=e9561ce0@355 OCR="SEDA" → TDK çözdü: SES
+12-01 19:41:11.906 D [DefaultDispatcher-worker-2] ClueDb: get txt:yerme uzunluk=3: bulunamadı
+12-01 19:41:11.910 D [DefaultDispatcher-worker-2] ClueDb: get 1ab08b9b@470 uzunluk=3: en yakın kayıt 2b8573f4@102 oran=1.34 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:41:11.910 D [DefaultDispatcher-worker-2] Clue: ↓(6,3)×3 desen=?E? ipucu=txt:yerme OCR="YERME": veritabanı(yok) → bulunamadı
+12-01 19:41:11.910 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[yerme] uzunluk=3 desen=?E? → 2 sonuç, ilk 5: PEH=8.07(1/1), ZEM=8.07(1/1)
+12-01 19:41:11.910 D [DefaultDispatcher-worker-2] TdkMatcher: TDK çözüldü: "YERME" -> PEH(8.07), ZEM(8.07)
+12-01 19:41:11.910 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=3 desen=?E? yazı="YERME" → PEH(1.00),ZEM(1.00) | neden: ÇÖZÜLDÜ: PEH,ZEM
+12-01 19:41:11.910 I [DefaultDispatcher-worker-2] Clue: ↓(6,3)×3 desen=?E? ipucu=1ab08b9b@470 OCR="YERME" → TDK çözdü: PEH,ZEM
+12-01 19:41:11.910 D [DefaultDispatcher-worker-2] Clue: →(9,1)×2 desen=?? ipucu=36e31067@231 OCR="İLH_": bellekte 3 aday, desene uyan 3 [AM,AK,AN]
+12-01 19:41:11.910 D [DefaultDispatcher-worker-2] Clue: →(9,4)×3 desen=?I? ipucu=d0ae3675@135 OCR="<resim/boş>": bellekte 1 aday, desene uyan 1 [KIŞ]
+12-01 19:41:11.910 D [DefaultDispatcher-worker-2] Clue: ↓(1,4)×3 desen=??? ipucu=6c977f5@520 OCR="TANI SETİ": bellekte 1 aday, desene uyan 1 [KİT]
+12-01 19:41:11.914 D [DefaultDispatcher-worker-2] ClueDb: get 34700d2e@99 uzunluk=4: en yakın kayıt 1217af1c@138 oran=1.20 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:41:11.914 D [DefaultDispatcher-worker-2] Clue: →(4,1)×4 desen=?A?? ipucu=34700d2e@99 OCR="": veritabanı(yok) → bulunamadı
+12-01 19:41:11.915 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=4 desen=?A?? yazı="" → ÇÖZÜLEMEDİ | neden: yazı okunamadı (resimli?)
+12-01 19:41:11.915 I [DefaultDispatcher-worker-2] Clue: →(4,1)×4 desen=?A?? ipucu=34700d2e@99 OCR="" → TDK ÇÖZEMEDİ (yazı okunamadı (resimli?))
+12-01 19:41:11.915 D [DefaultDispatcher-worker-2] ClueDb: get txt:katışıksı n uzunluk=3: bulunamadı
+12-01 19:41:11.919 D [DefaultDispatcher-worker-2] ClueDb: get bfe2002a@244 uzunluk=3: en yakın kayıt f3441c38@74 oran=2.90 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:41:11.919 D [DefaultDispatcher-worker-2] Clue: ↓(5,4)×3 desen=??? ipucu=txt:katışıksı n OCR="KATIŞIKSI N": veritabanı(yok) → bulunamadı
+12-01 19:41:11.920 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[katis] uzunluk=3 desen=??? → 1 sonuç, ilk 5: SAF=7.96(1/1)
+12-01 19:41:11.920 D [DefaultDispatcher-worker-2] TdkMatcher: TDK çözüldü: "KATIŞIKSI N" -> SAF(7.96)
+12-01 19:41:11.920 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=3 desen=??? yazı="KATIŞIKSI N" → SAF(1.00) | neden: ÇÖZÜLDÜ: SAF
+12-01 19:41:11.920 I [DefaultDispatcher-worker-2] Clue: ↓(5,4)×3 desen=??? ipucu=bfe2002a@244 OCR="KATIŞIKSI N" → TDK çözdü: SAF
+12-01 19:41:11.926 D [DefaultDispatcher-worker-2] ClueDb: get f2de2170@90 uzunluk=3: en yakın kayıt 6cb18abc@124 oran=2.23 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:41:11.927 D [DefaultDispatcher-worker-2] Clue: ↓(6,7)×3 desen=??? ipucu=f2de2170@90 OCR="": veritabanı(yok) → bulunamadı
+12-01 19:41:11.927 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=3 desen=??? yazı="" → ÇÖZÜLEMEDİ | neden: yazı okunamadı (resimli?)
+12-01 19:41:11.927 I [DefaultDispatcher-worker-2] Clue: ↓(6,7)×3 desen=??? ipucu=f2de2170@90 OCR="" → TDK ÇÖZEMEDİ (yazı okunamadı (resimli?))
+12-01 19:41:11.927 D [DefaultDispatcher-worker-2] ClueDb: get txt:çevik uzunluk=4: bulunamadı
+12-01 19:41:11.931 D [DefaultDispatcher-worker-2] ClueDb: get ad783676@253 uzunluk=4: en yakın kayıt 2b8573f4@102 oran=1.72 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:41:11.931 D [DefaultDispatcher-worker-2] Clue: ↓(1,7)×4 desen=???? ipucu=txt:çevik OCR="ÇEVİK": veritabanı(yok) → bulunamadı
+12-01 19:41:11.932 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[cevik] uzunluk=4 desen=???? → 6 sonuç, ilk 5: ACAR=6.99(1/1), ATAK=6.99(1/1), ATİK=6.99(1/1), KEDİ=6.99(1/1), PARS=6.99(1/1)
+12-01 19:41:11.932 D [DefaultDispatcher-worker-2] TdkMatcher: TDK çözüldü: "ÇEVİK" -> ACAR(6.99), ATAK(6.99), ATİK(6.99), KEDİ(6.99), PARS(6.99), TAZI(6.99)
+12-01 19:41:11.932 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=4 desen=???? yazı="ÇEVİK" → ACAR(1.00),ATAK(1.00),ATİK(1.00),KEDİ(1.00),PARS(1.00),TAZI(1.00) | neden: ÇÖZÜLDÜ: ACAR,ATAK,ATİK
+12-01 19:41:11.932 I [DefaultDispatcher-worker-2] Clue: ↓(1,7)×4 desen=???? ipucu=ad783676@253 OCR="ÇEVİK" → TDK çözdü: ACAR,ATAK,ATİK,KEDİ,PARS
+12-01 19:41:11.936 D [DefaultDispatcher-worker-2] ClueDb: get cf0bf6de@96 uzunluk=6: en yakın kayıt 3446b336@100 oran=1.47 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:41:11.936 D [DefaultDispatcher-worker-2] Clue: →(8,1)×6 desen=?E??L? ipucu=cf0bf6de@96 OCR="": veritabanı(yok) → bulunamadı
+12-01 19:41:11.937 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=6 desen=?E??L? yazı="" → ÇÖZÜLEMEDİ | neden: yazı okunamadı (resimli?)
+12-01 19:41:11.937 I [DefaultDispatcher-worker-2] Clue: →(8,1)×6 desen=?E??L? ipucu=cf0bf6de@96 OCR="" → TDK ÇÖZEMEDİ (yazı okunamadı (resimli?))
+12-01 19:41:11.937 D [DefaultDispatcher-worker-2] ClueDb: get txt:uyanık olma hali uzunluk=6: bulunamadı
+12-01 19:41:11.941 D [DefaultDispatcher-worker-2] ClueDb: get 94661dc7@115 uzunluk=6: en yakın kayıt 1564a463@97 oran=2.54 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:41:11.941 D [DefaultDispatcher-worker-2] Clue: →(2,1)×6 desen=?A???? ipucu=txt:uyanık olma hali OCR="UYANIK OLMA HALİ": veritabanı(yok) → bulunamadı
+12-01 19:41:11.942 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[uyani, hali] uzunluk=6 desen=?A???? → 5 sonuç, ilk 5: SAKLIK=6.97(1/2), YAKAZA=6.97(1/2), HALICI=6.88(1/2), HARİTA=6.88(1/2), KALTAK=6.88(1/2)
+12-01 19:41:11.942 D [DefaultDispatcher-worker-2] TdkMatcher: TDK çözüldü: "UYANIK OLMA HALİ" -> SAKLIK(6.97), YAKAZA(6.97), HALICI(6.88), HARİTA(6.88), KALTAK(6.88)
+12-01 19:41:11.942 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=6 desen=?A???? yazı="UYANIK OLMA HALİ" → SAKLIK(1.00),YAKAZA(1.00),HALICI(0.97),HARİTA(0.97),KALTAK(0.97) | neden: ÇÖZÜLDÜ: SAKLIK,YAKAZA,HALICI
+12-01 19:41:11.942 I [DefaultDispatcher-worker-2] Clue: →(2,1)×6 desen=?A???? ipucu=94661dc7@115 OCR="UYANIK OLMA HALİ" → TDK çözdü: SAKLIK,YAKAZA,HALICI,HARİTA,KALTAK
+12-01 19:41:11.943 D [DefaultDispatcher-worker-2] ClueDb: get txt:gitme işi uzunluk=6: bulunamadı
+12-01 19:41:11.946 D [DefaultDispatcher-worker-2] ClueDb: get ccf83b9a@319 uzunluk=6: en yakın kayıt 9dbb0d6b@102 oran=1.60 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:41:11.946 D [DefaultDispatcher-worker-2] Clue: →(3,1)×6 desen=?Z???? ipucu=txt:gitme işi OCR="GİTME İŞİ": veritabanı(yok) → bulunamadı
+12-01 19:41:11.947 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[gitme, isi] uzunluk=6 desen=?Z???? → 16 sonuç, ilk 5: AZALIŞ=1.90(1/2), AZALMA=1.90(1/2), AZIŞMA=1.90(1/2), AZITMA=1.90(1/2), EZİLİŞ=1.90(1/2)
+12-01 19:41:11.947 D [DefaultDispatcher-worker-2] TdkMatcher: TDK düşük güven: "GİTME İŞİ" → AZALIŞ (1.90 < 3.0)
+12-01 19:41:11.947 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=6 desen=?Z???? yazı="GİTME İŞİ" → ÇÖZÜLEMEDİ | neden: düşük güven (1.9) en iyi: AZALIŞ
+12-01 19:41:11.947 I [DefaultDispatcher-worker-2] Clue: →(3,1)×6 desen=?Z???? ipucu=ccf83b9a@319 OCR="GİTME İŞİ" → TDK ÇÖZEMEDİ (düşük güven (1.9) en iyi: AZALIŞ)
+12-01 19:41:11.952 D [DefaultDispatcher-worker-2] ClueDb: get 9fe64261@105 uzunluk=8: en yakın kayıt 84202ef6@92 oran=1.02 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:41:11.952 D [DefaultDispatcher-worker-2] Clue: ↓(1,2)×8 desen=???IM??? ipucu=9fe64261@105 OCR="": veritabanı(yok) → bulunamadı
+12-01 19:41:11.952 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=8 desen=???IM??? yazı="" → ÇÖZÜLEMEDİ | neden: yazı okunamadı (resimli?)
+12-01 19:41:11.952 I [DefaultDispatcher-worker-2] Clue: ↓(1,2)×8 desen=???IM??? ipucu=9fe64261@105 OCR="" → TDK ÇÖZEMEDİ (yazı okunamadı (resimli?))
+12-01 19:41:11.953 D [DefaultDispatcher-worker-2] ClueDb: get txt:düz işçilik uzunluk=8: bulunamadı
+12-01 19:41:11.956 D [DefaultDispatcher-worker-2] ClueDb: get 623f1f85@138 uzunluk=8: en yakın kayıt 5c3ed8c4@146 oran=2.30 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:41:11.957 D [DefaultDispatcher-worker-2] Clue: ↓(1,5)×8 desen=???LE??? ipucu=txt:düz işçilik OCR="DÜZ İŞÇİLİK": veritabanı(yok) → bulunamadı
+12-01 19:41:11.958 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[duz, iscil] uzunluk=8 desen=???LE??? → 2 sonuç, ilk 5: DÜZLEMEK=6.08(1/2), YİVLEMEK=6.08(1/2)
+12-01 19:41:11.958 D [DefaultDispatcher-worker-2] TdkMatcher: TDK çözüldü: "DÜZ İŞÇİLİK" -> DÜZLEMEK(6.08), YİVLEMEK(6.08)
+12-01 19:41:11.958 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=8 desen=???LE??? yazı="DÜZ İŞÇİLİK" → DÜZLEMEK(1.00),YİVLEMEK(1.00) | neden: ÇÖZÜLDÜ: DÜZLEMEK,YİVLEMEK
+12-01 19:41:11.958 I [DefaultDispatcher-worker-2] Clue: ↓(1,5)×8 desen=???LE??? ipucu=623f1f85@138 OCR="DÜZ İŞÇİLİK" → TDK çözdü: DÜZLEMEK,YİVLEMEK
+12-01 19:41:11.958 D [DefaultDispatcher-worker-2] ClueDb: get txt:eksilme durumu uzunluk=6: bulunamadı
+12-01 19:41:11.962 D [DefaultDispatcher-worker-2] ClueDb: get 42a2f3be@168 uzunluk=6: en yakın kayıt 5c3ed8c4@146 oran=2.00 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:41:11.962 D [DefaultDispatcher-worker-2] Clue: →(7,1)×6 desen=?????? ipucu=txt:eksilme durumu OCR="EKSİLME DURUMU": veritabanı(yok) → bulunamadı
+12-01 19:41:11.964 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[eksil, durum] uzunluk=6 desen=?????? → 302 sonuç, ilk 5: MİHNET=7.37(1/2), TENKİS=7.37(1/2), USTACA=7.37(1/2), YERİNE=7.37(1/2), ACIKIŞ=2.29(1/2)
+12-01 19:41:11.964 D [DefaultDispatcher-worker-2] TdkMatcher: TDK çözüldü: "EKSİLME DURUMU" -> MİHNET(7.37), TENKİS(7.37), USTACA(7.37), YERİNE(7.37)
+12-01 19:41:11.965 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=6 desen=?????? yazı="EKSİLME DURUMU" → MİHNET(1.00),TENKİS(1.00),USTACA(1.00),YERİNE(1.00) | neden: ÇÖZÜLDÜ: MİHNET,TENKİS,USTACA
+12-01 19:41:11.965 I [DefaultDispatcher-worker-2] Clue: →(7,1)×6 desen=?????? ipucu=42a2f3be@168 OCR="EKSİLME DURUMU" → TDK çözdü: MİHNET,TENKİS,USTACA,YERİNE
+12-01 19:41:11.965 I [DefaultDispatcher-worker-2] Game: ipucu çözümü (bellek/veritabanı/TDK): çözülen=13 çözülemeyen=6 TDK ile çözülen=9
+12-01 19:41:11.965 W [DefaultDispatcher-worker-2] Game: çözülemeyen 6 ipucu: →(4,6)×1 →(4,1)×4 ↓(6,7)×3 →(8,1)×6 →(3,1)×6 ↓(1,2)×8
+12-01 19:41:11.965 I [DefaultDispatcher-worker-2] Notes: ↓(1,4)×3 notla uyan 1 DB adayı güçlendirildi (desen=??T)
+12-01 19:41:11.965 D [main] Panel: panel metni: TDK ile 9 ipucu çözüldü, 6 ipucu çözülemedi
+12-01 19:41:11.966 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[duz, iscil] uzunluk=8 desen=??ELE?İ? → 0 sonuç
+12-01 19:41:11.966 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=8 desen=??ELE?İ? yazı="DÜZ İŞÇİLİK" → ÇÖZÜLEMEDİ | neden: sözlükte eşleşme yok
+12-01 19:41:11.966 I [DefaultDispatcher-worker-2] Notes: ↓(1,5)×8 kısmi not (??ELE?İ?) DB dışı 2 adayla çelişti → adaylar silindi
+12-01 19:41:11.967 I [DefaultDispatcher-worker-2] Notes: ↓(1,6)×2 notla uyan 1/1 aday süzüldü ve güçlendirildi (desen=ZE)
+12-01 19:41:11.967 I [DefaultDispatcher-worker-2] Notes: ↓(1,7)×4 notla uyan 1/6 aday süzüldü (desen=ATİ?)
+12-01 19:41:11.967 I [DefaultDispatcher-worker-2] Notes: →(2,1)×6 notla uyan 1/5 aday süzüldü (desen=?A??ZA)
+12-01 19:41:11.967 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[gitme, isi] uzunluk=6 desen=?Z??ET → 0 sonuç
+12-01 19:41:11.967 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=6 desen=?Z??ET yazı="GİTME İŞİ" → ÇÖZÜLEMEDİ | neden: sözlükte eşleşme yok
+12-01 19:41:11.967 I [DefaultDispatcher-worker-2] Notes: →(4,1)×4 senin kelimen (RATE) tek aday yapıldı (ağırlık=3.00)
+12-01 19:41:11.967 I [DefaultDispatcher-worker-2] Notes: →(4,6)×1 senin kelimen (İ) tek aday yapıldı (ağırlık=3.00)
+12-01 19:41:11.967 I [DefaultDispatcher-worker-2] Notes: ↓(4,6)×5 notla uyan 1/1 aday süzüldü ve güçlendirildi (desen=ASILI)
+12-01 19:41:11.967 I [DefaultDispatcher-worker-2] Notes: ↓(5,4)×3 notla uyan 1/1 aday süzüldü (desen=??F)
+12-01 19:41:11.968 I [DefaultDispatcher-worker-2] Notes: →(6,3)×3 notla uyan 1/1 aday süzüldü (desen=?ES)
+12-01 19:41:11.968 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[eksil, durum] uzunluk=6 desen=????IŞ → 10 sonuç, ilk 5: TENKİS=7.37(1/2), ACIKIŞ=2.29(1/2), ACIYIŞ=2.29(1/2), ASAYİŞ=2.29(1/2), NERGİS=2.29(1/2)
+12-01 19:41:11.968 D [DefaultDispatcher-worker-2] TdkMatcher: TDK çözüldü: "EKSİLME DURUMU" -> TENKİS(7.37)
+12-01 19:41:11.968 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=6 desen=????IŞ yazı="EKSİLME DURUMU" → TENKİS(1.00) | neden: ÇÖZÜLDÜ: TENKİS
+12-01 19:41:11.968 I [DefaultDispatcher-worker-2] Notes: →(7,1)×6 kısmi not (????IŞ) ile TDK yeniden çözdü: TENKİS
+12-01 19:41:11.968 I [DefaultDispatcher-worker-2] Notes: →(8,1)×6 senin kelimen (DEFİLE) tek aday yapıldı (ağırlık=3.00)
+12-01 19:41:11.968 I [DefaultDispatcher-worker-2] Notes: not özeti: 15 harf, 15 yuva | güçlendirilen=8 eklenen=3 elenen=1 çelişen=0 sözlükDışı=0
+12-01 19:41:11.969 I [DefaultDispatcher-worker-2] Game: yuva adayları (nihai):
+          ↓(1,2)×8 desen=???IM??? boş=6 → ADAY YOK
+          ↓(1,3)×4 desen=AZAT boş=0 → (dolu)
+          ↓(1,4)×3 desen=??? boş=3 → KİT(3.00)
+          ↓(1,5)×8 desen=???LE??? boş=6 → ADAY YOK
+          ↓(1,6)×2 desen=?? boş=2 → ZE(3.00)
+          ↓(1,7)×4 desen=???? boş=4 → ATİK(1.00)
+          →(2,1)×6 desen=?A???? boş=5 → YAKAZA(1.00)
+          →(3,1)×6 desen=?Z???? boş=5 → ADAY YOK
+          →(4,1)×4 desen=?A?? boş=3 → RATE(3.00)
+          →(4,6)×1 desen=? boş=1 → İ(3.00)
+          ↓(4,6)×5 desen=A??LI boş=2 → ASILI(3.00)
+          →(5,1)×2 desen=IT boş=0 → (dolu)
+          →(5,4)×3 desen=LA? boş=1 → LAK(1.00)
+          ↓(5,4)×3 desen=??? boş=3 → SAF(1.00)
+          →(6,1)×1 desen=M boş=0 → (dolu)
+          →(6,3)×3 desen=?E? boş=2 → SES(1.00)
+          ↓(6,3)×3 desen=?E? boş=2 → PEH(1.00),ZEM(1.00)
+          ↓(6,7)×3 desen=??? boş=3 → ADAY YOK
+          →(7,1)×6 desen=?????? boş=6 → TENKİS(1.00)
+          →(8,1)×6 desen=?E??L? boş=4 → DEFİLE(3.00)
+          →(9,1)×2 desen=?? boş=2 → AM(1.00),AK(0.60),AN(0.60)
+          →(9,4)×3 desen=?I? boş=2 → KIŞ(1.00)
+12-01 19:41:11.969 I [DefaultDispatcher-worker-2] Game: torba/rakip eli tahmini: boşHücre=31 benimTaş=6 (okunamayan=0) kalan(rakipEli+torba)=25 geçmişBilinir=true tahminiElde=0 → rakipElinde=0 torba=25 rakipYeniÇeker=6
+12-01 19:41:11.969 I [DefaultDispatcher-worker-2] Game: TurnContext: endgame=false benimKalanHamle=99 sonrasıRakipHamle=1 skor=13-18 torba=25 rakipElinde=0 sıra=
+12-01 19:41:11.969 W [DefaultDispatcher-worker-2] Inference: hücre çelişkisi @(7,3): →(7,1)×6(db=false)=E:100% vs ↓(6,3)×3(db=false)=P:50%,Z:50% → kazanan=→(7,1)×6 indirim=0.75 (rakipTepe=0.50)
+12-01 19:41:11.969 W [DefaultDispatcher-worker-2] Inference: hücre çelişkisi @(7,4): ↓(5,4)×3(db=false)=A:100% vs →(7,1)×6(db=false)=N:100% → kazanan=↓(5,4)×3 indirim=0.50 (rakipTepe=1.00)
+12-01 19:41:11.969 W [DefaultDispatcher-worker-2] Inference: hücre çelişkisi @(7,6): ↓(4,6)×5(db=true)=I:100% vs →(7,1)×6(db=false)=İ:100% → kazanan=↓(4,6)×5 indirim=0.50 (rakipTepe=1.00)
+12-01 19:41:11.969 D [DefaultDispatcher-worker-2] Inference: kesişim @(9,3) z=0.23: ↓(6,3)×3:[H:50%,M:50%] & →(9,1)×2:[M:45%,K:27%] → M:100%
+12-01 19:41:11.970 I [DefaultDispatcher-worker-2] Planner: PLANNER çıkarım: boş hücre=31, bilinen harf=12, kesin tahmin (>=%60)=27
+          hücre (2,2) → Y:100%  [tahmin Y]
+          hücre (2,4) → K:100%  [tahmin K]
+          hücre (2,5) → A:100%  [tahmin A]
+          hücre (2,6) → Z:100%  [tahmin Z]
+          hücre (2,7) → A:100%  [tahmin A]
+          hücre (3,2) → BİLGİ YOK
+          hücre (3,4) → İ:100%  [tahmin İ]
+          hücre (3,5) → BİLGİ YOK
+          hücre (3,6) → E:100%  [tahmin E]
+          hücre (3,7) → T:100%  [tahmin T]
+          hücre (4,2) → R:100%  [tahmin R]
+          hücre (4,4) → T:100%  [tahmin T]
+          hücre (4,5) → E:100%  [tahmin E]
+          hücre (4,7) → İ:100%  [tahmin İ]
+          hücre (5,7) → K:100%  [tahmin K]
+          hücre (6,4) → S:100%  [tahmin S]
+          hücre (6,6) → S:100%  [tahmin S]
+          hücre (7,2) → T:100%  [tahmin T]
+          hücre (7,3) → E:75%  [tahmin E]
+          hücre (7,4) → A:50%
+          hücre (7,5) → K:100%  [tahmin K]
+          hücre (7,6) → I:50%
+          hücre (7,7) → S:100%  [tahmin S]
+          hücre (8,2) → D:100%  [tahmin D]
+          hücre (8,4) → F:100%  [tahmin F]
+          hücre (8,5) → İ:100%  [tahmin İ]
+          hücre (8,7) → E:100%  [tahmin E]
+          hücre (9,2) → A:100%  [tahmin A]
+          hücre (9,3) → M:100%  [tahmin M]
+          hücre (9,5) → K:100%  [tahmin K]
+          hücre (9,7) → Ş:100%  [tahmin Ş]
+        yuva budama (aday sayısı: çözücüden → tahtayla budanmış):
+          (1,2)↓8 boş=6 aday=0 → 0
+          (1,4)↓3 boş=3 aday=1 → 1
+          (1,5)↓8 boş=6 aday=0 → 0
+          (1,6)↓2 boş=2 aday=1 → 1
+          (1,7)↓4 boş=4 aday=1 → 1
+          (2,1)→6 boş=5 aday=1 → 1
+          (3,1)→6 boş=5 aday=0 → 0
+          (4,1)→4 boş=3 aday=1 → 1
+          (4,6)→1 boş=1 aday=1 → 1
+          (4,6)↓5 boş=2 aday=1 → 1
+          (5,4)→3 boş=1 aday=1 → 1
+          (5,4)↓3 boş=3 aday=1 → 1
+          (6,3)→3 boş=2 aday=1 → 1
+          (6,3)↓3 boş=2 aday=2 → 2
+          (6,7)↓3 boş=3 aday=0 → 0
+          (7,1)→6 boş=6 aday=1 → 1
+          (8,1)→6 boş=4 aday=1 → 1
+          (9,1)→2 boş=2 aday=3 → 3
+          (9,4)→3 boş=2 aday=1 → 1
+        
+12-01 19:41:11.970 I [DefaultDispatcher-worker-2] Planner: plan() raf=EİZTAİ endgame=false sıraUzunluğu=0 boşHücre=31 skor=13-18 torba=25 rakipElinde=0
+12-01 19:41:11.979 I [DefaultDispatcher-worker-2] Planner: açgözlü zincir: İ→(4,7) %100  E→(3,6) %100  Z→(2,6) %100  A→(9,2) %100  İ→(8,5) %100  T→(4,4) %100 | bitiş=raftaki tüm harfler yerleştirildi
+          adımlar: #1:İ→(4,7)(%100,EV=1.98,harf=1.00,bitir=1.00,risk=0.02) ; #2:E→(3,6)(%100,EV=2.98,harf=2.00,bitir=1.00,risk=0.02) ; #3:Z→(2,6)(%100,EV=5.95,harf=3.00,bitir=3.00,risk=0.05) ; #4:A→(9,2)(%100,EV=6.93,harf=4.00,bitir=3.00,risk=0.07) ; #5:İ→(8,5)(%100,EV=7.84,harf=5.00,bitir=3.00,risk=0.16) ; #6:T→(4,4)(%100,EV=14.68,harf=6.00,bitir=3.00,risk=0.32)
+          sözlükle elenen adaylar (p>=%15): T→(7,2) %100 [(1,2)↓8 kısmi="???IMT??" (eşleşen kelime yok)] | E→(7,3) %75 [(6,3)↓3 kısmi="EE?" (eşleşen kelime yok)]
+12-01 19:41:11.979 I [DefaultDispatcher-worker-2] Planner: rakip tamamlama riski şu an=2.79 riskÇarpanı=0.88 | u=25 elde=0 torba=25 yeniÇekilecek=6 toplamEl=6 torbaTamamenRakipte=false w=0.35 görülmeyen={A=2, D=1, E=3, F=1, K=4, M=1, İ=1, R=1, S=3, T=2, Y=1, Ş=1}
+          riskli yuvalar(önce): (5,4)→3(kalan=1,pRand=58%,pYeni=58%)=0.59 (9,4)→3(kalan=2,pRand=14%,pYeni=14%)=0.28 (4,6)↓5(kalan=2,pRand=12%,pYeni=12%)=0.25 (6,3)↓3(kalan=2,pRand=11%,pYeni=11%)=0.24 (6,3)→3(kalan=2,pRand=11%,pYeni=11%)=0.23 (6,7)↓3(kalan=3,pRand=6%,pYeni=6%)=0.20
+12-01 19:41:11.979 I [DefaultDispatcher-worker-2] Planner: alt küme değerlendirmesi (1 alt küme; EV = harf + bitir + bonus - netRisk; hiç oynamamak EV=0):
+          [İ→(4,7) E→(3,6) Z→(2,6) A→(9,2) İ→(8,5) T→(4,4)] EV=14.68 (harf=6.00 bitir=3.00 6h=6.00 netRisk=0.32 [2.79→3.16] biten=(1,6)↓2(+2h,%100),(4,6)→1(+1h,%100))
+          SEÇİLEN: EV=14.68 İ→(4,7) E→(3,6) Z→(2,6) A→(9,2) İ→(8,5) T→(4,4)
+          riskli yuvalar(sonra): (5,4)→3(kalan=1,pRand=58%,pYeni=58%)=0.59 (1,7)↓4(kalan=3,pRand=10%,pYeni=10%)=0.33 (1,4)↓3(kalan=2,pRand=14%,pYeni=14%)=0.28 (9,4)→3(kalan=2,pRand=14%,pYeni=14%)=0.28 (4,6)↓5(kalan=2,pRand=12%,pYeni=12%)=0.25 (4,1)→4(kalan=2,pRand=11%,pYeni=11%)=0.24
+12-01 19:41:11.979 I [DefaultDispatcher-worker-2] Planner: bilgi durumu: bilgisiz hücre=2 [(3,2) (3,5)] kelimesiz yuva=4 [(1,2)↓8 (1,5)↓8 (3,1)→6 (6,7)↓3] çelişen yuva=0 []
+12-01 19:41:11.980 I [DefaultDispatcher-worker-2] Planner: rafta harf başına en iyi hücre: E→(3,6) %100  İ→(3,4) %100  Z→(2,6) %100  T→(3,7) %100  A→(2,5) %100
+12-01 19:41:11.980 D [DefaultDispatcher-worker-2] Planner: harf değiştirme kontrolü: endgame=false torba=25(>=2) bilgisizHücre=2(<=2) ölüHarfler(0)=
+12-01 19:41:11.980 I [DefaultDispatcher-worker-2] Planner: SEZGİSEL plan: İ→(4,7) %100, E→(3,6) %100, Z→(2,6) %100, A→(9,2) %100, İ→(8,5) %100, T→(4,4) %100  EV=14.68
+        Kelimesi BULUNAMAYAN yuva (4): (1,2)↓8 (1,5)↓8 (3,1)→6 (6,7)↓3  [sarı noktalı hücreler]
+12-01 19:41:11.980 I [DefaultDispatcher-worker-2] Game: PLAN (11ms): İ→(4,7) %100, E→(3,6) %100, Z→(2,6) %100, A→(9,2) %100, İ→(8,5) %100, T→(4,4) %100  EV=14.68
+        satırlar:
+        Kelimesi BULUNAMAYAN yuva (4): (1,2)↓8 (1,5)↓8 (3,1)→6 (6,7)↓3  [sarı noktalı hücreler]
+12-01 19:41:11.980 I [DefaultDispatcher-worker-2] Game: tahmin notları: yeşil=[Y→(2,2) K→(2,4) A→(2,5) İ→(3,4) K→(5,7) S→(6,4) T→(7,2) E→(7,3) K→(7,5) A→(9,2) M→(9,3) K→(9,5) Ş→(9,7)] reddedilen=[yok]
+12-01 19:41:11.980 I [DefaultDispatcher-worker-2] Game: planlı tahta görünümü (*=hamle, n=kullanıcı notu, ~=yeşil tahmin, !=bilgisiz):
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#]~Y  A ~K ~A *Z nA 
+        r3  [#] !  Z ~İ  ! *E nT 
+        r4  [#]nR  A *T nE [#]*İ 
+        r5  [#] I  T [#] L  A ~K 
+        r6  [#] M [#]~S  E nS [#]
+        r7  [#]~T ~E  . ~K nI nŞ 
+        r8  [#]nD  E nF *İ  L nE 
+        r9  [#]*A ~M [#]~K  I ~Ş 
+12-01 19:41:11.980 I [DefaultDispatcher-worker-2] Game: ANALİZ tamam: 573ms | çözülen yuva=18/22 | bellek 22MB/256MB
+        ekranda gösterilecek not:
+        Skor: ben 13 – rakip 18 (son hamleler: ben +13, rakip +18)
+        Boş hücre: 31 · torba ≈ 25 · rakip elinde ≈ 0 harf tutuyor, sırası gelince ≈ 6 yeni harf çeker
+12-01 19:41:11.980 D [main] Panel: panel metni: Raf: EİZTAİ
+        İ → (4,7)   E → (3,6)   Z → (2,6)   A → (9,2)   İ → (8,5)   T → (4,4)
+        Kelimesi BULUNAMAYAN yuva (4): (1,2)↓8 (1,5)↓8 (3,1)→6 (6,7)↓3  [sarı noktalı hücreler]
+        Skor: ben 13 – rakip 18 (son hamleler: ben +13, rakip +18)
+        Boş hücre: 31 · torba ≈ 25 · rakip elinde ≈ 0 harf tutuyor, sırası gelince ≈ 6 yeni harf çeker
+12-01 19:41:11.983 I [main] Show: KULLANICIYA GÖSTERİLEN:
+        Raf: EİZTAİ
+        İ → (4,7)   E → (3,6)   Z → (2,6)   A → (9,2)   İ → (8,5)   T → (4,4)
+        Kelimesi BULUNAMAYAN yuva (4): (1,2)↓8 (1,5)↓8 (3,1)→6 (6,7)↓3  [sarı noktalı hücreler]
+        Skor: ben 13 – rakip 18 (son hamleler: ben +13, rakip +18)
+        Boş hücre: 31 · torba ≈ 25 · rakip elinde ≈ 0 harf tutuyor, sırası gelince ≈ 6 yeni harf çeker
+12-01 19:41:11.983 D [main] Show: işaret: İ → hücre(4,7) piksel=[1068,847-1207,986] olasılık=1.00
+12-01 19:41:11.983 D [main] Show: işaret: E → hücre(3,6) piksel=[928,708-1068,847] olasılık=1.00
+12-01 19:41:11.983 D [main] Show: işaret: Z → hücre(2,6) piksel=[928,568-1068,708] olasılık=1.00
+12-01 19:41:11.983 D [main] Show: işaret: A → hücre(9,2) piksel=[371,1543-511,1683] olasılık=1.00
+12-01 19:41:11.983 D [main] Show: işaret: İ → hücre(8,5) piksel=[789,1404-928,1543] olasılık=1.00
+12-01 19:41:11.983 D [main] Show: işaret: T → hücre(4,4) piksel=[650,847-789,986] olasılık=1.00
+12-01 19:41:11.983 I [main] Analyze: ANALİZ bitti, toplam süre=1354ms
+12-01 19:41:11.985 I [Thread-74] CloudSync: eşitleme başladı: content://com.android.providers.downloads.documents/document/661 | yerel: 911 kelime, 31 harf şablonu
+12-01 19:41:12.516 I [Thread-74] ClueDb: buluttan birleştirme: +0 kelime (toplam 911, atlanan eski kayıt=0)
+12-01 19:41:12.516 I [Thread-74] LetterDb: buluttan birleştirme: +0 şablon (toplam 31)
+12-01 19:41:12.516 I [Thread-74] CloudSync: buluttan okundu: 191532 karakter, yeni kayıt=0
+12-01 19:41:12.538 I [Thread-74] CloudSync: buluta yazıldı: 192819 bayt
+12-01 19:41:12.539 I [Thread-74] CloudSync: sonuç: Bulut eşitlendi (buluttan 0 yeni kayıt)
+12-01 19:41:20.574 I [main] UI: BUTON: '✏ Not' | Skor: ben 13 – rakip 18 | normal faz
+12-01 19:41:20.574 D [main] Panel: panel metni: Tahta okunuyor…
+12-01 19:41:20.577 I [main] ====: ========== NOT MODU AÇILIYOR (tuş) ==========
+12-01 19:41:21.329 I [main] Capture: ekran yakalandı (not): 1440x2304 | son kare 50ms önce geldi | toplam kare=2255 (bekleme sırasında yeni=21) | süre=752ms | bellek 28MB/256MB
+12-01 19:41:21.450 I [GameLogWriter] Shot: ekran görüntüsü kaydedildi: İndirilenler/CrossUp/crossup_shot_20261201_194010_7_not.jpg (1440x2304)
+12-01 19:41:21.340 D [main] Capture: ekran görüntüsü dosyası: crossup_shot_20261201_194010_7_not.jpg
+12-01 19:41:21.340 I [DefaultDispatcher-worker-2] ====: ========== IZGARA OKU (not modu) ==========
+12-01 19:41:21.342 D [DefaultDispatcher-worker-2] Tint: renk filtresi yok (sol kenar rengi 255,255,255)
+12-01 19:41:21.342 D [DefaultDispatcher-worker-2] GridParser: parse başladı: ekran 1440x2304
+12-01 19:41:21.597 I [DefaultDispatcher-worker-2] GridParser: ızgara sınırları: üst=429 sol=232 sağ=1207 (beklenen sağ=1208, yeşilden bulunan sağ=1207) alt=1685 hücre=139.29px satır=9 sütun=7
+12-01 19:41:21.628 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,1): sağAçık=false sağOkOranı=yok aşağıAçık=false aşağıOk=false
+12-01 19:41:21.628 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,2): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:41:21.628 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,3): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:41:21.629 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,4): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:41:21.629 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,5): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:41:21.629 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,6): sağAçık=false sağOkOranı=yok aşağıAçık=false aşağıOk=false
+12-01 19:41:21.629 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:41:21.629 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (2,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-01 19:41:21.630 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (3,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-01 19:41:21.630 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (4,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-01 19:41:21.630 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (4,6): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:41:21.631 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (5,1): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-01 19:41:21.631 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (5,4): sağAçık=true sağOkOranı=0.26 aşağıAçık=true aşağıOk=true
+12-01 19:41:21.631 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (6,1): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-01 19:41:21.632 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (6,3): sağAçık=true sağOkOranı=0.26 aşağıAçık=true aşağıOk=true
+12-01 19:41:21.632 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (6,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:41:21.633 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (7,1): sağAçık=true sağOkOranı=0.52 aşağıAçık=false aşağıOk=false
+12-01 19:41:21.633 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (8,1): sağAçık=true sağOkOranı=0.53 aşağıAçık=false aşağıOk=false
+12-01 19:41:21.633 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (9,1): sağAçık=false sağOkOranı=yok aşağıAçık=false aşağıOk=false
+12-01 19:41:21.633 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (9,4): sağAçık=true sağOkOranı=0.53 aşağıAçık=false aşağıOk=false
+12-01 19:41:21.633 I [DefaultDispatcher-worker-2] GridParser: Izgara okundu: 9 satır x 7 sütun, 19 yuva (ipucu=20 boş=31 dolu=12 turuncuAtlanan=6)
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] .  ?  .  .  .  . 
+        r3  [#] .  ?  .  .  .  . 
+        r4  [#] .  ?  .  . [#] . 
+        r5  [#] ?  ? [#] ?  ?  . 
+        r6  [#] ? [#] .  ?  . [#]
+        r7  [#] .  .  .  .  .  . 
+        r8  [#] .  ?  .  .  ?  . 
+        r9  [#] .  . [#] .  ?  . 
+        yuva ipucu(1,2) ↓ uzunluk=8 hücreler=(2,2)..(9,2) ipucuKutusu=[374,432-508,565]
+        yuva ipucu(1,3) ↓ uzunluk=4 hücreler=(2,3)..(5,3) ipucuKutusu=[514,432-647,565]
+        yuva ipucu(1,4) ↓ uzunluk=3 hücreler=(2,4)..(4,4) ipucuKutusu=[653,432-786,565]
+        yuva ipucu(1,5) ↓ uzunluk=8 hücreler=(2,5)..(9,5) ipucuKutusu=[792,432-925,565]
+        yuva ipucu(1,7) ↓ uzunluk=4 hücreler=(2,7)..(5,7) ipucuKutusu=[1071,432-1204,565]
+        yuva ipucu(2,1) → uzunluk=6 hücreler=(2,2)..(2,7) ipucuKutusu=[235,571-368,705]
+        yuva ipucu(3,1) → uzunluk=6 hücreler=(3,2)..(3,7) ipucuKutusu=[235,711-368,844]
+        yuva ipucu(4,1) → uzunluk=4 hücreler=(4,2)..(4,5) ipucuKutusu=[235,850-368,983]
+        yuva ipucu(4,6) ↓ uzunluk=5 hücreler=(5,6)..(9,6) ipucuKutusu=[931,850-1065,983]
+        yuva ipucu(5,1) → uzunluk=2 hücreler=(5,2)..(5,3) ipucuKutusu=[235,989-368,1122]
+        yuva ipucu(5,4) → uzunluk=3 hücreler=(5,5)..(5,7) ipucuKutusu=[653,989-786,1054]
+        yuva ipucu(5,4) ↓ uzunluk=3 hücreler=(6,4)..(8,4) ipucuKutusu=[653,1056-786,1122]
+        yuva ipucu(6,1) → uzunluk=1 hücreler=(6,2)..(6,2) ipucuKutusu=[235,1128-368,1262]
+        yuva ipucu(6,3) → uzunluk=3 hücreler=(6,4)..(6,6) ipucuKutusu=[514,1128-647,1194]
+        yuva ipucu(6,3) ↓ uzunluk=3 hücreler=(7,3)..(9,3) ipucuKutusu=[514,1196-647,1262]
+        yuva ipucu(6,7) ↓ uzunluk=3 hücreler=(7,7)..(9,7) ipucuKutusu=[1071,1128-1204,1262]
+        yuva ipucu(7,1) → uzunluk=6 hücreler=(7,2)..(7,7) ipucuKutusu=[235,1268-368,1401]
+        yuva ipucu(8,1) → uzunluk=6 hücreler=(8,2)..(8,7) ipucuKutusu=[235,1407-368,1540]
+        yuva ipucu(9,4) → uzunluk=3 hücreler=(9,5)..(9,7) ipucuKutusu=[653,1546-786,1680]
+12-01 19:41:21.633 I [DefaultDispatcher-worker-2] Game: ızgara 291ms'de okundu: 9x7, 19 yuva
+12-01 19:41:21.645 I [DefaultDispatcher-worker-2] Game: ızgara geçici okuma farkı (yuva=19→22 korundu, eksik=DOWN0,5:2 ACROSS3,5:1 ACROSS8,0:2) → harf önbelleği korundu
+12-01 19:41:21.645 I [DefaultDispatcher-worker-2] Notes: ızgara okundu: 9x7, not=15 (oyunda dolduğu için silinen=0)
+12-01 19:41:21.675 I [main] Notes: not modu açıldı: not=15
+12-01 19:41:29.948 D [main] Notes: not yazıldı: A→(2,5) toplamNot=16
+12-01 19:41:30.053 D [main] Notes: not yazıldı: M→(3,5) toplamNot=17
+12-01 19:41:30.420 D [main] Notes: not yazıldı: E→(4,5) toplamNot=17
+12-01 19:41:31.399 D [main] Notes: not yazıldı: L→(7,5) toplamNot=18
+12-01 19:41:32.121 D [main] Notes: not yazıldı: İ→(8,5) toplamNot=18
+12-01 19:41:33.067 D [main] Notes: not yazıldı: K→(9,5) toplamNot=19
+12-01 19:41:40.156 D [main] Notes: not/çözüm silindi @(7,3): not=- çözüm=E (reddedilen=1)
+12-01 19:41:48.328 D [main] Notes: not yazıldı: Y→(2,2) toplamNot=20
+12-01 19:41:48.528 D [main] Notes: not yazıldı: A→(3,2) toplamNot=21
+12-01 19:41:49.140 D [main] Notes: not yazıldı: R→(4,2) toplamNot=21
+12-01 19:41:50.405 D [main] Notes: not yazıldı: A→(7,2) toplamNot=22
+12-01 19:41:50.702 D [main] Notes: not yazıldı: D→(8,2) toplamNot=22
+12-01 19:41:50.970 D [main] Notes: not yazıldı: A→(9,2) toplamNot=23
+12-01 19:41:54.348 D [main] Notes: not yazıldı: A→(7,2) toplamNot=23
+12-01 19:41:54.548 D [main] Notes: not yazıldı: Z→(7,3) toplamNot=24
+12-01 19:41:54.772 D [main] Notes: not yazıldı: A→(7,4) toplamNot=25
+12-01 19:41:57.722 D [main] Panel: panel metni: Notlar kaydedildi (25 harf).
+12-01 19:41:57.723 I [main] Notes: not modu kapandı: not=25
+12-01 19:42:07.575 I [main] UI: BUTON: 'Analiz' | Skor: ben 13 – rakip 18 | normal faz
+12-01 19:42:07.575 D [main] Panel: panel metni: Ekran yakalanıyor…
+12-01 19:42:07.579 I [main] ====: ========== ANALİZ (Analiz tuşu) ==========
+12-01 19:42:08.342 I [main] Capture: ekran yakalandı (analiz): 1440x2304 | son kare 75ms önce geldi | toplam kare=3134 (bekleme sırasında yeni=11) | süre=763ms | bellek 37MB/256MB
+12-01 19:42:08.457 I [GameLogWriter] Shot: ekran görüntüsü kaydedildi: İndirilenler/CrossUp/crossup_shot_20261201_194010_8_analiz.jpg (1440x2304)
+12-01 19:42:08.352 D [main] Capture: ekran görüntüsü dosyası: crossup_shot_20261201_194010_8_analiz.jpg
+12-01 19:42:08.353 I [DefaultDispatcher-worker-2] ====: ========== ANALİZ #3 (GameController) ==========
+12-01 19:42:08.353 I [DefaultDispatcher-worker-2] Game: analiz başlıyor | Skor: ben 13 – rakip 18 | tur: normal faz | rakipSonOynadığı=6 rakipDeğiştirdi(uygulanan)=0 bekleyen=0 | önbellek: harf=12 aday=5 ocr=16 | bellek 37MB/256MB
+12-01 19:42:08.354 D [DefaultDispatcher-worker-2] Tint: renk filtresi yok (sol kenar rengi 255,255,255)
+12-01 19:42:08.354 D [DefaultDispatcher-worker-2] GridParser: parse başladı: ekran 1440x2304
+12-01 19:42:08.386 D [main] Panel: panel metni: Izgara aranıyor…
+12-01 19:42:08.554 I [DefaultDispatcher-worker-2] GridParser: ızgara sınırları: üst=429 sol=232 sağ=1207 (beklenen sağ=1208, yeşilden bulunan sağ=1207) alt=1685 hücre=139.29px satır=9 sütun=7
+12-01 19:42:08.592 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,1): sağAçık=false sağOkOranı=yok aşağıAçık=false aşağıOk=false
+12-01 19:42:08.592 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,2): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:42:08.592 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,3): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:42:08.593 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,4): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:42:08.593 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,5): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:42:08.593 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,6): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:42:08.593 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:42:08.594 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (2,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-01 19:42:08.594 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (3,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-01 19:42:08.594 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (4,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-01 19:42:08.595 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (4,6): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true
+12-01 19:42:08.595 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (5,1): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-01 19:42:08.596 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (5,4): sağAçık=true sağOkOranı=0.26 aşağıAçık=true aşağıOk=true
+12-01 19:42:08.596 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (6,1): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-01 19:42:08.596 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (6,3): sağAçık=true sağOkOranı=0.26 aşağıAçık=true aşağıOk=true
+12-01 19:42:08.597 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (6,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:42:08.597 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (7,1): sağAçık=true sağOkOranı=0.52 aşağıAçık=false aşağıOk=false
+12-01 19:42:08.597 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (8,1): sağAçık=true sağOkOranı=0.53 aşağıAçık=false aşağıOk=false
+12-01 19:42:08.598 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (9,1): sağAçık=true sağOkOranı=0.53 aşağıAçık=false aşağıOk=false
+12-01 19:42:08.598 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (9,4): sağAçık=true sağOkOranı=0.53 aşağıAçık=false aşağıOk=false
+12-01 19:42:08.598 I [DefaultDispatcher-worker-2] GridParser: Izgara okundu: 9 satır x 7 sütun, 22 yuva (ipucu=20 boş=20 dolu=23 turuncuAtlanan=0)
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] .  ?  .  .  ?  . 
+        r3  [#] .  ?  .  .  ?  . 
+        r4  [#] ?  ?  ?  . [#] ? 
+        r5  [#] ?  ? [#] ?  ?  ? 
+        r6  [#] ? [#] ?  ?  . [#]
+        r7  [#] .  .  .  .  .  . 
+        r8  [#] .  ?  .  ?  ?  . 
+        r9  [#] ?  . [#] ?  ?  ? 
+        yuva ipucu(1,2) ↓ uzunluk=8 hücreler=(2,2)..(9,2) ipucuKutusu=[374,432-508,565]
+        yuva ipucu(1,3) ↓ uzunluk=4 hücreler=(2,3)..(5,3) ipucuKutusu=[514,432-647,565]
+        yuva ipucu(1,4) ↓ uzunluk=3 hücreler=(2,4)..(4,4) ipucuKutusu=[653,432-786,565]
+        yuva ipucu(1,5) ↓ uzunluk=8 hücreler=(2,5)..(9,5) ipucuKutusu=[792,432-925,565]
+        yuva ipucu(1,6) ↓ uzunluk=2 hücreler=(2,6)..(3,6) ipucuKutusu=[931,432-1065,565]
+        yuva ipucu(1,7) ↓ uzunluk=4 hücreler=(2,7)..(5,7) ipucuKutusu=[1071,432-1204,565]
+        yuva ipucu(2,1) → uzunluk=6 hücreler=(2,2)..(2,7) ipucuKutusu=[235,571-368,705]
+        yuva ipucu(3,1) → uzunluk=6 hücreler=(3,2)..(3,7) ipucuKutusu=[235,711-368,844]
+        yuva ipucu(4,1) → uzunluk=4 hücreler=(4,2)..(4,5) ipucuKutusu=[235,850-368,983]
+        yuva ipucu(4,6) → uzunluk=1 hücreler=(4,7)..(4,7) ipucuKutusu=[931,850-1065,915]
+        yuva ipucu(4,6) ↓ uzunluk=5 hücreler=(5,6)..(9,6) ipucuKutusu=[931,917-1065,983]
+        yuva ipucu(5,1) → uzunluk=2 hücreler=(5,2)..(5,3) ipucuKutusu=[235,989-368,1122]
+        yuva ipucu(5,4) → uzunluk=3 hücreler=(5,5)..(5,7) ipucuKutusu=[653,989-786,1054]
+        yuva ipucu(5,4) ↓ uzunluk=3 hücreler=(6,4)..(8,4) ipucuKutusu=[653,1056-786,1122]
+        yuva ipucu(6,1) → uzunluk=1 hücreler=(6,2)..(6,2) ipucuKutusu=[235,1128-368,1262]
+        yuva ipucu(6,3) → uzunluk=3 hücreler=(6,4)..(6,6) ipucuKutusu=[514,1128-647,1194]
+        yuva ipucu(6,3) ↓ uzunluk=3 hücreler=(7,3)..(9,3) ipucuKutusu=[514,1196-647,1262]
+        yuva ipucu(6,7) ↓ uzunluk=3 hücreler=(7,7)..(9,7) ipucuKutusu=[1071,1128-1204,1262]
+        yuva ipucu(7,1) → uzunluk=6 hücreler=(7,2)..(7,7) ipucuKutusu=[235,1268-368,1401]
+        yuva ipucu(8,1) → uzunluk=6 hücreler=(8,2)..(8,7) ipucuKutusu=[235,1407-368,1540]
+        yuva ipucu(9,1) → uzunluk=2 hücreler=(9,2)..(9,3) ipucuKutusu=[235,1546-368,1680]
+        yuva ipucu(9,4) → uzunluk=3 hücreler=(9,5)..(9,7) ipucuKutusu=[653,1546-786,1680]
+12-01 19:42:08.598 I [DefaultDispatcher-worker-2] Game: ızgara 244ms'de okundu: 9x7, 22 yuva
+12-01 19:42:08.614 I [DefaultDispatcher-worker-2] LetterReader: okuma başladı: tahtadan okunacak hücre=11 rafOku=true gevşekTahta=true kullanıcıyaSorabilir=false 29harfTamam=true şablon=31 (A:1 B:1 C:1 D:1 E:1 F:1 G:1 H:1 I:1 J:1 K:1 L:1 M:1 N:1 O:1 P:1 R:1 S:1 T:1 U:1 V:1 Y:1 Z:1 Ç:1 Ö:1 Ü:1 Ğ:2 İ:2 Ş:1)
+12-01 19:42:08.614 D [main] Panel: panel metni: Harfler okunuyor…
+12-01 19:42:08.628 I [DefaultDispatcher-worker-2] LetterReader: raf karoları: 6 adet [241,1721-381,1861] [404,1721-545,1861] [568,1721-708,1861] [732,1721-872,1861] [896,1721-1036,1861] [1060,1721-1200,1861] | ekran 1440x2304, tahta alt=1683, hücre=139; bant=1721..1860; bulunan karo=6
+12-01 19:42:08.632 I [DefaultDispatcher-worker-2] LetterReader: raf arama özeti: ekran 1440x2304, tahta alt=1683, hücre=139; bant=1721..1860; bulunan karo=6; harfi çıkarılamayan karo=0
+12-01 19:42:08.635 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme raf#1: A | en yakın: A=4 Ğ=125 K=130 | en/boy=0.96
+12-01 19:42:08.636 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme raf#2: D | en yakın: D=1 O=39 B=53 | en/boy=0.84
+12-01 19:42:08.636 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme raf#3: S | en yakın: S=8 G=54 B=62 | en/boy=0.77
+12-01 19:42:08.636 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme raf#4: Ş | en yakın: Ş=7 Ç=59 V=112 | en/boy=0.62
+12-01 19:42:08.636 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme raf#5: İ | en yakın: İ=14 I=44 B=113 | en/boy=0.16
+12-01 19:42:08.636 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme raf#6: A | en yakın: A=4 Ğ=125 K=130 | en/boy=0.96
+12-01 19:42:08.636 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(2,6): Z | en yakın: Z=3 E=82 T=85 | en/boy=0.79
+12-01 19:42:08.636 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(3,6): E | en yakın: E=0 F=43 L=54 | en/boy=0.69
+12-01 19:42:08.636 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(4,2): R | en yakın: R=10 P=37 B=65 | en/boy=0.79
+12-01 19:42:08.636 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(4,4): T | en yakın: T=0 Y=72 Z=85 | en/boy=0.82
+12-01 19:42:08.636 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(4,7): İ | en yakın: İ=3 I=29 B=117 | en/boy=0.16
+12-01 19:42:08.636 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(5,7): K | en yakın: K=11 R=78 N=87 | en/boy=0.87
+12-01 19:42:08.636 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(6,4): S | en yakın: S=6 G=56 B=62 | en/boy=0.76
+12-01 19:42:08.636 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(8,5): İ | en yakın: İ=3 I=29 B=117 | en/boy=0.16
+12-01 19:42:08.636 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(9,2): A | en yakın: A=11 İ=125 V=132 | en/boy=0.95
+12-01 19:42:08.636 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(9,5): K | en yakın: K=9 R=78 N=83 | en/boy=0.85
+12-01 19:42:08.637 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(9,7): Ş | en yakın: Ş=0 Ç=60 O=113 | en/boy=0.62
+12-01 19:42:08.637 D [DefaultDispatcher-worker-2] LetterReader: nokta/çengel kontrolü raf#5: İ korundu (üst=1,alt=0,boşlukÜst=true)
+12-01 19:42:08.638 D [DefaultDispatcher-worker-2] LetterReader: nokta/çengel kontrolü hücre(4,7): İ korundu (üst=1,alt=0,boşlukÜst=true)
+12-01 19:42:08.638 D [DefaultDispatcher-worker-2] LetterReader: nokta/çengel kontrolü hücre(8,5): İ korundu (üst=1,alt=0,boşlukÜst=true)
+12-01 19:42:08.638 I [DefaultDispatcher-worker-2] LetterReader: okuma özeti: raf=ADSŞİA [#1:A(A=4) #2:D(D=1) #3:S(S=8) #4:Ş(Ş=7) #5:İ(İ=14) #6:A(A=4)] rafOkunamayan=0 tahtaOkunamayan=0 gevşekOkunan=0 toplamÇözülemeyen=0 şablonSayısı=31
+12-01 19:42:08.638 I [DefaultDispatcher-worker-2] Game: harf kaynağı: önbellekten=12 yeniOkunan=11 [(2,6)=Z (3,6)=E (4,2)=R (4,4)=T (4,7)=İ (5,7)=K (6,4)=S (8,5)=İ (9,2)=A (9,5)=K (9,7)=Ş] | gevşek=yok
+12-01 19:42:08.639 I [DefaultDispatcher-worker-2] Game: tahta (okunan harflerle):
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] .  A  .  .  Z  . 
+        r3  [#] .  Z  .  .  E  . 
+        r4  [#] R  A  T  . [#] İ 
+        r5  [#] I  T [#] L  A  K 
+        r6  [#] M [#] S  E  . [#]
+        r7  [#] .  .  .  .  .  . 
+        r8  [#] .  E  .  İ  L  . 
+        r9  [#] A  . [#] K  I  Ş 
+12-01 19:42:08.639 I [DefaultDispatcher-worker-2] Game: raf: ADSŞİA (okunamayan raf karosu=0) | tahtada dolu=23 harfi bilinen=23 gevşek okunan=0
+12-01 19:42:08.768 D [DefaultDispatcher-worker-2] TdkMatcher: ekran skoru OCR: sol="Sen
+        28"→28 sağ="25
+        kisg"→25
+12-01 19:42:08.768 I [DefaultDispatcher-worker-2] Score: skor takibi: önceki doluluk=12 şimdi=23 raf=AADSİŞ önceki raf=AETZİİ önceki plan=İ→(4,7) %100, E→(3,6) %100, Z→(2,6) %100, A→(9,2) %100, İ→(8,5) %100, T→(4,4) %100  EV=14.68 | ekranSkor=28-25 (önceki=13-18)
+12-01 19:42:08.769 I [DefaultDispatcher-worker-2] Score: yeni dolan hücreler (11): (2,6)=Z (3,6)=E (4,2)=R (4,4)=T (4,7)=İ (5,7)=K (6,4)=S (8,5)=İ (9,2)=A (9,5)=K (9,7)=Ş
+12-01 19:42:08.769 I [DefaultDispatcher-worker-2] Score: ben oynadım mı=true (önceki plan yerleştirme=6, raf değişti=true, ekranRakipSıfırFark=false, ekranBenArtış=true)
+12-01 19:42:08.769 I [DefaultDispatcher-worker-2] Score: hücre sahipliği: benim=[(4,4)=T (4,7)=İ (3,6)=E (2,6)=Z (9,2)=A (8,5)=İ] rakibin=[(5,7)=K (9,5)=K (4,2)=R (6,4)=S (9,7)=Ş]
+12-01 19:42:08.769 I [DefaultDispatcher-worker-2] Score: yuva TAMAMLANDI ↓(1,6)×2 kelime="ZE" → ben bitirdi (yeni=2 harf x +2)
+12-01 19:42:08.769 I [DefaultDispatcher-worker-2] Score: yuva TAMAMLANDI →(4,6)×1 kelime="İ" → ben bitirdi (yeni=1 harf x +2)
+12-01 19:42:08.769 I [DefaultDispatcher-worker-2] Score: yuva TAMAMLANDI →(5,4)×3 kelime="LAK" → rakip bitirdi (yeni=1 harf x +2)
+12-01 19:42:08.769 I [DefaultDispatcher-worker-2] Score: yuva TAMAMLANDI →(9,4)×3 kelime="KIŞ" → rakip bitirdi (yeni=2 harf x +2)
+12-01 19:42:08.769 I [DefaultDispatcher-worker-2] Score: rakip skoru ekran skoruyla eşitlendi: tahmin=26 → ekran=25
+12-01 19:42:08.769 I [DefaultDispatcher-worker-2] Score: SKOR GÜNCELLENDİ: ben +15 (hesap=+15, harf=6, bitiren harf=3), rakip +7 (hesap=+8, harf=5, bitiren harf=3) → ben=28 rakip=25 | rakibin son turda koyduğu harf=5
+12-01 19:42:08.769 I [DefaultDispatcher-worker-2] Score: takip sonucu: turnChanged=true skor ben=28 rakip=25 rakipSonOynadığı=5
+12-01 19:42:08.769 D [DefaultDispatcher-worker-2] Game: rakip değiştirme: uygulanan=0 bekleyen=0 turnChanged=true
+12-01 19:42:08.808 I [DefaultDispatcher-worker-2] Pending: kayıt güncellendi: bulmaca=1796143222849 yuva=17 (kelime=4, çözülmemiş=13)
+12-01 19:42:08.808 I [DefaultDispatcher-worker-2] Pending: onay listesi: yeni kelime=4 çözülmemiş yuva=13 (kayıt sayısı=17)
+12-01 19:42:08.808 I [DefaultDispatcher-worker-2] Game: çözülecek yuva: 15/22 (tamamen dolu: 7)
+12-01 19:42:08.808 D [main] Panel: panel metni: Raf: ADSŞİA — 15 ipucu kontrol ediliyor
+12-01 19:42:08.812 D [DefaultDispatcher-worker-2] ClueDb: get 34700d2e@99 uzunluk=4: en yakın kayıt 1217af1c@138 oran=1.20 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:42:08.812 D [DefaultDispatcher-worker-2] Clue: →(4,1)×4 desen=RAT? ipucu=34700d2e@99 OCR="": veritabanı(yok) → bulunamadı
+12-01 19:42:08.812 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=4 desen=RAT? yazı="" → ÇÖZÜLEMEDİ | neden: yazı okunamadı (resimli?)
+12-01 19:42:08.813 I [DefaultDispatcher-worker-2] Clue: →(4,1)×4 desen=RAT? ipucu=34700d2e@99 OCR="" → TDK ÇÖZEMEDİ (yazı okunamadı (resimli?))
+12-01 19:42:08.813 D [DefaultDispatcher-worker-2] ClueDb: get txt:seda uzunluk=3: bulunamadı
+12-01 19:42:08.817 D [DefaultDispatcher-worker-2] ClueDb: get e9561ce0@355 uzunluk=3: en yakın kayıt 2b8573f4@102 oran=1.76 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:42:08.817 D [DefaultDispatcher-worker-2] Clue: →(6,3)×3 desen=SE? ipucu=txt:seda OCR="SEDA": veritabanı(yok) → bulunamadı
+12-01 19:42:08.818 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[seda] uzunluk=3 desen=SE? → 1 sonuç, ilk 5: SES=9.35(1/1)
+12-01 19:42:08.818 D [DefaultDispatcher-worker-2] TdkMatcher: TDK çözüldü: "SEDA" -> SES(9.35)
+12-01 19:42:08.818 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=3 desen=SE? yazı="SEDA" → SES(1.00) | neden: ÇÖZÜLDÜ: SES
+12-01 19:42:08.818 I [DefaultDispatcher-worker-2] Clue: →(6,3)×3 desen=SE? ipucu=e9561ce0@355 OCR="SEDA" → TDK çözdü: SES
+12-01 19:42:08.818 D [DefaultDispatcher-worker-2] Clue: →(9,1)×2 desen=A? ipucu=36e31067@231 OCR="İLH_": bellekte 3 aday, desene uyan 3 [AM,AK,AN]
+12-01 19:42:08.818 D [DefaultDispatcher-worker-2] Clue: ↓(1,4)×3 desen=??T ipucu=6c977f5@520 OCR="TANI SETİ": bellekte 1 aday, desene uyan 1 [KİT]
+12-01 19:42:08.818 D [DefaultDispatcher-worker-2] ClueDb: get txt:çevik uzunluk=4: bulunamadı
+12-01 19:42:08.822 D [DefaultDispatcher-worker-2] ClueDb: get ad783676@253 uzunluk=4: en yakın kayıt 2b8573f4@102 oran=1.72 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:42:08.822 D [DefaultDispatcher-worker-2] Clue: ↓(1,7)×4 desen=??İK ipucu=txt:çevik OCR="ÇEVİK": veritabanı(yok) → bulunamadı
+12-01 19:42:08.822 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[cevik] uzunluk=4 desen=??İK → 1 sonuç, ilk 5: ATİK=6.99(1/1)
+12-01 19:42:08.823 D [DefaultDispatcher-worker-2] TdkMatcher: TDK çözüldü: "ÇEVİK" -> ATİK(6.99)
+12-01 19:42:08.823 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=4 desen=??İK yazı="ÇEVİK" → ATİK(1.00) | neden: ÇÖZÜLDÜ: ATİK
+12-01 19:42:08.823 I [DefaultDispatcher-worker-2] Clue: ↓(1,7)×4 desen=??İK ipucu=ad783676@253 OCR="ÇEVİK" → TDK çözdü: ATİK
+12-01 19:42:08.823 D [DefaultDispatcher-worker-2] ClueDb: get txt:askıda duran uzunluk=5: bulunamadı
+12-01 19:42:08.827 D [DefaultDispatcher-worker-2] ClueDb: get baeb4ed6@192 uzunluk=5: en yakın kayıt 5c3ed8c4@146 oran=1.93 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:42:08.827 D [DefaultDispatcher-worker-2] Clue: ↓(4,6)×5 desen=A??LI ipucu=txt:askıda duran OCR="ASKIDA DURAN": veritabanı(yok) → bulunamadı
+12-01 19:42:08.827 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[askid, duran] uzunluk=5 desen=A??LI → 1 sonuç, ilk 5: ASILI=6.61(1/2)
+12-01 19:42:08.827 D [DefaultDispatcher-worker-2] TdkMatcher: TDK çözüldü: "ASKIDA DURAN" -> ASILI(6.61)
+12-01 19:42:08.827 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=5 desen=A??LI yazı="ASKIDA DURAN" → ASILI(1.00) | neden: ÇÖZÜLDÜ: ASILI
+12-01 19:42:08.827 I [DefaultDispatcher-worker-2] Clue: ↓(4,6)×5 desen=A??LI ipucu=baeb4ed6@192 OCR="ASKIDA DURAN" → TDK çözdü: ASILI
+12-01 19:42:08.828 D [DefaultDispatcher-worker-2] ClueDb: get txt:katışıksı n uzunluk=3: bulunamadı
+12-01 19:42:08.832 D [DefaultDispatcher-worker-2] ClueDb: get bfe2002a@244 uzunluk=3: en yakın kayıt f3441c38@74 oran=2.90 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:42:08.832 D [DefaultDispatcher-worker-2] Clue: ↓(5,4)×3 desen=S?? ipucu=txt:katışıksı n OCR="KATIŞIKSI N": veritabanı(yok) → bulunamadı
+12-01 19:42:08.833 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[katis] uzunluk=3 desen=S?? → 1 sonuç, ilk 5: SAF=7.96(1/1)
+12-01 19:42:08.833 D [DefaultDispatcher-worker-2] TdkMatcher: TDK çözüldü: "KATIŞIKSI N" -> SAF(7.96)
+12-01 19:42:08.833 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=3 desen=S?? yazı="KATIŞIKSI N" → SAF(1.00) | neden: ÇÖZÜLDÜ: SAF
+12-01 19:42:08.833 I [DefaultDispatcher-worker-2] Clue: ↓(5,4)×3 desen=S?? ipucu=bfe2002a@244 OCR="KATIŞIKSI N" → TDK çözdü: SAF
+12-01 19:42:08.833 D [DefaultDispatcher-worker-2] ClueDb: get txt:yerme uzunluk=3: bulunamadı
+12-01 19:42:08.837 D [DefaultDispatcher-worker-2] ClueDb: get 1ab08b9b@470 uzunluk=3: en yakın kayıt 2b8573f4@102 oran=1.34 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:42:08.837 D [DefaultDispatcher-worker-2] Clue: ↓(6,3)×3 desen=?E? ipucu=txt:yerme OCR="YERME": veritabanı(yok) → bulunamadı
+12-01 19:42:08.837 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[yerme] uzunluk=3 desen=?E? → 2 sonuç, ilk 5: PEH=8.07(1/1), ZEM=8.07(1/1)
+12-01 19:42:08.837 D [DefaultDispatcher-worker-2] TdkMatcher: TDK çözüldü: "YERME" -> PEH(8.07), ZEM(8.07)
+12-01 19:42:08.837 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=3 desen=?E? yazı="YERME" → PEH(1.00),ZEM(1.00) | neden: ÇÖZÜLDÜ: PEH,ZEM
+12-01 19:42:08.837 I [DefaultDispatcher-worker-2] Clue: ↓(6,3)×3 desen=?E? ipucu=1ab08b9b@470 OCR="YERME" → TDK çözdü: PEH,ZEM
+12-01 19:42:08.841 D [DefaultDispatcher-worker-2] ClueDb: get f2de2170@90 uzunluk=3: en yakın kayıt 6cb18abc@124 oran=2.23 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:42:08.841 D [DefaultDispatcher-worker-2] Clue: ↓(6,7)×3 desen=??Ş ipucu=f2de2170@90 OCR="": veritabanı(yok) → bulunamadı
+12-01 19:42:08.842 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=3 desen=??Ş yazı="" → ÇÖZÜLEMEDİ | neden: yazı okunamadı (resimli?)
+12-01 19:42:08.842 I [DefaultDispatcher-worker-2] Clue: ↓(6,7)×3 desen=??Ş ipucu=f2de2170@90 OCR="" → TDK ÇÖZEMEDİ (yazı okunamadı (resimli?))
+12-01 19:42:08.846 D [DefaultDispatcher-worker-2] ClueDb: get cf0bf6de@96 uzunluk=6: en yakın kayıt 3446b336@100 oran=1.47 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:42:08.846 D [DefaultDispatcher-worker-2] Clue: →(8,1)×6 desen=?E?İL? ipucu=cf0bf6de@96 OCR="": veritabanı(yok) → bulunamadı
+12-01 19:42:08.846 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=6 desen=?E?İL? yazı="" → ÇÖZÜLEMEDİ | neden: yazı okunamadı (resimli?)
+12-01 19:42:08.846 I [DefaultDispatcher-worker-2] Clue: →(8,1)×6 desen=?E?İL? ipucu=cf0bf6de@96 OCR="" → TDK ÇÖZEMEDİ (yazı okunamadı (resimli?))
+12-01 19:42:08.850 D [DefaultDispatcher-worker-2] ClueDb: get 9fe64261@105 uzunluk=8: en yakın kayıt 84202ef6@92 oran=1.02 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:42:08.851 D [DefaultDispatcher-worker-2] Clue: ↓(1,2)×8 desen=??RIM??A ipucu=9fe64261@105 OCR="": veritabanı(yok) → bulunamadı
+12-01 19:42:08.851 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=8 desen=??RIM??A yazı="" → ÇÖZÜLEMEDİ | neden: yazı okunamadı (resimli?)
+12-01 19:42:08.851 I [DefaultDispatcher-worker-2] Clue: ↓(1,2)×8 desen=??RIM??A ipucu=9fe64261@105 OCR="" → TDK ÇÖZEMEDİ (yazı okunamadı (resimli?))
+12-01 19:42:08.851 D [DefaultDispatcher-worker-2] ClueDb: get txt:düz işçilik uzunluk=8: bulunamadı
+12-01 19:42:08.855 D [DefaultDispatcher-worker-2] ClueDb: get 623f1f85@138 uzunluk=8: en yakın kayıt 5c3ed8c4@146 oran=2.30 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:42:08.855 D [DefaultDispatcher-worker-2] Clue: ↓(1,5)×8 desen=???LE?İK ipucu=txt:düz işçilik OCR="DÜZ İŞÇİLİK": veritabanı(yok) → bulunamadı
+12-01 19:42:08.856 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[duz, iscil] uzunluk=8 desen=???LE?İK → 0 sonuç
+12-01 19:42:08.856 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=8 desen=???LE?İK yazı="DÜZ İŞÇİLİK" → ÇÖZÜLEMEDİ | neden: sözlükte eşleşme yok
+12-01 19:42:08.856 I [DefaultDispatcher-worker-2] Clue: ↓(1,5)×8 desen=???LE?İK ipucu=623f1f85@138 OCR="DÜZ İŞÇİLİK" → TDK ÇÖZEMEDİ (sözlükte eşleşme yok)
+12-01 19:42:08.856 D [DefaultDispatcher-worker-2] ClueDb: get txt:uyanık olma hali uzunluk=6: bulunamadı
+12-01 19:42:08.860 D [DefaultDispatcher-worker-2] ClueDb: get 94661dc7@115 uzunluk=6: en yakın kayıt 1564a463@97 oran=2.54 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:42:08.860 D [DefaultDispatcher-worker-2] Clue: →(2,1)×6 desen=?A??Z? ipucu=txt:uyanık olma hali OCR="UYANIK OLMA HALİ": veritabanı(yok) → bulunamadı
+12-01 19:42:08.860 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[uyani, hali] uzunluk=6 desen=?A??Z? → 1 sonuç, ilk 5: YAKAZA=6.97(1/2)
+12-01 19:42:08.861 D [DefaultDispatcher-worker-2] TdkMatcher: TDK çözüldü: "UYANIK OLMA HALİ" -> YAKAZA(6.97)
+12-01 19:42:08.861 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=6 desen=?A??Z? yazı="UYANIK OLMA HALİ" → YAKAZA(1.00) | neden: ÇÖZÜLDÜ: YAKAZA
+12-01 19:42:08.861 I [DefaultDispatcher-worker-2] Clue: →(2,1)×6 desen=?A??Z? ipucu=94661dc7@115 OCR="UYANIK OLMA HALİ" → TDK çözdü: YAKAZA
+12-01 19:42:08.861 D [DefaultDispatcher-worker-2] ClueDb: get txt:gitme işi uzunluk=6: bulunamadı
+12-01 19:42:08.865 D [DefaultDispatcher-worker-2] ClueDb: get ccf83b9a@319 uzunluk=6: en yakın kayıt 9dbb0d6b@102 oran=1.60 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:42:08.865 D [DefaultDispatcher-worker-2] Clue: →(3,1)×6 desen=?Z??E? ipucu=txt:gitme işi OCR="GİTME İŞİ": veritabanı(yok) → bulunamadı
+12-01 19:42:08.865 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[gitme, isi] uzunluk=6 desen=?Z??E? → 0 sonuç
+12-01 19:42:08.865 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=6 desen=?Z??E? yazı="GİTME İŞİ" → ÇÖZÜLEMEDİ | neden: sözlükte eşleşme yok
+12-01 19:42:08.865 I [DefaultDispatcher-worker-2] Clue: →(3,1)×6 desen=?Z??E? ipucu=ccf83b9a@319 OCR="GİTME İŞİ" → TDK ÇÖZEMEDİ (sözlükte eşleşme yok)
+12-01 19:42:08.866 D [DefaultDispatcher-worker-2] ClueDb: get txt:eksilme durumu uzunluk=6: bulunamadı
+12-01 19:42:08.869 D [DefaultDispatcher-worker-2] ClueDb: get 42a2f3be@168 uzunluk=6: en yakın kayıt 5c3ed8c4@146 oran=2.00 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:42:08.869 D [DefaultDispatcher-worker-2] Clue: →(7,1)×6 desen=?????? ipucu=txt:eksilme durumu OCR="EKSİLME DURUMU": veritabanı(yok) → bulunamadı
+12-01 19:42:08.872 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[eksil, durum] uzunluk=6 desen=?????? → 302 sonuç, ilk 5: MİHNET=7.37(1/2), TENKİS=7.37(1/2), USTACA=7.37(1/2), YERİNE=7.37(1/2), ACIKIŞ=2.29(1/2)
+12-01 19:42:08.872 D [DefaultDispatcher-worker-2] TdkMatcher: TDK çözüldü: "EKSİLME DURUMU" -> MİHNET(7.37), TENKİS(7.37), USTACA(7.37), YERİNE(7.37)
+12-01 19:42:08.872 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=6 desen=?????? yazı="EKSİLME DURUMU" → MİHNET(1.00),TENKİS(1.00),USTACA(1.00),YERİNE(1.00) | neden: ÇÖZÜLDÜ: MİHNET,TENKİS,USTACA
+12-01 19:42:08.872 I [DefaultDispatcher-worker-2] Clue: →(7,1)×6 desen=?????? ipucu=42a2f3be@168 OCR="EKSİLME DURUMU" → TDK çözdü: MİHNET,TENKİS,USTACA,YERİNE
+12-01 19:42:08.872 I [DefaultDispatcher-worker-2] Game: ipucu çözümü (bellek/veritabanı/TDK): çözülen=9 çözülemeyen=6 TDK ile çözülen=7
+12-01 19:42:08.872 W [DefaultDispatcher-worker-2] Game: çözülemeyen 6 ipucu: →(4,1)×4 ↓(6,7)×3 →(8,1)×6 ↓(1,2)×8 ↓(1,5)×8 →(3,1)×6
+12-01 19:42:08.872 D [main] Panel: panel metni: TDK ile 7 ipucu çözüldü, 6 ipucu çözülemedi
+12-01 19:42:08.872 I [DefaultDispatcher-worker-2] Notes: ↓(1,2)×8 senin kelimen (YARIMADA) tek aday yapıldı (ağırlık=3.00)
+12-01 19:42:08.872 I [DefaultDispatcher-worker-2] Notes: ↓(1,5)×8 senin kelimen (AMELELİK) tek aday yapıldı (ağırlık=3.00)
+12-01 19:42:08.872 I [DefaultDispatcher-worker-2] Notes: ↓(1,7)×4 notla uyan 1/1 aday süzüldü ve güçlendirildi (desen=ATİK)
+12-01 19:42:08.872 I [DefaultDispatcher-worker-2] Notes: →(2,1)×6 notla uyan 1/1 aday süzüldü (desen=YA?AZA)
+12-01 19:42:08.873 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[gitme, isi] uzunluk=6 desen=AZ?MET → 0 sonuç
+12-01 19:42:08.873 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=6 desen=AZ?MET yazı="GİTME İŞİ" → ÇÖZÜLEMEDİ | neden: sözlükte eşleşme yok
+12-01 19:42:08.873 I [DefaultDispatcher-worker-2] Notes: →(4,1)×4 senin kelimen (RATE) tek aday yapıldı (ağırlık=3.00)
+12-01 19:42:08.873 I [DefaultDispatcher-worker-2] Notes: ↓(4,6)×5 notla uyan 1/1 aday süzüldü ve güçlendirildi (desen=ASILI)
+12-01 19:42:08.873 I [DefaultDispatcher-worker-2] Notes: ↓(5,4)×3 notla uyan 1/1 aday süzüldü ve güçlendirildi (desen=SAF)
+12-01 19:42:08.873 I [DefaultDispatcher-worker-2] Notes: →(6,3)×3 notla uyan 1/1 aday süzüldü ve güçlendirildi (desen=SES)
+12-01 19:42:08.873 I [DefaultDispatcher-worker-2] Notes: ↓(6,3)×3 notla uyan 1/2 aday süzüldü (desen=ZE?)
+12-01 19:42:08.873 I [DefaultDispatcher-worker-2] Notes: ↓(6,7)×3 senin kelimen (ŞEŞ) tek aday yapıldı (ağırlık=3.00)
+12-01 19:42:08.874 I [DefaultDispatcher-worker-2] Notes: →(7,1)×6 senin kelimen (AZALIŞ) tek aday yapıldı (ağırlık=3.00)
+12-01 19:42:08.874 I [DefaultDispatcher-worker-2] Notes: →(8,1)×6 senin kelimen (DEFİLE) tek aday yapıldı (ağırlık=3.00)
+12-01 19:42:08.874 I [DefaultDispatcher-worker-2] Notes: not özeti: 17 harf, 13 yuva | güçlendirilen=6 eklenen=6 elenen=0 çelişen=0 sözlükDışı=0
+12-01 19:42:08.875 I [DefaultDispatcher-worker-2] Game: yuva adayları (nihai):
+          ↓(1,2)×8 desen=??RIM??A boş=4 → YARIMADA(3.00)
+          ↓(1,3)×4 desen=AZAT boş=0 → (dolu)
+          ↓(1,4)×3 desen=??T boş=2 → KİT(1.00)
+          ↓(1,5)×8 desen=???LE?İK boş=4 → AMELELİK(3.00)
+          ↓(1,6)×2 desen=ZE boş=0 → (dolu)
+          ↓(1,7)×4 desen=??İK boş=2 → ATİK(3.00)
+          →(2,1)×6 desen=?A??Z? boş=4 → YAKAZA(1.00)
+          →(3,1)×6 desen=?Z??E? boş=4 → ADAY YOK
+          →(4,1)×4 desen=RAT? boş=1 → RATE(3.00)
+          →(4,6)×1 desen=İ boş=0 → (dolu)
+          ↓(4,6)×5 desen=A??LI boş=2 → ASILI(3.00)
+          →(5,1)×2 desen=IT boş=0 → (dolu)
+          →(5,4)×3 desen=LAK boş=0 → (dolu)
+          ↓(5,4)×3 desen=S?? boş=2 → SAF(3.00)
+          →(6,1)×1 desen=M boş=0 → (dolu)
+          →(6,3)×3 desen=SE? boş=1 → SES(3.00)
+          ↓(6,3)×3 desen=?E? boş=2 → ZEM(1.00)
+          ↓(6,7)×3 desen=??Ş boş=2 → ŞEŞ(3.00)
+          →(7,1)×6 desen=?????? boş=6 → AZALIŞ(3.00)
+          →(8,1)×6 desen=?E?İL? boş=3 → DEFİLE(3.00)
+          →(9,1)×2 desen=A? boş=1 → AM(1.00),AK(0.60),AN(0.60)
+          →(9,4)×3 desen=KIŞ boş=0 → (dolu)
+12-01 19:42:08.875 I [DefaultDispatcher-worker-2] Game: torba/rakip eli tahmini: boşHücre=20 benimTaş=6 (okunamayan=0) kalan(rakipEli+torba)=14 geçmişBilinir=true tahminiElde=1 → rakipElinde=1 torba=13 rakipYeniÇeker=5
+12-01 19:42:08.875 I [DefaultDispatcher-worker-2] Game: TurnContext: endgame=false benimKalanHamle=99 sonrasıRakipHamle=1 skor=28-25 torba=13 rakipElinde=1 sıra=
+12-01 19:42:08.876 I [DefaultDispatcher-worker-2] Planner: PLANNER çıkarım: boş hücre=20, bilinen harf=23, kesin tahmin (>=%60)=20
+          hücre (2,2) → Y:100%  [tahmin Y]
+          hücre (2,4) → K:100%  [tahmin K]
+          hücre (2,5) → A:100%  [tahmin A]
+          hücre (2,7) → A:100%  [tahmin A]
+          hücre (3,2) → A:100%  [tahmin A]
+          hücre (3,4) → İ:100%  [tahmin İ]
+          hücre (3,5) → M:100%  [tahmin M]
+          hücre (3,7) → T:100%  [tahmin T]
+          hücre (4,5) → E:100%  [tahmin E]
+          hücre (6,6) → S:100%  [tahmin S]
+          hücre (7,2) → A:100%  [tahmin A]
+          hücre (7,3) → Z:100%  [tahmin Z]
+          hücre (7,4) → A:100%  [tahmin A]
+          hücre (7,5) → L:100%  [tahmin L]
+          hücre (7,6) → I:100%  [tahmin I]
+          hücre (7,7) → Ş:100%  [tahmin Ş]
+          hücre (8,2) → D:100%  [tahmin D]
+          hücre (8,4) → F:100%  [tahmin F]
+          hücre (8,7) → E:100%  [tahmin E]
+          hücre (9,3) → M:100%  [tahmin M]
+        yuva budama (aday sayısı: çözücüden → tahtayla budanmış):
+          (1,2)↓8 boş=4 aday=1 → 1
+          (1,4)↓3 boş=2 aday=1 → 1
+          (1,5)↓8 boş=4 aday=1 → 1
+          (1,7)↓4 boş=2 aday=1 → 1
+          (2,1)→6 boş=4 aday=1 → 1
+          (3,1)→6 boş=4 aday=0 → 0
+          (4,1)→4 boş=1 aday=1 → 1
+          (4,6)↓5 boş=2 aday=1 → 1
+          (5,4)↓3 boş=2 aday=1 → 1
+          (6,3)→3 boş=1 aday=1 → 1
+          (6,3)↓3 boş=2 aday=1 → 1
+          (6,7)↓3 boş=2 aday=1 → 1
+          (7,1)→6 boş=6 aday=1 → 1
+          (8,1)→6 boş=3 aday=1 → 1
+          (9,1)→2 boş=1 aday=3 → 3
+        
+12-01 19:42:08.876 I [DefaultDispatcher-worker-2] Planner: plan() raf=ADSŞİA endgame=false sıraUzunluğu=0 boşHücre=20 skor=28-25 torba=13 rakipElinde=1
+12-01 19:42:08.880 D [main] Panel: panel metni: Hamle planlanıyor…
+12-01 19:42:08.883 I [DefaultDispatcher-worker-2] Planner: açgözlü zincir: S→(6,6) %100  A→(7,4) %100  A→(2,7) %100  Ş→(7,7) %100  D→(8,2) %100  İ→(3,4) %100 | bitiş=raftaki tüm harfler yerleştirildi
+          adımlar: #1:S→(6,6)(%100,EV=1.63,harf=1.00,bitir=1.00,risk=0.37) ; #2:A→(7,4)(%100,EV=2.87,harf=2.00,bitir=1.00,risk=0.13) ; #3:A→(2,7)(%100,EV=3.94,harf=3.00,bitir=1.00,risk=0.06) ; #4:Ş→(7,7)(%100,EV=4.15,harf=4.00,bitir=1.00,risk=0.85) ; #5:D→(8,2)(%100,EV=4.29,harf=5.00,bitir=1.00,risk=1.71) ; #6:İ→(3,4)(%100,EV=10.33,harf=6.00,bitir=1.00,risk=2.67)
+12-01 19:42:08.884 I [DefaultDispatcher-worker-2] Planner: rakip tamamlama riski şu an=3.36 riskÇarpanı=1.08 | u=14 elde=1 torba=13 yeniÇekilecek=5 toplamEl=6 torbaTamamenRakipte=false w=0.35 görülmeyen={A=3, E=2, F=1, I=1, K=1, L=1, M=2, T=1, Y=1, Z=1}
+          riskli yuvalar(önce): (4,1)→4(kalan=1,pRand=58%,pYeni=54%)=0.56 (9,1)→2(kalan=1,pRand=58%,pYeni=54%)=0.56 (1,7)↓4(kalan=2,pRand=30%,pYeni=26%)=0.56 (5,4)↓3(kalan=2,pRand=30%,pYeni=26%)=0.56 (1,5)↓8(kalan=4,pRand=14%,pYeni=10%)=0.49 (6,3)↓3(kalan=2,pRand=25%,pYeni=20%)=0.45
+12-01 19:42:08.884 I [DefaultDispatcher-worker-2] Planner: alt küme değerlendirmesi (1 alt küme; EV = harf + bitir + bonus - netRisk; hiç oynamamak EV=0):
+          [S→(6,6) A→(7,4) A→(2,7) Ş→(7,7) D→(8,2) İ→(3,4)] EV=10.33 (harf=6.00 bitir=1.00 6h=6.00 netRisk=2.67 [3.36→5.84] biten=(6,3)→3(+1h,%100))
+          SEÇİLEN: EV=10.33 S→(6,6) A→(7,4) A→(2,7) Ş→(7,7) D→(8,2) İ→(3,4)
+          riskli yuvalar(sonra): (4,1)→4(kalan=1,pRand=58%,pYeni=54%)=0.56 (6,7)↓3(kalan=1,pRand=58%,pYeni=54%)=0.56 (9,1)→2(kalan=1,pRand=58%,pYeni=54%)=0.56 (3,1)→6(kalan=3,pRand=21%,pYeni=16%)=0.55 (1,5)↓8(kalan=4,pRand=14%,pYeni=10%)=0.49 (6,3)↓3(kalan=2,pRand=25%,pYeni=20%)=0.45
+12-01 19:42:08.884 I [DefaultDispatcher-worker-2] Planner: bilgi durumu: bilgisiz hücre=0 [] kelimesiz yuva=1 [(3,1)→6] çelişen yuva=0 []
+12-01 19:42:08.884 I [DefaultDispatcher-worker-2] Planner: rafta harf başına en iyi hücre: A→(2,5) %100  D→(8,2) %100  S→(6,6) %100  Ş→(7,7) %100  İ→(3,4) %100
+12-01 19:42:08.884 D [DefaultDispatcher-worker-2] Planner: harf değiştirme kontrolü: endgame=false torba=13(>=2) bilgisizHücre=0(<=2) ölüHarfler(0)=
+12-01 19:42:08.884 I [DefaultDispatcher-worker-2] Planner: SEZGİSEL plan: S→(6,6) %100, A→(7,4) %100, A→(2,7) %100, Ş→(7,7) %100, D→(8,2) %100, İ→(3,4) %100  EV=10.33
+        Kelimesi BULUNAMAYAN yuva (1): (3,1)→6  [sarı noktalı hücreler]
+12-01 19:42:08.884 I [DefaultDispatcher-worker-2] Game: PLAN (9ms): S→(6,6) %100, A→(7,4) %100, A→(2,7) %100, Ş→(7,7) %100, D→(8,2) %100, İ→(3,4) %100  EV=10.33
+        satırlar:
+        Kelimesi BULUNAMAYAN yuva (1): (3,1)→6  [sarı noktalı hücreler]
+12-01 19:42:08.885 I [DefaultDispatcher-worker-2] Game: tahmin notları: yeşil=[K→(2,4) İ→(3,4) M→(9,3)] reddedilen=[yok]
+12-01 19:42:08.885 I [DefaultDispatcher-worker-2] Game: planlı tahta görünümü (*=hamle, n=kullanıcı notu, ~=yeşil tahmin, !=bilgisiz):
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#]nY  A ~K nA  Z *A 
+        r3  [#]nA  Z *İ nM  E nT 
+        r4  [#] R  A  T nE [#] İ 
+        r5  [#] I  T [#] L  A  K 
+        r6  [#] M [#] S  E *S [#]
+        r7  [#]nA nZ *A nL nI *Ş 
+        r8  [#]*D  E nF  İ  L nE 
+        r9  [#] A ~M [#] K  I  Ş 
+12-01 19:42:08.885 I [DefaultDispatcher-worker-2] Game: ANALİZ tamam: 532ms | çözülen yuva=21/22 | bellek 20MB/256MB
+        ekranda gösterilecek not:
+        Skor: ben 28 – rakip 25 (son hamleler: ben +15, rakip +7)
+        Boş hücre: 20 · torba ≈ 13 · rakip elinde ≈ 1 harf tutuyor, sırası gelince ≈ 5 yeni harf çeker
+12-01 19:42:08.885 D [main] Panel: panel metni: Raf: ADSŞİA
+        S → (6,6)   A → (7,4)   A → (2,7)   Ş → (7,7)   D → (8,2)   İ → (3,4)
+        Kelimesi BULUNAMAYAN yuva (1): (3,1)→6  [sarı noktalı hücreler]
+        Skor: ben 28 – rakip 25 (son hamleler: ben +15, rakip +7)
+        Boş hücre: 20 · torba ≈ 13 · rakip elinde ≈ 1 harf tutuyor, sırası gelince ≈ 5 yeni harf çeker
+12-01 19:42:08.887 I [main] Show: KULLANICIYA GÖSTERİLEN:
+        Raf: ADSŞİA
+        S → (6,6)   A → (7,4)   A → (2,7)   Ş → (7,7)   D → (8,2)   İ → (3,4)
+        Kelimesi BULUNAMAYAN yuva (1): (3,1)→6  [sarı noktalı hücreler]
+        Skor: ben 28 – rakip 25 (son hamleler: ben +15, rakip +7)
+        Boş hücre: 20 · torba ≈ 13 · rakip elinde ≈ 1 harf tutuyor, sırası gelince ≈ 5 yeni harf çeker
+12-01 19:42:08.888 D [main] Show: işaret: S → hücre(6,6) piksel=[928,1125-1068,1265] olasılık=1.00
+12-01 19:42:08.888 D [main] Show: işaret: A → hücre(7,4) piksel=[650,1265-789,1404] olasılık=1.00
+12-01 19:42:08.888 D [main] Show: işaret: A → hücre(2,7) piksel=[1068,568-1207,708] olasılık=1.00
+12-01 19:42:08.888 D [main] Show: işaret: Ş → hücre(7,7) piksel=[1068,1265-1207,1404] olasılık=1.00
+12-01 19:42:08.888 D [main] Show: işaret: D → hücre(8,2) piksel=[371,1404-511,1543] olasılık=1.00
+12-01 19:42:08.888 D [main] Show: işaret: İ → hücre(3,4) piksel=[650,708-789,847] olasılık=1.00
+12-01 19:42:08.888 I [main] Analyze: ANALİZ bitti, toplam süre=1309ms
+12-01 19:42:08.889 I [Thread-77] CloudSync: eşitleme başladı: content://com.android.providers.downloads.documents/document/661 | yerel: 911 kelime, 31 harf şablonu
+12-01 19:42:09.421 I [Thread-77] ClueDb: buluttan birleştirme: +0 kelime (toplam 911, atlanan eski kayıt=0)
+12-01 19:42:09.421 I [Thread-77] LetterDb: buluttan birleştirme: +0 şablon (toplam 31)
+12-01 19:42:09.421 I [Thread-77] CloudSync: buluttan okundu: 191532 karakter, yeni kayıt=0
+12-01 19:42:09.436 I [Thread-77] CloudSync: buluta yazıldı: 192819 bayt
+12-01 19:42:09.436 I [Thread-77] CloudSync: sonuç: Bulut eşitlendi (buluttan 0 yeni kayıt)
+12-01 19:42:52.127 I [main] UI: BUTON: 'Analiz' | Skor: ben 28 – rakip 25 | normal faz
+12-01 19:42:52.128 D [main] Panel: panel metni: Ekran yakalanıyor…
+12-01 19:42:52.131 I [main] ====: ========== ANALİZ (Analiz tuşu) ==========
+12-01 19:42:52.898 I [main] Capture: ekran yakalandı (analiz): 1440x2304 | son kare 197ms önce geldi | toplam kare=4390 (bekleme sırasında yeni=9) | süre=767ms | bellek 28MB/256MB
+12-01 19:42:53.027 I [GameLogWriter] Shot: ekran görüntüsü kaydedildi: İndirilenler/CrossUp/crossup_shot_20261201_194010_9_analiz.jpg (1440x2304)
+12-01 19:42:52.913 D [main] Capture: ekran görüntüsü dosyası: crossup_shot_20261201_194010_9_analiz.jpg
+12-01 19:42:52.915 I [DefaultDispatcher-worker-2] ====: ========== ANALİZ #4 (GameController) ==========
+12-01 19:42:52.915 I [DefaultDispatcher-worker-2] Game: analiz başlıyor | Skor: ben 28 – rakip 25 | tur: normal faz | rakipSonOynadığı=5 rakipDeğiştirdi(uygulanan)=0 bekleyen=0 | önbellek: harf=23 aday=5 ocr=16 | bellek 28MB/256MB
+12-01 19:42:52.919 D [DefaultDispatcher-worker-2] Tint: renk filtresi yok (sol kenar rengi 255,255,255)
+12-01 19:42:52.919 D [DefaultDispatcher-worker-2] GridParser: parse başladı: ekran 1440x2304
+12-01 19:42:52.951 D [main] Panel: panel metni: Izgara aranıyor…
+12-01 19:42:53.165 I [DefaultDispatcher-worker-2] GridParser: ızgara sınırları: üst=429 sol=232 sağ=1207 (beklenen sağ=1208, yeşilden bulunan sağ=1207) alt=1685 hücre=139.29px satır=9 sütun=7
+12-01 19:42:53.206 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,1): sağAçık=false sağOkOranı=yok aşağıAçık=false aşağıOk=false
+12-01 19:42:53.207 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,2): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:42:53.207 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,3): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:42:53.207 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,4): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:42:53.208 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,5): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:42:53.208 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,6): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:42:53.208 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (1,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:42:53.208 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (2,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-01 19:42:53.209 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (3,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-01 19:42:53.209 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (4,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-01 19:42:53.209 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (4,6): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true
+12-01 19:42:53.210 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (5,1): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-01 19:42:53.210 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (5,4): sağAçık=true sağOkOranı=0.26 aşağıAçık=true aşağıOk=true
+12-01 19:42:53.211 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (6,1): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-01 19:42:53.211 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (6,3): sağAçık=true sağOkOranı=0.26 aşağıAçık=true aşağıOk=true
+12-01 19:42:53.211 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (6,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-01 19:42:53.212 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (7,1): sağAçık=true sağOkOranı=0.52 aşağıAçık=false aşağıOk=false
+12-01 19:42:53.212 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (8,1): sağAçık=true sağOkOranı=0.53 aşağıAçık=false aşağıOk=false
+12-01 19:42:53.212 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (9,1): sağAçık=true sağOkOranı=0.53 aşağıAçık=false aşağıOk=false
+12-01 19:42:53.212 D [DefaultDispatcher-worker-2] GridParser: ipucu hücresi (9,4): sağAçık=true sağOkOranı=0.53 aşağıAçık=false aşağıOk=false
+12-01 19:42:53.213 I [DefaultDispatcher-worker-2] GridParser: Izgara okundu: 9 satır x 7 sütun, 22 yuva (ipucu=20 boş=8 dolu=35 turuncuAtlanan=0)
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] .  ?  ?  .  ?  ? 
+        r3  [#] .  ?  ?  .  ?  . 
+        r4  [#] ?  ?  ?  ? [#] ? 
+        r5  [#] ?  ? [#] ?  ?  ? 
+        r6  [#] ? [#] ?  ?  ? [#]
+        r7  [#] ?  ?  ?  .  .  ? 
+        r8  [#] ?  ?  ?  ?  ?  ? 
+        r9  [#] ?  . [#] ?  ?  ? 
+        yuva ipucu(1,2) ↓ uzunluk=8 hücreler=(2,2)..(9,2) ipucuKutusu=[374,432-508,565]
+        yuva ipucu(1,3) ↓ uzunluk=4 hücreler=(2,3)..(5,3) ipucuKutusu=[514,432-647,565]
+        yuva ipucu(1,4) ↓ uzunluk=3 hücreler=(2,4)..(4,4) ipucuKutusu=[653,432-786,565]
+        yuva ipucu(1,5) ↓ uzunluk=8 hücreler=(2,5)..(9,5) ipucuKutusu=[792,432-925,565]
+        yuva ipucu(1,6) ↓ uzunluk=2 hücreler=(2,6)..(3,6) ipucuKutusu=[931,432-1065,565]
+        yuva ipucu(1,7) ↓ uzunluk=4 hücreler=(2,7)..(5,7) ipucuKutusu=[1071,432-1204,565]
+        yuva ipucu(2,1) → uzunluk=6 hücreler=(2,2)..(2,7) ipucuKutusu=[235,571-368,705]
+        yuva ipucu(3,1) → uzunluk=6 hücreler=(3,2)..(3,7) ipucuKutusu=[235,711-368,844]
+        yuva ipucu(4,1) → uzunluk=4 hücreler=(4,2)..(4,5) ipucuKutusu=[235,850-368,983]
+        yuva ipucu(4,6) → uzunluk=1 hücreler=(4,7)..(4,7) ipucuKutusu=[931,850-1065,915]
+        yuva ipucu(4,6) ↓ uzunluk=5 hücreler=(5,6)..(9,6) ipucuKutusu=[931,917-1065,983]
+        yuva ipucu(5,1) → uzunluk=2 hücreler=(5,2)..(5,3) ipucuKutusu=[235,989-368,1122]
+        yuva ipucu(5,4) → uzunluk=3 hücreler=(5,5)..(5,7) ipucuKutusu=[653,989-786,1054]
+        yuva ipucu(5,4) ↓ uzunluk=3 hücreler=(6,4)..(8,4) ipucuKutusu=[653,1056-786,1122]
+        yuva ipucu(6,1) → uzunluk=1 hücreler=(6,2)..(6,2) ipucuKutusu=[235,1128-368,1262]
+        yuva ipucu(6,3) → uzunluk=3 hücreler=(6,4)..(6,6) ipucuKutusu=[514,1128-647,1194]
+        yuva ipucu(6,3) ↓ uzunluk=3 hücreler=(7,3)..(9,3) ipucuKutusu=[514,1196-647,1262]
+        yuva ipucu(6,7) ↓ uzunluk=3 hücreler=(7,7)..(9,7) ipucuKutusu=[1071,1128-1204,1262]
+        yuva ipucu(7,1) → uzunluk=6 hücreler=(7,2)..(7,7) ipucuKutusu=[235,1268-368,1401]
+        yuva ipucu(8,1) → uzunluk=6 hücreler=(8,2)..(8,7) ipucuKutusu=[235,1407-368,1540]
+        yuva ipucu(9,1) → uzunluk=2 hücreler=(9,2)..(9,3) ipucuKutusu=[235,1546-368,1680]
+        yuva ipucu(9,4) → uzunluk=3 hücreler=(9,5)..(9,7) ipucuKutusu=[653,1546-786,1680]
+12-01 19:42:53.213 I [DefaultDispatcher-worker-2] Game: ızgara 294ms'de okundu: 9x7, 22 yuva
+12-01 19:42:53.225 I [DefaultDispatcher-worker-2] LetterReader: okuma başladı: tahtadan okunacak hücre=12 rafOku=true gevşekTahta=true kullanıcıyaSorabilir=false 29harfTamam=true şablon=31 (A:1 B:1 C:1 D:1 E:1 F:1 G:1 H:1 I:1 J:1 K:1 L:1 M:1 N:1 O:1 P:1 R:1 S:1 T:1 U:1 V:1 Y:1 Z:1 Ç:1 Ö:1 Ü:1 Ğ:2 İ:2 Ş:1)
+12-01 19:42:53.225 D [main] Panel: panel metni: Harfler okunuyor…
+12-01 19:42:53.240 I [DefaultDispatcher-worker-2] LetterReader: raf karoları: 6 adet [241,1721-381,1861] [404,1721-545,1861] [568,1721-708,1861] [732,1721-872,1861] [896,1721-1036,1861] [1060,1721-1200,1861] | ekran 1440x2304, tahta alt=1683, hücre=139; bant=1721..1860; bulunan karo=6
+12-01 19:42:53.243 I [DefaultDispatcher-worker-2] LetterReader: raf arama özeti: ekran 1440x2304, tahta alt=1683, hücre=139; bant=1721..1860; bulunan karo=6; harfi çıkarılamayan karo=0
+12-01 19:42:53.246 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme raf#1: L | en yakın: L=0 E=55 U=86 | en/boy=0.64
+12-01 19:42:53.247 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme raf#2: T | en yakın: T=0 Y=73 Z=84 | en/boy=0.81
+12-01 19:42:53.247 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme raf#3: A | en yakın: A=3 Ğ=125 İ=127 | en/boy=0.96
+12-01 19:42:53.247 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme raf#4: Y | en yakın: Y=5 T=70 V=73 | en/boy=0.93
+12-01 19:42:53.247 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme raf#5: M | en yakın: M=5 H=85 N=91 | en/boy=1.07
+12-01 19:42:53.247 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme raf#6: M | en yakın: M=3 H=86 N=90 | en/boy=1.06
+12-01 19:42:53.247 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(2,4): K | en yakın: K=7 R=78 N=85 | en/boy=0.85
+12-01 19:42:53.247 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(2,7): A | en yakın: A=11 İ=125 V=132 | en/boy=0.95
+12-01 19:42:53.247 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(3,4): İ | en yakın: İ=6 I=68 A=124 | en/boy=0.17
+12-01 19:42:53.247 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(4,5): E | en yakın: E=0 F=43 L=55 | en/boy=0.71
+12-01 19:42:53.247 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(6,6): S | en yakın: S=0 G=56 B=66 | en/boy=0.78
+12-01 19:42:53.247 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(7,2): A | en yakın: A=11 İ=125 V=132 | en/boy=0.95
+12-01 19:42:53.247 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(7,3): Z | en yakın: Z=4 E=82 T=87 | en/boy=0.77
+12-01 19:42:53.247 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(7,4): A | en yakın: A=17 İ=125 Ğ=133 | en/boy=0.95
+12-01 19:42:53.247 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(7,7): Ş | en yakın: Ş=0 Ç=60 O=113 | en/boy=0.62
+12-01 19:42:53.248 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(8,2): D | en yakın: D=3 O=41 B=56 | en/boy=0.84
+12-01 19:42:53.248 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(8,4): F | en yakın: F=0 E=43 P=49 | en/boy=0.69
+12-01 19:42:53.248 D [DefaultDispatcher-worker-2] LetterReader: şablon eşleştirme hücre(8,7): E | en yakın: E=0 F=43 L=54 | en/boy=0.69
+12-01 19:42:53.248 D [DefaultDispatcher-worker-2] LetterReader: nokta/çengel kontrolü hücre(3,4): İ korundu (üst=1,alt=0,boşlukÜst=true)
+12-01 19:42:53.248 I [DefaultDispatcher-worker-2] LetterReader: okuma özeti: raf=LTAYMM [#1:L(L=0) #2:T(T=0) #3:A(A=3) #4:Y(Y=5) #5:M(M=5) #6:M(M=3)] rafOkunamayan=0 tahtaOkunamayan=0 gevşekOkunan=0 toplamÇözülemeyen=0 şablonSayısı=31
+12-01 19:42:53.249 I [DefaultDispatcher-worker-2] Game: harf kaynağı: önbellekten=23 yeniOkunan=12 [(2,4)=K (2,7)=A (3,4)=İ (4,5)=E (6,6)=S (7,2)=A (7,3)=Z (7,4)=A (7,7)=Ş (8,2)=D (8,4)=F (8,7)=E] | gevşek=yok
+12-01 19:42:53.249 I [DefaultDispatcher-worker-2] Game: tahta (okunan harflerle):
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] .  A  K  .  Z  A 
+        r3  [#] .  Z  İ  .  E  . 
+        r4  [#] R  A  T  E [#] İ 
+        r5  [#] I  T [#] L  A  K 
+        r6  [#] M [#] S  E  S [#]
+        r7  [#] A  Z  A  .  .  Ş 
+        r8  [#] D  E  F  İ  L  E 
+        r9  [#] A  . [#] K  I  Ş 
+12-01 19:42:53.249 I [DefaultDispatcher-worker-2] Game: raf: LTAYMM (okunamayan raf karosu=0) | tahtada dolu=35 harfi bilinen=35 gevşek okunan=0
+12-01 19:42:53.364 D [DefaultDispatcher-worker-2] TdkMatcher: ekran skoru OCR: sol="Sen
+        41"→41 sağ="43
+        kisg"→43
+12-01 19:42:53.364 I [DefaultDispatcher-worker-2] Score: skor takibi: önceki doluluk=23 şimdi=35 raf=ALMMTY önceki raf=AADSİŞ önceki plan=S→(6,6) %100, A→(7,4) %100, A→(2,7) %100, Ş→(7,7) %100, D→(8,2) %100, İ→(3,4) %100  EV=10.33 | ekranSkor=41-43 (önceki=28-25)
+12-01 19:42:53.365 I [DefaultDispatcher-worker-2] Score: yeni dolan hücreler (12): (2,4)=K (2,7)=A (3,4)=İ (4,5)=E (6,6)=S (7,2)=A (7,3)=Z (7,4)=A (7,7)=Ş (8,2)=D (8,4)=F (8,7)=E
+12-01 19:42:53.365 I [DefaultDispatcher-worker-2] Score: ben oynadım mı=true (önceki plan yerleştirme=6, raf değişti=true, ekranRakipSıfırFark=false, ekranBenArtış=true)
+12-01 19:42:53.365 I [DefaultDispatcher-worker-2] Score: hücre sahipliği: benim=[(6,6)=S (7,7)=Ş (3,4)=İ (2,7)=A (8,2)=D (7,4)=A] rakibin=[(4,5)=E (2,4)=K (7,2)=A (7,3)=Z (8,4)=F (8,7)=E]
+12-01 19:42:53.365 I [DefaultDispatcher-worker-2] Score: yuva TAMAMLANDI ↓(1,4)×3 kelime="KİT" → rakip bitirdi (yeni=1 harf x +2)
+12-01 19:42:53.365 I [DefaultDispatcher-worker-2] Score: yuva TAMAMLANDI →(4,1)×4 kelime="RATE" → rakip bitirdi (yeni=1 harf x +2)
+12-01 19:42:53.365 I [DefaultDispatcher-worker-2] Score: yuva TAMAMLANDI ↓(5,4)×3 kelime="SAF" → rakip bitirdi (yeni=1 harf x +2)
+12-01 19:42:53.365 I [DefaultDispatcher-worker-2] Score: yuva TAMAMLANDI →(6,3)×3 kelime="SES" → ben bitirdi (yeni=1 harf x +2)
+12-01 19:42:53.365 I [DefaultDispatcher-worker-2] Score: yuva TAMAMLANDI ↓(6,7)×3 kelime="ŞEŞ" → rakip bitirdi (yeni=1 harf x +2)
+12-01 19:42:53.365 I [DefaultDispatcher-worker-2] Score: yuva TAMAMLANDI →(8,1)×6 kelime="DEFİLE" → rakip bitirdi (yeni=2 harf x +2)
+12-01 19:42:53.365 I [DefaultDispatcher-worker-2] Score: SKOR GÜNCELLENDİ: ben +13 (hesap=+13, harf=6, bitiren harf=1), rakip +18 (hesap=+18, harf=6, bitiren harf=6) → ben=41 rakip=43 | rakibin son turda koyduğu harf=6
+12-01 19:42:53.365 I [DefaultDispatcher-worker-2] Score: takip sonucu: turnChanged=true skor ben=41 rakip=43 rakipSonOynadığı=6
+12-01 19:42:53.365 D [DefaultDispatcher-worker-2] Game: rakip değiştirme: uygulanan=0 bekleyen=0 turnChanged=true
+12-01 19:42:53.406 I [DefaultDispatcher-worker-2] Pending: kayıt güncellendi: bulmaca=1796143222849 yuva=17 (kelime=9, çözülmemiş=8)
+12-01 19:42:53.406 I [DefaultDispatcher-worker-2] Pending: onay listesi: yeni kelime=9 çözülmemiş yuva=8 (kayıt sayısı=17)
+12-01 19:42:53.407 I [DefaultDispatcher-worker-2] Game: çözülecek yuva: 9/22 (tamamen dolu: 13)
+12-01 19:42:53.407 D [main] Panel: panel metni: Raf: LTAYMM — 9 ipucu kontrol ediliyor
+12-01 19:42:53.407 D [DefaultDispatcher-worker-2] ClueDb: get txt:çevik uzunluk=4: bulunamadı
+12-01 19:42:53.411 D [DefaultDispatcher-worker-2] ClueDb: get ad783676@253 uzunluk=4: en yakın kayıt 2b8573f4@102 oran=1.72 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:42:53.411 D [DefaultDispatcher-worker-2] Clue: ↓(1,7)×4 desen=A?İK ipucu=txt:çevik OCR="ÇEVİK": veritabanı(yok) → bulunamadı
+12-01 19:42:53.411 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[cevik] uzunluk=4 desen=A?İK → 1 sonuç, ilk 5: ATİK=6.99(1/1)
+12-01 19:42:53.411 D [DefaultDispatcher-worker-2] TdkMatcher: TDK çözüldü: "ÇEVİK" -> ATİK(6.99)
+12-01 19:42:53.411 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=4 desen=A?İK yazı="ÇEVİK" → ATİK(1.00) | neden: ÇÖZÜLDÜ: ATİK
+12-01 19:42:53.411 I [DefaultDispatcher-worker-2] Clue: ↓(1,7)×4 desen=A?İK ipucu=ad783676@253 OCR="ÇEVİK" → TDK çözdü: ATİK
+12-01 19:42:53.412 D [DefaultDispatcher-worker-2] ClueDb: get txt:askıda duran uzunluk=5: bulunamadı
+12-01 19:42:53.415 D [DefaultDispatcher-worker-2] ClueDb: get baeb4ed6@192 uzunluk=5: en yakın kayıt 5c3ed8c4@146 oran=1.93 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:42:53.415 D [DefaultDispatcher-worker-2] Clue: ↓(4,6)×5 desen=AS?LI ipucu=txt:askıda duran OCR="ASKIDA DURAN": veritabanı(yok) → bulunamadı
+12-01 19:42:53.417 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[askid, duran] uzunluk=5 desen=AS?LI → 1 sonuç, ilk 5: ASILI=6.61(1/2)
+12-01 19:42:53.417 D [DefaultDispatcher-worker-2] TdkMatcher: TDK çözüldü: "ASKIDA DURAN" -> ASILI(6.61)
+12-01 19:42:53.417 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=5 desen=AS?LI yazı="ASKIDA DURAN" → ASILI(1.00) | neden: ÇÖZÜLDÜ: ASILI
+12-01 19:42:53.417 I [DefaultDispatcher-worker-2] Clue: ↓(4,6)×5 desen=AS?LI ipucu=baeb4ed6@192 OCR="ASKIDA DURAN" → TDK çözdü: ASILI
+12-01 19:42:53.417 D [DefaultDispatcher-worker-2] ClueDb: get txt:yerme uzunluk=3: bulunamadı
+12-01 19:42:53.423 D [DefaultDispatcher-worker-2] ClueDb: get 1ab08b9b@470 uzunluk=3: en yakın kayıt 2b8573f4@102 oran=1.34 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:42:53.423 D [DefaultDispatcher-worker-2] Clue: ↓(6,3)×3 desen=ZE? ipucu=txt:yerme OCR="YERME": veritabanı(yok) → bulunamadı
+12-01 19:42:53.423 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[yerme] uzunluk=3 desen=ZE? → 1 sonuç, ilk 5: ZEM=8.07(1/1)
+12-01 19:42:53.423 D [DefaultDispatcher-worker-2] TdkMatcher: TDK çözüldü: "YERME" -> ZEM(8.07)
+12-01 19:42:53.423 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=3 desen=ZE? yazı="YERME" → ZEM(1.00) | neden: ÇÖZÜLDÜ: ZEM
+12-01 19:42:53.423 I [DefaultDispatcher-worker-2] Clue: ↓(6,3)×3 desen=ZE? ipucu=1ab08b9b@470 OCR="YERME" → TDK çözdü: ZEM
+12-01 19:42:53.423 D [DefaultDispatcher-worker-2] Clue: →(9,1)×2 desen=A? ipucu=36e31067@231 OCR="İLH_": bellekte 3 aday, desene uyan 3 [AM,AK,AN]
+12-01 19:42:53.427 D [DefaultDispatcher-worker-2] ClueDb: get 9fe64261@105 uzunluk=8: en yakın kayıt 84202ef6@92 oran=1.02 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:42:53.428 D [DefaultDispatcher-worker-2] Clue: ↓(1,2)×8 desen=??RIMADA ipucu=9fe64261@105 OCR="": veritabanı(yok) → bulunamadı
+12-01 19:42:53.428 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=8 desen=??RIMADA yazı="" → ÇÖZÜLEMEDİ | neden: yazı okunamadı (resimli?)
+12-01 19:42:53.428 I [DefaultDispatcher-worker-2] Clue: ↓(1,2)×8 desen=??RIMADA ipucu=9fe64261@105 OCR="" → TDK ÇÖZEMEDİ (yazı okunamadı (resimli?))
+12-01 19:42:53.428 D [DefaultDispatcher-worker-2] ClueDb: get txt:uyanık olma hali uzunluk=6: bulunamadı
+12-01 19:42:53.432 D [DefaultDispatcher-worker-2] ClueDb: get 94661dc7@115 uzunluk=6: en yakın kayıt 1564a463@97 oran=2.54 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:42:53.432 D [DefaultDispatcher-worker-2] Clue: →(2,1)×6 desen=?AK?ZA ipucu=txt:uyanık olma hali OCR="UYANIK OLMA HALİ": veritabanı(yok) → bulunamadı
+12-01 19:42:53.433 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[uyani, hali] uzunluk=6 desen=?AK?ZA → 1 sonuç, ilk 5: YAKAZA=6.97(1/2)
+12-01 19:42:53.433 D [DefaultDispatcher-worker-2] TdkMatcher: TDK çözüldü: "UYANIK OLMA HALİ" -> YAKAZA(6.97)
+12-01 19:42:53.433 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=6 desen=?AK?ZA yazı="UYANIK OLMA HALİ" → YAKAZA(1.00) | neden: ÇÖZÜLDÜ: YAKAZA
+12-01 19:42:53.433 I [DefaultDispatcher-worker-2] Clue: →(2,1)×6 desen=?AK?ZA ipucu=94661dc7@115 OCR="UYANIK OLMA HALİ" → TDK çözdü: YAKAZA
+12-01 19:42:53.434 D [DefaultDispatcher-worker-2] ClueDb: get txt:eksilme durumu uzunluk=6: bulunamadı
+12-01 19:42:53.438 D [DefaultDispatcher-worker-2] ClueDb: get 42a2f3be@168 uzunluk=6: en yakın kayıt 5c3ed8c4@146 oran=2.00 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:42:53.438 D [DefaultDispatcher-worker-2] Clue: →(7,1)×6 desen=AZA??Ş ipucu=txt:eksilme durumu OCR="EKSİLME DURUMU": veritabanı(yok) → bulunamadı
+12-01 19:42:53.439 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[eksil, durum] uzunluk=6 desen=AZA??Ş → 0 sonuç
+12-01 19:42:53.439 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=6 desen=AZA??Ş yazı="EKSİLME DURUMU" → ÇÖZÜLEMEDİ | neden: sözlükte eşleşme yok
+12-01 19:42:53.439 I [DefaultDispatcher-worker-2] Clue: →(7,1)×6 desen=AZA??Ş ipucu=42a2f3be@168 OCR="EKSİLME DURUMU" → TDK ÇÖZEMEDİ (sözlükte eşleşme yok)
+12-01 19:42:53.439 D [DefaultDispatcher-worker-2] ClueDb: get txt:düz işçilik uzunluk=8: bulunamadı
+12-01 19:42:53.443 D [DefaultDispatcher-worker-2] ClueDb: get 623f1f85@138 uzunluk=8: en yakın kayıt 5c3ed8c4@146 oran=2.30 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:42:53.443 D [DefaultDispatcher-worker-2] Clue: ↓(1,5)×8 desen=??ELE?İK ipucu=txt:düz işçilik OCR="DÜZ İŞÇİLİK": veritabanı(yok) → bulunamadı
+12-01 19:42:53.444 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[duz, iscil] uzunluk=8 desen=??ELE?İK → 0 sonuç
+12-01 19:42:53.444 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=8 desen=??ELE?İK yazı="DÜZ İŞÇİLİK" → ÇÖZÜLEMEDİ | neden: sözlükte eşleşme yok
+12-01 19:42:53.444 I [DefaultDispatcher-worker-2] Clue: ↓(1,5)×8 desen=??ELE?İK ipucu=623f1f85@138 OCR="DÜZ İŞÇİLİK" → TDK ÇÖZEMEDİ (sözlükte eşleşme yok)
+12-01 19:42:53.445 D [DefaultDispatcher-worker-2] ClueDb: get txt:gitme işi uzunluk=6: bulunamadı
+12-01 19:42:53.449 D [DefaultDispatcher-worker-2] ClueDb: get ccf83b9a@319 uzunluk=6: en yakın kayıt 9dbb0d6b@102 oran=1.60 > 1 (sınır) [yeni] → bulunamadı
+12-01 19:42:53.449 D [DefaultDispatcher-worker-2] Clue: →(3,1)×6 desen=?Zİ?E? ipucu=txt:gitme işi OCR="GİTME İŞİ": veritabanı(yok) → bulunamadı
+12-01 19:42:53.449 D [DefaultDispatcher-worker-2] TdkMatcher: TDK arama: kökler=[gitme, isi] uzunluk=6 desen=?Zİ?E? → 0 sonuç
+12-01 19:42:53.450 D [DefaultDispatcher-worker-2] TdkMatcher: candidates uzunluk=6 desen=?Zİ?E? yazı="GİTME İŞİ" → ÇÖZÜLEMEDİ | neden: sözlükte eşleşme yok
+12-01 19:42:53.450 I [DefaultDispatcher-worker-2] Clue: →(3,1)×6 desen=?Zİ?E? ipucu=ccf83b9a@319 OCR="GİTME İŞİ" → TDK ÇÖZEMEDİ (sözlükte eşleşme yok)
+12-01 19:42:53.450 I [DefaultDispatcher-worker-2] Game: ipucu çözümü (bellek/veritabanı/TDK): çözülen=5 çözülemeyen=4 TDK ile çözülen=4
+12-01 19:42:53.450 W [DefaultDispatcher-worker-2] Game: çözülemeyen 4 ipucu: ↓(1,2)×8 →(7,1)×6 ↓(1,5)×8 →(3,1)×6
+12-01 19:42:53.450 D [main] Panel: panel metni: TDK ile 4 ipucu çözüldü, 4 ipucu çözülemedi
+12-01 19:42:53.450 I [DefaultDispatcher-worker-2] Notes: ↓(1,2)×8 senin kelimen (YARIMADA) tek aday yapıldı (ağırlık=3.00)
+12-01 19:42:53.450 I [DefaultDispatcher-worker-2] Notes: ↓(1,5)×8 senin kelimen (AMELELİK) tek aday yapıldı (ağırlık=3.00)
+12-01 19:42:53.450 I [DefaultDispatcher-worker-2] Notes: ↓(1,7)×4 notla uyan 1/1 aday süzüldü ve güçlendirildi (desen=ATİK)
+12-01 19:42:53.450 I [DefaultDispatcher-worker-2] Notes: →(2,1)×6 notla uyan 1/1 aday süzüldü ve güçlendirildi (desen=YAKAZA)
+12-01 19:42:53.450 I [DefaultDispatcher-worker-2] Notes: →(3,1)×6 senin kelimen (AZİMET) tek aday yapıldı (ağırlık=3.00)
+12-01 19:42:53.450 I [DefaultDispatcher-worker-2] Notes: ↓(4,6)×5 notla uyan 1/1 aday süzüldü ve güçlendirildi (desen=ASILI)
+12-01 19:42:53.450 I [DefaultDispatcher-worker-2] Notes: →(7,1)×6 senin kelimen (AZALIŞ) tek aday yapıldı (ağırlık=3.00)
+12-01 19:42:53.450 I [DefaultDispatcher-worker-2] Notes: not özeti: 7 harf, 7 yuva | güçlendirilen=3 eklenen=4 elenen=0 çelişen=0 sözlükDışı=0
+12-01 19:42:53.450 I [DefaultDispatcher-worker-2] Game: yuva adayları (nihai):
+          ↓(1,2)×8 desen=??RIMADA boş=2 → YARIMADA(3.00)
+          ↓(1,3)×4 desen=AZAT boş=0 → (dolu)
+          ↓(1,4)×3 desen=KİT boş=0 → (dolu)
+          ↓(1,5)×8 desen=??ELE?İK boş=3 → AMELELİK(3.00)
+          ↓(1,6)×2 desen=ZE boş=0 → (dolu)
+          ↓(1,7)×4 desen=A?İK boş=1 → ATİK(3.00)
+          →(2,1)×6 desen=?AK?ZA boş=2 → YAKAZA(3.00)
+          →(3,1)×6 desen=?Zİ?E? boş=3 → AZİMET(3.00)
+          →(4,1)×4 desen=RATE boş=0 → (dolu)
+          →(4,6)×1 desen=İ boş=0 → (dolu)
+          ↓(4,6)×5 desen=AS?LI boş=1 → ASILI(3.00)
+          →(5,1)×2 desen=IT boş=0 → (dolu)
+          →(5,4)×3 desen=LAK boş=0 → (dolu)
+          ↓(5,4)×3 desen=SAF boş=0 → (dolu)
+          →(6,1)×1 desen=M boş=0 → (dolu)
+          →(6,3)×3 desen=SES boş=0 → (dolu)
+          ↓(6,3)×3 desen=ZE? boş=1 → ZEM(1.00)
+          ↓(6,7)×3 desen=ŞEŞ boş=0 → (dolu)
+          →(7,1)×6 desen=AZA??Ş boş=2 → AZALIŞ(3.00)
+          →(8,1)×6 desen=DEFİLE boş=0 → (dolu)
+          →(9,1)×2 desen=A? boş=1 → AM(1.00),AK(0.60),AN(0.60)
+          →(9,4)×3 desen=KIŞ boş=0 → (dolu)
+12-01 19:42:53.450 I [DefaultDispatcher-worker-2] Game: torba/rakip eli tahmini: boşHücre=8 benimTaş=6 (okunamayan=0) kalan(rakipEli+torba)=2 geçmişBilinir=true tahminiElde=0 → rakipElinde=0 torba=2 rakipYeniÇeker=2
+12-01 19:42:53.450 I [DefaultDispatcher-worker-2] Game: not: boş hücre (8) < 12 (son4 takibi kapalı → sezgisel mod)
+12-01 19:42:53.450 I [DefaultDispatcher-worker-2] Game: TurnContext: endgame=false benimKalanHamle=99 sonrasıRakipHamle=1 skor=41-43 torba=2 rakipElinde=0 sıra=
+12-01 19:42:53.451 I [DefaultDispatcher-worker-2] Planner: PLANNER çıkarım: boş hücre=8, bilinen harf=35, kesin tahmin (>=%60)=8
+          hücre (2,2) → Y:100%  [tahmin Y]
+          hücre (2,5) → A:100%  [tahmin A]
+          hücre (3,2) → A:100%  [tahmin A]
+          hücre (3,5) → M:100%  [tahmin M]
+          hücre (3,7) → T:100%  [tahmin T]
+          hücre (7,5) → L:100%  [tahmin L]
+          hücre (7,6) → I:100%  [tahmin I]
+          hücre (9,3) → M:100%  [tahmin M]
+        yuva budama (aday sayısı: çözücüden → tahtayla budanmış):
+          (1,2)↓8 boş=2 aday=1 → 1
+          (1,5)↓8 boş=3 aday=1 → 1
+          (1,7)↓4 boş=1 aday=1 → 1
+          (2,1)→6 boş=2 aday=1 → 1
+          (3,1)→6 boş=3 aday=1 → 1
+          (4,6)↓5 boş=1 aday=1 → 1
+          (6,3)↓3 boş=1 aday=1 → 1
+          (7,1)→6 boş=2 aday=1 → 1
+          (9,1)→2 boş=1 aday=3 → 3
+        
+12-01 19:42:53.451 I [DefaultDispatcher-worker-2] Planner: plan() raf=LTAYMM endgame=false sıraUzunluğu=0 boşHücre=8 skor=41-43 torba=2 rakipElinde=0
+12-01 19:42:53.455 I [DefaultDispatcher-worker-2] Planner: açgözlü zincir: M→(9,3) %100  T→(3,7) %100  A→(2,5) %100  Y→(2,2) %100  M→(3,5) %100  L→(7,5) %100 | bitiş=raftaki tüm harfler yerleştirildi
+          adımlar: #1:M→(9,3)(%100,EV=3.00,harf=1.00,bitir=2.00,risk=0.00) ; #2:T→(3,7)(%100,EV=5.00,harf=2.00,bitir=3.00,risk=0.00) ; #3:A→(2,5)(%100,EV=6.00,harf=3.00,bitir=3.00,risk=0.00) ; #4:Y→(2,2)(%100,EV=8.19,harf=4.00,bitir=5.00,risk=0.81) ; #5:M→(3,5)(%100,EV=8.39,harf=5.00,bitir=5.00,risk=1.61) ; #6:L→(7,5)(%100,EV=17.58,harf=6.00,bitir=8.00,risk=2.42)
+12-01 19:42:53.456 I [DefaultDispatcher-worker-2] Planner: rakip tamamlama riski şu an=0.85 riskÇarpanı=0.95 | u=2 elde=0 torba=2 yeniÇekilecek=2 toplamEl=2 torbaTamamenRakipte=true w=1.00 görülmeyen={A=1, I=1}
+          riskli yuvalar(önce): (4,6)↓5(kalan=1,pRand=85%,pYeni=85%)=0.85
+12-01 19:42:53.459 I [DefaultDispatcher-worker-2] Planner: alt küme değerlendirmesi (63 alt küme; EV = harf + bitir + bonus - netRisk; hiç oynamamak EV=0):
+          [M→(9,3) T→(3,7) A→(2,5) Y→(2,2) M→(3,5) L→(7,5)] EV=17.58 (harf=6.00 bitir=8.00 6h=6.00 netRisk=2.42 [0.85→3.40] biten=(1,5)↓8(+3h,%100),(1,7)↓4(+1h,%100),(2,1)→6(+2h,%100),(6,3)↓3(+1h,%100),(9,1)→2(+1h,%100))
+          [M→(9,3) A→(2,5) Y→(2,2) M→(3,5) L→(7,5)] EV=10.39 (harf=5.00 bitir=7.00 netRisk=1.61 [0.85→2.55] biten=(1,5)↓8(+3h,%100),(2,1)→6(+2h,%100),(6,3)↓3(+1h,%100),(9,1)→2(+1h,%100))
+          [M→(9,3) T→(3,7) A→(2,5) M→(3,5) L→(7,5)] EV=9.39 (harf=5.00 bitir=6.00 netRisk=1.61 [0.85→2.55] biten=(1,5)↓8(+3h,%100),(1,7)↓4(+1h,%100),(6,3)↓3(+1h,%100),(9,1)→2(+1h,%100))
+          [T→(3,7) A→(2,5) Y→(2,2) M→(3,5) L→(7,5)] EV=8.58 (harf=5.00 bitir=6.00 netRisk=2.42 [0.85→3.40] biten=(1,5)↓8(+3h,%100),(1,7)↓4(+1h,%100),(2,1)→6(+2h,%100))
+          [M→(9,3) T→(3,7) A→(2,5) Y→(2,2) M→(3,5)] EV=8.39 (harf=5.00 bitir=5.00 netRisk=1.61 [0.85→2.55] biten=(1,7)↓4(+1h,%100),(2,1)→6(+2h,%100),(6,3)↓3(+1h,%100),(9,1)→2(+1h,%100))
+          [M→(9,3) T→(3,7) A→(2,5) Y→(2,2) L→(7,5)] EV=8.39 (harf=5.00 bitir=5.00 netRisk=1.61 [0.85→2.55] biten=(1,7)↓4(+1h,%100),(2,1)→6(+2h,%100),(6,3)↓3(+1h,%100),(9,1)→2(+1h,%100))
+          [M→(9,3) T→(3,7) A→(2,5) Y→(2,2)] EV=8.19 (harf=4.00 bitir=5.00 netRisk=0.81 [0.85→1.70] biten=(1,7)↓4(+1h,%100),(2,1)→6(+2h,%100),(6,3)↓3(+1h,%100),(9,1)→2(+1h,%100))
+          [M→(9,3) A→(2,5) M→(3,5) L→(7,5)] EV=8.19 (harf=4.00 bitir=5.00 netRisk=0.81 [0.85→1.70] biten=(1,5)↓8(+3h,%100),(6,3)↓3(+1h,%100),(9,1)→2(+1h,%100))
+          SEÇİLEN: EV=17.58 M→(9,3) T→(3,7) A→(2,5) Y→(2,2) M→(3,5) L→(7,5)
+          riskli yuvalar(sonra): (1,2)↓8(kalan=1,pRand=85%,pYeni=85%)=0.85 (3,1)→6(kalan=1,pRand=85%,pYeni=85%)=0.85 (4,6)↓5(kalan=1,pRand=85%,pYeni=85%)=0.85 (7,1)→6(kalan=1,pRand=85%,pYeni=85%)=0.85
+12-01 19:42:53.459 I [DefaultDispatcher-worker-2] Planner: bilgi durumu: bilgisiz hücre=0 [] kelimesiz yuva=0 [] çelişen yuva=0 []
+12-01 19:42:53.460 I [DefaultDispatcher-worker-2] Planner: rafta harf başına en iyi hücre: L→(7,5) %100  T→(3,7) %100  A→(2,5) %100  Y→(2,2) %100  M→(3,5) %100
+12-01 19:42:53.460 D [DefaultDispatcher-worker-2] Planner: harf değiştirme kontrolü: endgame=false torba=2(>=2) bilgisizHücre=0(<=2) ölüHarfler(0)=
+12-01 19:42:53.460 I [DefaultDispatcher-worker-2] Planner: SEZGİSEL plan: M→(9,3) %100, T→(3,7) %100, A→(2,5) %100, Y→(2,2) %100, M→(3,5) %100, L→(7,5) %100  EV=17.58
+        
+12-01 19:42:53.460 I [DefaultDispatcher-worker-2] Game: PLAN (10ms): M→(9,3) %100, T→(3,7) %100, A→(2,5) %100, Y→(2,2) %100, M→(3,5) %100, L→(7,5) %100  EV=17.58
+        satırlar:
+        
+12-01 19:42:53.460 I [DefaultDispatcher-worker-2] Game: tahmin notları: yeşil=[M→(9,3)] reddedilen=[yok]
+12-01 19:42:53.460 I [DefaultDispatcher-worker-2] Game: planlı tahta görünümü (*=hamle, n=kullanıcı notu, ~=yeşil tahmin, !=bilgisiz):
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#]*Y  A  K *A  Z  A 
+        r3  [#]nA  Z  İ *M  E *T 
+        r4  [#] R  A  T  E [#] İ 
+        r5  [#] I  T [#] L  A  K 
+        r6  [#] M [#] S  E  S [#]
+        r7  [#] A  Z  A *L nI  Ş 
+        r8  [#] D  E  F  İ  L  E 
+        r9  [#] A *M [#] K  I  Ş 
+12-01 19:42:53.460 I [DefaultDispatcher-worker-2] Game: ANALİZ tamam: 546ms | çözülen yuva=22/22 | bellek 42MB/256MB
+        ekranda gösterilecek not:
+        Skor: ben 41 – rakip 43 (son hamleler: ben +13, rakip +18)
+        Boş hücre: 8 · torba ≈ 2 · rakip elinde ≈ 0 harf tutuyor, sırası gelince ≈ 2 yeni harf çeker
+12-01 19:42:53.460 D [main] Panel: panel metni: Raf: LTAYMM
+        M → (9,3)   T → (3,7)   A → (2,5)   Y → (2,2)   M → (3,5)   L → (7,5)
+        Skor: ben 41 – rakip 43 (son hamleler: ben +13, rakip +18)
+        Boş hücre: 8 · torba ≈ 2 · rakip elinde ≈ 0 harf tutuyor, sırası gelince ≈ 2 yeni harf çeker
+12-01 19:42:53.461 I [main] Show: KULLANICIYA GÖSTERİLEN:
+        Raf: LTAYMM
+        M → (9,3)   T → (3,7)   A → (2,5)   Y → (2,2)   M → (3,5)   L → (7,5)
+        Skor: ben 41 – rakip 43 (son hamleler: ben +13, rakip +18)
+        Boş hücre: 8 · torba ≈ 2 · rakip elinde ≈ 0 harf tutuyor, sırası gelince ≈ 2 yeni harf çeker
+12-01 19:42:53.461 D [main] Show: işaret: M → hücre(9,3) piksel=[511,1543-650,1683] olasılık=1.00
+12-01 19:42:53.462 D [main] Show: işaret: T → hücre(3,7) piksel=[1068,708-1207,847] olasılık=1.00
+12-01 19:42:53.462 D [main] Show: işaret: A → hücre(2,5) piksel=[789,568-928,708] olasılık=1.00
+12-01 19:42:53.462 D [main] Show: işaret: Y → hücre(2,2) piksel=[371,568-511,708] olasılık=1.00
+12-01 19:42:53.462 D [main] Show: işaret: M → hücre(3,5) piksel=[789,708-928,847] olasılık=1.00
+12-01 19:42:53.462 D [main] Show: işaret: L → hücre(7,5) piksel=[789,1265-928,1404] olasılık=1.00
+12-01 19:42:53.462 I [main] Analyze: ANALİZ bitti, toplam süre=1331ms
+12-01 19:42:53.462 I [Thread-80] CloudSync: eşitleme başladı: content://com.android.providers.downloads.documents/document/661 | yerel: 911 kelime, 31 harf şablonu
+12-01 19:42:53.995 I [Thread-80] ClueDb: buluttan birleştirme: +0 kelime (toplam 911, atlanan eski kayıt=0)
+12-01 19:42:53.995 I [Thread-80] LetterDb: buluttan birleştirme: +0 şablon (toplam 31)
+12-01 19:42:53.995 I [Thread-80] CloudSync: buluttan okundu: 191532 karakter, yeni kayıt=0
+12-01 19:42:54.015 I [Thread-80] CloudSync: buluta yazıldı: 192819 bayt
+12-01 19:42:54.015 I [Thread-80] CloudSync: sonuç: Bulut eşitlendi (buluttan 0 yeni kayıt)
+12-01 19:43:12.765 I [main] UI: BUTON: '⚙' | Skor: ben 41 – rakip 43 | normal faz
+12-01 19:43:13.637 I [main] UI: BUTON: 'Yeni oyun' | Skor: ben 41 – rakip 43 | normal faz
+12-01 19:43:13.637 I [main] ====: ========== YENİ OYUN (elle sıfırlama) ==========
+12-01 19:43:13.637 I [main] Game: sıfırlanmadan önce: Skor: ben 41 – rakip 43 | normal faz
+12-01 19:43:13.637 I [main] Turns: tur takibi sıfırlandı
+12-01 19:43:13.637 D [main] Panel: panel metni: Sıfırlandı. Skor: ben 0 – rakip 0
+12-01 19:43:14.485 I [main] UI: BUTON: 'Bekleyen' | Skor: ben 0 – rakip 0 | normal faz
+12-01 19:43:14.544 I [main] Review: onay ekranı yüklendi: bulmaca=1796143222849 öğe=17 (kelime=9, çözülmemiş=8)
+12-01 19:44:10.405 D [main] ClueDb: put e5bfe8f2@99 → "AZAT": YENİ ipucu kaydı, kelime EKLENDİ (toplam kelime=912)
+12-01 19:44:10.406 I [main] Review: ONAYLANDI: "AZAT" (↓ 1,3 okunan)
+12-01 19:44:10.406 D [main] Pending: öğe çıkarıldı: bulmaca=1796143222849 yuva=DOWN0,2:4 atıldı=false kalan=16
+12-01 19:44:10.415 D [main] ClueDb: put txt:z nin adı → "ZE": YENİ ipucu kaydı, kelime EKLENDİ (toplam kelime=913)
+12-01 19:44:10.415 I [main] Review: ONAYLANDI: "ZE" (↓ 1,6 okunan)
+12-01 19:44:10.415 D [main] Pending: öğe çıkarıldı: bulmaca=1796143222849 yuva=DOWN0,5:2 atıldı=false kalan=15
+12-01 19:44:10.426 D [main] ClueDb: put 34700d2e@99 → "RATE": YENİ ipucu kaydı, kelime EKLENDİ (toplam kelime=914)
+12-01 19:44:10.426 I [main] Review: ONAYLANDI: "RATE" (→ 4,1 okunan)
+12-01 19:44:10.426 D [main] Pending: öğe çıkarıldı: bulmaca=1796143222849 yuva=ACROSS3,0:4 atıldı=false kalan=14
+12-01 19:44:10.433 D [main] ClueDb: put txt:en ince harf → "İ": YENİ ipucu kaydı, kelime EKLENDİ (toplam kelime=915)
+12-01 19:44:10.433 I [main] Review: ONAYLANDI: "İ" (→ 4,6 okunan)
+12-01 19:44:10.433 D [main] Pending: öğe çıkarıldı: bulmaca=1796143222849 yuva=ACROSS3,5:1 atıldı=false kalan=13
+12-01 19:44:10.440 D [main] ClueDb: put txt:tan_mak → "IT": YENİ ipucu kaydı, kelime EKLENDİ (toplam kelime=916)
+12-01 19:44:10.440 I [main] Review: ONAYLANDI: "IT" (→ 5,1 okunan)
+12-01 19:44:10.442 D [main] Pending: öğe çıkarıldı: bulmaca=1796143222849 yuva=ACROSS4,0:2 atıldı=false kalan=12
+12-01 19:44:10.447 D [main] ClueDb: put txt:katışıksı n → "SAF": YENİ ipucu kaydı, kelime EKLENDİ (toplam kelime=917)
+12-01 19:44:10.448 I [main] Review: ONAYLANDI: "SAF" (↓ 5,4 okunan)
+12-01 19:44:10.448 D [main] Pending: öğe çıkarıldı: bulmaca=1796143222849 yuva=DOWN4,3:3 atıldı=false kalan=11
+12-01 19:44:10.454 D [main] ClueDb: put txt:seda → "SES": YENİ ipucu kaydı, kelime EKLENDİ (toplam kelime=918)
+12-01 19:44:10.454 I [main] Review: ONAYLANDI: "SES" (→ 6,3 okunan)
+12-01 19:44:10.455 D [main] Pending: öğe çıkarıldı: bulmaca=1796143222849 yuva=ACROSS5,2:3 atıldı=false kalan=10
+12-01 19:44:10.464 D [main] ClueDb: put f2de2170@90 → "ŞEŞ": YENİ ipucu kaydı, kelime EKLENDİ (toplam kelime=919)
+12-01 19:44:10.465 I [main] Review: ONAYLANDI: "ŞEŞ" (↓ 6,7 okunan)
+12-01 19:44:10.465 D [main] Pending: öğe çıkarıldı: bulmaca=1796143222849 yuva=DOWN5,6:3 atıldı=false kalan=9
+12-01 19:44:10.475 D [main] ClueDb: put cf0bf6de@96 → "DEFİLE": YENİ ipucu kaydı, kelime EKLENDİ (toplam kelime=920)
+12-01 19:44:10.475 I [main] Review: ONAYLANDI: "DEFİLE" (→ 8,1 okunan)
+12-01 19:44:10.476 D [main] Pending: öğe çıkarıldı: bulmaca=1796143222849 yuva=ACROSS7,0:6 atıldı=false kalan=8
+12-01 19:44:10.484 D [main] ClueDb: put 9fe64261@105 → "YARIMADA": YENİ ipucu kaydı, kelime EKLENDİ (toplam kelime=921)
+12-01 19:44:10.484 I [main] Review: ONAYLANDI: "YARIMADA" (↓ 1,2 elle girilen)
+12-01 19:44:10.486 D [main] Pending: öğe çıkarıldı: bulmaca=1796143222849 yuva=DOWN0,1:8 atıldı=false kalan=7
+12-01 19:44:10.490 D [main] ClueDb: put txt:düz işçilik → "AMELELİK": YENİ ipucu kaydı, kelime EKLENDİ (toplam kelime=922)
+12-01 19:44:10.490 I [main] Review: ONAYLANDI: "AMELELİK" (↓ 1,5 elle girilen)
+12-01 19:44:10.491 D [main] Pending: öğe çıkarıldı: bulmaca=1796143222849 yuva=DOWN0,4:8 atıldı=false kalan=6
+12-01 19:44:10.497 D [main] ClueDb: put txt:çevik → "ATİK": YENİ ipucu kaydı, kelime EKLENDİ (toplam kelime=923)
+12-01 19:44:10.497 I [main] Review: ONAYLANDI: "ATİK" (↓ 1,7 elle girilen)
+12-01 19:44:10.498 D [main] Pending: öğe çıkarıldı: bulmaca=1796143222849 yuva=DOWN0,6:4 atıldı=false kalan=5
+12-01 19:44:10.505 D [main] ClueDb: put txt:uyanık olma hali → "YAKAZA": YENİ ipucu kaydı, kelime EKLENDİ (toplam kelime=924)
+12-01 19:44:10.505 I [main] Review: ONAYLANDI: "YAKAZA" (→ 2,1 elle girilen)
+12-01 19:44:10.506 D [main] Pending: öğe çıkarıldı: bulmaca=1796143222849 yuva=ACROSS1,0:6 atıldı=false kalan=4
+12-01 19:44:10.512 D [main] ClueDb: put txt:gitme işi → "AZİMET": YENİ ipucu kaydı, kelime EKLENDİ (toplam kelime=925)
+12-01 19:44:10.512 I [main] Review: ONAYLANDI: "AZİMET" (→ 3,1 elle girilen)
+12-01 19:44:10.512 D [main] Pending: öğe çıkarıldı: bulmaca=1796143222849 yuva=ACROSS2,0:6 atıldı=false kalan=3
+12-01 19:44:10.517 D [main] ClueDb: put txt:askıda duran → "ASILI": YENİ ipucu kaydı, kelime EKLENDİ (toplam kelime=926)
+12-01 19:44:10.517 I [main] Review: ONAYLANDI: "ASILI" (↓ 4,6 elle girilen)
+12-01 19:44:10.517 D [main] Pending: öğe çıkarıldı: bulmaca=1796143222849 yuva=DOWN3,5:5 atıldı=false kalan=2
+12-01 19:44:10.522 D [main] ClueDb: put txt:yerme → "ZEM": YENİ ipucu kaydı, kelime EKLENDİ (toplam kelime=927)
+12-01 19:44:10.522 I [main] Review: ONAYLANDI: "ZEM" (↓ 6,3 elle girilen)
+12-01 19:44:10.522 D [main] Pending: öğe çıkarıldı: bulmaca=1796143222849 yuva=DOWN5,2:3 atıldı=false kalan=1
+12-01 19:44:10.526 D [main] ClueDb: put txt:eksilme durumu → "AZALIŞ": YENİ ipucu kaydı, kelime EKLENDİ (toplam kelime=928)
+12-01 19:44:10.526 I [main] Review: ONAYLANDI: "AZALIŞ" (→ 7,1 elle girilen)
+12-01 19:44:10.527 D [main] Pending: öğe çıkarıldı: bulmaca=1796143222849 yuva=ACROSS6,0:6 atıldı=false kalan=0
+12-01 19:44:10.527 I [main] Pending: bulmaca kaydı silindi: 1796143222849 (ekran görüntüsü ve ipucu resimleri de silindi)
+12-01 19:44:10.527 I [main] Review: kaydet tıklandı: kaydedilen=17 hatalı=0
+12-01 19:44:10.528 I [Thread-81] CloudSync: eşitleme başladı: content://com.android.providers.downloads.documents/document/661 | yerel: 928 kelime, 31 harf şablonu
+12-01 19:44:10.538 I [main] Review: onay ekranı yüklendi: bulmaca=1796143183299 öğe=16 (kelime=0, çözülmemiş=16)
+12-01 19:44:10.976 I [Thread-81] ClueDb: buluttan birleştirme: +0 kelime (toplam 928, atlanan eski kayıt=0)
+12-01 19:44:10.976 I [Thread-81] LetterDb: buluttan birleştirme: +0 şablon (toplam 31)
+12-01 19:44:10.976 I [Thread-81] CloudSync: buluttan okundu: 191532 karakter, yeni kayıt=0
+12-01 19:44:10.993 I [Thread-81] CloudSync: buluta yazıldı: 196513 bayt
+12-01 19:44:10.993 I [Thread-81] CloudSync: sonuç: Bulut eşitlendi (buluttan 0 yeni kayıt)
+12-01 19:44:15.203 I [main] Review: bulmaca bitirildi: kalan 16 yuva atıldı
+12-01 19:44:15.203 I [main] Pending: bulmaca oturumu kapatılıyor: 1796143183299 (kalan=16)
+12-01 19:44:15.211 I [main] Pending: bulmaca kaydı silindi: 1796143183299 (ekran görüntüsü ve ipucu resimleri de silindi)
+12-01 19:44:15.212 I [main] Review: onay ekranı açıldı: bekleyen bulmaca yok
+12-01 19:44:16.358 I [main] UI: BUTON: '✕' | Skor: ben 0 – rakip 0 | normal faz
+12-01 19:44:16.366 I [main] ====: ========== SERVİS KAPANIYOR ==========
+12-01 19:44:16.375 I [main] Service: servis kapandı
+12-01 19:44:16.382 W [main] Service: MediaProjection durduruldu (sistem/kullanıcı) → servis kapanıyor
+12-01 19:44:16.829 I [main] Review: onay ekranı kapatıldı (taslaklar korundu)
+12-01 19:44:18.619 I [Thread-83] CloudSync: eşitleme başladı: content://com.android.providers.downloads.documents/document/661 | yerel: 928 kelime, 31 harf şablonu
+12-01 19:44:19.057 D [Thread-82] Updater: GitHub yanıt kodu=200
+12-01 19:44:19.058 I [Thread-82] Updater: son sürüm: v221 (build=221) şu an=v221 yeni mi=false apk=https://github.com/perfectlypathetic/CrossUp/releases/download/v221/CrossUp.apk
+12-01 19:44:19.058 I [main] Update: kontrol: son=v221 şu an=v221 yeni=false
+12-01 19:44:19.074 I [Thread-83] ClueDb: buluttan birleştirme: +0 kelime (toplam 928, atlanan eski kayıt=0)
+12-01 19:44:19.074 I [Thread-83] LetterDb: buluttan birleştirme: +0 şablon (toplam 31)
+12-01 19:44:19.074 I [Thread-83] CloudSync: buluttan okundu: 195206 karakter, yeni kayıt=0
+12-01 19:44:19.089 I [Thread-83] CloudSync: buluta yazıldı: 196513 bayt
+12-01 19:44:19.089 I [Thread-83] CloudSync: sonuç: Bulut eşitlendi (buluttan 0 yeni kayıt)
+12-01 19:44:19.619 I [main] Main: BUTON: Logu paylaş
+12-01 19:44:19.621 I [GameLogWriter] GameLog: paylaşım istendi: crossup_log.txt (198 KB)
