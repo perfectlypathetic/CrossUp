@@ -17,10 +17,12 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.text.InputType
 import android.view.View
 import android.widget.*
 import com.example.crossup.ai.ClueDb
 import com.example.crossup.ai.CloudSync
+import com.example.crossup.ai.GitHubSync
 import com.example.crossup.ai.LetterDb
 import com.example.crossup.ai.PendingStore
 import com.example.crossup.ai.TdkDb
@@ -109,6 +111,22 @@ class MainActivity : Activity() {
             text = "Sürüm: v${BuildConfig.BUILD_NUMBER}"
         }
 
+        val ghSyncBtn = Button(this).apply {
+            text = "Ortak GitHub: şimdi eşitle"
+            setOnClickListener {
+                GameLog.i("Main", "BUTON: Ortak GitHub eşitle")
+                Toast.makeText(this@MainActivity, "GitHub ile eşitleniyor…", Toast.LENGTH_SHORT).show()
+                Thread {
+                    val msg = GitHubSync.syncNow(applicationContext)
+                    runOnUiThread {
+                        if (!isFinishing) {
+                            Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
+                            refreshInfo()
+                        }
+                    }
+                }.start()
+            }
+        }
         val cloudNew = Button(this).apply {
             text = "Bulut: yeni dosya oluştur (ilk cihaz)"
             setOnClickListener {
@@ -138,6 +156,11 @@ class MainActivity : Activity() {
                 )
             }
         }
+        val ghTokenBtn = Button(this).apply {
+            text = "GitHub yükleme tokenı ayarla"
+            visibility = View.GONE
+            setOnClickListener { askGitHubToken() }
+        }
         val resetDb = Button(this).apply {
             text = "Veritabanını sıfırla"
             visibility = View.GONE
@@ -150,7 +173,9 @@ class MainActivity : Activity() {
             setPadding(0, 32, 0, 12)
             setOnClickListener {
                 val show = resetDb.visibility != View.VISIBLE
-                resetDb.visibility = if (show) View.VISIBLE else View.GONE
+                val v = if (show) View.VISIBLE else View.GONE
+                ghTokenBtn.visibility = v
+                resetDb.visibility = v
                 text = if (show) "Gelişmiş ▾" else "Gelişmiş ▸"
             }
         }
@@ -207,9 +232,10 @@ class MainActivity : Activity() {
                 addView(filterNote)
                 addView(info)
                 addView(updInfo)
+                addView(ghSyncBtn)
                 addView(cloudNew); addView(cloudPick)
                 addView(logSwitch); addView(logShare); addView(logClear)
-                addView(advancedToggle); addView(resetDb)
+                addView(advancedToggle); addView(ghTokenBtn); addView(resetDb)
             })
         }
         setContentView(rootScroll)
@@ -230,6 +256,47 @@ class MainActivity : Activity() {
 
     private fun openReview() {
         startActivity(Intent(this, ReviewActivity::class.java))
+    }
+
+    private fun askGitHubToken() {
+        val has = GitHubSync.hasToken(this)
+        val input = EditText(this).apply {
+            hint = if (has) "Yeni token (kayıtlı token var)" else "github_pat_..."
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 8)
+            addView(input)
+        }
+        val b = AlertDialog.Builder(this)
+            .setTitle("GitHub yükleme tokenı")
+            .setMessage(
+                "Çözdüğün kelimelerin haftada bir GitHub'a otomatik yüklenmesi için " +
+                    "sadece bu depoda \"Contents: Read and write\" yetkili Fine-grained PAT gir.\n\n" +
+                    "Token girmeden de ortak kelimeleri haftada bir otomatik indirebilirsin."
+            )
+            .setView(box)
+            .setPositiveButton("Kaydet") { _, _ ->
+                val t = input.text.toString().trim()
+                if (t.isEmpty()) {
+                    Toast.makeText(this, "Token boş bırakıldı", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                GitHubSync.setToken(this, t)
+                refreshInfo()
+                Toast.makeText(this, "Token kaydedildi (haftalık yükleme aktif)", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("İptal", null)
+        if (has) {
+            b.setNeutralButton("Tokenı sil") { _, _ ->
+                GitHubSync.setToken(this, null)
+                refreshInfo()
+                Toast.makeText(this, "GitHub yükleme tokenı silindi", Toast.LENGTH_SHORT).show()
+            }
+        }
+        b.show()
     }
 
     private fun confirmResetDb() {
@@ -440,11 +507,21 @@ class MainActivity : Activity() {
                 runOnUiThread { refreshInfo() }
             }.start()
         }
+
+        // Haftalık ortak GitHub eşitlemesi (zamanı geldiyse arka planda indirir ve token varsa yükler).
+        Thread {
+            if (GitHubSync.syncIfDue(applicationContext)) {
+                runOnUiThread { if (!isFinishing) refreshInfo() }
+            }
+        }.start()
     }
 
     private fun refreshInfo() {
         val cloud = if (CloudSync.uri(this) == null) "Bulut: bağlı değil"
         else "Bulut: bağlı\n" + CloudSync.lastMessage(this)
+        val ghRole = if (GitHubSync.hasToken(this)) "indirme + yükleme" else "sadece indirme"
+        val ghLast = GitHubSync.lastMessage(this)
+        val ghLine = "Ortak GitHub ($ghRole): " + (ghLast.ifBlank { "haftalık otomatik" })
         val tdkDb = TdkDb.get(this)
         val tdkLine = when {
             tdkDb.isLoaded -> "TDK: yüklendi (${tdkDb.wordCount} madde)"
@@ -458,6 +535,7 @@ class MainActivity : Activity() {
             (if (ps.sessionCount() > 0) "Onay bekleyen: ${ps.sessionCount()} bulmaca, ${ps.itemCount()} yuva\n" else "") +
             "Kayıtlı harf şablonu: ${LetterDb.get(this).size()}\n" +
             tdkLine + "\n" +
+            ghLine + "\n" +
             cloud + "\n" +
             GameLog.statusLine()
     }
