@@ -78,12 +78,8 @@ class MainActivity : Activity() {
             if (!Settings.canDrawOverlays(this@MainActivity)) {
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
                 Toast.makeText(this@MainActivity, "Üstte gösterme iznini ver, sonra tekrar Başlat", Toast.LENGTH_LONG).show()
-            } else if (checkSystemFiltersAndWarn()) {
-                return@setOnClickListener
-            } else if (prefs.getBoolean("skipFilterGuide", false)) {
-                startCaptureRequest()
             } else {
-                showFilterGuide(prefs)
+                startCaptureRequest()
             }
         } }
         val calH = (14 * resources.displayMetrics.density).toInt().coerceAtLeast(18)
@@ -149,19 +145,23 @@ class MainActivity : Activity() {
         }
         val resetDb = Button(this).apply {
             text = "Veritabanını sıfırla"
+            visibility = View.GONE
             setOnClickListener { confirmResetDb() }
+        }
+        val advancedToggle = TextView(this).apply {
+            text = "Gelişmiş ▸"
+            textSize = 14f
+            setTextColor(Color.GRAY)
+            setPadding(0, 32, 0, 12)
+            setOnClickListener {
+                val show = resetDb.visibility != View.VISIBLE
+                resetDb.visibility = if (show) View.VISIBLE else View.GONE
+                text = if (show) "Gelişmiş ▾" else "Gelişmiş ▸"
+            }
         }
         val filterNote = TextView(this).apply {
             textSize = 13f; setPadding(0, 20, 0, 6)
             text = "⚠ Oynamadan önce ekran filtrelerini kapat: gece ışığı, Twilight, ekstra karartma, göz konforu kalkanı, okuma modu, renk ters çevirme. Renkleri değiştirdikleri için harf/hücre okumayı bozar."
-        }
-        val openDisplay = Button(this).apply {
-            text = "Ekran ayarlarını aç"
-            setOnClickListener { openSettings(Settings.ACTION_DISPLAY_SETTINGS) }
-        }
-        val openAccess = Button(this).apply {
-            text = "Erişilebilirlik ayarlarını aç"
-            setOnClickListener { openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS) }
         }
         val logSwitch = Switch(this).apply {
             text = "Log kaydı (sadece sorun arayan geliştirici için)"
@@ -209,11 +209,12 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL; setPadding(40, 80, 40, 40)
                 addView(keyBox); addView(goBtn); addView(calBar)
                 addView(confirmSwitch); addView(pendBtn)
-                addView(filterNote); addView(openDisplay); addView(openAccess)
+                addView(filterNote)
                 addView(info)
                 addView(updInfo)
-                addView(cloudNew); addView(cloudPick); addView(resetDb)
+                addView(cloudNew); addView(cloudPick)
                 addView(logSwitch); addView(logShare); addView(logClear)
+                addView(advancedToggle); addView(resetDb)
             })
         }
         setContentView(rootScroll)
@@ -336,35 +337,6 @@ class MainActivity : Activity() {
         try { startActivity(Intent(action)) } catch (e: Exception) {
             Toast.makeText(this, "Ayar ekranı açılamadı. Elle: Ayarlar'dan ekran / erişilebilirlik bölümüne gir.", Toast.LENGTH_LONG).show()
         }
-    }
-
-    /** Başlat'a basınca: filtreleri kapatma hatırlatması. */
-    private fun showFilterGuide(prefs: SharedPreferences) {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 24, 48, 0) }
-        box.addView(TextView(this).apply {
-            textSize = 14f
-            text = "Renkleri doğru okuyabilmem için şunları KAPAT:\n\n" +
-                "• Gece ışığı / Night Light\n" +
-                "• Twilight (ve benzeri filtre uygulamaları)\n" +
-                "• Ekstra karartma (Extra dim)\n" +
-                "• Göz konforu kalkanı (Samsung)\n" +
-                "• Okuma modu\n" +
-                "• Renk ters çevirme / renk düzeltme\n\n" +
-                "Bunlar renkleri değiştirir; hücreler ve harfler yanlış okunabilir. " +
-                "Android, uygulamaların bu ayarları kapatmasına izin vermez; elle kapatman gerekir."
-        })
-        val never = CheckBox(this).apply { text = "Bir daha gösterme" }
-        box.addView(never)
-        AlertDialog.Builder(this)
-            .setTitle("Başlamadan önce")
-            .setView(box)
-            .setPositiveButton("Devam et") { _, _ ->
-                if (never.isChecked) prefs.edit().putBoolean("skipFilterGuide", true).apply()
-                startCaptureRequest()
-            }
-            .setNeutralButton("Ekran ayarları") { _, _ -> openSettings(Settings.ACTION_DISPLAY_SETTINGS) }
-            .setNegativeButton("İptal", null)
-            .show()
     }
 
     // ---------- Otomatik güncelleme (GitHub Releases) ----------
