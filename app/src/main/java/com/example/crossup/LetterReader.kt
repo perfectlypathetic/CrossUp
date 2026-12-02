@@ -164,8 +164,8 @@ class LetterReader(ctx: Context) {
         for (item in items) {
             if (item.ch != null) continue
             if (item.rackIdx >= 0) {
-                item.ch = db.nearest(item.fp, if (completeNow) 120 else 45)
-                GameLog.d(T, "yedek (en yakın şablon, sınır=${if (completeNow) 120 else 45}) ${lab(item)}: ${item.ch ?: "BULUNAMADI"} | en yakın: ${db.explain(item.fp)}")
+                item.ch = db.nearest(item.fp, if (completeNow) 80 else 45)
+                GameLog.d(T, "yedek (en yakın şablon, sınır=${if (completeNow) 80 else 45}) ${lab(item)}: ${item.ch ?: "BULUNAMADI"} | en yakın: ${db.explain(item.fp)}")
             } else if (relaxBoard) {
                 item.ch = db.matchRelaxed(item.fp)
                 if (item.ch == null) {
@@ -272,11 +272,13 @@ class LetterReader(ctx: Context) {
         var tiles = locateByBackground(bmp, cw, yStart, yEnd, info)
         if (tiles.isEmpty()) {
             info.append("; yedek yöntem")
-            tiles = locateByInk(bmp, cw, yStart, yEnd, info)
+            val inkTopEnd = minOf(yEnd, bottom + (cw * 0.7).toInt())
+            tiles = locateByInk(bmp, cw, yStart, inkTopEnd, info)
         }
         if (tiles.isEmpty()) {
             info.append("; renk yöntemi")
-            tiles = locateByTileColor(bmp, cw, info)
+            val colorYFrom = if (board.orangeSkipped > 0) yStart else (h * 0.55).toInt()
+            tiles = locateByTileColor(bmp, cw, colorYFrom, info)
         }
         lastRackInfo = info.append("; bulunan karo=${tiles.size}").toString()
         return tiles
@@ -345,9 +347,8 @@ class LetterReader(ctx: Context) {
      * Yöntem 3 (son çare): karoların şeftali rengiyle arar. Tahtanın alt sınırına GÜVENMEZ;
      * ekranın alt %45'inde, en alttaki şeftali bandı raftır.
      */
-    private fun locateByTileColor(bmp: Bitmap, cw: Int, info: StringBuilder): List<Rect> {
+    private fun locateByTileColor(bmp: Bitmap, cw: Int, yFrom: Int, info: StringBuilder): List<Rect> {
         val w = bmp.width; val h = bmp.height
-        val yFrom = (h * 0.55).toInt()
         fun rowCount(y: Int): Int {
             var n = 0; var x = 0
             while (x < w) { if (isTile(bmp.getPixel(x, y))) n++; x += 3 }

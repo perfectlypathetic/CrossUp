@@ -207,6 +207,7 @@ class GameController(ctx: Context) {
     private var prevFilled: Set<CellPos>? = null
     private var prevRack = ""
     private var prevPlan: Plan? = null
+    private var lastWasMidTurnDraft = false
     private var prevScreenMyScore: Int? = null
     private var prevScreenOppScore: Int? = null
     private var lastSlotKeys: Set<String> = emptySet()
@@ -252,7 +253,7 @@ class GameController(ctx: Context) {
         GameLog.section("YENİ OYUN (elle sıfırlama)")
         GameLog.i("Game", "sıfırlanmadan önce: ${scoreLabel()} | ${turns.label}")
         myScore = 0; oppScore = 0
-        prevFilled = null; prevPlan = null; prevRack = ""
+        prevFilled = null; prevPlan = null; prevRack = ""; lastWasMidTurnDraft = false
         prevScreenMyScore = null; prevScreenOppScore = null
         oppLastPlayed = -1; oppSwapPending = 0; oppSwapApplied = 0
         turns.reset()
@@ -516,8 +517,11 @@ class GameController(ctx: Context) {
         }
         GameLog.i("Score", "takip sonucu: turnChanged=$turnChanged skor ben=$myScore rakip=$oppScore rakipSonOynadığı=$oppLastPlayed")
         prevFilled = filledNow
-        if (!keepPrevRack) prevRack = rackNow
-        prevPlan = null
+        lastWasMidTurnDraft = keepPrevRack
+        if (!keepPrevRack) {
+            prevRack = rackNow
+            prevPlan = null
+        }
         return msg
     }
 
@@ -597,7 +601,7 @@ class GameController(ctx: Context) {
             if (newGame) {
                 turns.reset()
                 myScore = 0; oppScore = 0
-                prevFilled = null; prevPlan = null; prevRack = ""
+                prevFilled = null; prevPlan = null; prevRack = ""; lastWasMidTurnDraft = false
                 prevScreenMyScore = null; prevScreenOppScore = null
                 oppLastPlayed = -1; oppSwapPending = 0; oppSwapApplied = 0
                 notes.clear()
@@ -1148,7 +1152,7 @@ class GameController(ctx: Context) {
             hasDictMatch = if (tdk.ready) tdk::hasMatch else null
         ).plan(reading.rack, ctx)
         GameLog.i("Game", "PLAN (${System.currentTimeMillis() - tPlan}ms): $plan\nsatırlar:\n" + plan.lines.joinToString("\n"))
-        prevPlan = plan
+        if (!lastWasMidTurnDraft) prevPlan = plan
 
         pruneDismissed(board)
         solvedNotes.clear()
