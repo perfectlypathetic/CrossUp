@@ -717,8 +717,12 @@ class GameController(ctx: Context) {
             } else {
                 val ckey = gameClues[slotKey(s)]?.first
                 val clueText = ckey?.let { ocrCache[it] }
+                val exactAt = BooleanArray(s.length) { basePat[it] == '?' && userPat[it] != '?' }
                 val refined = if (tdk.ready && !clueText.isNullOrEmpty())
-                    tdk.candidates(clueText, s.length, userPat.joinToString("")) else null
+                    tdk.candidates(clueText, s.length, userPat.joinToString(""), exactAt)
+                        ?.filter { fits(basePat, userPat, it.word) }
+                        ?.takeIf { it.isNotEmpty() }
+                else null
                 if (!refined.isNullOrEmpty()) {
                     // Kısmi nottan TDK yeniden çözümü hâlâ DB-dışı TDK adayıdır; NOTE_BOOST (3.0) ile
                     // büyütme, yoksa Inference bunu DB/kesin kaynak (weight > 1.0) sanıp kesişen yuvayı ezer.

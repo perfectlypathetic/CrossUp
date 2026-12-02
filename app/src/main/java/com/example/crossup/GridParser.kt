@@ -198,8 +198,12 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             if (kinds[r][c] != CellKind.CLUE) continue
             val rc = rects[r][c]
 
-            val rightOpen = c + 1 < cfg.cols && kinds[r][c + 1] != CellKind.CLUE && CellPos(r, c + 1) !in orangeCells
-            val downOpen = r + 1 < rows && kinds[r + 1][c] != CellKind.CLUE && CellPos(r + 1, c) !in orangeCells
+            val rightNonClue = c + 1 < cfg.cols && kinds[r][c + 1] != CellKind.CLUE
+            val downNonClue = r + 1 < rows && kinds[r + 1][c] != CellKind.CLUE
+            val rightIsOrange = rightNonClue && CellPos(r, c + 1) in orangeCells
+            val downIsOrange = downNonClue && CellPos(r + 1, c) in orangeCells
+            val rightOpen = rightNonClue && !rightIsOrange
+            val downOpen = downNonClue && !downIsOrange
             var ratioRight = if (rightOpen) rightArrowRatio(src, rc) else null
             var ratioDown = if (downOpen) downArrowPresent(src, rc) else false
             var orangeCoveredNote = ""
@@ -209,6 +213,25 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             } else if (downOpen && !rightOpen && !ratioDown && isBottomEdgeOrangeCovered(src, rc)) {
                 ratioDown = true
                 orangeCoveredNote = " (aşağı ok turuncu çerçeveyle örtülü → eklendi)"
+            }
+            // Taslak (turuncu) karo komşu oka bastığında yönü yapısal olarak kurtar.
+            if (rightIsOrange && ratioRight == null) {
+                if (!downNonClue || (c == 0 && r > 0)) {
+                    ratioRight = 0.5
+                    orangeCoveredNote += " (sağda taslak karo → sağ yuva korundu)"
+                } else if (ratioDown && hasHorizontalDivider(src, rc)) {
+                    ratioRight = 0.25
+                    orangeCoveredNote += " (sağda taslak karo + bölünmüş ipucu → sağ yuva korundu)"
+                }
+            }
+            if (downIsOrange && !ratioDown) {
+                if (!rightNonClue || (r == 0 && c > 0)) {
+                    ratioDown = true
+                    orangeCoveredNote += " (altta taslak karo → aşağı yuva korundu)"
+                } else if (ratioRight != null && (ratioRight < 0.4 || ratioRight > 0.6)) {
+                    ratioDown = true
+                    orangeCoveredNote += " (altta taslak karo + bölünmüş ipucu → aşağı yuva korundu)"
+                }
             }
             GameLog.d(GP, "ipucu hücresi (${r + 1},${c + 1}): sağAçık=$rightOpen sağOkOranı=${if (ratioRight == null) "yok" else GameLog.f(ratioRight)} aşağıAçık=$downOpen aşağıOk=$ratioDown$orangeCoveredNote")
 
@@ -395,6 +418,27 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
     private fun isOrangeHighlight(p: Int): Boolean {
         val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
         return r >= 185 && g in 105..215 && r - b >= 50
+    }
+
+    /** İpucu hücresi ortadan yatay ince gri çizgiyle ikiye bölünmüş mü? */
+    private fun hasHorizontalDivider(src: PixelSource, rc: Rect): Boolean {
+        val w = rc.x1 - rc.x0
+        if (w < 20) return false
+        val mid = (rc.y0 + rc.y1) / 2
+        val x0 = rc.x0 + maxOf(4, (w * 0.08).roundToInt())
+        val x1 = rc.x1 - maxOf(4, (w * 0.08).roundToInt())
+        val span = x1 - x0
+        if (span <= 0) return false
+        for (y in (mid - 3)..(mid + 3)) {
+            var linePx = 0
+            for (x in x0 until x1) {
+                val p = src.rgb(x, y)
+                val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
+                if (!isGreen(p) && r in 120..235 && abs(r - g) <= 14 && abs(g - b) <= 14) linePx++
+            }
+            if (linePx * 10 >= span * 8) return true
+        }
+        return false
     }
 
     /** Sağ kenarın dışında koyu piksel içeren satır sayısı. */

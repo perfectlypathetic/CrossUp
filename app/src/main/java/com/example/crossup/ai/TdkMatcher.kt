@@ -565,7 +565,35 @@ class TdkMatcher(ctx: Context) {
         if (wJ && (full || !wA) && !db.looksLikeWord(fb) && !realShort) return true
         // 4) Satır dolu + ilk parça kelime değil + 1-3 harflik geçersiz parça (ör. VAKTİNDE+N, LAVRENSİ+YUM).
         if (full && !wA && fa.length >= 6 && fb.length <= 3 && !db.looksLikeWord(fb) && !realShort) return true
+        // 5) Satır dolu + alt satırda tek harf ("KATIŞIKSI" + "Z"): Türkçe'de 'O' dışındaki tek harf ayrı kelime olamaz.
+        if (full && fb.length == 1 && !realShort) return true
         return false
+    }
+
+    /** Alt satıra düşen tek harfin (ör. KATIŞIKSI + N→Z) sık OCR karışmasını sözlükle düzeltir. */
+    private fun fixWrappedSingleChar(a: String, b: String, aFill: Float?): String {
+        if (b.length != 1 || aFill == null || aFill < FULL_LINE) return b
+        val fa = letters(a)
+        val fb = letters(b)
+        if (fa.length < 4 || fb.length != 1 || db.isWord(fa + fb)) return b
+        val alts = when (b.uppercase(TR)[0]) {
+            'N' -> "Z"
+            'Z' -> "N"
+            'I', 'İ' -> "L"
+            'L' -> "I"
+            'O', 'Ö' -> "D"
+            'D' -> "O"
+            'B' -> "R"
+            'R' -> "B"
+            'U', 'Ü' -> "V"
+            'V' -> "U"
+            else -> ""
+        }
+        for (ch in alts) {
+            val cand = fa + letters(ch.toString())
+            if (db.isWord(cand)) return ch.toString()
+        }
+        return b
     }
 
     private fun isRealShortWord(f: String) = f in SHORT_WORDS
@@ -604,8 +632,9 @@ class TdkMatcher(ctx: Context) {
                     words[words.size - 1] = a.dropLast(1) + b
                     toks = toks.drop(1)
                 } else if (shouldJoin(a, b, prev.fill)) {
-                    words[words.size - 1] = a + b
-                    joins.add("$a+$b")
+                    val fixedB = fixWrappedSingleChar(a, b, prev.fill)
+                    words[words.size - 1] = a + fixedB
+                    joins.add(if (fixedB != b) "$a+$b→$fixedB" else "$a+$b")
                     toks = toks.drop(1)
                 } else {
                     splitGluedPrefix(a, b)?.let { (joinedA, restB) ->
@@ -725,15 +754,15 @@ class TdkMatcher(ctx: Context) {
      * null  = güven düşük / yazı yok / TDK'da uygun kelime yok.
      * liste = en olası adaylar (weight: en iyiye göre göreli).
      */
-    fun candidates(clueText: String, length: Int, pattern: String): List<Candidate>? {
-        val r = candidatesCore(clueText, length, pattern)
+    fun candidates(clueText: String, length: Int, pattern: String, exactAt: BooleanArray? = null): List<Candidate>? {
+        val r = candidatesCore(clueText, length, pattern, exactAt)
         GameLog.d(TAG, "candidates uzunluk=$length desen=$pattern yazı=\"${clueText.take(80)}\" → " +
             (if (r == null) "ÇÖZÜLEMEDİ" else r.joinToString(",") { it.word + "(" + GameLog.f(it.weight) + ")" }) +
             " | neden: $lastReason")
         return r
     }
 
-    private fun blankFill(clueText: String, length: Int, pattern: String): List<Candidate>? {
+    private fun blankFill(clueText: String, length: Int, pattern: String, exactAt: BooleanArray? = null): List<Candidate>? {
         if (!clueText.contains('_')) return null
         val norm = TdkDb.fold(clueText).filter { it in 'a'..'z' || it == '_' }.replace(Regex("_+"), "_")
         val u = norm.indexOf('_')
@@ -741,7 +770,7 @@ class TdkMatcher(ctx: Context) {
         if (norm.none { it in 'a'..'z' }) return null
         val prefix = norm.substring(0, u)
         val suffix = norm.substring(u + 1)
-        val hits = db.searchBlank(prefix, suffix, length, pattern)
+        val hits = db.searchBlank(prefix, suffix, length, pattern, exactAt)
         if (hits.isEmpty()) {
             lastReason = "boşluk doldurma: eşleşme yok ($prefix _ $suffix)"
             return null
@@ -755,17 +784,17 @@ class TdkMatcher(ctx: Context) {
         return keep.map { Candidate(it, 1.0) }
     }
 
-    private fun candidatesCore(clueText: String, length: Int, pattern: String): List<Candidate>? {
+    private fun candidatesCore(clueText: String, length: Int, pattern: String, exactAt: BooleanArray? = null): List<Candidate>? {
         lastReason = ""
         if (!db.isLoaded) { lastReason = "sözlük yüklü değil"; return null }
 
         if (clueText.contains('_')) {
-            return blankFill(clueText, length, pattern)
+            return blankFill(clueText, length, pattern, exactAt)
         }
         // Alt çizgi ML Kit tarafından başta/sonda '-' olarak okunmuşsa ("-ŞARI" gibi) boşluk doldurmayı dene.
         val trimmedClue = clueText.trim()
         if (!trimmedClue.contains(' ') && (trimmedClue.startsWith('-') || trimmedClue.endsWith('-'))) {
-            blankFill(trimmedClue.replace('-', '_'), length, pattern)?.let { return it }
+            blankFill(trimmedClue.replace('-', '_'), length, pattern, exactAt)?.let { return it }
         }
 
         if (clueText.count { it.isLetter() } < MIN_LETTERS) {
@@ -795,7 +824,7 @@ class TdkMatcher(ctx: Context) {
         val q = TdkDb.stems(clueText)
         if (q.isEmpty()) { lastReason = "anahtar kelime yok"; return null }
 
-        val hits = db.search(length, pattern, q)
+        val hits = db.search(length, pattern, q, exactAt)
         if (hits.isEmpty()) {
             abbrevSingleLetter(clueText, length, pattern)?.let { ch ->
                 lastReason = "ÇÖZÜLDÜ (kısaltma): $ch"

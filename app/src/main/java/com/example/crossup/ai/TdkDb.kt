@@ -262,11 +262,14 @@ class TdkDb private constructor(private val ctx: Context) {
         return false
     }
 
-    private fun fits(w: String, pattern: String): Boolean {
+    private fun fits(w: String, pattern: String, exactAt: BooleanArray? = null): Boolean {
         if (w.length != pattern.length) return false
         for (i in w.indices) {
             val p = pattern[i]
-            if (p != '?' && !com.example.crossup.game.boardLetterFits(p, w[i])) return false
+            if (p == '?') continue
+            val ok = if (exactAt != null && i < exactAt.size && exactAt[i]) w[i] == p
+                     else com.example.crossup.game.boardLetterFits(p, w[i])
+            if (!ok) return false
         }
         return true
     }
@@ -290,7 +293,7 @@ class TdkDb private constructor(private val ctx: Context) {
      * Verilen uzunluk ve desene (ör. "A??E?") uyan kelimeleri, tanımlarının
      * sorgu köklerini ne kadar içerdiğine göre puanlar. En yüksek puan başta.
      */
-    fun search(length: Int, pattern: String, query: Set<String>): List<TdkHit> {
+    fun search(length: Int, pattern: String, query: Set<String>, exactAt: BooleanArray? = null): List<TdkHit> {
         if (!isLoaded || length !in 1..MAX_LEN || query.isEmpty()) return emptyList()
         // Her sorgu kökü kendi grubuna atanır; ünsüz yumuşaması varyantı aynı grupta yer alır
         // ki bir tanımda ikisi birden geçse bile çift puan yazılmasın.
@@ -323,7 +326,7 @@ class TdkDb private constructor(private val ctx: Context) {
         val bestPerGroup = DoubleArray(groups)
         for (i in b.words.indices) {
             val w = b.words[i]
-            if (!fits(w, pattern)) continue
+            if (!fits(w, pattern, exactAt)) continue
             bestPerGroup.fill(0.0)
             var hitAny = false
             for (id in b.stems[i]) {
@@ -348,7 +351,7 @@ class TdkDb private constructor(private val ctx: Context) {
      * "te_o" veya "Karş_" gibi boşluklu ipuçları için: prefix + [length harf] + suffix
      * biçiminde sözlükteki kelimeleri arar, pattern'e uyan orta kısmı döndürür.
      */
-    fun searchBlank(prefix: String, suffix: String, length: Int, pattern: String): List<String> {
+    fun searchBlank(prefix: String, suffix: String, length: Int, pattern: String, exactAt: BooleanArray? = null): List<String> {
         val totalLen = prefix.length + length + suffix.length
         if (!isLoaded || length <= 0 || totalLen !in 1..MAX_LEN || pattern.length != length) return emptyList()
         val b = buckets[totalLen]
@@ -359,7 +362,7 @@ class TdkDb private constructor(private val ctx: Context) {
             if (prefix.isNotEmpty() && !fw.startsWith(prefix)) continue
             if (suffix.isNotEmpty() && !fw.endsWith(suffix)) continue
             val mid = w.substring(prefix.length, prefix.length + length)
-            if (fits(mid, pattern)) out.add(mid)
+            if (fits(mid, pattern, exactAt)) out.add(mid)
         }
         return out.distinct()
     }
