@@ -482,7 +482,14 @@ class TdkMatcher(ctx: Context) {
                 }
             }
             val joined = joinLines(lines).uppercase(TR)
-            if (!isGreenClueBg(crop) && Regex("(?:^|\\s)-\\p{L}|\\p{L}-(?:\\s|$)").containsMatchIn(joined)) {
+            val isPicSub = !isGreenClueBg(crop) && (
+                Regex("(?:^|\\s)-\\p{L}|\\p{L}-(?:\\s|$)").containsMatchIn(joined) ||
+                (lines.isNotEmpty() && lines.all { ln ->
+                    val t = ln.text.trim()
+                    t.isNotEmpty() && t.length <= 4 && t.all { ch -> ch.isLowerCase() || ch == '-' }
+                })
+            )
+            if (isPicSub) {
                 GameLog.d(TAG, "OCR ${crop.width}x${crop.height}: \"$joined\" → resimli harf çıkarma ipucu, metin yok sayıldı")
                 return ""
             }
@@ -517,11 +524,10 @@ class TdkMatcher(ctx: Context) {
             val rx0 = (mid + cw * 0.86).toInt().coerceIn(0, bmp.width - 8)
             val rx1 = (right - cw * 0.60).toInt().coerceIn(rx0 + 8, bmp.width)
 
-            suspend fun ocrScoreBox(rect: Rect): Pair<String, List<Triple<String, Double, Double>>> {
+            suspend fun ocrScoreBox(rect: Rect, blackAt: Int = 175, whiteAt: Int = 238, scale: Int = 3): Pair<String, List<Triple<String, Double, Double>>> {
                 val c = bmp.crop(rect)
-                val enh = toBlackOnWhite(c, 185, 245)
+                val enh = toBlackOnWhite(c, blackAt, whiteAt)
                 val w = enh.width; val h = enh.height
-                val scale = 3
                 val sw = w * scale; val sh = h * scale
                 val pad = 16
                 val out = Bitmap.createBitmap(sw + 2 * pad, sh + 2 * pad, Bitmap.Config.ARGB_8888)
@@ -568,7 +574,7 @@ class TdkMatcher(ctx: Context) {
                 .filter { (it.second + it.third) * 0.5 <= rxScoreMax }
                 .sortedBy { it.second }
                 .joinToString(" ") { it.first }
-            fun validScore(n: Int?): Int? = if (n != null && n in 0..500) n else null
+            fun validScore(n: Int?): Int? = if (n != null && n in 0..300) n else null
             var my = if (bannerBlocked) null else
                 validScore(standaloneNum.findAll(lScoreTxt).lastOrNull()?.groupValues?.get(1)?.toIntOrNull())
                     ?: if (Regex("(?:^|\\s)[Oo][^\\p{L}\\d]*$").containsMatchIn(lScoreTxt)) 0 else null
@@ -577,6 +583,25 @@ class TdkMatcher(ctx: Context) {
                     ?: if (Regex("^[^\\p{L}\\d]*[Oo](?:\\s|$)").containsMatchIn(rScoreTxt)) 0 else null
             var myFallback = ""
             var oppFallback = ""
+            // ML Kit bazen 2 basamaklı soluk gri skoru 3 basamaklı çiftlenmiş okuyor (ör. "34" -> "344").
+            // 3+ basamaklı okumayı sayı kutusundaki gerçek mürekkep grubu sayısı ve en/boy oranıyla doğrula.
+            suspend fun verifyMultiDigit(v: Int?, numRect: Rect, isLeft: Boolean): Pair<Int?, String> {
+                if (v == null || v < 100) return v to ""
+                val digits = v.toString().length
+                val (groups, ratio) = countScoreInkGroups(bmp.crop(numRect))
+                if (groups in 1 until digits && ratio < 1.75) {
+                    val t2 = ocrScoreBox(numRect, blackAt = 165, whiteAt = 232, scale = 2).first
+                    val norm2 = if (t2.equals("O", ignoreCase = true)) "0" else t2
+                    val n2 = if (norm2.any { it.isLetter() }) null else validScore(
+                        if (isLeft) standaloneNum.findAll(norm2).lastOrNull()?.groupValues?.get(1)?.toIntOrNull()
+                        else Regex("^[^\\p{L}\\d]*(\\d+)(?![\\p{L}\\d])").find(norm2)?.groupValues?.get(1)?.toIntOrNull()
+                    )
+                    val ok2 = n2 != null && n2.toString().length <= groups
+                    val chosen = if (ok2) n2 else null
+                    return chosen to " [basamakDoğrulama:${v}→${chosen ?: "?"}(grup=$groups,enBoy=${GameLog.f(ratio)},tekrar=\"${t2.replace('\n', ' ')}\")]"
+                }
+                return v to ""
+            }
             if (my == null && !bannerBlocked) {
                 val numRect = Rect(lxScoreMin, y0, lx1, y1)
                 val t = ocrScoreBox(numRect).first
@@ -596,6 +621,12 @@ class TdkMatcher(ctx: Context) {
                 opp = if (hasLetters) null else validScore(Regex("^[^\\p{L}\\d]*(\\d+)(?![\\p{L}\\d])").find(norm)?.groupValues?.get(1)?.toIntOrNull())
                     ?: if (zeroGlyph) 0 else null
                 oppFallback = " [sağYedek=\"${t.replace('\n', ' ')}\" sıfırGlif=$zeroGlyph]"
+            }
+            if (!bannerBlocked) {
+                val (myV, myNote) = verifyMultiDigit(my, Rect(lxScoreMin, y0, lx1, y1), isLeft = true)
+                my = myV; myFallback += myNote
+                val (oppV, oppNote) = verifyMultiDigit(opp, Rect(rx0, y0, rxScoreMax, y1), isLeft = false)
+                opp = oppV; oppFallback += oppNote
             }
             val bannerNote = if (bannerBlocked) " [bildirim/bozuk OCR → yoksayıldı]" else ""
             GameLog.d(TAG, "ekran skoru OCR: sol=\"${lTxt.replace('\n', ' ')}\"→${my ?: "?"}$myFallback sağ=\"${rTxt.replace('\n', ' ')}\"→${opp ?: "?"}$oppFallback$bannerNote")
@@ -1004,6 +1035,37 @@ class TdkMatcher(ctx: Context) {
             px[i] = (0xFF shl 24) or (g shl 16) or (g shl 8) or g
         }
         return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
+    }
+
+    /** Sayı kutusundaki ayrık yatay mürekkep gruplarını (basamak sayısı tahmini) ve en/boy oranını döndürür. */
+    private fun countScoreInkGroups(c: Bitmap): Pair<Int, Double> {
+        val w = c.width; val h = c.height
+        if (w < 8 || h < 8) return 0 to 0.0
+        val y0 = (h * 0.12).toInt().coerceIn(1, h - 2)
+        val y1 = (h * 0.88).toInt().coerceIn(y0 + 1, h - 1)
+        var bx0 = w; var bx1 = -1; var by0 = h; var by1 = -1
+        var groups = 0; var runLen = 0
+        for (x in 2 until w - 2) {
+            var colInk = false
+            for (y in y0..y1) {
+                val p = c.getPixel(x, y)
+                if (minOf((p shr 16) and 0xFF, (p shr 8) and 0xFF, p and 0xFF) < 210) {
+                    colInk = true
+                    if (x < bx0) bx0 = x; if (x > bx1) bx1 = x
+                    if (y < by0) by0 = y; if (y > by1) by1 = y
+                }
+            }
+            if (colInk) {
+                runLen++
+            } else {
+                if (runLen >= 2) groups++
+                runLen = 0
+            }
+        }
+        if (runLen >= 2) groups++
+        val bw = (bx1 - bx0 + 1).coerceAtLeast(0)
+        val bh = (by1 - by0 + 1).coerceAtLeast(1)
+        return groups to (bw.toDouble() / bh)
     }
 
     /** ML Kit tek başına duran soluk '0' rakamını atladığında, ortalı boş halkayı yapısal olarak tanır. */
