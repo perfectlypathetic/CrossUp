@@ -447,7 +447,28 @@ class TdkMatcher(ctx: Context) {
                 }
             }
             val lines = ocrLines(crop).toMutableList()
-            if (lines.isNotEmpty() && isGreenClueBg(crop)) {
+            val greenBg = isGreenClueBg(crop)
+            fun isPicSubText(ls: List<ClueLine>, joinedUpper: String): Boolean {
+                // Resimli harf çıkarma ipuçları ("-LE", "RAK-", "J-") ince/gri çizimlerde yeşil
+                // arka plan oranını düşürmeyebilir (ör. tenis raketi); tireli önek/sonek her zaman resimlidir.
+                if (Regex("(?:^|\\s)-\\p{L}|\\p{L}-(?:\\s|$)").containsMatchIn(joinedUpper)) return true
+                // ML Kit tireyi düşürse bile CrossUp harf çıkarma ekleri küçük harfle yazılır ("rak", "le", "j").
+                // Normal yazılı ipuçları tamamen BÜYÜK harflidir.
+                val allShortLower = ls.isNotEmpty() && ls.all { ln ->
+                    val t = ln.text.trim()
+                    t.isNotEmpty() && t.length <= 4 && t.all { ch -> ch.isLowerCase() || ch == '-' }
+                }
+                if (!allShortLower) return false
+                if (!greenBg) return true
+                // Yeşil arka planlı hücrede büyük/küçük biçimi farklı en az bir küçük harf varsa kesinlikle resimli ek çıkarmadır.
+                return ls.any { ln -> ln.text.any { ch -> ch.isLowerCase() && ch !in "cosuvwxzçöüş" } }
+            }
+            val initialJoined = joinLines(lines).uppercase(TR)
+            if (isPicSubText(lines, initialJoined)) {
+                GameLog.d(TAG, "OCR ${crop.width}x${crop.height}: \"$initialJoined\" → resimli harf çıkarma ipucu, metin yok sayıldı")
+                return ""
+            }
+            if (lines.isNotEmpty() && greenBg) {
                 val scale = (TARGET_H / crop.height.toFloat()).coerceIn(1f, 4f)
                 val lastBotBig = lines.maxOf { it.bottom }
                 val lastBotCrop = ((lastBotBig - PAD) / scale).toInt().coerceIn(0, crop.height)
@@ -482,14 +503,7 @@ class TdkMatcher(ctx: Context) {
                 }
             }
             val joined = joinLines(lines).uppercase(TR)
-            val isPicSub = !isGreenClueBg(crop) && (
-                Regex("(?:^|\\s)-\\p{L}|\\p{L}-(?:\\s|$)").containsMatchIn(joined) ||
-                (lines.isNotEmpty() && lines.all { ln ->
-                    val t = ln.text.trim()
-                    t.isNotEmpty() && t.length <= 4 && t.all { ch -> ch.isLowerCase() || ch == '-' }
-                })
-            )
-            if (isPicSub) {
+            if (isPicSubText(lines, joined)) {
                 GameLog.d(TAG, "OCR ${crop.width}x${crop.height}: \"$joined\" → resimli harf çıkarma ipucu, metin yok sayıldı")
                 return ""
             }

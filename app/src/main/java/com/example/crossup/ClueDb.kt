@@ -463,9 +463,26 @@ class ClueDb private constructor(ctx: Context) {
             return emptyList()
         }
         if (isText(key)) {
-            val words = map[key]?.filter { it.length == length }.orEmpty()
-            GameLog.d(TAG, "get ${shortId(key)} uzunluk=$length: ${if (words.isEmpty()) "bulunamadı" else "BULUNDU (metin) → ${words.joinToString(",")}"}")
-            return words
+            val exact = map[key]?.filter { it.length == length }.orEmpty()
+            if (exact.isNotEmpty()) {
+                GameLog.d(TAG, "get ${shortId(key)} uzunluk=$length: BULUNDU (metin) → ${exact.joinToString(",")}")
+                return exact
+            }
+            // ML Kit Latin OCR sıkça Türkçe İ↔I noktasını düşürür (ör. "GAZLI IÇECEK" vs "GAZLI İÇECEK").
+            val folded = key.replace('ı', 'i')
+            val matches = map.entries
+                .filter { isText(it.key) && it.key.replace('ı', 'i') == folded }
+                .mapNotNull { e ->
+                    val w = e.value.filter { it.length == length }
+                    if (w.isNotEmpty()) e.key to w else null
+                }
+            if (matches.size == 1) {
+                val (mk, words) = matches[0]
+                GameLog.d(TAG, "get ${shortId(key)} uzunluk=$length: BULUNDU (metin ı/i yedek=${shortId(mk)}) → ${words.joinToString(",")}")
+                return words
+            }
+            GameLog.d(TAG, "get ${shortId(key)} uzunluk=$length: bulunamadı")
+            return emptyList()
         }
         val short = length <= 2
         val qd = descOf(key)?.let { decode(it) }
