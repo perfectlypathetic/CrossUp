@@ -535,7 +535,20 @@ class Planner(
      * Tahtada tek bir bilgisiz hücre varsa ve raftaki bir harf diğer boş hücrelerin hepsinde
      * olabilecek sayıdan daha fazlaysa, o harf kesinlikle bu tek bilgisiz hücreye aittir.
      */
-    private fun inferSingleUnknownFromRack(rack: List<Char>) {
+    private fun inferSingleUnknownFromRack(rack: List<Char>, ctx: TurnContext) {
+        // Torba ve rakip eli boşsa ve tahtada tek boş hücre + rafta tek harf kaldıysa o harf kesindir.
+        if (empties.size == 1 && rack.size == 1 && ctx.poolSize == 0 && ctx.oppHeld == 0) {
+            val uCell = empties[0]
+            val l = rack[0]
+            if (fitsDict(uCell, l, st.known) && (guessP[uCell] ?: 0.0) < 1.0) {
+                rackInferred[uCell] = l
+                baseDist[uCell] = mapOf(l to 1.0)
+                guess[uCell] = l
+                guessP[uCell] = 1.0
+                GameLog.i("Planner", "raf elemesi (son hücre): tek boş hücre ${cellLabel(uCell)} → $l (torba=0, rakipEli=0)")
+                return
+            }
+        }
         val unknown = empties.filter { baseDist[it].isNullOrEmpty() }
         if (unknown.size != 1) return
         val uCell = unknown[0]
@@ -560,7 +573,7 @@ class Planner(
 
     fun plan(rack: List<Char>, ctx: TurnContext): Plan {
         val r = rack.map { it.uppercaseChar() }
-        inferSingleUnknownFromRack(r)
+        inferSingleUnknownFromRack(r, ctx)
         GameLog.i("Planner", "plan() raf=${r.joinToString("")} endgame=${ctx.endgame} sıraUzunluğu=${ctx.seq.size} boşHücre=${empties.size} skor=${ctx.myScore}-${ctx.oppScore} torba=${ctx.poolSize} rakipElinde=${ctx.oppHeld}")
         if (ctx.endgame && ctx.seq.isNotEmpty()) {
             val ep = planEndgame(r, ctx)
@@ -699,11 +712,37 @@ class Planner(
         while (left.isNotEmpty() && chosen.size < 6) {
             val boardNow = base + assumed
             val refined = inf.refine(boardNow)
-            var best: Placement? = null
+            val curEv = if (chosen.isEmpty()) 0.0 else evalFull(chosen, rack, ctx).total
+            var bestBundle: List<Placement>? = null
             var bestStepEvObj: Ev? = null
+            var bestRate = Double.NEGATIVE_INFINITY
             var bestStepEv = Double.NEGATIVE_INFINITY
             var bestFinishes = false
+            var bestMinP = 0.0
             var anyAboveMinP = false
+
+            fun consider(bundle: List<Placement>, finishes: Boolean) {
+                val evObj = evalFull(chosen + bundle, rack, ctx)
+                val stepEv = evObj.total
+                val rate = (stepEv - curEv) / bundle.size
+                val minP = bundle.minOf { it.p }
+                if (bestBundle == null ||
+                    rate > bestRate + 1e-6 ||
+                    (kotlin.math.abs(rate - bestRate) <= 1e-6 &&
+                        (stepEv > bestStepEv + 1e-6 ||
+                            (kotlin.math.abs(stepEv - bestStepEv) <= 1e-6 &&
+                                (minP > bestMinP + 1e-6 || (kotlin.math.abs(minP - bestMinP) <= 1e-6 && finishes && !bestFinishes)))))
+                ) {
+                    bestBundle = bundle
+                    bestStepEvObj = evObj
+                    bestRate = rate
+                    bestStepEv = stepEv
+                    bestFinishes = finishes
+                    bestMinP = minP
+                }
+            }
+
+            // Tek harfli adaylar
             for (cell in empties) {
                 if (cell in assumed) continue
                 val d = rackInferred[cell]?.let { mapOf(it to 1.0) } ?: inf.cellDist(cell, refined)
@@ -723,35 +762,96 @@ class Planner(
                         }
                         continue
                     }
-                    val cand = Placement(l, cell, p)
-                    val evObj = evalFull(chosen + cand, rack, ctx)
-                    val stepEv = evObj.total
-                    val b0 = best
-                    if (b0 == null ||
-                        stepEv > bestStepEv + 1e-6 ||
-                        (kotlin.math.abs(stepEv - bestStepEv) <= 1e-6 &&
-                            (p > b0.p + 1e-6 || (kotlin.math.abs(p - b0.p) <= 1e-6 && finishes && !bestFinishes)))
-                    ) {
-                        best = cand
-                        bestStepEvObj = evObj
-                        bestStepEv = stepEv
-                        bestFinishes = finishes
+                    consider(listOf(Placement(l, cell, p)), finishes)
+                }
+            }
+
+            // Çok harfli kelime tamamlama paketleri (2..min(3, kalan): tek tek bakıldığında ara risk
+            // yüzünden elenen ama birlikte kelime bitiren çiftler/üçlüler, örn. ABİYE için İ+Y)
+            val maxBundle = minOf(3, 6 - chosen.size, left.size)
+            if (maxBundle >= 2) {
+                for (slot in st.board.slots) {
+                    val rem = slot.cells.filter { it !in base && it !in assumed }
+                    if (rem.size !in 2..maxBundle) continue
+                    val avail = left.toMutableList()
+                    val tempBoard = HashMap(boardNow)
+                    val bundle = ArrayList<Placement>(rem.size)
+                    var ok = true
+                    for (c in rem) {
+                        val d = rackInferred[c]?.let { mapOf(it to 1.0) } ?: inf.cellDist(c, refined)
+                        val pick = avail.distinct()
+                            .map { it to (d[it] ?: 0.0) }
+                            .filter { it.second > 0.05 }
+                            .maxByOrNull { it.second }
+                        if (pick == null || !fitsDict(c, pick.first, tempBoard)) {
+                            ok = false; break
+                        }
+                        bundle.add(Placement(pick.first, c, pick.second))
+                        tempBoard[c] = pick.first
+                        avail.remove(pick.first)
+                    }
+                    if (ok && bundle.size == rem.size) {
+                        anyAboveMinP = true
+                        consider(bundle, finishes = true)
                     }
                 }
             }
-            val b = best
-            if (b == null) {
+
+            val bList = bestBundle
+            if (bList == null) {
                 stopReason = if (!anyAboveMinP) "p>0.05 aday kalmadı" else "uygun adayların tümü sözlükle elendi"
                 break
             }
-            chosen.add(b)
-            assumed[b.cell] = b.letter
-            left.remove(b.letter)
             val eo = bestStepEvObj!!
-            stepLogs.add("#${chosen.size}:${b.letter}→${cellLabel(b.cell)}(%${(b.p * 100).toInt()},EV=${GameLog.f(eo.total)},harf=${GameLog.f(eo.letterPts)},bitir=${GameLog.f(eo.finishBonus)},risk=${GameLog.f(eo.risk)})")
+            for (b in bList) {
+                chosen.add(b)
+                assumed[b.cell] = b.letter
+                left.remove(b.letter)
+            }
+            val tag = if (bList.size > 1) "[paket:${bList.joinToString("+") { "${it.letter}→${cellLabel(it.cell)}" }}]"
+            else "${bList[0].letter}→${cellLabel(bList[0].cell)}"
+            stepLogs.add("#${chosen.size}:$tag(%${(bList.minOf { it.p } * 100).toInt()},EV=${GameLog.f(eo.total)},harf=${GameLog.f(eo.letterPts)},bitir=${GameLog.f(eo.finishBonus)},risk=${GameLog.f(eo.risk)})")
         }
         if (left.isEmpty()) stopReason = "raftaki tüm harfler yerleştirildi"
         else if (chosen.size >= 6) stopReason = "6 harf sınırına ulaşıldı"
+
+        // 1b) Yerel iyileştirme (1-opt): yerleştirilmiş bir harfi başka bir geçerli boş hücreye
+        //     taşımak toplam EV'yi artırıyorsa (ör. mevcut başka bir harfle kelime tamamlamak), uygula.
+        if (chosen.size >= 2) {
+            for (iter in 0 until 3) {
+                var curEv = evalFull(chosen, rack, ctx).total
+                var improved = false
+                for (i in chosen.indices) {
+                    val old = chosen[i]
+                    val others = HashMap<CellPos, Char>(base)
+                    for (j in chosen.indices) if (j != i) others[chosen[j].cell] = chosen[j].letter
+                    val refOthers = inf.refine(others)
+                    var bestNew: Placement? = null
+                    var bestNewEv = curEv
+                    for (altCell in empties) {
+                        if (altCell == old.cell || altCell in others) continue
+                        val d = rackInferred[altCell]?.let { mapOf(it to 1.0) } ?: inf.cellDist(altCell, refOthers)
+                        val p = d[old.letter] ?: 0.0
+                        if (p <= 0.05) continue
+                        if (!fitsDict(altCell, old.letter, others)) continue
+                        val cand = Placement(old.letter, altCell, p)
+                        val trial = chosen.toMutableList().also { it[i] = cand }
+                        val ev = evalFull(trial, rack, ctx).total
+                        if (ev > bestNewEv + 1e-6) {
+                            bestNewEv = ev
+                            bestNew = cand
+                        }
+                    }
+                    if (bestNew != null) {
+                        GameLog.i("Planner", "yerel iyileştirme: ${old.letter} ${cellLabel(old.cell)} → ${cellLabel(bestNew.cell)} (EV ${GameLog.f(curEv)} → ${GameLog.f(bestNewEv)})")
+                        chosen[i] = bestNew
+                        curEv = bestNewEv
+                        improved = true
+                    }
+                }
+                if (!improved) break
+            }
+        }
 
         GameLog.i("Planner", "açgözlü zincir: " +
             (if (chosen.isEmpty()) "BOŞ ($stopReason)" else chosen.joinToString("  ") { "${it.letter}→${cellLabel(it.cell)} %${(it.p * 100).toInt()}" } + " | bitiş=$stopReason") +

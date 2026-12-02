@@ -105,9 +105,20 @@ class LetterReader(ctx: Context) {
         }
         for (p in need) {
             val crop = inner(bmp, board.cellRects[p.r][p.c], 0.125)
+            val wide = inner(bmp, board.cellRects[p.r][p.c], 0.04)
             val fp = LetterFp.of(crop)
-            if (fp != null) items.add(Item(-1, p, crop, fp, inner(bmp, board.cellRects[p.r][p.c], 0.04)))
-            else GameLog.w(T, "hücre(${p.r + 1},${p.c + 1}) için parmak izi çıkarılamadı (harf yok / kırpma boş) → atlandı")
+            if (fp != null) {
+                items.add(Item(-1, p, crop, fp, wide))
+            } else {
+                // Çengelli/uzun harfler (ör. Ş, Ç) dar kırpmada alt kenara değip silinebiliyor → geniş kırpmayı dene
+                val fpWide = LetterFp.of(wide)
+                if (fpWide != null) {
+                    GameLog.d(T, "hücre(${p.r + 1},${p.c + 1}) dar kırpmada boş çıktı, geniş kırpma ile kurtarıldı")
+                    items.add(Item(-1, p, wide, fpWide, wide))
+                } else {
+                    GameLog.w(T, "hücre(${p.r + 1},${p.c + 1}) için parmak izi çıkarılamadı (harf yok / kırpma boş) → atlandı")
+                }
+            }
         }
 
         // 1) şablon eşleştirme
@@ -157,6 +168,15 @@ class LetterReader(ctx: Context) {
                 GameLog.d(T, "yedek (en yakın şablon, sınır=${if (completeNow) 120 else 45}) ${lab(item)}: ${item.ch ?: "BULUNAMADI"} | en yakın: ${db.explain(item.fp)}")
             } else if (relaxBoard) {
                 item.ch = db.matchRelaxed(item.fp)
+                if (item.ch == null) {
+                    val occ = LetterFp.badgeOcclusionMask(item.crop)
+                    if (occ != null) {
+                        item.ch = db.matchMasked(item.fp, occ)
+                        if (item.ch != null) {
+                            GameLog.i(T, "rozet maskeli eşleşme ${lab(item)}: ${item.ch} (kapanan bit=${occ.count { it }}/256)")
+                        }
+                    }
+                }
                 if (item.ch != null) item.cell?.let { relaxedNow.add(it) }
                 GameLog.d(T, "gevşek eşleşme ${lab(item)}: ${item.ch ?: "BULUNAMADI"} | en yakın: ${db.explain(item.fp)}")
             }
