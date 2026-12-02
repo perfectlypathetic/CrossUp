@@ -226,6 +226,12 @@ class TdkDb private constructor(private val ctx: Context) {
     /** Aksansız küçük harfli metin, sözlükte başlık kelime olarak var mı? */
     fun isWord(folded: String): Boolean = folded in wordSet
 
+    /** Aksansız küçük harfli kelimenin TDK'daki Türkçe büyük harfli yazımını döner (ör. "gumus" -> "GÜMÜŞ"). */
+    fun canonicalWord(folded: String): String? {
+        if (!isLoaded || folded.length !in 1..MAX_LEN || folded !in wordSet) return null
+        return buckets[folded.length].words.firstOrNull { fold(it) == folded }
+    }
+
     /** Verilen uzunluk ve desene (ör. "?TR", büyük harf) uyan en az bir kelime sözlükte var mı? */
     fun hasMatch(pattern: String): Boolean {
         if (!isLoaded || pattern.length !in 1..MAX_LEN) return true

@@ -112,8 +112,32 @@ class TdkMatcher(ctx: Context) {
     /** Sözlük yüklenemediyse sebebi (teşhis için). */
     val loadError: String get() = db.lastError
 
-    /** OCR'ın okuduğu tek satır: metin, üst/alt konum ve genişliğin görüntü genişliğine oranı (bilinmiyorsa null). */
-    private class ClueLine(val text: String, val top: Int, val bottom: Int, val left: Int, val fill: Float?)
+    /** OCR'ın okuduğu tek satır: metin, üst/alt/sol/sağ konum ve genişliğin görüntü genişliğine oranı (bilinmiyorsa null). */
+    private class ClueLine(val text: String, val top: Int, val bottom: Int, val left: Int, val fill: Float?, val right: Int = 0)
+
+    /** Aynı metin bölgesini iki kez okuyan örtüşen ML Kit satırlarını eler (ör. "K_LMAK" + üstüne binen "K"). */
+    private fun dedupOverlappingLines(lines: List<ClueLine>): List<ClueLine> {
+        if (lines.size < 2) return lines
+        val ordered = lines.sortedWith(
+            compareByDescending<ClueLine> { it.text.trim().length }
+                .thenByDescending { it.right - it.left }
+        )
+        val kept = ArrayList<ClueLine>(lines.size)
+        for (cand in ordered) {
+            val cw = cand.right - cand.left
+            val ch = cand.bottom - cand.top
+            val dup = cw > 0 && ch > 0 && kept.any { k ->
+                val kw = k.right - k.left
+                val kh = k.bottom - k.top
+                if (kw <= 0 || kh <= 0) return@any false
+                val ovX = minOf(cand.right, k.right) - maxOf(cand.left, k.left)
+                val ovY = minOf(cand.bottom, k.bottom) - maxOf(cand.top, k.top)
+                ovX * 2 >= minOf(cw, kw) && ovY * 2 >= minOf(ch, kh)
+            }
+            if (!dup) kept.add(cand)
+        }
+        return kept
+    }
 
     private suspend fun ocrLines(bmp: Bitmap): List<ClueLine> {
         val big = enlarge(bmp)
@@ -124,9 +148,9 @@ class TdkMatcher(ctx: Context) {
                     val out = ArrayList<ClueLine>()
                     for (b in t.textBlocks) for (l in b.lines) {
                         val bb = l.boundingBox
-                        out.add(ClueLine(l.text, bb?.top ?: 0, bb?.bottom ?: 0, bb?.left ?: 0, bb?.let { it.width() / contentW }))
+                        out.add(ClueLine(l.text, bb?.top ?: 0, bb?.bottom ?: 0, bb?.left ?: 0, bb?.let { it.width() / contentW }, bb?.right ?: 0))
                     }
-                    if (cont.isActive) cont.resume(out)
+                    if (cont.isActive) cont.resume(dedupOverlappingLines(out))
                 }
                 .addOnFailureListener {
                     GameLog.w(TAG, "OCR (ML Kit) hata verdi: ${it.message}")
@@ -458,6 +482,10 @@ class TdkMatcher(ctx: Context) {
                 }
             }
             val joined = joinLines(lines).uppercase(TR)
+            if (!isGreenClueBg(crop) && Regex("(?:^|\\s)-\\p{L}|\\p{L}-(?:\\s|$)").containsMatchIn(joined)) {
+                GameLog.d(TAG, "OCR ${crop.width}x${crop.height}: \"$joined\" → resimli harf çıkarma ipucu, metin yok sayıldı")
+                return ""
+            }
             GameLog.d(TAG, "OCR ${crop.width}x${crop.height}: ${lines.size} satır: " +
                 lines.joinToString(" | ") { "\"${it.text}\"@${it.top},${it.left},dolgu=${it.fill?.let { f -> GameLog.f(f.toDouble()) } ?: "?"}" } +
                 " → \"$joined\" birleştirmeler=[$lastJoins]")
@@ -701,15 +729,27 @@ class TdkMatcher(ctx: Context) {
         return words.joinToString(" ")
     }
 
-    /** "OKSİJENİN SİMGESİ" gibi ipuçları için element sembolü. Uymazsa null. */
+    /** "OKSİJENİN SİMGESİ" -> O ve "SİMGESİ CR" -> KROM gibi element ipuçlarını çözer. Uymazsa null. */
     private fun elementSymbol(clueText: String, length: Int, pattern: String): String? {
-        val compact = TdkDb.fold(clueText).filter { it in 'a'..'z' }
+        val folded = TdkDb.fold(clueText)
+        val compact = folded.filter { it in 'a'..'z' }
         if (!compact.contains("simge") && !compact.contains("sembol")) return null
         for ((name, sym) in ELEMENTS) {
             if (compact.startsWith(name)) {
                 if (sym.length != length) return null
                 for (i in sym.indices) if (pattern[i] != '?' && pattern[i] != sym[i]) return null
                 return sym
+            }
+        }
+        // Ters yön: "SİMGESİ CR", "SEMBOLÜ FE" -> element adı.
+        val tokens = folded.split(Regex("[^a-z]+")).filter { it.isNotEmpty() }
+        val symTok = tokens.firstOrNull { !it.startsWith("simge") && !it.startsWith("sembol") && it.length in 1..2 }
+            ?.uppercase(java.util.Locale.US) ?: return null
+        for ((name, sym) in ELEMENTS) {
+            if (sym == symTok && name.length == length) {
+                val word = db.canonicalWord(name) ?: name.uppercase(TR)
+                if (word.length != length) continue
+                if (word.indices.all { pattern[it] == '?' || pattern[it] == word[it] }) return word
             }
         }
         return null
@@ -784,6 +824,36 @@ class TdkMatcher(ctx: Context) {
         if (ans.length != length) return null
         for (i in ans.indices) if (pattern[i] != '?' && pattern[i] != ans[i]) return null
         return ans
+    }
+
+    /** "YEDİNCİ HARF", "7. HARF", "İLK HARF", "SON HARF" gibi Türkçe alfabe sırası ipuçlarını çözer (1=A..29=Z). */
+    private fun ordinalLetter(clueText: String, length: Int, pattern: String): String? {
+        if (length != 1) return null
+        val folded = TdkDb.fold(clueText)
+        if (!Regex("\\bharf(?:i|imiz)?\\b").containsMatchIn(folded)) return null
+        val alpha = "ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ"
+        val ordMap = mapOf(
+            "birinci" to 1, "ilk" to 1, "ikinci" to 2, "ucuncu" to 3, "dorduncu" to 4, "besinci" to 5,
+            "altinci" to 6, "yedinci" to 7, "sekizinci" to 8, "dokuzuncu" to 9, "onuncu" to 10,
+            "onbirinci" to 11, "onikinci" to 12, "onucuncu" to 13, "ondorduncu" to 14, "onbesinci" to 15,
+            "onaltinci" to 16, "onyedinci" to 17, "onsekizinci" to 18, "ondokuzuncu" to 19, "yirminci" to 20,
+            "son" to 29
+        )
+        val idx = Regex("\\b([1-9]|[12][0-9])\\s*\\.?\\s*harf").find(folded)?.groupValues?.get(1)?.toIntOrNull()
+            ?: run {
+                val joined = folded.replace(Regex("\\bon\\s+"), "on").replace(Regex("\\byirmi\\s+"), "yirmi")
+                val tokens = joined.split(Regex("[^a-z]+")).filter { it.isNotEmpty() }
+                val direct = tokens.firstNotNullOfOrNull { ordMap[it] }
+                if (direct != null) direct
+                else {
+                    val y = tokens.firstOrNull { it.startsWith("yirmi") && it.length > 5 }?.removePrefix("yirmi")
+                    y?.let { ordMap[it]?.let { u -> 20 + u } }
+                }
+            } ?: return null
+        if (idx !in 1..alpha.length) return null
+        val ch = alpha[idx - 1]
+        if (pattern.isNotEmpty() && pattern[0] != '?' && pattern[0] != ch) return null
+        return ch.toString()
     }
 
     /** "KUZEY (KIS.)" gibi 1 harflik kısaltma ipuçları için ilk sözcüğün baş harfini döner. */
@@ -869,6 +939,11 @@ class TdkMatcher(ctx: Context) {
         ordinalNote(clueText, length, pattern)?.let { note ->
             lastReason = "ÇÖZÜLDÜ (nota): $note"
             return listOf(Candidate(note, 1.0))
+        }
+
+        ordinalLetter(clueText, length, pattern)?.let { ltr ->
+            lastReason = "ÇÖZÜLDÜ (sıralı harf): $ltr"
+            return listOf(Candidate(ltr, 1.0))
         }
 
         val q = TdkDb.stems(clueText)

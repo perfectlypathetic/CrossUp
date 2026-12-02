@@ -127,6 +127,8 @@ class GameController(ctx: Context) {
     val solvedNotes = NoteBook()
     /** Kullanıcının yanlış diye sildiği otomatik çözümler; aynı harf bir sonraki analizde geri gelmez. */
     private val dismissedSolved = ConcurrentHashMap<CellPos, Char>()
+    /** Kullanıcının tek tek sildiği yanlış tahmin harfleri; DB dışı TDK adaylarını elemek için de kullanılır. */
+    private val rejectedSolved = ConcurrentHashMap<CellPos, MutableSet<Char>>()
     /** false ise notlar ekranda kalır ama analizde KULLANILMAZ. */
     @Volatile var useNotes = true
 
@@ -134,6 +136,7 @@ class GameController(ctx: Context) {
         notes.put(p, ch)
         solvedNotes.remove(p)
         dismissedSolved.remove(p)
+        rejectedSolved.remove(p)
         GameLog.d("Notes", "not yazıldı: $ch→(${p.r + 1},${p.c + 1}) toplamNot=${notes.size}")
     }
 
@@ -143,6 +146,7 @@ class GameController(ctx: Context) {
         val ch = solvedNotes.get(p)
         if (ch != null) {
             dismissedSolved[p] = ch
+            rejectedSolved.computeIfAbsent(p) { ConcurrentHashMap.newKeySet() }.add(ch)
             solvedNotes.remove(p)
         }
         GameLog.d("Notes", "not/çözüm silindi @(${p.r + 1},${p.c + 1}): not=${oldNote ?: "-"} çözüm=${ch ?: "-"} (reddedilen=${dismissedSolved.size})")
@@ -153,6 +157,7 @@ class GameController(ctx: Context) {
         val s = solvedNotes.size
         notes.clear()
         for ((p, ch) in solvedNotes.snapshot()) dismissedSolved[p] = ch
+        rejectedSolved.clear()
         solvedNotes.clear()
         GameLog.i("Notes", "tüm notlar temizlendi: silinenNot=$n reddedilenÇözüm=$s")
     }
@@ -162,6 +167,11 @@ class GameController(ctx: Context) {
             val ok = p.r in 0 until board.rows && p.c in 0 until board.cols &&
                 board.kinds[p.r][p.c] == CellKind.EMPTY
             if (!ok) dismissedSolved.remove(p)
+        }
+        for (p in rejectedSolved.keys.toList()) {
+            val ok = p.r in 0 until board.rows && p.c in 0 until board.cols &&
+                board.kinds[p.r][p.c] == CellKind.EMPTY
+            if (!ok) rejectedSolved.remove(p)
         }
     }
 
@@ -249,6 +259,7 @@ class GameController(ctx: Context) {
         notes.clear()
         solvedNotes.clear()
         dismissedSolved.clear()
+        rejectedSolved.clear()
         gameClues.clear()
         signature = ""
         lastSlotKeys = emptySet()
@@ -572,6 +583,7 @@ class GameController(ctx: Context) {
                 notes.clear()
                 solvedNotes.clear()
                 dismissedSolved.clear()
+                rejectedSolved.clear()
                 gameClues.clear()
             }
         }
@@ -650,6 +662,26 @@ class GameController(ctx: Context) {
      */
     private fun applyNotes(st: GameState, board: ParsedBoard): Pair<String, String> {
         notes.prune(board)
+        pruneDismissed(board)
+        if (rejectedSolved.isNotEmpty()) {
+            for (s in board.slots) {
+                if (st.emptyIn(s) == 0) continue
+                val cur = st.cands[s].orEmpty()
+                if (cur.isEmpty()) continue
+                val filtered = cur.filter { cand ->
+                    if (cand.fromDb) return@filter true
+                    val u = cand.word.uppercase(TR)
+                    s.cells.indices.none { i ->
+                        val p = s.cells[i]
+                        !st.isFilled(p) && i < u.length && rejectedSolved[p]?.contains(u[i]) == true
+                    }
+                }
+                if (filtered.size != cur.size) {
+                    st.cands[s] = filtered
+                    GameLog.i("Notes", "${slotName(s)} reddedilen harflerle çelişen ${cur.size - filtered.size}/${cur.size} aday elendi → ${candsText(filtered)}")
+                }
+            }
+        }
         val snap = notes.snapshot()
         if (snap.isEmpty()) return "" to ""
         if (!useNotes) {
