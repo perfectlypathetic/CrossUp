@@ -494,33 +494,45 @@ class TdkMatcher(ctx: Context) {
 
             val lTxt = ocrScoreBox(Rect(lx0, y0, lx1, y1))
             val rTxt = ocrScoreBox(Rect(rx0, y0, rx1, y1))
-            var my = Regex("\\d+").findAll(lTxt).lastOrNull()?.value?.toIntOrNull()
-                ?: if (Regex("(?:^|\\s)[Oo][^\\p{L}\\d]*$").containsMatchIn(lTxt)) 0 else null
-            var opp = Regex("^[^\\p{L}\\d]*(\\d+)").find(rTxt)?.groupValues?.get(1)?.toIntOrNull()
-                ?: if (Regex("^[^\\p{L}\\d]*[Oo](?:\\s|$)").containsMatchIn(rTxt)) 0 else null
+            // Yalnızca harflere bitişik olmayan bağımsız sayıları kabul et; aksi halde üstten geçen
+            // bildirim şeridi ("Harf havuzunda harf kalmadı..." -> "ller bitince5T", "33n kazattg")
+            // bozuk skor olarak okunur.
+            val standaloneNum = Regex("(?<![\\p{L}\\d])(\\d+)(?![\\p{L}\\d])")
+            val gluedLeft = Regex("[\\p{L}]\\d|\\d[\\p{L}]").containsMatchIn(lTxt)
+            val gluedRight = Regex("^[^\\p{L}\\d]*\\d+[\\p{L}]").containsMatchIn(rTxt)
+            val bannerBlocked = gluedLeft || gluedRight
+            var my = if (bannerBlocked) null else
+                standaloneNum.findAll(lTxt).lastOrNull()?.groupValues?.get(1)?.toIntOrNull()
+                    ?: if (Regex("(?:^|\\s)[Oo][^\\p{L}\\d]*$").containsMatchIn(lTxt)) 0 else null
+            var opp = if (bannerBlocked) null else
+                Regex("^[^\\p{L}\\d]*(\\d+)(?![\\p{L}\\d])").find(rTxt)?.groupValues?.get(1)?.toIntOrNull()
+                    ?: if (Regex("^[^\\p{L}\\d]*[Oo](?:\\s|$)").containsMatchIn(rTxt)) 0 else null
             var myFallback = ""
             var oppFallback = ""
-            if (my == null) {
+            if (my == null && !bannerBlocked) {
                 val lxNum0 = (mid - cw * 1.25).toInt().coerceIn(lx0, lx1 - 8)
                 val numRect = Rect(lxNum0, y0, lx1, y1)
                 val t = ocrScoreBox(numRect)
                 val norm = if (t.equals("O", ignoreCase = true)) "0" else t
+                val hasLetters = norm.any { it.isLetter() }
                 val zeroGlyph = t.isEmpty() && isZeroGlyph(bmp.crop(numRect))
-                my = Regex("\\d+").findAll(norm).lastOrNull()?.value?.toIntOrNull()
+                my = if (hasLetters) null else standaloneNum.findAll(norm).lastOrNull()?.groupValues?.get(1)?.toIntOrNull()
                     ?: if (zeroGlyph) 0 else null
-                myFallback = " [solYedek=\"$t\" sıfırGlif=$zeroGlyph]"
+                myFallback = " [solYedek=\"${t.replace('\n', ' ')}\" sıfırGlif=$zeroGlyph]"
             }
-            if (opp == null) {
+            if (opp == null && !bannerBlocked) {
                 val rxNum1 = (mid + cw * 1.25).toInt().coerceIn(rx0 + 8, rx1)
                 val numRect = Rect(rx0, y0, rxNum1, y1)
                 val t = ocrScoreBox(numRect)
                 val norm = if (t.equals("O", ignoreCase = true)) "0" else t
+                val hasLetters = norm.any { it.isLetter() }
                 val zeroGlyph = t.isEmpty() && isZeroGlyph(bmp.crop(numRect))
-                opp = Regex("^[^\\p{L}\\d]*(\\d+)").find(norm)?.groupValues?.get(1)?.toIntOrNull()
+                opp = if (hasLetters) null else Regex("^[^\\p{L}\\d]*(\\d+)(?![\\p{L}\\d])").find(norm)?.groupValues?.get(1)?.toIntOrNull()
                     ?: if (zeroGlyph) 0 else null
-                oppFallback = " [sağYedek=\"$t\" sıfırGlif=$zeroGlyph]"
+                oppFallback = " [sağYedek=\"${t.replace('\n', ' ')}\" sıfırGlif=$zeroGlyph]"
             }
-            GameLog.d(TAG, "ekran skoru OCR: sol=\"$lTxt\"→${my ?: "?"}$myFallback sağ=\"$rTxt\"→${opp ?: "?"}$oppFallback")
+            val bannerNote = if (bannerBlocked) " [bildirim/bozuk OCR → yoksayıldı]" else ""
+            GameLog.d(TAG, "ekran skoru OCR: sol=\"${lTxt.replace('\n', ' ')}\"→${my ?: "?"}$myFallback sağ=\"${rTxt.replace('\n', ' ')}\"→${opp ?: "?"}$oppFallback$bannerNote")
             my to opp
         } catch (e: CancellationException) {
             throw e
@@ -628,7 +640,7 @@ class TdkMatcher(ctx: Context) {
             if (prev != null && words.isNotEmpty()) {
                 val a = words.last()
                 val b = toks.first()
-                if (a.length > 1 && a.endsWith("-")) {
+                if (a.length > 1 && a.endsWith("-") && !b.startsWith("-")) {
                     words[words.size - 1] = a.dropLast(1) + b
                     toks = toks.drop(1)
                 } else if (shouldJoin(a, b, prev.fill)) {

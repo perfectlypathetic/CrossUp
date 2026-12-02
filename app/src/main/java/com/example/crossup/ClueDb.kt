@@ -128,8 +128,11 @@ class ClueDb private constructor(ctx: Context) {
             else -> Integer.toHexString(k.hashCode()) + "@" + (aspectOf(k) ?: 0)
         }
 
-        /** Yazılı ipucu metninden normalize edilmiş veritabanı anahtarı üretir; anlamlı yazı (<3 harf) yoksa null. */
+        /** Yazılı ipucu metninden normalize edilmiş veritabanı anahtarı üretir; anlamlı yazı (<3 harf) veya resimli ek çıkarma (b- / -ak) yoksa null. */
         fun textKey(text: String): String? {
+            // Resimli harf çıkarma ipuçları ("B- -AK", "Y-", "-Ğ") görsel anahtarla saklanmalı;
+            // farklı resimlerde aynı ekler (b- ... -ak) çakışabilir.
+            if (Regex("(?:^|\\s)-\\p{L}|\\p{L}-(?:\\s|$)").containsMatchIn(text)) return null
             val norm = text.lowercase(java.util.Locale("tr", "TR"))
                 .replace(Regex("[^\\p{L}\\p{Nd}_]+"), " ")
                 .trim()

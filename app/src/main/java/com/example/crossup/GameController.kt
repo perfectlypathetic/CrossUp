@@ -405,16 +405,22 @@ class GameController(ctx: Context) {
                 if (opp.size >= 6) dOpp += BONUS_6_LETTERS else if (opp.size >= 5) dOpp += BONUS_5_LETTERS
                 myScore += dMine
                 oppScore += dOpp
-                if (scrMy != null && ((psm != null && scrMy > psm) || (mine.isNotEmpty() && scrMy >= (psm ?: 0) && scrMy < myScore)) && scrMy != myScore) {
-                    GameLog.i("Score", "benim skor ekran skoruyla eşitlendi: tahmin=$myScore → ekran=$scrMy")
-                    myScore = scrMy
-                }
-                if (scrOpp != null && ((pso != null && scrOpp > pso) || (opp.isNotEmpty() && scrOpp >= (pso ?: 0) && scrOpp < oppScore)) && scrOpp != oppScore) {
-                    GameLog.i("Score", "rakip skoru ekran skoruyla eşitlendi: tahmin=$oppScore → ekran=$scrOpp")
-                    oppScore = scrOpp
-                }
-                if ((scrMy != null && scrMy != myScore) || (scrOpp != null && scrOpp != oppScore)) {
-                    GameLog.d("Score", "ekran skoru eşitlenmedi: benim(tahmin=$myScore,ekran=${scrMy ?: "?"}) rakip(tahmin=$oppScore,ekran=${scrOpp ?: "?"})")
+                val scrRegressed = (scrMy != null && psm != null && scrMy < psm) ||
+                    (scrOpp != null && pso != null && scrOpp < pso)
+                if (scrRegressed) {
+                    GameLog.w("Score", "ekran skoru geriledi (bildirim örtmesi?): ekran=${scrMy ?: "?"}-${scrOpp ?: "?"} < önceki=${psm ?: "?"}-${pso ?: "?"} → eşitleme atlandı")
+                } else {
+                    if (scrMy != null && ((psm != null && scrMy > psm) || (mine.isNotEmpty() && scrMy >= (psm ?: 0) && scrMy < myScore)) && scrMy != myScore) {
+                        GameLog.i("Score", "benim skor ekran skoruyla eşitlendi: tahmin=$myScore → ekran=$scrMy")
+                        myScore = scrMy
+                    }
+                    if (scrOpp != null && ((pso != null && scrOpp > pso) || (opp.isNotEmpty() && scrOpp >= (pso ?: 0) && scrOpp < oppScore)) && scrOpp != oppScore) {
+                        GameLog.i("Score", "rakip skoru ekran skoruyla eşitlendi: tahmin=$oppScore → ekran=$scrOpp")
+                        oppScore = scrOpp
+                    }
+                    if ((scrMy != null && scrMy != myScore) || (scrOpp != null && scrOpp != oppScore)) {
+                        GameLog.d("Score", "ekran skoru eşitlenmedi: benim(tahmin=$myScore,ekran=${scrMy ?: "?"}) rakip(tahmin=$oppScore,ekran=${scrOpp ?: "?"})")
+                    }
                 }
                 val shownMine = myScore - prevMy
                 val shownOpp = oppScore - prevOpp
@@ -449,18 +455,26 @@ class GameController(ctx: Context) {
                     turnChanged = true
                 }
             } else {
-                if (scrMy != null && scrMy > myScore) {
-                    GameLog.i("Score", "benim skor ekran skoruyla eşitlendi (tahta değişmedi): tahmin=$myScore → ekran=$scrMy")
-                    myScore = scrMy
-                }
-                if (scrOpp != null && scrOpp > oppScore) {
-                    GameLog.i("Score", "rakip skoru ekran skoruyla eşitlendi (tahta değişmedi): tahmin=$oppScore → ekran=$scrOpp")
-                    oppScore = scrOpp
+                val scrRegressed = (scrMy != null && psm != null && scrMy < psm) ||
+                    (scrOpp != null && pso != null && scrOpp < pso)
+                if (!scrRegressed) {
+                    if (scrMy != null && scrMy > myScore) {
+                        GameLog.i("Score", "benim skor ekran skoruyla eşitlendi (tahta değişmedi): tahmin=$myScore → ekran=$scrMy")
+                        myScore = scrMy
+                    }
+                    if (scrOpp != null && scrOpp > oppScore) {
+                        GameLog.i("Score", "rakip skoru ekran skoruyla eşitlendi (tahta değişmedi): tahmin=$oppScore → ekran=$scrOpp")
+                        oppScore = scrOpp
+                    }
                 }
             }
         }
-        if (scrMy != null) prevScreenMyScore = scrMy
-        if (scrOpp != null) prevScreenOppScore = scrOpp
+        val scrValid = !((scrMy != null && psm != null && scrMy < psm) ||
+            (scrOpp != null && pso != null && scrOpp < pso))
+        if (scrValid) {
+            if (scrMy != null && scrMy >= (prevScreenMyScore ?: 0)) prevScreenMyScore = scrMy
+            if (scrOpp != null && scrOpp >= (prevScreenOppScore ?: 0)) prevScreenOppScore = scrOpp
+        }
         GameLog.i("Score", "takip sonucu: turnChanged=$turnChanged skor ben=$myScore rakip=$oppScore rakipSonOynadığı=$oppLastPlayed")
         prevFilled = filledNow
         if (!keepPrevRack) prevRack = rackNow
