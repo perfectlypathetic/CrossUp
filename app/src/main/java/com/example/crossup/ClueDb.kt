@@ -121,6 +121,24 @@ class ClueDb private constructor(ctx: Context) {
 
         private fun decode(d: String) = IntArray(DLEN) { (d[it] - '0').coerceIn(0, 9) }
 
+        /** OCR nokta/çengel (ı/ö/ü/ş/ç/ğ) ve boşluk farklarını tolere eden katlanmış metin anahtarı. */
+        private fun foldText(k: String): String {
+            val sb = StringBuilder(k.length)
+            for (i in 4 until k.length) {
+                when (val c = k[i]) {
+                    ' ' -> continue
+                    'ı' -> sb.append('i')
+                    'ö' -> sb.append('o')
+                    'ü' -> sb.append('u')
+                    'ş' -> sb.append('s')
+                    'ç' -> sb.append('c')
+                    'ğ' -> sb.append('g')
+                    else -> sb.append(c)
+                }
+            }
+            return sb.toString()
+        }
+
         /** Log için kısa ipucu kimliği: parmak izinin özeti + en/boy veya metin özeti. */
         fun shortId(k: String): String = when {
             k.startsWith("TXT:") -> "txt:" + k.removePrefix("TXT:").take(24)
@@ -415,7 +433,18 @@ class ClueDb private constructor(ctx: Context) {
     private fun score(qKey: String, qd: IntArray?, k: String, short: Boolean): Double {
         val rd = recDecoded(k)
         if (qd != null && rd.isNotEmpty()) {
-            return descDist(qd, rd) / (if (short) DESC_LIMIT_SHORT else DESC_LIMIT)
+            var s = descDist(qd, rd) / (if (short) DESC_LIMIT_SHORT else DESC_LIMIT)
+            val aa = aspectOf(qKey)
+            val bb = aspectOf(k)
+            if (aa != null && bb != null) {
+                val mx = maxOf(aa, bb)
+                if (mx > 0) s += abs(aa - bb).toDouble() / mx
+            }
+            val od = oldDist(qKey, k)
+            if (od < BIG && od > 32) {
+                s += (od - 32).toDouble() / 25.0
+            }
+            return s
         }
         val d = oldDist(qKey, k)
         if (d >= BIG) return BIGD
@@ -424,7 +453,15 @@ class ClueDb private constructor(ctx: Context) {
 
     /** Anahtara en yakın kayıt (kelime uzunluğuna BAKMADAN); oran maxRatio'dan büyükse null. */
     private fun nearestKey(key: String, maxRatio: Double): String? {
-        if (isText(key)) return if (key in map) key else null
+        if (isText(key)) {
+            if (key in map) return key
+            val folded = foldText(key)
+            if (folded.length >= 6) {
+                val hit = map.keys.filter { isText(it) && foldText(it) == folded }
+                if (hit.size == 1) return hit[0]
+            }
+            return null
+        }
         val qd = descOf(key)?.let { decode(it) }
         var best: String? = null
         var bs = BIGD
@@ -468,18 +505,25 @@ class ClueDb private constructor(ctx: Context) {
                 GameLog.d(TAG, "get ${shortId(key)} uzunluk=$length: BULUNDU (metin) → ${exact.joinToString(",")}")
                 return exact
             }
-            // ML Kit Latin OCR sıkça Türkçe İ↔I noktasını düşürür (ör. "GAZLI IÇECEK" vs "GAZLI İÇECEK").
-            val folded = key.replace('ı', 'i')
+            // ML Kit Latin OCR sıkça Türkçe nokta/çengel (ı/ö/ü/ş/ç/ğ) veya boşluk hatası yapar.
+            val folded = foldText(key)
             val matches = map.entries
-                .filter { isText(it.key) && it.key.replace('ı', 'i') == folded }
+                .filter { isText(it.key) && foldText(it.key) == folded }
                 .mapNotNull { e ->
                     val w = e.value.filter { it.length == length }
                     if (w.isNotEmpty()) e.key to w else null
                 }
             if (matches.size == 1) {
                 val (mk, words) = matches[0]
-                GameLog.d(TAG, "get ${shortId(key)} uzunluk=$length: BULUNDU (metin ı/i yedek=${shortId(mk)}) → ${words.joinToString(",")}")
+                GameLog.d(TAG, "get ${shortId(key)} uzunluk=$length: BULUNDU (metin yedek=${shortId(mk)}) → ${words.joinToString(",")}")
                 return words
+            }
+            if (matches.size > 1) {
+                val merged = matches.flatMap { it.second }.distinct()
+                if (merged.size == 1) {
+                    GameLog.d(TAG, "get ${shortId(key)} uzunluk=$length: BULUNDU (metin yedek x${matches.size}) → ${merged[0]}")
+                    return merged
+                }
             }
             GameLog.d(TAG, "get ${shortId(key)} uzunluk=$length: bulunamadı")
             return emptyList()
