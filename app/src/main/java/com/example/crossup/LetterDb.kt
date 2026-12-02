@@ -123,16 +123,26 @@ object LetterFp {
         val px = IntArray(w * h)
         bmp.getPixels(px, 0, w, 0, 0, w, h)
         val lum = IntArray(w * h)
+        val hist = IntArray(256)
         var mn = 255; var sum = 0L
         for (i in px.indices) {
             val p = px[i]
             val l = (((p shr 16) and 0xFF) * 30 + ((p shr 8) and 0xFF) * 59 + (p and 0xFF) * 11) / 100
             lum[i] = l
+            hist[l]++
             if (l < mn) mn = l
             sum += l
         }
+        // Arka plan parlaklığını (90. yüzdelik) kullan; 'M' gibi kalın harfler soluk rafta
+        // ortalamayı aşağı çekip gerçek kontrastı maskelemesin.
+        val p90Target = (px.size * 9) / 10
+        var acc = 0; var bg = 255
+        for (v in 0..255) {
+            acc += hist[v]
+            if (acc >= p90Target) { bg = v; break }
+        }
         val mean = sum.toDouble() / px.size
-        if (mean - mn < 60) return null                 // kontrast yok: harf yok
+        if (bg - mn < 60) return null                   // kontrast yok: harf yok
         val thr = mn + (mean - mn) * 0.5                // koyu mürekkep eşiği
 
         // Mürekkep maskesi.

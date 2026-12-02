@@ -674,8 +674,9 @@ class TdkMatcher(ctx: Context) {
         if (wJ && (full || !wA) && !db.looksLikeWord(fb) && !realShort) return true
         // 4) Satır dolu + ilk parça kelime değil + 1-3 harflik geçersiz parça (ör. VAKTİNDE+N, LAVRENSİ+YUM).
         if (full && !wA && fa.length >= 6 && fb.length <= 3 && !db.looksLikeWord(fb) && !realShort) return true
-        // 5) Satır dolu + alt satırda tek harf ("KATIŞIKSI" + "Z"): Türkçe'de 'O' dışındaki tek harf ayrı kelime olamaz.
-        if (full && fb.length == 1 && !realShort) return true
+        // 5) Satır dolu + ilk parça eksik kelime + alt satırda tek harf ("KATIŞIKSI" + "Z"):
+        //    İlk parça zaten tam kelimeyse (ör. "ÇENGELLİ" + "C") birleştirme.
+        if (full && !wA && fb.length == 1 && !realShort) return true
         return false
     }
 

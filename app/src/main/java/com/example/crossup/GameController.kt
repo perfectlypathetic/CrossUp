@@ -332,9 +332,12 @@ class GameController(ctx: Context) {
             GameLog.i("Score", "yeni dolan hücreler (${newCells.size}): ${newCells.joinToString(" ") { "(${it.r + 1},${it.c + 1})=${st.known[it] ?: '?'}" }}")
             if (newCells.isNotEmpty()) {
                 val myScoredOnScreen = safeScrMy != null && psm != null && safeScrMy > psm
-                val iPlayed = (oldPlan != null && oldPlan.placements.isNotEmpty() && rackNow != prevRack) ||
+                val myScoredZero = safeScrMy != null && psm != null && safeScrMy == psm
+                val iPlayed = !myScoredZero && (
+                    (oldPlan != null && oldPlan.placements.isNotEmpty() && rackNow != prevRack) ||
                     ((oppScoredZero || myScoredOnScreen) && rackNow != prevRack && (newCells.size <= 6 || myScoredOnScreen))
-                GameLog.i("Score", "ben oynadım mı=$iPlayed (önceki plan yerleştirme=${oldPlan?.placements?.size ?: 0}, raf değişti=${rackNow != prevRack}, ekranRakipSıfırFark=$oppScoredZero, ekranBenArtış=$myScoredOnScreen)")
+                )
+                GameLog.i("Score", "ben oynadım mı=$iPlayed (önceki plan yerleştirme=${oldPlan?.placements?.size ?: 0}, raf değişti=${rackNow != prevRack}, ekranRakipSıfırFark=$oppScoredZero, ekranBenSıfırFark=$myScoredZero, ekranBenArtış=$myScoredOnScreen)")
                 val mine = HashSet<CellPos>()
                 val mineLetters = ArrayList<Char>()
                 if (iPlayed) {
@@ -827,6 +830,7 @@ class GameController(ctx: Context) {
                     // Kesişen başka bir yuvadaki tek hatalı not, mevcut TDK adaylarının çoğunlukla uyuştuğu
                     // güçlü bir çözümü (ör. 4/5 notu tutan KAYMAKAM'ı) tamamen yok etmemeli.
                     val scored = cur.mapNotNull { cand ->
+                        if (cand.weight < 0.5) return@mapNotNull null
                         val u = cand.word.uppercase(TR)
                         if (u.length != userPat.size) return@mapNotNull null
                         var agree = 0
@@ -835,7 +839,7 @@ class GameController(ctx: Context) {
                             if (basePat[i] != '?' || userPat[i] == '?') continue
                             if (userPat[i] == u[i]) agree++ else disagree++
                         }
-                        if (agree > disagree) Triple(cand, agree - disagree, agree) else null
+                        if (agree >= 3 && agree >= disagree * 3) Triple(cand, agree - disagree, agree) else null
                     }
                     if (scored.isNotEmpty()) {
                         val bestMargin = scored.maxOf { it.second }
