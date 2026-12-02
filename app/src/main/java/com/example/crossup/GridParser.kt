@@ -207,12 +207,23 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             var ratioRight = if (rightOpen) rightArrowRatio(src, rc) else null
             var ratioDown = if (downOpen) downArrowPresent(src, rc) else false
             var orangeCoveredNote = ""
-            if (rightOpen && !downOpen && ratioRight == null && isRightEdgeOrangeCovered(src, rc)) {
-                ratioRight = 0.5
-                orangeCoveredNote = " (sağ ok turuncu çerçeveyle örtülü → eklendi)"
-            } else if (downOpen && !rightOpen && !ratioDown && isBottomEdgeOrangeCovered(src, rc)) {
-                ratioDown = true
-                orangeCoveredNote = " (aşağı ok turuncu çerçeveyle örtülü → eklendi)"
+            if (rightOpen && ratioRight == null && isRightEdgeOrangeCovered(src, rc)) {
+                if (!downOpen) {
+                    ratioRight = 0.5
+                    orangeCoveredNote = " (sağ ok turuncu çerçeveyle örtülü → eklendi)"
+                } else if (ratioDown && hasHorizontalDivider(src, rc)) {
+                    ratioRight = 0.25
+                    orangeCoveredNote = " (sağ ok turuncu çerçeveyle örtülü + bölünmüş ipucu → eklendi)"
+                }
+            }
+            if (downOpen && !ratioDown && isBottomEdgeOrangeCovered(src, rc)) {
+                if (!rightOpen) {
+                    ratioDown = true
+                    orangeCoveredNote += " (aşağı ok turuncu çerçeveyle örtülü → eklendi)"
+                } else if (ratioRight != null && (ratioRight < 0.4 || ratioRight > 0.6)) {
+                    ratioDown = true
+                    orangeCoveredNote += " (aşağı ok turuncu çerçeveyle örtülü + bölünmüş ipucu → eklendi)"
+                }
             }
             // Taslak (turuncu) karo komşu oka bastığında yönü yapısal olarak kurtar.
             if (rightIsOrange && ratioRight == null) {

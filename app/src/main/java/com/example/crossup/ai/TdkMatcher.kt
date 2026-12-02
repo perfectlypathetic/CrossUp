@@ -191,6 +191,24 @@ class TdkMatcher(ctx: Context) {
             }
             bands.add((yMin + s) to (yMin + i - 1))
         }
+        // Ğ/İ/Ö/Ü üzerindeki nokta/yay veya alt çizginin ince ayrı şeridini ana metin şeridiyle birleştir.
+        var merged = true
+        while (merged && bands.size > 1) {
+            merged = false
+            for (bi in 0 until bands.size - 1) {
+                val a = bands[bi]; val b = bands[bi + 1]
+                val ha = a.second - a.first + 1
+                val hb = b.second - b.first + 1
+                val gap = b.first - a.second - 1
+                val thinLimit = maxOf(5, maxOf(ha, hb) / 3)
+                if (gap <= maxOf(6, h / 10) && minOf(ha, hb) <= thinLimit) {
+                    bands[bi] = a.first to b.second
+                    bands.removeAt(bi + 1)
+                    merged = true
+                    break
+                }
+            }
+        }
         if (bands.size != 1) return null
         val (yt, yb) = bands[0]
         val lh = yb - yt + 1
@@ -471,11 +489,12 @@ class TdkMatcher(ctx: Context) {
             val rx0 = (mid + cw * 0.86).toInt().coerceIn(0, bmp.width - 8)
             val rx1 = (right - cw * 0.60).toInt().coerceIn(rx0 + 8, bmp.width)
 
-            suspend fun ocrScoreBox(rect: Rect): String {
+            suspend fun ocrScoreBox(rect: Rect): Pair<String, List<Triple<String, Double, Double>>> {
                 val c = bmp.crop(rect)
                 val enh = toBlackOnWhite(c, 185, 245)
                 val w = enh.width; val h = enh.height
-                val sw = w * 3; val sh = h * 3
+                val scale = 3
+                val sw = w * scale; val sh = h * scale
                 val pad = 16
                 val out = Bitmap.createBitmap(sw + 2 * pad, sh + 2 * pad, Bitmap.Config.ARGB_8888)
                 val canvas = Canvas(out)
@@ -487,13 +506,22 @@ class TdkMatcher(ctx: Context) {
                 )
                 return suspendCancellableCoroutine { cont ->
                     recognizer.process(InputImage.fromBitmap(out, 0))
-                        .addOnSuccessListener { t -> if (cont.isActive) cont.resume(t.text.trim()) }
-                        .addOnFailureListener { if (cont.isActive) cont.resume("") }
+                        .addOnSuccessListener { t ->
+                            val els = ArrayList<Triple<String, Double, Double>>()
+                            for (b in t.textBlocks) for (l in b.lines) for (el in l.elements) {
+                                val bb = el.boundingBox ?: continue
+                                val ox0 = rect.x0 + (bb.left - pad) / scale.toDouble()
+                                val ox1 = rect.x0 + (bb.right - pad) / scale.toDouble()
+                                els.add(Triple(el.text.trim(), ox0, ox1))
+                            }
+                            if (cont.isActive) cont.resume(t.text.trim() to els)
+                        }
+                        .addOnFailureListener { if (cont.isActive) cont.resume("" to emptyList()) }
                 }
             }
 
-            val lTxt = ocrScoreBox(Rect(lx0, y0, lx1, y1))
-            val rTxt = ocrScoreBox(Rect(rx0, y0, rx1, y1))
+            val (lTxt, lEls) = ocrScoreBox(Rect(lx0, y0, lx1, y1))
+            val (rTxt, rEls) = ocrScoreBox(Rect(rx0, y0, rx1, y1))
             // Yalnızca harflere bitişik olmayan bağımsız sayıları kabul et; aksi halde üstten geçen
             // bildirim şeridi ("Harf havuzunda harf kalmadı..." -> "ller bitince5T", "33n kazattg")
             // bozuk skor olarak okunur.
@@ -501,33 +529,43 @@ class TdkMatcher(ctx: Context) {
             val gluedLeft = Regex("[\\p{L}]\\d|\\d[\\p{L}]").containsMatchIn(lTxt)
             val gluedRight = Regex("^[^\\p{L}\\d]*\\d+[\\p{L}]").containsMatchIn(rTxt)
             val bannerBlocked = gluedLeft || gluedRight
+            // Skor her zaman ortaya yakın iç bölgededir; kullanıcı adındaki sayıları (ör. rakip="1881") dışla.
+            val lxScoreMin = (mid - cw * 1.70).toInt().coerceIn(lx0, lx1 - 8)
+            val rxScoreMax = (mid + cw * 1.70).toInt().coerceIn(rx0 + 8, rx1)
+            val lScoreTxt = lEls
+                .filter { (it.second + it.third) * 0.5 >= lxScoreMin }
+                .sortedBy { it.second }
+                .joinToString(" ") { it.first }
+            val rScoreTxt = rEls
+                .filter { (it.second + it.third) * 0.5 <= rxScoreMax }
+                .sortedBy { it.second }
+                .joinToString(" ") { it.first }
+            fun validScore(n: Int?): Int? = if (n != null && n in 0..500) n else null
             var my = if (bannerBlocked) null else
-                standaloneNum.findAll(lTxt).lastOrNull()?.groupValues?.get(1)?.toIntOrNull()
-                    ?: if (Regex("(?:^|\\s)[Oo][^\\p{L}\\d]*$").containsMatchIn(lTxt)) 0 else null
+                validScore(standaloneNum.findAll(lScoreTxt).lastOrNull()?.groupValues?.get(1)?.toIntOrNull())
+                    ?: if (Regex("(?:^|\\s)[Oo][^\\p{L}\\d]*$").containsMatchIn(lScoreTxt)) 0 else null
             var opp = if (bannerBlocked) null else
-                Regex("^[^\\p{L}\\d]*(\\d+)(?![\\p{L}\\d])").find(rTxt)?.groupValues?.get(1)?.toIntOrNull()
-                    ?: if (Regex("^[^\\p{L}\\d]*[Oo](?:\\s|$)").containsMatchIn(rTxt)) 0 else null
+                validScore(Regex("^[^\\p{L}\\d]*(\\d+)(?![\\p{L}\\d])").find(rScoreTxt)?.groupValues?.get(1)?.toIntOrNull())
+                    ?: if (Regex("^[^\\p{L}\\d]*[Oo](?:\\s|$)").containsMatchIn(rScoreTxt)) 0 else null
             var myFallback = ""
             var oppFallback = ""
             if (my == null && !bannerBlocked) {
-                val lxNum0 = (mid - cw * 1.25).toInt().coerceIn(lx0, lx1 - 8)
-                val numRect = Rect(lxNum0, y0, lx1, y1)
-                val t = ocrScoreBox(numRect)
+                val numRect = Rect(lxScoreMin, y0, lx1, y1)
+                val t = ocrScoreBox(numRect).first
                 val norm = if (t.equals("O", ignoreCase = true)) "0" else t
                 val hasLetters = norm.any { it.isLetter() }
                 val zeroGlyph = t.isEmpty() && isZeroGlyph(bmp.crop(numRect))
-                my = if (hasLetters) null else standaloneNum.findAll(norm).lastOrNull()?.groupValues?.get(1)?.toIntOrNull()
+                my = if (hasLetters) null else validScore(standaloneNum.findAll(norm).lastOrNull()?.groupValues?.get(1)?.toIntOrNull())
                     ?: if (zeroGlyph) 0 else null
                 myFallback = " [solYedek=\"${t.replace('\n', ' ')}\" sıfırGlif=$zeroGlyph]"
             }
             if (opp == null && !bannerBlocked) {
-                val rxNum1 = (mid + cw * 1.25).toInt().coerceIn(rx0 + 8, rx1)
-                val numRect = Rect(rx0, y0, rxNum1, y1)
-                val t = ocrScoreBox(numRect)
+                val numRect = Rect(rx0, y0, rxScoreMax, y1)
+                val t = ocrScoreBox(numRect).first
                 val norm = if (t.equals("O", ignoreCase = true)) "0" else t
                 val hasLetters = norm.any { it.isLetter() }
                 val zeroGlyph = t.isEmpty() && isZeroGlyph(bmp.crop(numRect))
-                opp = if (hasLetters) null else Regex("^[^\\p{L}\\d]*(\\d+)(?![\\p{L}\\d])").find(norm)?.groupValues?.get(1)?.toIntOrNull()
+                opp = if (hasLetters) null else validScore(Regex("^[^\\p{L}\\d]*(\\d+)(?![\\p{L}\\d])").find(norm)?.groupValues?.get(1)?.toIntOrNull())
                     ?: if (zeroGlyph) 0 else null
                 oppFallback = " [sağYedek=\"${t.replace('\n', ' ')}\" sıfırGlif=$zeroGlyph]"
             }

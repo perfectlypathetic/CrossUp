@@ -282,8 +282,13 @@ class GameController(ctx: Context) {
         val oppScoredZero = scrOpp != null && pso != null && scrOpp == pso
         GameLog.i("Score", "skor takibi: önceki doluluk=${pf?.size ?: "yok (ilk analiz)"} şimdi=${filledNow.size} raf=$rackNow önceki raf=${prevRack.ifEmpty { "yok" }} önceki plan=${oldPlan ?: "yok"} | ekranSkor=${scrMy ?: "?"}-${scrOpp ?: "?"} (önceki=${psm ?: "?"}-${pso ?: "?"})")
         if (pf == null) {
-            if (scrMy != null) myScore = scrMy
-            if (scrOpp != null) oppScore = scrOpp
+            if (filledNow.isEmpty()) {
+                myScore = 0
+                oppScore = 0
+            } else {
+                if (scrMy != null) myScore = scrMy
+                if (scrOpp != null) oppScore = scrOpp
+            }
         }
         var keepPrevRack = false
         if (pf != null) {
@@ -471,7 +476,10 @@ class GameController(ctx: Context) {
         }
         val scrValid = !((scrMy != null && psm != null && scrMy < psm) ||
             (scrOpp != null && pso != null && scrOpp < pso))
-        if (scrValid) {
+        if (filledNow.isEmpty()) {
+            prevScreenMyScore = 0
+            prevScreenOppScore = 0
+        } else if (scrValid) {
             if (scrMy != null && scrMy >= (prevScreenMyScore ?: 0)) prevScreenMyScore = scrMy
             if (scrOpp != null && scrOpp >= (prevScreenOppScore ?: 0)) prevScreenOppScore = scrOpp
         }
