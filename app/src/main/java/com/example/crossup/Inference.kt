@@ -19,6 +19,96 @@ class Inference(private val st: GameState) {
         private const val UNTRUSTED_Z_FULL = 0.20
     }
 
+    private data class SlotConflict(val rival: WordSlot, val rivalPeak: Double, val rivalTrusted: Boolean)
+
+    private var cachedConfRefined: Map<WordSlot, List<Candidate>>? = null
+    private var cachedSlotConf: Map<WordSlot, Double> = emptyMap()
+
+    /**
+     * Kesişen yuvalarla çelişen güvenilmez (DB/not dışı) yuvaların genel güvenilirliğini hesaplar.
+     * Bir yuva (ör. TDK'nin hatalı tek adayı) bir veya daha fazla hücrede dik yuvalarla
+     * sıfır kesişim veriyorsa, o yuvanın diğer hücrelerde %100 kesinlik üretmesini engeller.
+     */
+    private fun slotConfidences(refined: Map<WordSlot, List<Candidate>>): Map<WordSlot, Double> {
+        if (cachedConfRefined === refined) return cachedSlotConf
+
+        val trusted = HashMap<WordSlot, Boolean>()
+        val slotCellDist = HashMap<WordSlot, Array<Map<Char, Double>>>()
+        for ((s, list) in refined) {
+            if (list.isEmpty()) continue
+            val total = list.sumOf { it.weight }
+            if (total <= 0) continue
+            trusted[s] = list.any { it.fromDb || it.weight > 1.0 }
+            slotCellDist[s] = Array(s.length) { i ->
+                val m = HashMap<Char, Double>()
+                for (c in list) m.merge(c.word.uppercase(TR)[i], c.weight / total, Double::plus)
+                m
+            }
+        }
+
+        val conflicts = HashMap<WordSlot, MutableList<SlotConflict>>()
+        for (p in st.emptyCells()) {
+            val active = st.slotsAt(p).filter { it in slotCellDist }
+            if (active.size < 2) continue
+            for (a in active.indices) {
+                val sa = active[a]
+                val da = slotCellDist[sa]!![sa.cells.indexOf(p)]
+                val peakA = da.values.maxOrNull() ?: 0.0
+                for (b in a + 1 until active.size) {
+                    val sb = active[b]
+                    val db = slotCellDist[sb]!![sb.cells.indexOf(p)]
+                    val hasOverlap = da.keys.any { it in db }
+                    if (!hasOverlap) {
+                        val peakB = db.values.maxOrNull() ?: 0.0
+                        conflicts.getOrPut(sa) { ArrayList() }.add(SlotConflict(sb, peakB, trusted[sb] == true))
+                        conflicts.getOrPut(sb) { ArrayList() }.add(SlotConflict(sa, peakA, trusted[sa] == true))
+                    }
+                }
+            }
+        }
+
+        if (conflicts.isEmpty()) {
+            cachedConfRefined = refined
+            cachedSlotConf = emptyMap()
+            return cachedSlotConf
+        }
+
+        val rawConf = HashMap<WordSlot, Double>()
+        for (s in slotCellDist.keys) {
+            if (trusted[s] == true) {
+                rawConf[s] = 1.0
+                continue
+            }
+            var c = 1.0
+            for (cf in conflicts[s].orEmpty()) {
+                val k = if (cf.rivalTrusted) 0.8 else 0.5
+                c *= (1.0 - k * cf.rivalPeak)
+            }
+            rawConf[s] = c
+        }
+
+        val finalConf = HashMap<WordSlot, Double>()
+        for (s in slotCellDist.keys) {
+            if (trusted[s] == true) {
+                finalConf[s] = 1.0
+                continue
+            }
+            val myRaw = rawConf[s] ?: 1.0
+            var c = 1.0
+            for (cf in conflicts[s].orEmpty()) {
+                val rRaw = rawConf[cf.rival] ?: 1.0
+                val k = if (cf.rivalTrusted) 0.8 else 0.5
+                val eff = if (!cf.rivalTrusted && myRaw > rRaw) cf.rivalPeak * rRaw else cf.rivalPeak
+                c *= (1.0 - k * eff)
+            }
+            if (c < 0.999) finalConf[s] = c
+        }
+
+        cachedConfRefined = refined
+        cachedSlotConf = finalConf
+        return finalConf
+    }
+
     private fun fits(slot: WordSlot, w: String, fixed: Map<CellPos, Char>): Boolean {
         if (w.length != slot.length) return false
         for (i in slot.cells.indices) {
@@ -102,7 +192,12 @@ class Inference(private val st: GameState) {
             val note = st.cellNotes[p]
             return if (note != null) mapOf(note to 1.0) else emptyMap()
         }
-        if (dists.size == 1) return dists[0].third
+        val slotConf = slotConfidences(refined)
+        if (dists.size == 1) {
+            val (s, _, m) = dists[0]
+            val sc = slotConf[s] ?: 1.0
+            return if (sc < 0.999) m.mapValues { it.value * sc } else m
+        }
 
         var prod: Map<Char, Double> = dists[0].third
         for (k in 1 until dists.size) {
@@ -127,18 +222,23 @@ class Inference(private val st: GameState) {
             return norm
         }
 
-        // Çelişki: yuvalar bu hücrede uyuşmuyor. Veritabanından gelen yuvaya öncelik ver,
-        // eşitlikte en emin yuvaya (tepe olasılığı en yüksek) güven; rakip yuva kadar indirim yap.
+        // Çelişki: yuvalar bu hücrede uyuşmuyor. Veritabanından gelen yuvaya, ardından başka
+        // hücrelerde daha az çelişen (güvenilirliği yüksek) yuvaya, eşitlikte tepe olasılığı
+        // yüksek yuvaya güven; rakip yuva kadar indirim yap.
         val sorted = dists.sortedWith(
             compareByDescending<Triple<WordSlot, Boolean, Map<Char, Double>>> { it.second }
+                .thenByDescending { slotConf[it.first] ?: 1.0 }
                 .thenByDescending { it.third.values.maxOrNull() ?: 0.0 }
         )
-        val rivalMax = sorted[1].third.values.maxOrNull() ?: 0.0
-        val f = 1.0 - 0.5 * rivalMax
+        val winConf = slotConf[sorted[0].first] ?: 1.0
+        val rivalConf = slotConf[sorted[1].first] ?: 1.0
+        val rivalMax = (sorted[1].third.values.maxOrNull() ?: 0.0) * rivalConf
+        val f = minOf(winConf, 1.0 - 0.5 * rivalMax)
         if (logConflict) {
             val desc = sorted.joinToString(" vs ") { (s, db, m) ->
                 val top = m.entries.sortedByDescending { it.value }.take(2).joinToString(",") { "${it.key}:${(it.value * 100).toInt()}%" }
-                "${slotLab(s)}(db=$db)=$top"
+                val sc = slotConf[s] ?: 1.0
+                "${slotLab(s)}(db=$db,g=${GameLog.f(sc)})=$top"
             }
             GameLog.w("Inference", "hücre çelişkisi @(${p.r + 1},${p.c + 1}): $desc → kazanan=${slotLab(sorted[0].first)} indirim=${GameLog.f(f)} (rakipTepe=${GameLog.f(rivalMax)})")
         }

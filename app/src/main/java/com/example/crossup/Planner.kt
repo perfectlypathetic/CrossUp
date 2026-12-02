@@ -542,18 +542,71 @@ class Planner(
      * olabilecek sayıdan daha fazlaysa, o harf kesinlikle bu tek bilgisiz hücreye aittir.
      */
     private fun inferSingleUnknownFromRack(rack: List<Char>, ctx: TurnContext) {
-        // Torba ve rakip eli boşsa ve tahtada tek boş hücre + rafta tek harf kaldıysa o harf kesindir.
-        if (empties.size == 1 && rack.size == 1 && ctx.poolSize == 0 && ctx.oppHeld == 0) {
-            val uCell = empties[0]
-            val l = rack[0]
-            if (fitsDict(uCell, l, st.known) && (guessP[uCell] ?: 0.0) < 1.0) {
-                rackInferred[uCell] = l
-                baseDist[uCell] = mapOf(l to 1.0)
-                guess[uCell] = l
-                guessP[uCell] = 1.0
-                GameLog.i("Planner", "raf elemesi (son hücre): tek boş hücre ${cellLabel(uCell)} → $l (torba=0, rakipEli=0)")
-                return
+        // Torba ve rakip eli boşsa ve tahtadaki boş hücre sayısı raftaki harf sayısına eşitse,
+        // kalan tüm boş hücrelerin harfleri kesinlikle raftaki harflerden oluşur.
+        if (ctx.poolSize == 0 && ctx.oppHeld == 0 && empties.isNotEmpty() && empties.size == rack.size) {
+            val remRack = HashMap<Char, Int>()
+            for (l in rack) remRack[l] = (remRack[l] ?: 0) + 1
+            val locked = HashSet<CellPos>()
+            var progress = true
+            while (progress) {
+                progress = false
+                for (c in empties) {
+                    if (c in locked) continue
+                    val d = baseDist[c] ?: continue
+                    val best = d.maxByOrNull { it.value } ?: continue
+                    if (best.value >= 0.99 && (remRack[best.key] ?: 0) > 0) {
+                        locked.add(c)
+                        remRack[best.key] = remRack[best.key]!! - 1
+                        if (remRack[best.key] == 0) remRack.remove(best.key)
+                        progress = true
+                    }
+                }
+                val unlocked = empties.filter { it !in locked }
+                if (unlocked.isEmpty() || remRack.isEmpty()) break
+                for (c in unlocked) {
+                    val d = baseDist[c]
+                    if (!d.isNullOrEmpty()) {
+                        val filtered = d.filterKeys { it in remRack }
+                        if (filtered.size == 1) {
+                            val l = filtered.keys.first()
+                            if (fitsDict(c, l, st.known)) {
+                                rackInferred[c] = l
+                                baseDist[c] = mapOf(l to 1.0)
+                                guess[c] = l
+                                guessP[c] = 1.0
+                                locked.add(c)
+                                remRack[l] = remRack[l]!! - 1
+                                if (remRack[l] == 0) remRack.remove(l)
+                                GameLog.i("Planner", "raf elemesi (son el): ${cellLabel(c)} → $l (torba=0, rakipEli=0)")
+                                progress = true
+                                break
+                            }
+                        } else if (filtered.isNotEmpty() && filtered.size < d.size) {
+                            val sum = filtered.values.sum()
+                            if (sum > 0.0) {
+                                baseDist[c] = filtered.mapValues { it.value / sum }
+                                val best = baseDist[c]!!.maxByOrNull { it.value }!!
+                                if (best.value >= 0.6) { guess[c] = best.key; guessP[c] = best.value }
+                            }
+                        }
+                    }
+                }
+                if (progress) continue
+                if (unlocked.size == 1 && remRack.size == 1) {
+                    val uCell = unlocked[0]
+                    val l = remRack.keys.first()
+                    if (fitsDict(uCell, l, st.known) && (guessP[uCell] ?: 0.0) < 1.0) {
+                        rackInferred[uCell] = l
+                        baseDist[uCell] = mapOf(l to 1.0)
+                        guess[uCell] = l
+                        guessP[uCell] = 1.0
+                        GameLog.i("Planner", "raf elemesi (son hücre): ${cellLabel(uCell)} → $l (torba=0, rakipEli=0)")
+                    }
+                    break
+                }
             }
+            if (locked.size == empties.size) return
         }
         val unknown = empties.filter { baseDist[it].isNullOrEmpty() }
         if (unknown.size != 1) return
