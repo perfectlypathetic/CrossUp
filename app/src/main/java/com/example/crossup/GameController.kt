@@ -775,13 +775,29 @@ class GameController(ctx: Context) {
                     GameLog.i("Notes", "${slotName(s)} not (${userPat.joinToString("")}) veritabanıyla çelişiyor (notlar başka tam kelimeyle korunduğu için silinmedi, DB korunuyor)")
                 }
             } else if (match.isNotEmpty()) {
-                // Kısmi notla süzülen DB-dışı TDK adayını NOTE_BOOST (3.0) ile büyütme; yoksa
-                // Inference bunu kesin/DB kaynak (weight > 1.0) sanıp kesişen yuvadaki harfi ezer.
-                val mult = if (complete) NOTE_BOOST else 1.0
-                st.cands[s] = match.map { Candidate(it.word, it.weight * mult, it.fromDb) }
-                boosted++
-                GameLog.i("Notes", "${slotName(s)} notla uyan ${match.size}/${cur.size} aday süzüldü" +
-                    (if (complete) " ve güçlendirildi" else "") + " (desen=${userPat.joinToString("")})")
+                // Kısmi notla DB-dışı TDK adayları süzülürken ilk-10 sınırında kesilen kelimeleri
+                // (ör. SARIK yerine yalnızca BARET kalması) kurtarmak için TDK'yi yeni desenle yeniden sorgula.
+                val ckey = if (!complete) gameClues[slotKey(s)]?.first else null
+                val clueText = ckey?.let { ocrCache[it] }
+                val refined = if (!complete && tdk.ready && !clueText.isNullOrEmpty()) {
+                    val exactAt = BooleanArray(s.length) { basePat[it] == '?' && userPat[it] != '?' }
+                    tdk.candidates(clueText, s.length, userPat.joinToString(""), exactAt)
+                        ?.filter { fits(basePat, userPat, it.word) }
+                        ?.takeIf { it.isNotEmpty() }
+                } else null
+                if (!refined.isNullOrEmpty()) {
+                    st.cands[s] = refined
+                    boosted++
+                    GameLog.i("Notes", "${slotName(s)} kısmi not (${userPat.joinToString("")}) ile TDK yeniden çözdü: ${refined.take(5).joinToString(",") { it.word }}")
+                } else {
+                    // Kısmi notla süzülen DB-dışı TDK adayını NOTE_BOOST (3.0) ile büyütme; yoksa
+                    // Inference bunu kesin/DB kaynak (weight > 1.0) sanıp kesişen yuvadaki harfi ezer.
+                    val mult = if (complete) NOTE_BOOST else 1.0
+                    st.cands[s] = match.map { Candidate(it.word, it.weight * mult, it.fromDb) }
+                    boosted++
+                    GameLog.i("Notes", "${slotName(s)} notla uyan ${match.size}/${cur.size} aday süzüldü" +
+                        (if (complete) " ve güçlendirildi" else "") + " (desen=${userPat.joinToString("")})")
+                }
             } else if (complete) {
                 st.cands[s] = listOf(Candidate(w, NOTE_BOOST))
                 added++

@@ -467,7 +467,13 @@ class Planner(
 
     private fun evalFull(pl: List<Placement>, rack: List<Char>, ctx: TurnContext, collectRiskSlots: Boolean = false): Ev {
         var letterPts = 0.0
-        for (x in pl) letterPts += 2 * x.p - 1
+        var prefixJoint = 1.0
+        for (x in pl) {
+            val marg = baseDist[x.cell]?.get(x.letter) ?: 0.0
+            val effP = minOf(x.p, maxOf(marg, prefixJoint * x.p))
+            letterPts += 2 * effP - 1
+            prefixJoint *= x.p
+        }
         var finishBonus = 0.0
         val finishedSlots = ArrayList<String>()
         val cells = HashMap<CellPos, Placement>()
@@ -815,6 +821,27 @@ class Planner(
         if (left.isEmpty()) stopReason = "raftaki tüm harfler yerleştirildi"
         else if (chosen.size >= 6) stopReason = "6 harf sınırına ulaşıldı"
 
+        // Sıralı koşullu olasılıkları baştan (veya startIdx'ten) yeniden hesapla;
+        // yerel iyileştirme ve alt küme değerlendirmesinde döngüsel koşullamayı önler.
+        fun recomputeChainProbs(seq: List<Placement>, startIdx: Int = 0): List<Placement> {
+            val acc = HashMap<CellPos, Char>(base)
+            val out = ArrayList<Placement>(seq.size)
+            for (kIdx in 0 until startIdx) {
+                val pl = seq[kIdx]
+                out.add(pl)
+                acc[pl.cell] = pl.letter
+            }
+            for (kIdx in startIdx until seq.size) {
+                val pl = seq[kIdx]
+                val ref = inf.refine(acc)
+                val d = rackInferred[pl.cell]?.let { mapOf(it to 1.0) } ?: inf.cellDist(pl.cell, ref)
+                val p = d[pl.letter] ?: 0.0
+                out.add(Placement(pl.letter, pl.cell, p))
+                acc[pl.cell] = pl.letter
+            }
+            return out
+        }
+
         // 1b) Yerel iyileştirme (1-opt): yerleştirilmiş bir harfi başka bir geçerli boş hücreye
         //     taşımak toplam EV'yi artırıyorsa (ör. mevcut başka bir harfle kelime tamamlamak), uygula.
         if (chosen.size >= 2) {
@@ -825,26 +852,30 @@ class Planner(
                     val old = chosen[i]
                     val others = HashMap<CellPos, Char>(base)
                     for (j in chosen.indices) if (j != i) others[chosen[j].cell] = chosen[j].letter
-                    val refOthers = inf.refine(others)
-                    var bestNew: Placement? = null
+                    val prefixBoard = HashMap<CellPos, Char>(base)
+                    for (j in 0 until i) prefixBoard[chosen[j].cell] = chosen[j].letter
+                    val refPrefix = inf.refine(prefixBoard)
+                    var bestNewChain: List<Placement>? = null
                     var bestNewEv = curEv
                     for (altCell in empties) {
                         if (altCell == old.cell || altCell in others) continue
-                        val d = rackInferred[altCell]?.let { mapOf(it to 1.0) } ?: inf.cellDist(altCell, refOthers)
+                        val d = rackInferred[altCell]?.let { mapOf(it to 1.0) } ?: inf.cellDist(altCell, refPrefix)
                         val p = d[old.letter] ?: 0.0
                         if (p <= 0.05) continue
                         if (!fitsDict(altCell, old.letter, others)) continue
-                        val cand = Placement(old.letter, altCell, p)
-                        val trial = chosen.toMutableList().also { it[i] = cand }
+                        val rawTrial = chosen.toMutableList().also { it[i] = Placement(old.letter, altCell, p) }
+                        val trial = recomputeChainProbs(rawTrial, i + 1)
+                        if (trial.any { it.p <= 0.05 }) continue
                         val ev = evalFull(trial, rack, ctx).total
                         if (ev > bestNewEv + 1e-6) {
                             bestNewEv = ev
-                            bestNew = cand
+                            bestNewChain = trial
                         }
                     }
-                    if (bestNew != null) {
-                        GameLog.i("Planner", "yerel iyileştirme: ${old.letter} ${cellLabel(old.cell)} → ${cellLabel(bestNew.cell)} (EV ${GameLog.f(curEv)} → ${GameLog.f(bestNewEv)})")
-                        chosen[i] = bestNew
+                    if (bestNewChain != null) {
+                        GameLog.i("Planner", "yerel iyileştirme: ${old.letter} ${cellLabel(old.cell)} → ${cellLabel(bestNewChain[i].cell)} (EV ${GameLog.f(curEv)} → ${GameLog.f(bestNewEv)})")
+                        chosen.clear()
+                        chosen.addAll(bestNewChain)
                         curEv = bestNewEv
                         improved = true
                     }
@@ -866,27 +897,30 @@ class Planner(
         var bestSub: List<Placement> = emptyList()
         var bestEv = 0.0
         val evals = ArrayList<Pair<String, Ev>>()
+        fun evalSubset(mask: Int) {
+            val rawSub = ArrayList<Placement>()
+            for (i in 0 until k) if (((mask shr i) and 1) == 1) rawSub.add(chosen[i])
+            val isPrefix = mask == ((1 shl rawSub.size) - 1)
+            val sub = if (isPrefix) rawSub else recomputeChainProbs(rawSub)
+            if (!isPrefix && sub.any { it.p <= 0.05 }) return
+            val ev = evalFull(sub, rack, ctx)
+            evals.add(sub.joinToString(" ") { "${it.letter}→${cellLabel(it.cell)}" } to ev)
+            if (ev.total > bestEv) { bestEv = ev.total; bestSub = sub }
+        }
         if (empties.size <= ENDGAME_EMPTY_LIMIT) {
-            for (m in 1 until (1 shl k)) {
-                val sub = ArrayList<Placement>()
-                for (i in 0 until k) if (((m shr i) and 1) == 1) sub.add(chosen[i])
-                val ev = evalFull(sub, rack, ctx)
-                evals.add(sub.joinToString(" ") { "${it.letter}→${cellLabel(it.cell)}" } to ev)
-                if (ev.total > bestEv) { bestEv = ev.total; bestSub = sub }
-            }
+            for (m in 1 until (1 shl k)) evalSubset(m)
         } else if (chosen.isNotEmpty()) {
-            // Normal fazda kesin/güçlü harfleri (p >= minUsefulP) oyna; düşük ihtimalli eklemeler
+            // Normal fazda kesin/güçlü harfleri (koşulsuz p >= minUsefulP) oyna; düşük ihtimalli eklemeler
             // beklenen değeri düşürüyorsa elenir (ör. %29 tahmin).
             var reqMask = 0
-            for (i in 0 until k) if (chosen[i].p >= cfg.minUsefulP) reqMask = reqMask or (1 shl i)
+            for (i in 0 until k) {
+                val marg = baseDist[chosen[i].cell]?.get(chosen[i].letter) ?: 0.0
+                if (marg >= cfg.minUsefulP) reqMask = reqMask or (1 shl i)
+            }
             if (reqMask != 0) bestEv = Double.NEGATIVE_INFINITY
             for (m in 1 until (1 shl k)) {
                 if ((m and reqMask) != reqMask) continue
-                val sub = ArrayList<Placement>()
-                for (i in 0 until k) if (((m shr i) and 1) == 1) sub.add(chosen[i])
-                val ev = evalFull(sub, rack, ctx)
-                evals.add(sub.joinToString(" ") { "${it.letter}→${cellLabel(it.cell)}" } to ev)
-                if (ev.total > bestEv) { bestEv = ev.total; bestSub = sub }
+                evalSubset(m)
             }
         }
 
@@ -937,7 +971,15 @@ class Planner(
             GameLog.i("Planner", "ölü harfler (en iyi ihtimal <%20): ${dead.joinToString("")} | tazeHarfDeğeri=${GameLog.f(fv)} değiştirme kazancı=${GameLog.f(gain)} vs en iyi EV+0.3=${GameLog.f(bestEv + 0.3)} → ${if (gain > bestEv + 0.3) "DEĞİŞTİR" else "değiştirme"}")
             if (gain > bestEv + 0.3) swap = dead.take(ctx.poolSize)
         }
-        val finalPl: List<Placement> = if (swap.isNotEmpty()) emptyList() else bestSub
+        val finalPl: List<Placement> = if (swap.isNotEmpty()) emptyList() else {
+            var prefixJoint = 1.0
+            bestSub.map { x ->
+                val marg = baseDist[x.cell]?.get(x.letter) ?: 0.0
+                val effP = minOf(x.p, maxOf(marg, prefixJoint * x.p))
+                prefixJoint *= x.p
+                if (effP < x.p - 1e-6) Placement(x.letter, x.cell, effP) else x
+            }
+        }
 
         // 6) Oynanmayan harflerin nedenleri
         val held = ArrayList<HeldLetter>()

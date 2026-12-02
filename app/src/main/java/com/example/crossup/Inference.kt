@@ -61,7 +61,7 @@ class Inference(private val st: GameState) {
             }
             val allowed = HashMap<CellPos, Set<Char>>()
             for ((cell, l) in sets) {
-                if (l.size < 2) continue
+                if (l.isEmpty()) continue
                 val inter = l.map { it.second }.reduce { a, b -> a intersect b }
                 if (inter.isNotEmpty()) {
                     allowed[cell] = inter
