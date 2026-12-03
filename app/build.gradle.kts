@@ -41,15 +41,15 @@ android {
 
     signingConfigs {
         create("crossup") {
-            storeFile = file(System.getenv("KEYSTORE_PATH") ?: "crossup.jks")
-            storePassword = System.getenv("KEYSTORE_PASS")
-                ?: providers.gradleProperty("keystorePass").orNull
+            storeFile = file(System.getenv("KEYSTORE_PATH")?.ifBlank { null } ?: "crossup.jks")
+            storePassword = System.getenv("KEYSTORE_PASS")?.ifBlank { null }
+                ?: providers.gradleProperty("keystorePass").orNull?.ifBlank { null }
                 ?: "crossup123"
-            keyAlias = System.getenv("KEY_ALIAS")
-                ?: providers.gradleProperty("keyAlias").orNull
+            keyAlias = System.getenv("KEY_ALIAS")?.ifBlank { null }
+                ?: providers.gradleProperty("keyAlias").orNull?.ifBlank { null }
                 ?: "crossup"
-            keyPassword = System.getenv("KEY_PASS")
-                ?: providers.gradleProperty("keyPass").orNull
+            keyPassword = System.getenv("KEY_PASS")?.ifBlank { null }
+                ?: providers.gradleProperty("keyPass").orNull?.ifBlank { null }
                 ?: "crossup123"
         }
     }
