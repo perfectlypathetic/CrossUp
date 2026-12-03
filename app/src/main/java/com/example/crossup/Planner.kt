@@ -100,6 +100,10 @@ class Planner(
      */
     private fun fitsDict(cell: CellPos, letter: Char, board: Map<CellPos, Char>): Boolean {
         lastDictReject = ""
+        if (st.isForbidden(cell, letter)) {
+            lastDictReject = "${cellLabel(cell)}='$letter' (daha önce yanlış çıktı)"
+            return false
+        }
         val checkWord = isDictWord
         val checkPat = hasDictMatch
         for (slot in st.board.slots) {

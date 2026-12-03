@@ -36,6 +36,11 @@ class GameState(
     val cands = HashMap<WordSlot, List<Candidate>>()
     /** Kullanıcının boş hücrelere yazdığı (çelişkisiz) not harfleri; adayı olmayan yuvalarda Inference yedeği. */
     val cellNotes = HashMap<CellPos, Char>()
+    /** Önceki turlarda konulup yanlış çıkan harfler: bu hücrelere bu harfler bir daha konulmaz. */
+    val forbidden = HashMap<CellPos, Set<Char>>()
+
+    fun isForbidden(p: CellPos, ch: Char): Boolean =
+        forbidden[p]?.contains(ch.toString().uppercase(TR)[0]) == true
 
     /** Dolu sayılan hücreler: harfi okunmuş olanlar + FILLED türündekiler. */
     fun isFilled(p: CellPos) = p in known || board.kinds[p.r][p.c] == CellKind.FILLED

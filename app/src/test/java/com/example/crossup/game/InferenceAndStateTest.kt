@@ -104,4 +104,37 @@ class InferenceAndStateTest {
         tt.reset()
         assertFalse(tt.endgame)
     }
+
+    @Test
+    fun forbiddenLettersEliminateCandidatesAndBlockPlacement() {
+        val kinds = listOf(
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY)
+        )
+        val across = WordSlot(Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10), listOf(CellPos(0, 1), CellPos(0, 2)))
+        val board = simpleBoard(1, 3, kinds, listOf(across))
+
+        val st = GameState(board)
+        st.cands[across] = listOf(
+            Candidate("EV", 1.0, fromDb = true),
+            Candidate("EL", 1.0, fromDb = true)
+        )
+        st.forbidden[CellPos(0, 2)] = setOf('V')
+
+        val inf = Inference(st)
+        val refined = inf.refine(st.known)
+        assertEquals(listOf("EL"), refined[across]?.map { it.word })
+
+        val dist02 = inf.cellDist(CellPos(0, 2), refined)
+        assertEquals(0.0, dist02['V'] ?: 0.0, 1e-6)
+        assertEquals(1.0, dist02['L'] ?: 0.0, 1e-6)
+
+        // Tüm adaylar yasaklıysa Planner yasaklı harfi (son el raf elemesiyle bile) koymamalı.
+        val st2 = GameState(board)
+        st2.cands[across] = listOf(Candidate("EV", 1.0, fromDb = true))
+        st2.cellNotes[CellPos(0, 2)] = 'V'
+        st2.forbidden[CellPos(0, 2)] = setOf('V')
+
+        val plan = Planner(st2).plan(listOf('E', 'V'), TurnContext(poolSize = 0, oppHeld = 0))
+        assertTrue(plan.placements.none { it.cell == CellPos(0, 2) && it.letter == 'V' })
+    }
 }

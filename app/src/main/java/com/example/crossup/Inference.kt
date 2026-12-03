@@ -112,8 +112,10 @@ class Inference(private val st: GameState) {
     private fun fits(slot: WordSlot, w: String, fixed: Map<CellPos, Char>): Boolean {
         if (w.length != slot.length) return false
         for (i in slot.cells.indices) {
-            val f = fixed[slot.cells[i]]
+            val cell = slot.cells[i]
+            val f = fixed[cell]
             if (f != null && !boardLetterFits(f, w[i])) return false
+            if (f == null && st.isForbidden(cell, w[i])) return false
         }
         return true
     }
@@ -190,7 +192,7 @@ class Inference(private val st: GameState) {
         }
         if (dists.isEmpty()) {
             val note = st.cellNotes[p]
-            return if (note != null) mapOf(note to 1.0) else emptyMap()
+            return if (note != null && !st.isForbidden(p, note)) mapOf(note to 1.0) else emptyMap()
         }
         val slotConf = slotConfidences(refined)
         if (dists.size == 1) {

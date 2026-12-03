@@ -41,6 +41,8 @@ class GameController(ctx: Context) {
     private val dismissedSolved = ConcurrentHashMap<CellPos, Char>()
     /** Kullanıcının tek tek sildiği yanlış tahmin harfleri; DB dışı TDK adaylarını elemek için de kullanılır. */
     private val rejectedSolved = ConcurrentHashMap<CellPos, MutableSet<Char>>()
+    /** Oyuna konulup yanlış çıktığı için geri dönen harfler; o hücreye bir daha önerilmez (DB dahil). */
+    private val wrongPlacements = ConcurrentHashMap<CellPos, MutableSet<Char>>()
     /** false ise notlar ekranda kalır ama analizde KULLANILMAZ. */
     @Volatile var useNotes = true
 
@@ -49,6 +51,11 @@ class GameController(ctx: Context) {
         solvedNotes.remove(p)
         dismissedSolved.remove(p)
         rejectedSolved.remove(p)
+        val u = ch.toString().uppercase(TR)[0]
+        wrongPlacements[p]?.let { set ->
+            set.remove(u)
+            if (set.isEmpty()) wrongPlacements.remove(p)
+        }
         GameLog.d("Notes", "not yazıldı: $ch→(${p.r + 1},${p.c + 1}) toplamNot=${notes.size}")
     }
 
@@ -84,6 +91,11 @@ class GameController(ctx: Context) {
             val ok = p.r in 0 until board.rows && p.c in 0 until board.cols &&
                 board.kinds[p.r][p.c] == CellKind.EMPTY
             if (!ok) rejectedSolved.remove(p)
+        }
+        for (p in wrongPlacements.keys.toList()) {
+            val ok = p.r in 0 until board.rows && p.c in 0 until board.cols &&
+                board.kinds[p.r][p.c] == CellKind.EMPTY
+            if (!ok) wrongPlacements.remove(p)
         }
     }
 
@@ -141,6 +153,8 @@ class GameController(ctx: Context) {
     private var turnChanged = false
     /** Bu analizde rakibin tahtaya koyduğu harf sayısı (rakip harf koyduysa değiştirmiş olamaz: ya koyar ya değiştirir). */
     private var oppCellsNow = 0
+    /** Bu analizde benim tahtaya yerleştirdiğim doğrulanan hücreler (plan dışına çıkılıp çıkılmadığını anlamak için). */
+    private var lastMineCells: Set<CellPos> = emptySet()
     private var runNo = 0
 
     /**
@@ -176,6 +190,7 @@ class GameController(ctx: Context) {
         solvedNotes.clear()
         dismissedSolved.clear()
         rejectedSolved.clear()
+        wrongPlacements.clear()
         if (gameClues.isNotEmpty()) {
             prevGameClues = HashMap(gameClues)
             prevGameSlotKeys = HashSet(lastSlotKeys)
@@ -208,6 +223,7 @@ class GameController(ctx: Context) {
         var msg = ""
         turnChanged = false
         oppCellsNow = 0
+        lastMineCells = emptySet()
         val psm = prevScreenMyScore
         val pso = prevScreenOppScore
         // Ekran skoru OCR'ının imkansız bir sıçrama (ör. "34" -> "344") üretmesini engelle:
@@ -334,6 +350,7 @@ class GameController(ctx: Context) {
                 }
                 val opp = HashSet<CellPos>()
                 for (c in newCells) if (c !in mine) opp.add(c)
+                lastMineCells = mine
                 GameLog.i("Score", "hücre sahipliği: benim=[${mine.joinToString(" ") { "(${it.r + 1},${it.c + 1})=${st.known[it] ?: '?'}" }}] rakibin=[${opp.joinToString(" ") { "(${it.r + 1},${it.c + 1})=${st.known[it] ?: '?'}" }}]")
                 // PUANLAMA: koyulan her harf +1; bir kelimeyi bitiren hamlede o kelimedeki
                 // harfler +2'şer (birden fazla kelimeyi bitiren harf her kelime için ayrı puan alır);
@@ -481,7 +498,7 @@ class GameController(ctx: Context) {
                 }
             }
         }
-        return ParsedBoard(can.rows, can.cols, mergedKinds, cur.cellRects, can.slots, cur.orangeSkipped)
+        return ParsedBoard(can.rows, can.cols, mergedKinds, cur.cellRects, can.slots, cur.orangeSkipped, cur.orangeCells)
     }
 
     /** Yeni oyun mu? İpucu hücrelerinin düzeni veya ipucu içerikleri değiştiyse her şeyi sıfırla. */
@@ -531,6 +548,7 @@ class GameController(ctx: Context) {
                 solvedNotes.clear()
                 dismissedSolved.clear()
                 rejectedSolved.clear()
+                wrongPlacements.clear()
                 gameClues.clear()
             }
         }
@@ -627,6 +645,24 @@ class GameController(ctx: Context) {
     private fun applyNotes(st: GameState, board: ParsedBoard): Pair<String, String> {
         notes.prune(board)
         pruneDismissed(board)
+        if (st.forbidden.isNotEmpty()) {
+            for (s in board.slots) {
+                if (st.emptyIn(s) == 0) continue
+                val cur = st.cands[s].orEmpty()
+                if (cur.isEmpty()) continue
+                val filtered = cur.filter { cand ->
+                    val u = cand.word.uppercase(TR)
+                    s.cells.indices.none { i ->
+                        val p = s.cells[i]
+                        !st.isFilled(p) && i < u.length && st.isForbidden(p, u[i])
+                    }
+                }
+                if (filtered.size != cur.size) {
+                    st.cands[s] = filtered
+                    GameLog.i("Notes", "${slotName(s)} yanlış çıkan harflerle çelişen ${cur.size - filtered.size}/${cur.size} aday elendi → ${candsText(filtered)}")
+                }
+            }
+        }
         if (rejectedSolved.isNotEmpty()) {
             for (s in board.slots) {
                 if (st.emptyIn(s) == 0) continue
@@ -970,6 +1006,7 @@ class GameController(ctx: Context) {
         GameLog.i("Game", "raf: ${reading.rack.joinToString("")} (okunamayan raf karosu=$rackUnread) | tahtada dolu=${filled.size} harfi bilinen=${filled.count { it in st.known }} gevşek okunan=${relaxedCells.size}")
 
         // Skor takibi: önceki analizden bu yana tahtaya eklenenler (üst bardaki gerçek skorlarla da desteklenir).
+        val prevPlanBeforeTrack = prevPlan
         val (scrMy, scrOpp) = tdk.readScreenScores(bmp, board)
         val scoreMsg = trackScores(board, st, reading.rack, rackUnread, scrMy, scrOpp)
         if (oppSwapPending > 0) {
@@ -987,6 +1024,40 @@ class GameController(ctx: Context) {
         }
         else if (turnChanged) oppSwapApplied = 0
         GameLog.d("Game", "rakip değiştirme: uygulanan=$oppSwapApplied bekleyen=$oppSwapPending turnChanged=$turnChanged")
+
+        // Önceki planda önerilen harflerden tahtaya yerleşmeyip hâlâ boş kalanlar yanlış çıkmıştır;
+        // aynı harflerin aynı hücrelere bir daha önerilmesini engelle.
+        val newlyWrong = ArrayList<Pair<CellPos, Char>>()
+        if (turnChanged && !lastWasMidTurnDraft && prevPlanBeforeTrack != null && prevPlanBeforeTrack.placements.isNotEmpty()) {
+            val filledSet = filled.toSet()
+            val oldPlanCells = prevPlanBeforeTrack.placements.map { it.cell }.toSet()
+            val ignoredPlan = lastMineCells.isNotEmpty() && lastMineCells.none { it in oldPlanCells }
+            val waitForOppInEndgame = turns.endgame && !turns.nextIsMine && lastMineCells.isEmpty()
+            if (!ignoredPlan && !waitForOppInEndgame) {
+                for (pl in prevPlanBeforeTrack.placements) {
+                    if (pl.cell !in filledSet && pl.cell !in board.orangeCells) {
+                        val ch = pl.letter.toString().uppercase(TR)[0]
+                        val added = wrongPlacements.computeIfAbsent(pl.cell) { ConcurrentHashMap.newKeySet() }.add(ch)
+                        if (added) newlyWrong.add(pl.cell to ch)
+                        if (notes.get(pl.cell)?.toString()?.uppercase(TR)?.get(0) == ch) notes.remove(pl.cell)
+                        if (solvedNotes.get(pl.cell)?.toString()?.uppercase(TR)?.get(0) == ch) solvedNotes.remove(pl.cell)
+                    }
+                }
+            }
+        }
+        pruneDismissed(board)
+        st.forbidden.clear()
+        for ((p, set) in wrongPlacements) {
+            if (set.isNotEmpty() && !st.isFilled(p)) st.forbidden[p] = set.toSet()
+        }
+        if (newlyWrong.isNotEmpty()) {
+            GameLog.i("Game", "önceki hamlede yanlış çıkan harfler kaydedildi: ${newlyWrong.joinToString(" ") { "${it.second}@(${it.first.r + 1},${it.first.c + 1})" }}")
+        }
+        if (st.forbidden.isNotEmpty()) {
+            val forbTxt = st.forbidden.entries.sortedWith(compareBy({ it.key.r }, { it.key.c }))
+                .joinToString(" ") { "(${it.key.r + 1},${it.key.c + 1})!=${it.value.sorted().joinToString("")}" }
+            GameLog.i("Game", "yasaklı (yanlış çıkmış) hücre-harf çiftleri: $forbTxt")
+        }
         st.myScore = myScore
         st.oppScore = oppScore
 
@@ -1139,6 +1210,10 @@ class GameController(ctx: Context) {
                 append(" · rakip eli bilinmiyor (ilk analiz; bir sonraki turdan itibaren takip edilir)")
             }
             if (turns.endgame) append("\n").append(turns.label)
+            if (newlyWrong.isNotEmpty()) {
+                append("\nYanlış çıkan harf elendi: ")
+                append(newlyWrong.joinToString(" ") { "${it.second}@(${it.first.r + 1},${it.first.c + 1})" })
+            }
             if (noteInfo.isNotEmpty()) append("\n").append(noteInfo)
             if (rackUnread > 0) {
                 if (isNotEmpty()) append("\n")
