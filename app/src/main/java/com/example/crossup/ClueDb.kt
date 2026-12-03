@@ -549,14 +549,15 @@ class ClueDb private constructor(ctx: Context) {
             GameLog.d(TAG, "get $id uzunluk=$length: en yakın kayıt ${shortId(b)} oran=${GameLog.f(bs)} > 1 (sınır) [$how] → bulunamadı")
             return emptyList()
         }
-        val words = map[b]!!.filter { it.length == length }
+        val bucket = map[b] ?: return emptyList()
+        val words = bucket.filter { it.length == length }
         if (words.isEmpty()) {
-            GameLog.d(TAG, "get $id uzunluk=$length: en yakın ${shortId(b)} oran=${GameLog.f(bs)} ama bu uzunlukta cevabı yok (kayıtlı: ${map[b]!!.joinToString(",")}) → boş")
+            GameLog.d(TAG, "get $id uzunluk=$length: en yakın ${shortId(b)} oran=${GameLog.f(bs)} ama bu uzunlukta cevabı yok (kayıtlı: ${bucket.joinToString(",")}) → boş")
             return emptyList()
         }
         val s = second
         if (s != null && ss <= 1.0 && ss - bs < AMBIGUOUS_RATIO) {
-            val other = map[s]!!.filter { it.length == length }
+            val other = map[s]?.filter { it.length == length }.orEmpty()
             if (other.isNotEmpty() && other.toSet() != words.toSet()) {
                 GameLog.w(TAG, "get $id uzunluk=$length: BELİRSİZ en yakın ${shortId(b)}=${GameLog.f(bs)} (${words.joinToString(",")}) ikinci ${shortId(s)}=${GameLog.f(ss)} (${other.joinToString(",")}) → boş")
                 return emptyList()
@@ -568,7 +569,22 @@ class ClueDb private constructor(ctx: Context) {
 
     @Synchronized
     fun put(key: String, word: String) {
-        if (!isValid(key) || word.isEmpty()) return
+        if (putInternal(key, word)) save()
+    }
+
+    /** Birden fazla (ipucuAnahtarı, kelime) çiftini tek disk yazımıyla kaydeder. */
+    @Synchronized
+    fun putAll(entries: Iterable<Pair<String, String>>): Int {
+        var changed = 0
+        for ((key, word) in entries) {
+            if (putInternal(key, word)) changed++
+        }
+        if (changed > 0) save()
+        return changed
+    }
+
+    private fun putInternal(key: String, word: String): Boolean {
+        if (!isValid(key) || word.isEmpty()) return false
         val near = nearestKey(key, MERGE_RATIO)
         var k = near ?: key
         var upgraded = false
@@ -578,9 +594,10 @@ class ClueDb private constructor(ctx: Context) {
         }
         val added = map.getOrPut(k) { HashSet() }.add(word)
         if (added || upgraded) {
-            save()
             GameLog.d(TAG, "put ${shortId(key)} → \"$word\": ${if (near == null) "YENİ ipucu kaydı" else "mevcut kayıt ${shortId(near)} ile birleşti${if (upgraded) " (yeni parmak iziyle yükseltildi)" else ""}"}, ${if (added) "kelime EKLENDİ" else "kelime zaten vardı"} (toplam kelime=${map.values.sumOf { it.size }})")
+            return true
         }
+        return false
     }
 
     /** Toplam kayıtlı kelime sayısı. */

@@ -13,94 +13,6 @@ import com.example.crossup.ai.TdkMatcher
 import com.example.crossup.parser.*
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * Kullanıcının kalemle yazdığı NOTLAR (tahmin harfleri). Oyunun kendisine yazılmaz, sadece
- * ekranda bizim katmanda görünür. Analiz bunları "kullanıcının tahmini" diye kullanır.
- */
-class NoteBook {
-    private val m = ConcurrentHashMap<CellPos, Char>()
-    val size get() = m.size
-    fun isEmpty() = m.isEmpty()
-    fun get(p: CellPos): Char? = m[p]
-    fun put(p: CellPos, ch: Char) { m[p] = ch }
-    fun remove(p: CellPos) { m.remove(p) }
-    fun clear() { m.clear() }
-    fun snapshot(): Map<CellPos, Char> = HashMap(m)
-
-    /** Artık boş olmayan (oyunda dolmuş) veya tahta dışında kalan hücrelerin notlarını siler. */
-    fun prune(board: ParsedBoard): Int {
-        var n = 0
-        for (p in m.keys.toList()) {
-            val ok = p.r in 0 until board.rows && p.c in 0 until board.cols &&
-                board.kinds[p.r][p.c] == CellKind.EMPTY
-            if (!ok) { m.remove(p); n++ }
-        }
-        return n
-    }
-}
-
-/** Son 4 tur sırası. Kullanıcı butonla başlatır; her turdan sonra "ilerle" ile bir adım atlanır. */
-class TurnTracker {
-    var endgame = false; private set
-    private var seq: List<Boolean> = emptyList()   // true = ben
-    private var idx = 0
-
-    fun start(meFirst: Boolean) {
-        seq = if (meFirst) listOf(true, false, true, false) else listOf(false, true, false, true)
-        idx = 0; endgame = true
-        GameLog.i("Turns", "Son4 başlatıldı: ilk sıra ${if (meFirst) "BENDE" else "RAKİPTE"} → sıra=${seq.joinToString("") { if (it) "B" else "R" }}")
-    }
-
-    /** Sırayı bir adım ilerletir. Son 4 başlamadıysa veya bittiyse false döner. */
-    fun advance(): Boolean {
-        if (!endgame || idx >= seq.size) return false
-        idx++
-        GameLog.i("Turns", "sıra ilerletildi → $label")
-        return true
-    }
-
-    fun reset() { endgame = false; seq = emptyList(); idx = 0; GameLog.i("Turns", "tur takibi sıfırlandı") }
-
-    val finished get() = endgame && idx >= seq.size
-    val nextIsMine get() = seq.getOrNull(idx) == true
-    val myTurnsLeft get() = seq.drop(idx).count { it }
-    /** Benim bir sonraki hamlemden itibaren kalan sıra (true = ben). Çözücü bunu kullanır. */
-    val seqFromMyNext: List<Boolean> get() {
-        val rest = seq.drop(idx)
-        val i = rest.indexOf(true)
-        return if (i < 0) emptyList() else rest.drop(i)
-    }
-    /** Benim bir sonraki hamlemden sonra rakibin kalan hamle sayısı. */
-    val oppAfterNextMine: Int get() {
-        val rest = seq.drop(idx); val i = rest.indexOf(true)
-        return if (i < 0) 0 else rest.drop(i + 1).count { !it }
-    }
-    val label get() = if (!endgame) "normal faz" else if (finished) "oyun bitti" else
-        "son4: sıra ${if (nextIsMine) "BENDE" else "RAKİPTE"} (${idx + 1}/4)"
-}
-
-class Analysis(
-    val board: ParsedBoard, val rack: List<Char>, val plan: Plan,
-    val note: String,
-    val solvedSlots: Int = 0,
-    val totalSlots: Int = 0,
-    val noteWarn: String = ""
-)
-
-/** "Öğren" butonunun sonucu. */
-class LearnResult(
-    val fullSlots: Int,      // tamamen dolu yuva sayısı
-    val added: Int,          // veritabanına yeni eklenen kelime sayısı
-    val unreadCells: Int,    // harfi okunamayan dolu hücre sayısı
-    val total: Int,          // veritabanındaki toplam kelime
-    val confirmMode: Boolean = false,  // true: kelimeler kaydedilmedi, onay listesine gitti
-    val queued: Int = 0,     // onay bekleyen (tahtadan okunan) yeni kelime sayısı
-    val unsolved: Int = 0    // cevabı bilinmeyen (çözülmemiş) yuva sayısı
-)
-
-/** Onay listesine yazılan kayıtların özeti. */
-class PendResult(val words: Int, val unsolved: Int)
-
 class GameController(ctx: Context) {
     companion object {
         /**
@@ -579,8 +491,9 @@ class GameController(ctx: Context) {
                 if (ClueDb.sameKey(prev.first, ck)) clueSame++ else clueDiff++
             }
         }
-        val sameBoardGrowing = sig == signature && prevFilled != null &&
-            board.cellsOf(CellKind.FILLED).size >= prevFilled!!.size
+        val pf = prevFilled
+        val sameBoardGrowing = sig == signature && pf != null &&
+            board.cellsOf(CellKind.FILLED).size >= pf.size
         val cluesChanged = !sameBoardGrowing && clueSame < 2 && clueDiff >= 2
         if (sig != signature || cluesChanged) {
             val denom = maxOf(1, maxOf(keys.size, lastSlotKeys.size))
@@ -964,16 +877,19 @@ class GameController(ctx: Context) {
         progress("Veritabanına kaydediliyor…")
         val before = db.size()
         var full = 0
+        val batch = ArrayList<Pair<String, String>>()
         for (s in board.slots) {
             if (s.cells.all { it in known }) {
                 full++
-                val word = s.cells.map { known[it]!! }.joinToString("")
+                val word = s.cells.mapNotNull { known[it] }.joinToString("")
+                if (word.length != s.cells.size) continue
                 val (ck, clue) = clueFor(bmp, s)
                 val resolved = resolveClueKey(ck, clue)
                 GameLog.d("Learn", "yuva ${slotName(s)} dolu → öğren: \"$word\" ipucu=${ClueDb.shortId(resolved)}")
-                db.put(resolved, word)
+                batch.add(resolved to word)
             }
         }
+        if (batch.isNotEmpty()) db.putAll(batch)
         val after = db.size()
         val unread = filled.count { it !in known }
         GameLog.i("Learn", "ÖĞREN sonucu: dolu yuva=$full yeni kelime=${after - before} okunamayan hücre=$unread toplam kayıt=$after")
@@ -1058,10 +974,12 @@ class GameController(ctx: Context) {
         } else {
             val beforeLearn = db.size()
             var autoSkippedDict = 0
+            val autoBatch = ArrayList<Pair<String, String>>()
             for (s in board.slots) {
                 // Gevşek eşleşmeyle okunmuş (emin olunmayan) harf içeren yuvalardan öğrenme.
                 if (s.cells.all { it in st.known && it !in relaxedCells }) {
-                    val word = s.cells.map { st.known[it]!! }.joinToString("")
+                    val word = s.cells.mapNotNull { st.known[it] }.joinToString("")
+                    if (word.length != s.cells.size) continue
                     if (s.length >= 3 && tdk.ready && !tdk.isWord(word)) {
                         autoSkippedDict++
                         GameLog.w("AutoLearn", "yuva ${slotName(s)} sözlükte yok, kaydedilmedi: \"$word\"")
@@ -1070,9 +988,10 @@ class GameController(ctx: Context) {
                     val (ck, clue) = clueFor(bmp, s)
                     val resolved = resolveClueKey(ck, clue)
                     GameLog.d("AutoLearn", "yuva ${slotName(s)} tamamen dolu → kontrol/kayıt: \"$word\" ipucu=${ClueDb.shortId(resolved)}")
-                    db.put(resolved, word)
+                    autoBatch.add(resolved to word)
                 }
             }
+            if (autoBatch.isNotEmpty()) db.putAll(autoBatch)
             val addedLearn = db.size() - beforeLearn
             if (addedLearn > 0 || autoSkippedDict > 0) {
                 GameLog.i("AutoLearn", "otomatik öğrenme özeti: +$addedLearn yeni kelime, sözlük dışı atlanan=$autoSkippedDict (toplam=${db.size()})")

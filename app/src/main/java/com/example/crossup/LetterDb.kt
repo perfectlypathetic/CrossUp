@@ -204,7 +204,7 @@ object LetterFp {
             cnt.add(n); bx0.add(x0); by0.add(y0); bx1.add(x1); by1.add(y1)
         }
         if (cnt.isEmpty()) return null
-        val m = cnt.indices.maxByOrNull { cnt[it] }!!
+        val m = cnt.indices.maxByOrNull { cnt[it] } ?: return null
         if (cnt[m] < 30) return null
         val mw = bx1[m] - bx0[m] + 1
         val mh = by1[m] - by0[m] + 1

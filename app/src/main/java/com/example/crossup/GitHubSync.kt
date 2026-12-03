@@ -1,18 +1,25 @@
 package com.example.crossup.ai
 
 import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import android.util.Base64
 import com.example.crossup.BuildConfig
 import com.example.crossup.GameLog
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.KeyStore
 import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.atomic.AtomicBoolean
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 /**
  * Haftalık GitHub ortak kelime eşitlemesi.
@@ -25,6 +32,8 @@ object GitHubSync {
     private const val TAG = "GitHubSync"
     private const val PREF = "gh_sync"
     private const val KEY_TOKEN = "token"
+    private const val KEY_TOKEN_ENC = "token_enc"
+    private const val KEYSTORE_ALIAS = "crossup_gh_token_v1"
     private const val KEY_DEVICE = "device_id"
     private const val KEY_LAST_PULL = "last_pull_ms"
     private const val KEY_LAST_PUSH = "last_push_ms"
@@ -51,19 +60,90 @@ object GitHubSync {
         GameLog.i(TAG, "haftalık GitHub eşitleme: ${if (on) "AÇIK" else "KAPALI"}")
     }
 
-    fun hasToken(ctx: Context): Boolean = !prefs(ctx).getString(KEY_TOKEN, null).isNullOrBlank()
+    fun hasToken(ctx: Context): Boolean = !readToken(ctx).isNullOrBlank()
 
     fun setToken(ctx: Context, token: String?) {
         val clean = token?.trim().orEmpty()
-        val ed = prefs(ctx).edit()
+        val ed = prefs(ctx).edit().remove(KEY_TOKEN)
         if (clean.isEmpty()) {
-            ed.remove(KEY_TOKEN)
+            ed.remove(KEY_TOKEN_ENC)
             GameLog.i(TAG, "GitHub yükleme tokenı silindi")
         } else {
-            ed.putString(KEY_TOKEN, clean)
+            val enc = encryptToken(clean)
+            if (enc != null) {
+                ed.putString(KEY_TOKEN_ENC, enc)
+            } else {
+                // Keystore erişilemezse son çare olarak düz kaydet (logla)
+                GameLog.w(TAG, "Keystore şifreleme başarısız, düz kayıt kullanılıyor")
+                ed.putString(KEY_TOKEN, clean)
+            }
             GameLog.i(TAG, "GitHub yükleme tokenı kaydedildi")
         }
         ed.apply()
+    }
+
+    private fun readToken(ctx: Context): String? {
+        val p = prefs(ctx)
+        val enc = p.getString(KEY_TOKEN_ENC, null)
+        if (!enc.isNullOrBlank()) {
+            return decryptToken(enc)
+        }
+        // Eski düz token varsa şifreli alana geçir
+        val legacy = p.getString(KEY_TOKEN, null)?.trim()
+        if (!legacy.isNullOrBlank()) {
+            val migrated = encryptToken(legacy)
+            if (migrated != null) {
+                p.edit().putString(KEY_TOKEN_ENC, migrated).remove(KEY_TOKEN).apply()
+            }
+            return legacy
+        }
+        return null
+    }
+
+    private fun getOrCreateKey(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(KEYSTORE_ALIAS, null) as? SecretKey)?.let { return it }
+        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        val spec = KeyGenParameterSpec.Builder(
+            KEYSTORE_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build()
+        gen.init(spec)
+        return gen.generateKey()
+    }
+
+    private fun encryptToken(plain: String): String? = try {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val iv = cipher.iv
+        val ct = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
+        val out = ByteArray(1 + iv.size + ct.size)
+        out[0] = iv.size.toByte()
+        System.arraycopy(iv, 0, out, 1, iv.size)
+        System.arraycopy(ct, 0, out, 1 + iv.size, ct.size)
+        Base64.encodeToString(out, Base64.NO_WRAP)
+    } catch (e: Exception) {
+        GameLog.w(TAG, "token şifreleme hatası: ${e.message}")
+        null
+    }
+
+    private fun decryptToken(encoded: String): String? = try {
+        val raw = Base64.decode(encoded, Base64.NO_WRAP)
+        if (raw.size < 14) return null
+        val ivLen = raw[0].toInt() and 0xFF
+        if (raw.size <= 1 + ivLen) return null
+        val iv = raw.copyOfRange(1, 1 + ivLen)
+        val ct = raw.copyOfRange(1 + ivLen, raw.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
+        String(cipher.doFinal(ct), Charsets.UTF_8).trim()
+    } catch (e: Exception) {
+        GameLog.w(TAG, "token çözme hatası: ${e.message}")
+        null
     }
 
     fun lastMessage(ctx: Context): String = prefs(ctx).getString(KEY_MSG, "") ?: ""
@@ -180,7 +260,7 @@ object GitHubSync {
 
     private fun push(ctx: Context): String {
         val repo = BuildConfig.GH_REPO
-        val token = prefs(ctx).getString(KEY_TOKEN, null)?.trim().orEmpty()
+        val token = readToken(ctx)?.trim().orEmpty()
         if (token.isEmpty()) return "Yükleme tokenı yok"
 
         val db = ClueDb.get(ctx)

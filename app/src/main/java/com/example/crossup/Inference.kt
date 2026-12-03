@@ -52,11 +52,11 @@ class Inference(private val st: GameState) {
             if (active.size < 2) continue
             for (a in active.indices) {
                 val sa = active[a]
-                val da = slotCellDist[sa]!![sa.cells.indexOf(p)]
+                val da = slotCellDist[sa]?.getOrNull(sa.cells.indexOf(p)) ?: continue
                 val peakA = da.values.maxOrNull() ?: 0.0
                 for (b in a + 1 until active.size) {
                     val sb = active[b]
-                    val db = slotCellDist[sb]!![sb.cells.indexOf(p)]
+                    val db = slotCellDist[sb]?.getOrNull(sb.cells.indexOf(p)) ?: continue
                     val hasOverlap = da.keys.any { it in db }
                     if (!hasOverlap) {
                         val peakB = db.values.maxOrNull() ?: 0.0
@@ -124,7 +124,7 @@ class Inference(private val st: GameState) {
     fun refine(fixed: Map<CellPos, Char>, logDetails: Boolean = false): Map<WordSlot, List<Candidate>> {
         val rawMap = st.board.slots.associateWith { s -> st.cands[s] ?: emptyList() }
         var cur: Map<WordSlot, List<Candidate>> = st.board.slots.associateWith { s ->
-            val orig = rawMap[s]!!
+            val orig = rawMap[s].orEmpty()
             val kept = orig.filter { fits(s, it.word.uppercase(TR), fixed) }
             if (logDetails && orig.isNotEmpty() && kept.size < orig.size) {
                 val pat = s.cells.map { fixed[it] ?: '?' }.joinToString("")
@@ -202,7 +202,7 @@ class Inference(private val st: GameState) {
         var prod: Map<Char, Double> = dists[0].third
         for (k in 1 until dists.size) {
             val m = dists[k].third
-            prod = prod.keys.intersect(m.keys).associateWith { prod[it]!! * m[it]!! }
+            prod = prod.keys.intersect(m.keys).associateWith { (prod[it] ?: 0.0) * (m[it] ?: 0.0) }
         }
         val z = prod.values.sum()
         if (z > 0) {

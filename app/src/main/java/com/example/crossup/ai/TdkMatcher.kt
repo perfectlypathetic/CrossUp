@@ -825,9 +825,11 @@ class TdkMatcher(ctx: Context) {
             val tens = mapOf("on" to 10, "yirmi" to 20, "otuz" to 30, "kirk" to 40, "elli" to 50, "altmis" to 60, "yetmis" to 70, "seksen" to 80, "doksan" to 90)
             var total = 0; var cur = 0; var any = false
             for (t in tokens) {
+                val uVal = units[t]
+                val tVal = tens[t]
                 when {
-                    t in units -> { cur += units[t]!!; any = true }
-                    t in tens -> { cur += tens[t]!!; any = true }
+                    uVal != null -> { cur += uVal; any = true }
+                    tVal != null -> { cur += tVal; any = true }
                     t == "yuz" -> { cur = (if (cur == 0) 1 else cur) * 100; any = true }
                     t == "bin" -> { total += (if (cur == 0) 1 else cur) * 1000; cur = 0; any = true }
                     else -> return null

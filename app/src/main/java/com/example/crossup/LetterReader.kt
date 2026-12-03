@@ -208,8 +208,8 @@ class LetterReader(ctx: Context) {
             .joinToString(" ") { "#${it.rackIdx + 1}:${it.ch ?: '?'}(${db.explain(it.fp).substringBefore(' ')})" }
         GameLog.i(T, "okuma özeti: raf=${items.filter { it.rackIdx >= 0 && it.ch != null }.sortedBy { it.rackIdx }.joinToString("") { it.ch.toString() }} [$rackDetail] rafOkunamayan=$lastUnresolvedRack tahtaOkunamayan=$lastUnresolvedBoard gevşekOkunan=${relaxedNow.size} toplamÇözülemeyen=$lastUnresolved şablonSayısı=${db.size()}")
 
-        val rack = items.filter { it.rackIdx >= 0 && it.ch != null }
-            .sortedBy { it.rackIdx }.map { it.ch!! }
+        val rack = items.filter { it.rackIdx >= 0 }
+            .sortedBy { it.rackIdx }.mapNotNull { it.ch }
         val letters = HashMap<CellPos, Char>()
         for (item in items) {
             val c = item.cell; val ch = item.ch

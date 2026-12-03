@@ -227,6 +227,7 @@ class ReviewActivity : Activity() {
         errors.clear()
         var saved = 0
         var bad = 0
+        val toSave = ArrayList<Pair<String, String>>()
         for (r in rows) {
             val auto = r.item.word.isNotEmpty()
             if (auto && r.check?.isChecked == false) continue
@@ -234,11 +235,12 @@ class ReviewActivity : Activity() {
             if (w.isEmpty()) continue
             val e = validate(w, r.item, auto)
             if (e != null) { errors[r.item.id] = e; bad++; continue }
-            db.put(r.item.key, w)
+            toSave.add(r.item.key to w)
             GameLog.i("Review", "ONAYLANDI: \"$w\" (${r.item.arrow} ${r.item.row},${r.item.col} ${if (auto) "okunan" else "elle girilen"})")
             store.removeItem(s.id, r.item.id, false)
             saved++
         }
+        if (toSave.isNotEmpty()) db.putAll(toSave)
         if (saved > 0 && CloudSync.uri(applicationContext) != null) {
             val app = applicationContext
             Thread { CloudSync.sync(app) }.start()

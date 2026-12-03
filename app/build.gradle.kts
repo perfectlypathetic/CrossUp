@@ -41,16 +41,28 @@ android {
 
     signingConfigs {
         create("crossup") {
-            storeFile = file("crossup.jks")
-            storePassword = "crossup123"
-            keyAlias = "crossup"
-            keyPassword = "crossup123"
+            storeFile = file(System.getenv("KEYSTORE_PATH") ?: "crossup.jks")
+            storePassword = System.getenv("KEYSTORE_PASS")
+                ?: providers.gradleProperty("keystorePass").orNull
+                ?: "crossup123"
+            keyAlias = System.getenv("KEY_ALIAS")
+                ?: providers.gradleProperty("keyAlias").orNull
+                ?: "crossup"
+            keyPassword = System.getenv("KEY_PASS")
+                ?: providers.gradleProperty("keyPass").orNull
+                ?: "crossup123"
         }
     }
 
     buildTypes {
         getByName("release") {
             signingConfig = signingConfigs.getByName("crossup")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
         getByName("debug") {
             signingConfig = signingConfigs.getByName("crossup")
@@ -60,6 +72,10 @@ android {
     lint {
         checkReleaseBuilds = false
         abortOnError = false
+    }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
     }
 
     compileOptions {
@@ -74,4 +90,5 @@ android {
 dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    testImplementation("junit:junit:4.13.2")
 }

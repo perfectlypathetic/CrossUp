@@ -337,7 +337,7 @@ class TdkDb private constructor(private val ctx: Context) {
             var hitAny = false
             for (id in b.stems[i]) {
                 val g = idToGroup[id] ?: continue
-                val x = idToWeight[id]!!
+                val x = idToWeight[id] ?: continue
                 if (x > bestPerGroup[g]) bestPerGroup[g] = x
                 hitAny = true
             }

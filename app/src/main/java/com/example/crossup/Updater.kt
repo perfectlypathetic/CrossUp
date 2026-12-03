@@ -42,13 +42,17 @@ object Updater {
     @Volatile var onStatus: ((String) -> Unit)? = null
 
     fun begin(build: Int) { busyBuild = build; setStatus("İndirme başlıyor…") }
-    fun setStatus(s: String) { status = s; try { onStatus?.invoke(s) } catch (e: Throwable) { } }
+    fun setStatus(s: String) {
+        status = s
+        try { onStatus?.invoke(s) } catch (e: Exception) { GameLog.d("Updater", "onStatus hata: ${e.message}") }
+    }
     fun finish(s: String) { busyBuild = 0; setStatus(s) }
 
     private const val PREFS = "updater"
     private const val KEY_RELAUNCH = "relaunch"
     fun setRelaunch(ctx: Context, on: Boolean) {
-        try { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_RELAUNCH, on).apply() } catch (e: Throwable) { }
+        try { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_RELAUNCH, on).apply() }
+        catch (e: Exception) { GameLog.d("Updater", "setRelaunch hata: ${e.message}") }
     }
     fun consumeRelaunch(ctx: Context): Boolean {
         val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -66,11 +70,12 @@ object Updater {
                 .setSmallIcon(android.R.drawable.stat_sys_download_done).setAutoCancel(true)
             if (pi != null) b.setContentIntent(pi)
             nm.notify(id, b.build())
-        } catch (e: Throwable) { }
+        } catch (e: Exception) { GameLog.d("Updater", "postNotif hata: ${e.message}") }
     }
 
     fun cancelNotif(ctx: Context, id: Int) {
-        try { ctx.getSystemService(NotificationManager::class.java).cancel(id) } catch (e: Throwable) { }
+        try { ctx.getSystemService(NotificationManager::class.java).cancel(id) }
+        catch (e: Exception) { GameLog.d("Updater", "cancelNotif hata: ${e.message}") }
     }
 
     private fun open(url: String, json: Boolean): HttpURLConnection {
@@ -198,7 +203,8 @@ class InstallReceiver : BroadcastReceiver() {
                 Updater.setStatus("Kurulum onayı bekleniyor… Çıkan pencerede \"Güncelle\"ye bas.")
                 if (confirm != null) {
                     confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    try { ctx.startActivity(confirm) } catch (e: Throwable) { }
+                    try { ctx.startActivity(confirm) }
+                    catch (e: Exception) { GameLog.d("Updater", "kurulum onayı arka planda açılamadı: ${e.message}") }
                     // Pencere arka planda açılamazsa diye bildirimden de onaylanabilir.
                     val pi = PendingIntent.getActivity(ctx, 0, confirm,
                         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -289,7 +295,8 @@ class UpdateService : Service() {
     }
 
     private fun update(text: String, progress: Int) {
-        try { getSystemService(NotificationManager::class.java).notify(NOTIF_ID, notif(text, progress)) } catch (e: Throwable) { }
+        try { getSystemService(NotificationManager::class.java).notify(NOTIF_ID, notif(text, progress)) }
+        catch (e: Exception) { GameLog.d("Updater", "notif güncelleme hata: ${e.message}") }
     }
 
     override fun onDestroy() {
@@ -307,7 +314,8 @@ class AppUpdatedReceiver : BroadcastReceiver() {
         if (!Updater.consumeRelaunch(ctx)) return
         val launch = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName) ?: return
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try { ctx.startActivity(launch) } catch (e: Throwable) { }
+        try { ctx.startActivity(launch) }
+        catch (e: Exception) { GameLog.d("Updater", "otomatik açma engellendi: ${e.message}") }
         // Sistem arka plandan açmaya izin vermezse bildirime dokunarak açılır.
         val pi = PendingIntent.getActivity(ctx, 1, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         Updater.postNotif(ctx, 3, "CrossUp güncellendi", "Açmak için dokun", pi)

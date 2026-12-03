@@ -3,204 +3,6 @@ package com.example.crossup.game
 import com.example.crossup.parser.*
 import com.example.crossup.GameLog
 
-/** Boş hücre sayısı bunun altına inince "son 4 tur" başlar. */
-const val ENDGAME_EMPTY_LIMIT = 12
-
-/**
- * PUANLAMA:
- *  - Koyduğun her harf +1 puan.
- *  - Bir kelimeyi BİTİREN hamlede, o kelimede bu tur koyduğun harflerin her biri FINISH_LETTER_POINTS (=2) puan
- *    (birden fazla kelimeyi aynı anda bitiren harf her kelime için ayrı puan alır).
- *  - Tek turda 6 harfin tamamını koyana +6 bonus (BONUS_6_LETTERS = 6).
- */
-const val FINISH_LETTER_POINTS = 2
-const val BONUS_5_LETTERS = 0
-const val BONUS_6_LETTERS = 6
-
-data class Placement(val letter: Char, val cell: CellPos, val p: Double)
-
-/** Rafta olup bu tur oynanmayan bir harf ve NEDEN oynanmadığı. */
-data class HeldLetter(val letter: Char, val reason: String)
-
-/**
- * @param swap          doluysa bu tur oynamak yerine bu harfler değiştirilmeli
- * @param held          oynanmayan harflerin nedenleri (bilgi eksikliği mi, strateji mi?)
- * @param unknownCells  hiçbir yuvadan bilgi gelmeyen (kelimesi bilinmeyen) boş hücreler
- * @param lines         ekranda gösterilecek açıklama satırları
- */
-data class Plan(
-    val placements: List<Placement>,
-    val expectedValue: Double,
-    val pass: Boolean,
-    val swap: List<Char> = emptyList(),
-    val held: List<HeldLetter> = emptyList(),
-    val unknownCells: List<CellPos> = emptyList(),
-    val lines: List<String> = emptyList(),
-    val guesses: Map<CellPos, Char> = emptyMap()
-) {
-    override fun toString(): String =
-        if (swap.isNotEmpty()) "DEĞİŞTİR " + swap.joinToString("")
-        else if (pass) "PAS (EV=%.2f)".format(expectedValue)
-        else placements.joinToString { "${it.letter}→(${it.cell.r + 1},${it.cell.c + 1}) %${(it.p * 100).toInt()}" } +
-            "  EV=%.2f".format(expectedValue)
-}
-
-/**
- * @param endgame            "Son4" butonlarıyla son 4 tur başlatıldı mı
- * @param opponentMovesAfterMe bu hamleden sonra rakibin oynayacağı hamle sayısı (0 ise son hamle)
- * @param myScore / oppScore  izlenen puanlar
- * @param poolSize           çekilebilecek (torbada kalan) harf sayısı tahmini; 0 ise harf değiştirilemez
- * @param oppRackSize        rakibin rafındaki harf sayısı tahmini
- * @param seq                son 4 turda BENİM bir sonraki hamlemden itibaren sıra (true = ben)
- * @param oppHeld            rakibin elinde şu an TUTTUĞU harf sayısı (kimliği bilinmez).
- *                           OYUN KURALI: oynayan kişiye harfler hemen tamamlanmaz; sırası tekrar
- *                           gelince eksik harfler torbadan RASTGELE verilir. Yani rakibin eli şu an
- *                           (6 - son turda oynadığı/değiştirdiği) kadardır; sırası gelince
- *                           min(6 - oppHeld, torba) yeni rastgele harf çeker. 0 = bilinmiyor.
- */
-class TurnContext(
-    val endgame: Boolean,
-    val myMovesLeft: Int,
-    val opponentMovesAfterMe: Int,
-    val myScore: Int = 0,
-    val oppScore: Int = 0,
-    val poolSize: Int = 0,
-    val oppRackSize: Int = 6,
-    val seq: List<Boolean> = emptyList(),
-    val oppHeld: Int = 0
-)
-
-class PlannerConfig(
-    val oppKnows: Double = 0.85,        // rakibin kelimeyi bildiği varsayımı
-    val unknownHold: Double = 0.25,     // kelimesi bilinmeyen hücre için rakibin harfe sahip olma çarpanı
-    val bonus5: Int = BONUS_5_LETTERS,
-    val bonus6: Int = BONUS_6_LETTERS,
-    val maxUnknownForSwap: Int = 2,     // bundan fazla bilinmeyen hücre varsa harf değiştirme önerilmez
-    val minUsefulP: Double = 0.55,      // bu ihtimalin altı "düşük ihtimal" sayılır
-    val leadEntryBonus: Double = 1.0,   // son 4 ele önde girmenin değeri
-    val heldMatch: Double = 0.35        // rakibin ELDE TUTTUĞU harflerin aradığımız harf olma payı (tutulan harfler çoğunlukla "işe yaramaz" harflerdir)
-)
-
-/**
- * Son 4 tur için TAM BİLGİLİ minimax çözücü.
- * Sonda toplam harf sayısı = boş hücre sayısı olduğundan, rakibin harfleri
- * (boş hücrelerin harfleri - benim rafım) olarak kesin bilinir.
- * Hamle: o turda elindeki harflerden istediğin alt kümeyi doğru yerlere koymak (ya da pas).
- * Puan: harf başına +1; kelimeyi bitiren hamlede o kelimedeki harfler +2'şer (kelimenin tamamı için ayrı puan yok).
- * Değer = (benim puanım - rakibin puanı) farkı; ben maksimize, rakip minimize eder.
- */
-class EndgameSolver(
-    private val letterOf: CharArray,
-    private val slotMasks: IntArray,
-    private val slotLens: IntArray,
-    private val seq: BooleanArray,
-    myTiles: List<Char>,
-    private val bonus5: Int,
-    private val bonus6: Int
-) {
-    class RootMove(val taken: Int, val value: Int, val gain: Int, val n: Int)
-
-    private val nc = letterOf.size
-    private val letters: List<Char> = letterOf.toList().distinct()
-    private val nl = letters.size
-    private val lidx = IntArray(nc) { letters.indexOf(letterOf[it]) }
-    private val myCnt = IntArray(nl)
-    private val oppCnt = IntArray(nl)
-    private val memo = HashMap<Long, Int>()
-    val rootMoves = ArrayList<RootMove>()
-
-    init {
-        val total = IntArray(nl)
-        for (i in 0 until nc) total[lidx[i]]++
-        for (t in myTiles) {
-            val k = letters.indexOf(t)
-            if (k >= 0) myCnt[k]++
-        }
-        for (k in 0 until nl) oppCnt[k] = total[k] - myCnt[k]
-    }
-
-    fun oppSummary(): String =
-        (0 until nl).filter { oppCnt[it] > 0 }.joinToString("") { "${letters[it]}".repeat(oppCnt[it]) }
-
-    private fun key(mask: Int, idx: Int): Long {
-        var k = mask.toLong()
-        k = (k shl 4) or idx.toLong()
-        for (i in 0 until nl) k = (k shl 3) or (myCnt[i].toLong() and 7L)
-        return k
-    }
-
-    private fun points(taken: Int, n: Int, mask: Int): Int {
-        if (n == 0) return 0
-        var pts = n                       // koyduğum her harf +1
-        val after = mask and taken.inv()
-        var finCount = 0                  // bu hamlede biten kelimelere koyulan harf sayısı (her kelime ayrı sayılır)
-        for (s in slotMasks.indices) {
-            val sm = slotMasks[s]
-            if ((sm and taken) != 0 && (sm and after) == 0) finCount += (sm and taken).countOneBits()
-        }
-        // Kelimeyi bitiren hamledeki harfler 1 yerine FINISH_LETTER_POINTS puan (fazladan +1).
-        pts += finCount * (FINISH_LETTER_POINTS - 1)
-        if (n >= 6) pts += bonus6 else if (n == 5) pts += bonus5
-        return pts
-    }
-
-    private fun solve(mask: Int, idx: Int): Int {
-        if (idx >= seq.size || mask == 0) return 0
-        val k = key(mask, idx)
-        val hit = memo[k]
-        if (hit != null) return hit
-        val isMe = seq[idx]
-        val start = if (isMe) Int.MIN_VALUE else Int.MAX_VALUE
-        val v = search(0, mask, idx, 0, 0, isMe, start)
-        memo[k] = v
-        return v
-    }
-
-    private fun search(pos: Int, mask: Int, idx: Int, taken: Int, n: Int, isMe: Boolean, best0: Int): Int {
-        if (pos == nc) {
-            val gain = points(taken, n, mask)
-            val child = solve(mask and taken.inv(), idx + 1)
-            val v = (if (isMe) gain else -gain) + child
-            if (idx == 0) rootMoves.add(RootMove(taken, v, gain, n))
-            return if (isMe) maxOf(best0, v) else minOf(best0, v)
-        }
-        var best = search(pos + 1, mask, idx, taken, n, isMe, best0)
-        if (((mask shr pos) and 1) == 1) {
-            val li = lidx[pos]
-            val cnt = if (isMe) myCnt else oppCnt
-            if (cnt[li] > 0) {
-                cnt[li]--
-                best = search(pos + 1, mask, idx, taken or (1 shl pos), n + 1, isMe, best)
-                cnt[li]++
-            }
-        }
-        return best
-    }
-
-    /** Sıra bende (seq[0] = true) iken tüm hamleleri dener; rootMoves dolar. */
-    fun solveRoot(mask: Int): Int {
-        rootMoves.clear()
-        return search(0, mask, 0, 0, 0, true, Int.MIN_VALUE)
-    }
-
-    /** En iyi hamle: önce değer, eşitse anlık puan, eşitse çok harf. */
-    fun bestRoot(): RootMove? {
-        var best: RootMove? = null
-        for (m in rootMoves) {
-            val b = best
-            if (b == null || m.value > b.value ||
-                (m.value == b.value && (m.gain > b.gain || (m.gain == b.gain && m.n > b.n)))
-            ) best = m
-        }
-        return best
-    }
-
-    fun valueOf(taken: Int): Int? {
-        for (m in rootMoves) if (m.taken == taken) return m.value
-        return null
-    }
-}
-
 private class Ev(
     val total: Double,
     val risk: Double,
@@ -305,9 +107,10 @@ class Planner(
             var complete = true
             val sb = StringBuilder(slot.length)
             for (c in slot.cells) {
+                val bCh = board[c]
                 val ch = when {
                     c == cell -> letter
-                    c in board -> board[c]!!
+                    bCh != null -> bCh
                     else -> { complete = false; '?' }
                 }
                 sb.append(ch)
@@ -555,10 +358,10 @@ class Planner(
                     if (c in locked) continue
                     val d = baseDist[c] ?: continue
                     val best = d.maxByOrNull { it.value } ?: continue
-                    if (best.value >= 0.99 && (remRack[best.key] ?: 0) > 0) {
+                    val avail = remRack[best.key] ?: 0
+                    if (best.value >= 0.99 && avail > 0) {
                         locked.add(c)
-                        remRack[best.key] = remRack[best.key]!! - 1
-                        if (remRack[best.key] == 0) remRack.remove(best.key)
+                        if (avail <= 1) remRack.remove(best.key) else remRack[best.key] = avail - 1
                         progress = true
                     }
                 }
@@ -576,8 +379,8 @@ class Planner(
                                 guess[c] = l
                                 guessP[c] = 1.0
                                 locked.add(c)
-                                remRack[l] = remRack[l]!! - 1
-                                if (remRack[l] == 0) remRack.remove(l)
+                                val avail = remRack[l] ?: 0
+                                if (avail <= 1) remRack.remove(l) else remRack[l] = avail - 1
                                 GameLog.i("Planner", "raf elemesi (son el): ${cellLabel(c)} → $l (torba=0, rakipEli=0)")
                                 progress = true
                                 break
@@ -585,9 +388,10 @@ class Planner(
                         } else if (filtered.isNotEmpty() && filtered.size < d.size) {
                             val sum = filtered.values.sum()
                             if (sum > 0.0) {
-                                baseDist[c] = filtered.mapValues { it.value / sum }
-                                val best = baseDist[c]!!.maxByOrNull { it.value }!!
-                                if (best.value >= 0.6) { guess[c] = best.key; guessP[c] = best.value }
+                                val normalized = filtered.mapValues { it.value / sum }
+                                baseDist[c] = normalized
+                                val best = normalized.maxByOrNull { it.value }
+                                if (best != null && best.value >= 0.6) { guess[c] = best.key; guessP[c] = best.value }
                             }
                         }
                     }
@@ -857,11 +661,11 @@ class Planner(
             }
 
             val bList = bestBundle
-            if (bList == null) {
+            val eo = bestStepEvObj
+            if (bList == null || eo == null) {
                 stopReason = if (!anyAboveMinP) "p>0.05 aday kalmadı" else "uygun adayların tümü sözlükle elendi"
                 break
             }
-            val eo = bestStepEvObj!!
             for (b in bList) {
                 chosen.add(b)
                 assumed[b.cell] = b.letter
@@ -1129,12 +933,4 @@ class Planner(
         val ds = "%.1f".format(d)
         return "STRATEJİK SAKLA: $rc %$pct ama koyarsan beklenen puan $ds"
     }
-}
-
-/**
- * Tur bağlamı yardımcısı (eski kodla uyum için tutuldu).
- */
-object Phase {
-    fun context(st: GameState, myMovesLeft: Int, oppMovesAfterMyMove: Int) =
-        TurnContext(st.inEndgame(), myMovesLeft, oppMovesAfterMyMove)
 }
