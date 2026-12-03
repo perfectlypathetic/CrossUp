@@ -271,14 +271,18 @@ class LetterReader(ctx: Context) {
         }
         var tiles = locateByBackground(bmp, cw, yStart, yEnd, info)
         if (tiles.isEmpty()) {
+            info.append("; renk yöntemi")
+            tiles = locateByTileColor(bmp, cw, yStart, yEnd, info)
+        }
+        if (tiles.isEmpty()) {
             info.append("; yedek yöntem")
             val inkTopEnd = minOf(yEnd, bottom + (cw * 0.7).toInt())
             tiles = locateByInk(bmp, cw, yStart, inkTopEnd, info)
         }
         if (tiles.isEmpty()) {
-            info.append("; renk yöntemi")
+            info.append("; alt renk yöntemi")
             val colorYFrom = if (board.orangeSkipped > 0) yStart else (h * 0.55).toInt()
-            tiles = locateByTileColor(bmp, cw, colorYFrom, info)
+            tiles = locateByTileColor(bmp, cw, colorYFrom, h - 1, info)
         }
         lastRackInfo = info.append("; bulunan karo=${tiles.size}").toString()
         return tiles
@@ -349,28 +353,41 @@ class LetterReader(ctx: Context) {
         abs(((p shr 16) and 0xFF) - 255) + abs(((p shr 8) and 0xFF) - 216) + abs((p and 0xFF) - 173) < 50
 
     /**
-     * Yöntem 3 (son çare): karoların şeftali rengiyle arar. Tahtanın alt sınırına GÜVENMEZ;
-     * ekranın alt %45'inde, en alttaki şeftali bandı raftır.
+     * Yöntem 2/3: karoların şeftali rengiyle arar. İnce parlaklık şeritlerini (karo alt gölgesi)
+     * atlayıp gerçek karo yüksekliğindeki bandı bulur; yatay aramada üst+alt iki çizgi kullanır
+     * (İ noktası / Ç çengeli karoyu ikiye bölmesin).
      */
-    private fun locateByTileColor(bmp: Bitmap, cw: Int, yFrom: Int, info: StringBuilder): List<Rect> {
+    private fun locateByTileColor(
+        bmp: Bitmap, cw: Int, yFrom: Int, yTo: Int, info: StringBuilder
+    ): List<Rect> {
         val w = bmp.width; val h = bmp.height
         fun rowCount(y: Int): Int {
             var n = 0; var x = 0
             while (x < w) { if (isTile(bmp.getPixel(x, y))) n++; x += 3 }
             return n
         }
-        var bot = -1
-        var y = h - 1
+        var top = -1; var bot = -1
+        var y = minOf(h - 1, yTo)
         while (y >= yFrom) {
-            if (rowCount(y) * 3 >= cw * 0.6) { bot = y; break }
-            y--
+            if (rowCount(y) * 3 >= cw * 0.6) {
+                val b = y
+                var t = y
+                while (t - 1 >= yFrom && rowCount(t - 1) * 3 >= cw * 0.5) t--
+                if (b - t >= cw / 2) {
+                    top = t; bot = b; break
+                }
+                y = t - 1
+            } else {
+                y--
+            }
         }
-        if (bot < 0) { info.append("; şeftali piksel yok"); return emptyList() }
-        var top = bot
-        while (top - 1 >= yFrom && rowCount(top - 1) * 3 >= cw * 0.5) top--
-        if (bot - top < cw / 2) { info.append("; şeftali bant ince"); return emptyList() }
+        if (top < 0) { info.append("; şeftali bant yok"); return emptyList() }
 
-        val line = top + ((bot - top) * 0.15).toInt()
+        val lines = listOf(0.08, 0.92).map { top + ((bot - top) * it).toInt() }
+        fun tileAt(x: Int): Boolean {
+            for (ly in lines) if (isTile(bmp.getPixel(x, ly))) return true
+            return false
+        }
         val runs = ArrayList<Rect>()
         var start = -1; var lastD = -100
         fun close() {
@@ -382,7 +399,7 @@ class LetterReader(ctx: Context) {
         }
         val runGap = maxOf(2, (cw * 0.027).roundToInt())
         for (x in 0 until w) {
-            if (isTile(bmp.getPixel(x, line))) {
+            if (tileAt(x)) {
                 if (start < 0) start = x
                 lastD = x
             } else if (start >= 0 && x - lastD > runGap) close()
@@ -393,28 +410,58 @@ class LetterReader(ctx: Context) {
     }
 
     /**
-     * Yöntem 2 (yedek): koyu mürekkep (harf + karo çerçevesi) ile rafın yerini bulur,
+     * Yöntem 3 (yedek): koyu mürekkep (harf + karo çerçevesi) ile rafın yerini bulur,
      * karoları eşit aralıklı ve ekrana ortalı varsayar (karo ≈ hücre boyu, aralık ≈ %17).
+     * Yalnızca harf gövdesi yakalandıysa (koyu çerçeve yoksa) kutuyu harflerin dikey ortasına hizalar.
      */
     private fun locateByInk(bmp: Bitmap, cw: Int, yStart: Int, yEnd: Int, info: StringBuilder): List<Rect> {
         val w = bmp.width; val h = bmp.height
         val minInkCols = maxOf(6, (cw * 0.08).roundToInt())
-        var top = -1
-        for (y in yStart..yEnd) {
+        val gapBreak = maxOf(6, (cw * 0.08).roundToInt())
+        val minBandH = maxOf(8, (cw * 0.25).toInt())
+        fun inkCount(y: Int): Int {
             var n = 0; var x = 0
             while (x < w) { if (isInk(bmp.getPixel(x, y))) n++; x += 2 }
-            if (n >= minInkCols) { top = y; break }
+            return n
         }
-        if (top < 0) { info.append("; koyu piksel yok"); return emptyList() }
+        var inkTop = -1; var inkBot = -1
+        var y = yStart
+        while (y <= yEnd) {
+            if (inkCount(y) >= minInkCols) {
+                val t = y
+                var b = y
+                val scanEnd = minOf(h - 1, t + (cw * 1.1).toInt())
+                for (yy in t..scanEnd) {
+                    if (inkCount(yy) >= minInkCols) {
+                        b = yy
+                    } else if (yy - b > gapBreak) {
+                        break
+                    }
+                }
+                if (b - t + 1 >= minBandH) {
+                    inkTop = t; inkBot = b; break
+                }
+                y = b + 1
+            } else {
+                y++
+            }
+        }
+        if (inkTop < 0) { info.append("; koyu piksel yok"); return emptyList() }
         val tileW = cw * 0.985
+        val tileH = (cw * 0.99).toInt()
         val gap = cw * 0.17
-        val bot = minOf(h - 1, top + (cw * 0.99).toInt())
+        val top = if (inkBot - inkTop + 1 < (cw * 0.75).toInt()) {
+            maxOf(yStart, (inkTop + inkBot) / 2 - tileH / 2)
+        } else {
+            inkTop
+        }
+        val bot = minOf(h - 1, top + tileH)
 
         var xMin = w; var xMax = -1
-        for (y in top..bot step 2) {
+        for (yy in inkTop..inkBot step 2) {
             var x = 0
             while (x < w) {
-                if (isInk(bmp.getPixel(x, y))) { if (x < xMin) xMin = x; if (x > xMax) xMax = x }
+                if (isInk(bmp.getPixel(x, yy))) { if (x < xMin) xMin = x; if (x > xMax) xMax = x }
                 x += 2
             }
         }
@@ -425,7 +472,7 @@ class LetterReader(ctx: Context) {
         val center = (xMin + xMax) / 2.0
         val total = n * tileW + (n - 1) * gap
         val x0 = center - total / 2
-        info.append("; mürekkep y=$top x=$xMin..$xMax n=$n")
+        info.append("; mürekkep y=$inkTop..$inkBot kutuY=$top..$bot x=$xMin..$xMax n=$n")
         return List(n) { i ->
             val a = (x0 + i * (tileW + gap)).roundToInt()
             Rect(a, top, a + tileW.roundToInt(), bot + 1)

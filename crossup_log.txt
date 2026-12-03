@@ -1,0 +1,1361 @@
+==================== CROSSUP LOG ====================
+Dosya       : crossup_log.txt (tek dosya, her açılışta sona eklenir)
+Açılış      : 20261203_114308
+Sürüm       : v246 (repo=perfectlypathetic/CrossUp)
+Cihaz       : samsung SM-X520 | Android 16 (API 36)
+Ekran       : 1440x2278 dpi=280 yoğunluk=1.75
+Dil/Saat    : en_GB | Europe/Istanbul
+Bellek      : bellek 109MB/256MB
+Uygulama içi: /data/user/0/com.example.crossup/files/logs/crossup_log.txt
+İndirilenler: İndirilenler/CrossUp/crossup_log.txt
+Saat biçimi : AA-GG SS:DD:ss.mmm SEVİYE [iş parçacığı] ETİKET: mesaj  (D=ayrıntı I=bilgi W=uyarı E=hata)
+Not         : Tahta çizimlerinde satır/sütun 1'den başlar, ekranda gösterilen (satır,sütun) ile aynıdır.
+=====================================================
+12-03 11:43:08.992 I [GameLogWriter] GameLog: loglar silindi, yeni log dosyası açıldı
+12-03 11:43:10.419 I [main] Main: BUTON: Başlat (üstteGösterme izni=true)
+12-03 11:43:11.306 I [main] Main: onActivityResult istek=100 sonuç=TAMAM veri=true
+12-03 11:43:11.306 I [main] Main: ekran yakalama izni verildi → başlangıç renk kontrolü ile servis başlatılıyor
+12-03 11:43:11.311 I [Thread-6] CloudSync: eşitleme başladı: content://com.android.providers.downloads.documents/document/raw%3A%2Fstorage%2Femulated%2F0%2FDownload%2F.trashed-1798821885-crossup_bulut%20(1).json | yerel: 1508 kelime, 32 harf şablonu
+12-03 11:43:11.320 I [main] ====: ========== SERVİS BAŞLADI ==========
+12-03 11:43:11.320 I [main] Service: onStartCommand: kod=-1 veri=true cal=10 DEBUG_TDK=false
+12-03 11:43:11.359 I [main] Service: yakalama kuruldu: 1440x2304 dpi=280
+12-03 11:43:11.629 D [main] Filter: başlangıç renk kontrolü deneme #1: beyaz=(215,215,215) [sapma=40 ton=0] mavi=(28,126,205) [sapma=38]
+12-03 11:43:11.799 I [main] Filter: başlangıç renk kontrolü TEMİZ (deneme #2): beyaz=(255,255,255) mavi=(33,150,243)
+12-03 11:43:12.439 I [Thread-6] ClueDb: buluttan birleştirme: +0 kelime (toplam 1508, atlanan eski kayıt=0)
+12-03 11:43:12.440 I [Thread-6] LetterDb: buluttan birleştirme: +0 şablon (toplam 32)
+12-03 11:43:12.440 I [Thread-6] CloudSync: buluttan okundu: 296126 karakter, yeni kayıt=0
+12-03 11:43:12.447 I [main] Game: GameController oluşturuldu: DEBUG_TDK=false | kayıtlı kelime=1508 | harf şablonu=32 | TDK yüklü=true
+12-03 11:43:12.447 I [main] Service: GameController hazır
+12-03 11:43:12.458 I [Thread-6] CloudSync: buluta yazıldı: 298167 bayt
+12-03 11:43:12.459 I [Thread-6] CloudSync: sonuç: Bulut eşitlendi (buluttan 0 yeni kayıt)
+12-03 11:43:12.475 D [main] Panel: panel metni: 
+12-03 11:43:12.476 D [main] Panel: panel metni: Hazır. 'Analiz'e bas.
+12-03 11:43:12.498 I [main] Overlay: panel eklendi: x=57 y=1252 genişlik=1324
+12-03 11:43:12.498 I [main] Service: yakalama + overlay kuruldu | bellek 32MB/256MB
+12-03 11:43:55.517 I [main] UI: BUTON: 'Analiz' | Skor: ben 0 – rakip 0 | normal faz
+12-03 11:43:55.517 D [main] Panel: panel metni: Ekran yakalanıyor…
+12-03 11:43:55.524 I [main] ====: ========== ANALİZ (Analiz tuşu) ==========
+12-03 11:43:56.300 I [main] Capture: ekran yakalandı (analiz): 1440x2304 | son kare 123ms önce geldi | toplam kare=1649 (bekleme sırasında yeni=13) | süre=775ms | bellek 33MB/256MB
+12-03 11:43:56.440 I [GameLogWriter] Shot: ekran görüntüsü kaydedildi: İndirilenler/CrossUp/crossup_shot_20261203_114308_1_analiz.jpg (1440x2304)
+12-03 11:43:56.312 D [main] Capture: ekran görüntüsü dosyası: crossup_shot_20261203_114308_1_analiz.jpg
+12-03 11:43:56.313 I [DefaultDispatcher-worker-1] ====: ========== ANALİZ #1 (GameController) ==========
+12-03 11:43:56.313 I [DefaultDispatcher-worker-1] Game: analiz başlıyor | Skor: ben 0 – rakip 0 | tur: normal faz | rakipSonOynadığı=-1 rakipDeğiştirdi(uygulanan)=0 bekleyen=0 | önbellek: harf=0 aday=0 ocr=0 | bellek 33MB/256MB
+12-03 11:43:56.314 D [DefaultDispatcher-worker-1] Tint: renk filtresi yok (yeşil oyun arka planı 230,244,233)
+12-03 11:43:56.314 D [DefaultDispatcher-worker-1] GridParser: parse başladı: ekran 1440x2304
+12-03 11:43:56.338 D [main] Panel: panel metni: Izgara aranıyor…
+12-03 11:43:56.639 I [DefaultDispatcher-worker-1] GridParser: ızgara sınırları (çizgi): üst=427 sol=220 sağ=1220 alt=1713 hücre=142.86px satır=9 sütun=7 küme=10
+12-03 11:43:56.673 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,1): sağAçık=false sağOkOranı=yok aşağıAçık=false aşağıOk=false
+12-03 11:43:56.673 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,2): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:43:56.673 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,3): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:43:56.674 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,4): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:43:56.674 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,5): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:43:56.675 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,6): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:43:56.675 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:43:56.675 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (2,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-03 11:43:56.676 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (3,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-03 11:43:56.676 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (3,4): sağAçık=true sağOkOranı=0.24 aşağıAçık=true aşağıOk=true
+12-03 11:43:56.676 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (4,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:43:56.677 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (4,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:43:56.677 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (5,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:43:56.678 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (5,6): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true
+12-03 11:43:56.678 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (6,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:43:56.679 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (6,3): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true
+12-03 11:43:56.679 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (7,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:43:56.680 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (7,5): sağAçık=true sağOkOranı=0.26 aşağıAçık=true aşağıOk=true
+12-03 11:43:56.680 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (8,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:43:56.680 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (9,1): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-03 11:43:56.681 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (9,4): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-03 11:43:56.681 I [DefaultDispatcher-worker-1] GridParser: Izgara okundu: 9 satır x 7 sütun, 24 yuva (ipucu=21 boş=42 dolu=0 turuncuAtlanan=0)
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] .  .  .  .  .  . 
+        r3  [#] .  . [#] .  .  . 
+        r4  [#] .  .  .  .  . [#]
+        r5  [#] .  .  .  . [#] . 
+        r6  [#] . [#] .  .  .  . 
+        r7  [#] .  .  . [#] .  . 
+        r8  [#] .  .  .  .  .  . 
+        r9  [#] .  . [#] .  .  . 
+        yuva ipucu(1,2) ↓ uzunluk=8 hücreler=(2,2)..(9,2) ipucuKutusu=[366,430-503,567]
+        yuva ipucu(1,3) ↓ uzunluk=4 hücreler=(2,3)..(5,3) ipucuKutusu=[509,430-646,567]
+        yuva ipucu(1,4) ↓ uzunluk=1 hücreler=(2,4)..(2,4) ipucuKutusu=[652,430-788,567]
+        yuva ipucu(1,5) ↓ uzunluk=5 hücreler=(2,5)..(6,5) ipucuKutusu=[794,430-931,567]
+        yuva ipucu(1,6) ↓ uzunluk=3 hücreler=(2,6)..(4,6) ipucuKutusu=[937,430-1074,567]
+        yuva ipucu(1,7) ↓ uzunluk=2 hücreler=(2,7)..(3,7) ipucuKutusu=[1080,430-1217,567]
+        yuva ipucu(2,1) → uzunluk=6 hücreler=(2,2)..(2,7) ipucuKutusu=[223,573-360,710]
+        yuva ipucu(3,1) → uzunluk=2 hücreler=(3,2)..(3,3) ipucuKutusu=[223,716-360,853]
+        yuva ipucu(3,4) → uzunluk=3 hücreler=(3,5)..(3,7) ipucuKutusu=[652,716-788,783]
+        yuva ipucu(3,4) ↓ uzunluk=5 hücreler=(4,4)..(8,4) ipucuKutusu=[652,785-788,853]
+        yuva ipucu(4,1) → uzunluk=5 hücreler=(4,2)..(4,6) ipucuKutusu=[223,859-360,995]
+        yuva ipucu(4,7) ↓ uzunluk=5 hücreler=(5,7)..(9,7) ipucuKutusu=[1080,859-1217,995]
+        yuva ipucu(5,1) → uzunluk=4 hücreler=(5,2)..(5,5) ipucuKutusu=[223,1001-360,1138]
+        yuva ipucu(5,6) → uzunluk=1 hücreler=(5,7)..(5,7) ipucuKutusu=[937,1001-1074,1068]
+        yuva ipucu(5,6) ↓ uzunluk=4 hücreler=(6,6)..(9,6) ipucuKutusu=[937,1070-1074,1138]
+        yuva ipucu(6,1) → uzunluk=1 hücreler=(6,2)..(6,2) ipucuKutusu=[223,1144-360,1281]
+        yuva ipucu(6,3) → uzunluk=4 hücreler=(6,4)..(6,7) ipucuKutusu=[509,1144-646,1211]
+        yuva ipucu(6,3) ↓ uzunluk=3 hücreler=(7,3)..(9,3) ipucuKutusu=[509,1213-646,1281]
+        yuva ipucu(7,1) → uzunluk=3 hücreler=(7,2)..(7,4) ipucuKutusu=[223,1287-360,1424]
+        yuva ipucu(7,5) → uzunluk=2 hücreler=(7,6)..(7,7) ipucuKutusu=[794,1287-931,1354]
+        yuva ipucu(7,5) ↓ uzunluk=2 hücreler=(8,5)..(9,5) ipucuKutusu=[794,1356-931,1424]
+        yuva ipucu(8,1) → uzunluk=6 hücreler=(8,2)..(8,7) ipucuKutusu=[223,1430-360,1567]
+        yuva ipucu(9,1) → uzunluk=2 hücreler=(9,2)..(9,3) ipucuKutusu=[223,1573-360,1710]
+        yuva ipucu(9,4) → uzunluk=3 hücreler=(9,5)..(9,7) ipucuKutusu=[652,1573-788,1710]
+12-03 11:43:56.681 I [DefaultDispatcher-worker-1] Game: ızgara 367ms'de okundu: 9x7, 24 yuva
+12-03 11:43:56.681 I [DefaultDispatcher-worker-1] Game: ızgara imzası değişti: yuva=24 önceki yuva=0 örtüşme=0.00 ipucu(aynı=0,farklı=0) → ilk okuma
+12-03 11:43:56.682 D [main] Panel: panel metni: Harfler okunuyor…
+12-03 11:43:56.721 D [DefaultDispatcher-worker-1] Clue: ipucu görüntüsü yakalandı: +24 (toplam=24/24)
+12-03 11:43:56.722 I [DefaultDispatcher-worker-1] LetterReader: okuma başladı: tahtadan okunacak hücre=0 rafOku=true gevşekTahta=true kullanıcıyaSorabilir=false 29harfTamam=true şablon=32 (A:1 B:1 C:1 D:1 E:1 F:1 G:1 H:1 I:1 J:1 K:1 L:1 M:1 N:1 O:1 P:1 R:1 S:1 T:1 U:1 V:1 Y:1 Z:2 Ç:1 Ö:1 Ü:1 Ğ:2 İ:2 Ş:1)
+12-03 11:43:56.770 I [DefaultDispatcher-worker-1] LetterReader: raf karoları: 6 adet [236,1785-377,1927] [401,1785-542,1927] [566,1785-707,1927] [731,1785-872,1927] [896,1785-1037,1927] [1061,1785-1202,1927] | ekran 1440x2304, tahta alt=1713, hücre=143; bant=1719..1918; yedek yöntem; mürekkep y=1785 x=278..1160 n=6; bulunan karo=6
+12-03 11:43:56.773 W [DefaultDispatcher-worker-1] LetterReader: raf#1 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[236,1785-377,1927]
+12-03 11:43:56.774 W [DefaultDispatcher-worker-1] LetterReader: raf#2 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[401,1785-542,1927]
+12-03 11:43:56.776 W [DefaultDispatcher-worker-1] LetterReader: raf#3 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[566,1785-707,1927]
+12-03 11:43:56.777 W [DefaultDispatcher-worker-1] LetterReader: raf#4 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[731,1785-872,1927]
+12-03 11:43:56.778 W [DefaultDispatcher-worker-1] LetterReader: raf#5 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[896,1785-1037,1927]
+12-03 11:43:56.779 W [DefaultDispatcher-worker-1] LetterReader: raf#6 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[1061,1785-1202,1927]
+12-03 11:43:56.779 I [DefaultDispatcher-worker-1] LetterReader: raf arama özeti: ekran 1440x2304, tahta alt=1713, hücre=143; bant=1719..1918; yedek yöntem; mürekkep y=1785 x=278..1160 n=6; bulunan karo=6; harfi çıkarılamayan karo=6
+12-03 11:43:56.780 I [DefaultDispatcher-worker-1] LetterReader: okuma özeti: raf= [] rafOkunamayan=6 tahtaOkunamayan=0 gevşekOkunan=0 toplamÇözülemeyen=6 şablonSayısı=32
+12-03 11:43:56.780 I [DefaultDispatcher-worker-1] Game: harf kaynağı: önbellekten=0 yeniOkunan=0 [yok] | gevşek=yok
+12-03 11:43:56.780 I [DefaultDispatcher-worker-1] Game: tahta (okunan harflerle):
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] .  .  .  .  .  . 
+        r3  [#] .  . [#] .  .  . 
+        r4  [#] .  .  .  .  . [#]
+        r5  [#] .  .  .  . [#] . 
+        r6  [#] . [#] .  .  .  . 
+        r7  [#] .  .  . [#] .  . 
+        r8  [#] .  .  .  .  .  . 
+        r9  [#] .  . [#] .  .  . 
+12-03 11:43:56.780 E [DefaultDispatcher-worker-1] Game: RAF OKUNAMADI: ekran 1440x2304, tahta alt=1713, hücre=143; bant=1719..1918; yedek yöntem; mürekkep y=1785 x=278..1160 n=6; bulunan karo=6; harfi çıkarılamayan karo=6
+12-03 11:43:56.781 E [main] Analyze: ANALİZ HATASI
+        java.lang.IllegalStateException: Raftaki harfler okunamadı.
+        [ekran 1440x2304, tahta alt=1713, hücre=143; bant=1719..1918; yedek yöntem; mürekkep y=1785 x=278..1160 n=6; bulunan karo=6; harfi çıkarılamayan karo=6]
+        	at J.m.a(SourceFile:4098)
+        	at L.m.i(SourceFile:49)
+        	at M0.a.c(SourceFile:7)
+        	at Y0.z.run(SourceFile:113)
+        	at c1.a.run(SourceFile:95)
+        
+12-03 11:43:56.781 D [main] Panel: panel metni: Hata: Raftaki harfler okunamadı.
+        [ekran 1440x2304, tahta alt=1713, hücre=143; bant=1719..1918; yedek yöntem; mürekkep y=1785 x=278..1160 n=6; bulunan karo=6; harfi çıkarılamayan karo=6]
+12-03 11:43:56.787 I [Thread-10] CloudSync: eşitleme başladı: content://com.android.providers.downloads.documents/document/raw%3A%2Fstorage%2Femulated%2F0%2FDownload%2F.trashed-1798821885-crossup_bulut%20(1).json | yerel: 1508 kelime, 32 harf şablonu
+12-03 11:43:58.108 I [Thread-10] ClueDb: buluttan birleştirme: +0 kelime (toplam 1508, atlanan eski kayıt=0)
+12-03 11:43:58.108 I [Thread-10] LetterDb: buluttan birleştirme: +0 şablon (toplam 32)
+12-03 11:43:58.108 I [Thread-10] CloudSync: buluttan okundu: 296126 karakter, yeni kayıt=0
+12-03 11:43:58.129 I [Thread-10] CloudSync: buluta yazıldı: 298167 bayt
+12-03 11:43:58.129 I [Thread-10] CloudSync: sonuç: Bulut eşitlendi (buluttan 0 yeni kayıt)
+12-03 11:43:59.196 I [main] UI: BUTON: 'Analiz' | Skor: ben 0 – rakip 0 | normal faz
+12-03 11:43:59.196 D [main] Panel: panel metni: Ekran yakalanıyor…
+12-03 11:43:59.200 I [main] ====: ========== ANALİZ (Analiz tuşu) ==========
+12-03 11:43:59.979 I [main] Capture: ekran yakalandı (analiz): 1440x2304 | son kare 96ms önce geldi | toplam kare=1701 (bekleme sırasında yeni=12) | süre=779ms | bellek 41MB/256MB
+12-03 11:44:00.101 I [GameLogWriter] Shot: ekran görüntüsü kaydedildi: İndirilenler/CrossUp/crossup_shot_20261203_114308_2_analiz.jpg (1440x2304)
+12-03 11:43:59.989 D [main] Capture: ekran görüntüsü dosyası: crossup_shot_20261203_114308_2_analiz.jpg
+12-03 11:43:59.990 I [DefaultDispatcher-worker-1] ====: ========== ANALİZ #2 (GameController) ==========
+12-03 11:43:59.991 I [DefaultDispatcher-worker-1] Game: analiz başlıyor | Skor: ben 0 – rakip 0 | tur: normal faz | rakipSonOynadığı=-1 rakipDeğiştirdi(uygulanan)=0 bekleyen=0 | önbellek: harf=0 aday=0 ocr=0 | bellek 41MB/256MB
+12-03 11:43:59.994 D [DefaultDispatcher-worker-1] Tint: renk filtresi yok (yeşil oyun arka planı 230,244,233)
+12-03 11:43:59.994 D [DefaultDispatcher-worker-1] GridParser: parse başladı: ekran 1440x2304
+12-03 11:44:00.029 D [main] Panel: panel metni: Izgara aranıyor…
+12-03 11:44:00.309 I [DefaultDispatcher-worker-1] GridParser: ızgara sınırları (çizgi): üst=427 sol=220 sağ=1220 alt=1713 hücre=142.86px satır=9 sütun=7 küme=10
+12-03 11:44:00.335 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,1): sağAçık=false sağOkOranı=yok aşağıAçık=false aşağıOk=false
+12-03 11:44:00.336 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,2): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:44:00.336 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,3): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:44:00.336 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,4): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:44:00.337 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,5): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:44:00.337 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,6): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:44:00.337 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:44:00.338 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (2,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-03 11:44:00.338 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (3,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-03 11:44:00.339 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (3,4): sağAçık=true sağOkOranı=0.24 aşağıAçık=true aşağıOk=true
+12-03 11:44:00.339 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (4,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:44:00.339 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (4,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:44:00.340 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (5,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:44:00.340 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (5,6): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true
+12-03 11:44:00.341 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (6,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:44:00.341 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (6,3): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true
+12-03 11:44:00.342 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (7,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:44:00.342 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (7,5): sağAçık=true sağOkOranı=0.26 aşağıAçık=true aşağıOk=true
+12-03 11:44:00.343 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (8,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:44:00.343 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (9,1): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-03 11:44:00.343 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (9,4): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-03 11:44:00.343 I [DefaultDispatcher-worker-1] GridParser: Izgara okundu: 9 satır x 7 sütun, 24 yuva (ipucu=21 boş=42 dolu=0 turuncuAtlanan=0)
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] .  .  .  .  .  . 
+        r3  [#] .  . [#] .  .  . 
+        r4  [#] .  .  .  .  . [#]
+        r5  [#] .  .  .  . [#] . 
+        r6  [#] . [#] .  .  .  . 
+        r7  [#] .  .  . [#] .  . 
+        r8  [#] .  .  .  .  .  . 
+        r9  [#] .  . [#] .  .  . 
+        yuva ipucu(1,2) ↓ uzunluk=8 hücreler=(2,2)..(9,2) ipucuKutusu=[366,430-503,567]
+        yuva ipucu(1,3) ↓ uzunluk=4 hücreler=(2,3)..(5,3) ipucuKutusu=[509,430-646,567]
+        yuva ipucu(1,4) ↓ uzunluk=1 hücreler=(2,4)..(2,4) ipucuKutusu=[652,430-788,567]
+        yuva ipucu(1,5) ↓ uzunluk=5 hücreler=(2,5)..(6,5) ipucuKutusu=[794,430-931,567]
+        yuva ipucu(1,6) ↓ uzunluk=3 hücreler=(2,6)..(4,6) ipucuKutusu=[937,430-1074,567]
+        yuva ipucu(1,7) ↓ uzunluk=2 hücreler=(2,7)..(3,7) ipucuKutusu=[1080,430-1217,567]
+        yuva ipucu(2,1) → uzunluk=6 hücreler=(2,2)..(2,7) ipucuKutusu=[223,573-360,710]
+        yuva ipucu(3,1) → uzunluk=2 hücreler=(3,2)..(3,3) ipucuKutusu=[223,716-360,853]
+        yuva ipucu(3,4) → uzunluk=3 hücreler=(3,5)..(3,7) ipucuKutusu=[652,716-788,783]
+        yuva ipucu(3,4) ↓ uzunluk=5 hücreler=(4,4)..(8,4) ipucuKutusu=[652,785-788,853]
+        yuva ipucu(4,1) → uzunluk=5 hücreler=(4,2)..(4,6) ipucuKutusu=[223,859-360,995]
+        yuva ipucu(4,7) ↓ uzunluk=5 hücreler=(5,7)..(9,7) ipucuKutusu=[1080,859-1217,995]
+        yuva ipucu(5,1) → uzunluk=4 hücreler=(5,2)..(5,5) ipucuKutusu=[223,1001-360,1138]
+        yuva ipucu(5,6) → uzunluk=1 hücreler=(5,7)..(5,7) ipucuKutusu=[937,1001-1074,1068]
+        yuva ipucu(5,6) ↓ uzunluk=4 hücreler=(6,6)..(9,6) ipucuKutusu=[937,1070-1074,1138]
+        yuva ipucu(6,1) → uzunluk=1 hücreler=(6,2)..(6,2) ipucuKutusu=[223,1144-360,1281]
+        yuva ipucu(6,3) → uzunluk=4 hücreler=(6,4)..(6,7) ipucuKutusu=[509,1144-646,1211]
+        yuva ipucu(6,3) ↓ uzunluk=3 hücreler=(7,3)..(9,3) ipucuKutusu=[509,1213-646,1281]
+        yuva ipucu(7,1) → uzunluk=3 hücreler=(7,2)..(7,4) ipucuKutusu=[223,1287-360,1424]
+        yuva ipucu(7,5) → uzunluk=2 hücreler=(7,6)..(7,7) ipucuKutusu=[794,1287-931,1354]
+        yuva ipucu(7,5) ↓ uzunluk=2 hücreler=(8,5)..(9,5) ipucuKutusu=[794,1356-931,1424]
+        yuva ipucu(8,1) → uzunluk=6 hücreler=(8,2)..(8,7) ipucuKutusu=[223,1430-360,1567]
+        yuva ipucu(9,1) → uzunluk=2 hücreler=(9,2)..(9,3) ipucuKutusu=[223,1573-360,1710]
+        yuva ipucu(9,4) → uzunluk=3 hücreler=(9,5)..(9,7) ipucuKutusu=[652,1573-788,1710]
+12-03 11:44:00.344 I [DefaultDispatcher-worker-1] Game: ızgara 350ms'de okundu: 9x7, 24 yuva
+12-03 11:44:00.361 D [main] Panel: panel metni: Harfler okunuyor…
+12-03 11:44:00.361 I [DefaultDispatcher-worker-1] LetterReader: okuma başladı: tahtadan okunacak hücre=0 rafOku=true gevşekTahta=true kullanıcıyaSorabilir=false 29harfTamam=true şablon=32 (A:1 B:1 C:1 D:1 E:1 F:1 G:1 H:1 I:1 J:1 K:1 L:1 M:1 N:1 O:1 P:1 R:1 S:1 T:1 U:1 V:1 Y:1 Z:2 Ç:1 Ö:1 Ü:1 Ğ:2 İ:2 Ş:1)
+12-03 11:44:00.403 I [DefaultDispatcher-worker-1] LetterReader: raf karoları: 6 adet [236,1785-377,1927] [401,1785-542,1927] [566,1785-707,1927] [731,1785-872,1927] [896,1785-1037,1927] [1061,1785-1202,1927] | ekran 1440x2304, tahta alt=1713, hücre=143; bant=1719..1918; yedek yöntem; mürekkep y=1785 x=278..1160 n=6; bulunan karo=6
+12-03 11:44:00.404 W [DefaultDispatcher-worker-1] LetterReader: raf#1 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[236,1785-377,1927]
+12-03 11:44:00.405 W [DefaultDispatcher-worker-1] LetterReader: raf#2 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[401,1785-542,1927]
+12-03 11:44:00.405 W [DefaultDispatcher-worker-1] LetterReader: raf#3 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[566,1785-707,1927]
+12-03 11:44:00.406 W [DefaultDispatcher-worker-1] LetterReader: raf#4 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[731,1785-872,1927]
+12-03 11:44:00.406 W [DefaultDispatcher-worker-1] LetterReader: raf#5 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[896,1785-1037,1927]
+12-03 11:44:00.406 W [DefaultDispatcher-worker-1] LetterReader: raf#6 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[1061,1785-1202,1927]
+12-03 11:44:00.407 I [DefaultDispatcher-worker-1] LetterReader: raf arama özeti: ekran 1440x2304, tahta alt=1713, hücre=143; bant=1719..1918; yedek yöntem; mürekkep y=1785 x=278..1160 n=6; bulunan karo=6; harfi çıkarılamayan karo=6
+12-03 11:44:00.407 I [DefaultDispatcher-worker-1] LetterReader: okuma özeti: raf= [] rafOkunamayan=6 tahtaOkunamayan=0 gevşekOkunan=0 toplamÇözülemeyen=6 şablonSayısı=32
+12-03 11:44:00.407 I [DefaultDispatcher-worker-1] Game: harf kaynağı: önbellekten=0 yeniOkunan=0 [yok] | gevşek=yok
+12-03 11:44:00.407 I [DefaultDispatcher-worker-1] Game: tahta (okunan harflerle):
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] .  .  .  .  .  . 
+        r3  [#] .  . [#] .  .  . 
+        r4  [#] .  .  .  .  . [#]
+        r5  [#] .  .  .  . [#] . 
+        r6  [#] . [#] .  .  .  . 
+        r7  [#] .  .  . [#] .  . 
+        r8  [#] .  .  .  .  .  . 
+        r9  [#] .  . [#] .  .  . 
+12-03 11:44:00.407 E [DefaultDispatcher-worker-1] Game: RAF OKUNAMADI: ekran 1440x2304, tahta alt=1713, hücre=143; bant=1719..1918; yedek yöntem; mürekkep y=1785 x=278..1160 n=6; bulunan karo=6; harfi çıkarılamayan karo=6
+12-03 11:44:00.407 E [main] Analyze: ANALİZ HATASI
+        java.lang.IllegalStateException: Raftaki harfler okunamadı.
+        [ekran 1440x2304, tahta alt=1713, hücre=143; bant=1719..1918; yedek yöntem; mürekkep y=1785 x=278..1160 n=6; bulunan karo=6; harfi çıkarılamayan karo=6]
+        	at J.m.a(SourceFile:4098)
+        	at L.m.i(SourceFile:49)
+        	at M0.a.c(SourceFile:7)
+        	at Y0.z.run(SourceFile:113)
+        	at c1.a.run(SourceFile:95)
+        
+12-03 11:44:00.408 D [main] Panel: panel metni: Hata: Raftaki harfler okunamadı.
+        [ekran 1440x2304, tahta alt=1713, hücre=143; bant=1719..1918; yedek yöntem; mürekkep y=1785 x=278..1160 n=6; bulunan karo=6; harfi çıkarılamayan karo=6]
+12-03 11:44:00.411 I [Thread-11] CloudSync: eşitleme başladı: content://com.android.providers.downloads.documents/document/raw%3A%2Fstorage%2Femulated%2F0%2FDownload%2F.trashed-1798821885-crossup_bulut%20(1).json | yerel: 1508 kelime, 32 harf şablonu
+12-03 11:44:01.723 I [Thread-11] ClueDb: buluttan birleştirme: +0 kelime (toplam 1508, atlanan eski kayıt=0)
+12-03 11:44:01.723 I [Thread-11] LetterDb: buluttan birleştirme: +0 şablon (toplam 32)
+12-03 11:44:01.724 I [Thread-11] CloudSync: buluttan okundu: 296126 karakter, yeni kayıt=0
+12-03 11:44:01.745 I [Thread-11] CloudSync: buluta yazıldı: 298167 bayt
+12-03 11:44:01.745 I [Thread-11] CloudSync: sonuç: Bulut eşitlendi (buluttan 0 yeni kayıt)
+12-03 11:44:03.787 I [main] UI: BUTON: '✏ Not' | Skor: ben 0 – rakip 0 | normal faz
+12-03 11:44:03.788 D [main] Panel: panel metni: Tahta okunuyor…
+12-03 11:44:03.807 I [main] ====: ========== NOT MODU AÇILIYOR (tuş) ==========
+12-03 11:44:04.566 I [main] Capture: ekran yakalandı (not): 1440x2304 | son kare 183ms önce geldi | toplam kare=1772 (bekleme sırasında yeni=11) | süre=758ms | bellek 33MB/256MB
+12-03 11:44:04.693 I [GameLogWriter] Shot: ekran görüntüsü kaydedildi: İndirilenler/CrossUp/crossup_shot_20261203_114308_3_not.jpg (1440x2304)
+12-03 11:44:04.578 D [main] Capture: ekran görüntüsü dosyası: crossup_shot_20261203_114308_3_not.jpg
+12-03 11:44:04.579 I [DefaultDispatcher-worker-1] ====: ========== IZGARA OKU (not modu) ==========
+12-03 11:44:04.582 D [DefaultDispatcher-worker-1] Tint: renk filtresi yok (yeşil oyun arka planı 230,244,233)
+12-03 11:44:04.583 D [DefaultDispatcher-worker-1] GridParser: parse başladı: ekran 1440x2304
+12-03 11:44:04.888 I [DefaultDispatcher-worker-1] GridParser: ızgara sınırları (çizgi): üst=427 sol=220 sağ=1220 alt=1713 hücre=142.86px satır=9 sütun=7 küme=10
+12-03 11:44:04.912 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,1): sağAçık=false sağOkOranı=yok aşağıAçık=false aşağıOk=false
+12-03 11:44:04.913 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,2): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:44:04.913 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,3): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:44:04.913 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,4): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:44:04.914 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,5): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:44:04.914 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,6): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:44:04.914 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:44:04.915 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (2,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-03 11:44:04.915 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (3,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-03 11:44:04.916 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (3,4): sağAçık=true sağOkOranı=0.24 aşağıAçık=true aşağıOk=true
+12-03 11:44:04.916 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (4,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:44:04.916 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (4,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:44:04.917 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (5,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:44:04.917 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (5,6): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true
+12-03 11:44:04.918 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (6,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:44:04.918 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (6,3): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true
+12-03 11:44:04.919 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (7,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:44:04.919 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (7,5): sağAçık=true sağOkOranı=0.26 aşağıAçık=true aşağıOk=true
+12-03 11:44:04.919 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (8,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:44:04.920 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (9,1): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-03 11:44:04.921 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (9,4): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-03 11:44:04.921 I [DefaultDispatcher-worker-1] GridParser: Izgara okundu: 9 satır x 7 sütun, 24 yuva (ipucu=21 boş=42 dolu=0 turuncuAtlanan=0)
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] .  .  .  .  .  . 
+        r3  [#] .  . [#] .  .  . 
+        r4  [#] .  .  .  .  . [#]
+        r5  [#] .  .  .  . [#] . 
+        r6  [#] . [#] .  .  .  . 
+        r7  [#] .  .  . [#] .  . 
+        r8  [#] .  .  .  .  .  . 
+        r9  [#] .  . [#] .  .  . 
+        yuva ipucu(1,2) ↓ uzunluk=8 hücreler=(2,2)..(9,2) ipucuKutusu=[366,430-503,567]
+        yuva ipucu(1,3) ↓ uzunluk=4 hücreler=(2,3)..(5,3) ipucuKutusu=[509,430-646,567]
+        yuva ipucu(1,4) ↓ uzunluk=1 hücreler=(2,4)..(2,4) ipucuKutusu=[652,430-788,567]
+        yuva ipucu(1,5) ↓ uzunluk=5 hücreler=(2,5)..(6,5) ipucuKutusu=[794,430-931,567]
+        yuva ipucu(1,6) ↓ uzunluk=3 hücreler=(2,6)..(4,6) ipucuKutusu=[937,430-1074,567]
+        yuva ipucu(1,7) ↓ uzunluk=2 hücreler=(2,7)..(3,7) ipucuKutusu=[1080,430-1217,567]
+        yuva ipucu(2,1) → uzunluk=6 hücreler=(2,2)..(2,7) ipucuKutusu=[223,573-360,710]
+        yuva ipucu(3,1) → uzunluk=2 hücreler=(3,2)..(3,3) ipucuKutusu=[223,716-360,853]
+        yuva ipucu(3,4) → uzunluk=3 hücreler=(3,5)..(3,7) ipucuKutusu=[652,716-788,783]
+        yuva ipucu(3,4) ↓ uzunluk=5 hücreler=(4,4)..(8,4) ipucuKutusu=[652,785-788,853]
+        yuva ipucu(4,1) → uzunluk=5 hücreler=(4,2)..(4,6) ipucuKutusu=[223,859-360,995]
+        yuva ipucu(4,7) ↓ uzunluk=5 hücreler=(5,7)..(9,7) ipucuKutusu=[1080,859-1217,995]
+        yuva ipucu(5,1) → uzunluk=4 hücreler=(5,2)..(5,5) ipucuKutusu=[223,1001-360,1138]
+        yuva ipucu(5,6) → uzunluk=1 hücreler=(5,7)..(5,7) ipucuKutusu=[937,1001-1074,1068]
+        yuva ipucu(5,6) ↓ uzunluk=4 hücreler=(6,6)..(9,6) ipucuKutusu=[937,1070-1074,1138]
+        yuva ipucu(6,1) → uzunluk=1 hücreler=(6,2)..(6,2) ipucuKutusu=[223,1144-360,1281]
+        yuva ipucu(6,3) → uzunluk=4 hücreler=(6,4)..(6,7) ipucuKutusu=[509,1144-646,1211]
+        yuva ipucu(6,3) ↓ uzunluk=3 hücreler=(7,3)..(9,3) ipucuKutusu=[509,1213-646,1281]
+        yuva ipucu(7,1) → uzunluk=3 hücreler=(7,2)..(7,4) ipucuKutusu=[223,1287-360,1424]
+        yuva ipucu(7,5) → uzunluk=2 hücreler=(7,6)..(7,7) ipucuKutusu=[794,1287-931,1354]
+        yuva ipucu(7,5) ↓ uzunluk=2 hücreler=(8,5)..(9,5) ipucuKutusu=[794,1356-931,1424]
+        yuva ipucu(8,1) → uzunluk=6 hücreler=(8,2)..(8,7) ipucuKutusu=[223,1430-360,1567]
+        yuva ipucu(9,1) → uzunluk=2 hücreler=(9,2)..(9,3) ipucuKutusu=[223,1573-360,1710]
+        yuva ipucu(9,4) → uzunluk=3 hücreler=(9,5)..(9,7) ipucuKutusu=[652,1573-788,1710]
+12-03 11:44:04.921 I [DefaultDispatcher-worker-1] Game: ızgara 338ms'de okundu: 9x7, 24 yuva
+12-03 11:44:04.937 I [DefaultDispatcher-worker-1] Notes: ızgara okundu: 9x7, not=0 (oyunda dolduğu için silinen=0)
+12-03 11:44:04.974 I [main] Notes: not modu açıldı: not=0
+12-03 11:44:09.206 D [main] Notes: not yazıldı: P→(2,2) toplamNot=1
+12-03 11:44:09.395 D [main] Notes: not yazıldı: O→(2,3) toplamNot=2
+12-03 11:44:10.058 D [main] Notes: not yazıldı: Ğ→(2,4) toplamNot=3
+12-03 11:44:10.282 D [main] Notes: not yazıldı: A→(2,5) toplamNot=4
+12-03 11:44:10.374 D [main] Notes: not yazıldı: Ç→(2,6) toplamNot=5
+12-03 11:44:14.493 D [main] Notes: not yazıldı: A→(2,5) toplamNot=5
+12-03 11:44:14.643 D [main] Notes: not yazıldı: H→(3,5) toplamNot=6
+12-03 11:44:15.269 D [main] Notes: not yazıldı: İ→(4,5) toplamNot=7
+12-03 11:44:15.368 D [main] Notes: not yazıldı: Z→(5,5) toplamNot=8
+12-03 11:44:15.826 D [main] Notes: not yazıldı: E→(6,5) toplamNot=9
+12-03 11:44:17.768 D [main] Notes: not yazıldı: A→(3,2) toplamNot=10
+12-03 11:44:17.867 D [main] Notes: not yazıldı: T→(3,3) toplamNot=11
+12-03 11:44:20.540 D [main] Notes: not yazıldı: O→(2,3) toplamNot=11
+12-03 11:44:21.040 D [main] Notes: not yazıldı: T→(3,3) toplamNot=11
+12-03 11:44:21.671 D [main] Notes: not yazıldı: A→(4,3) toplamNot=12
+12-03 11:44:21.772 D [main] Notes: not yazıldı: Ğ→(5,3) toplamNot=13
+12-03 11:44:25.656 D [main] Notes: not yazıldı: R→(6,2) toplamNot=14
+12-03 11:44:31.380 D [main] Notes: not yazıldı: H→(9,5) toplamNot=15
+12-03 11:44:31.852 D [main] Notes: not yazıldı: A→(9,6) toplamNot=16
+12-03 11:44:32.593 D [main] Panel: panel metni: Notlar kaydedildi (16 harf).
+12-03 11:44:32.594 I [main] Notes: not modu kapandı: not=16
+12-03 11:45:13.998 I [main] UI: BUTON: '✏ Not' | Skor: ben 0 – rakip 0 | normal faz
+12-03 11:45:13.999 D [main] Panel: panel metni: Tahta okunuyor…
+12-03 11:45:14.002 I [main] ====: ========== NOT MODU AÇILIYOR (tuş) ==========
+12-03 11:45:14.765 I [main] Capture: ekran yakalandı (not): 1440x2304 | son kare 61ms önce geldi | toplam kare=3222 (bekleme sırasında yeni=13) | süre=763ms | bellek 16MB/256MB
+12-03 11:45:14.896 I [GameLogWriter] Shot: ekran görüntüsü kaydedildi: İndirilenler/CrossUp/crossup_shot_20261203_114308_4_not.jpg (1440x2304)
+12-03 11:45:14.775 D [main] Capture: ekran görüntüsü dosyası: crossup_shot_20261203_114308_4_not.jpg
+12-03 11:45:14.776 I [DefaultDispatcher-worker-1] ====: ========== IZGARA OKU (not modu) ==========
+12-03 11:45:14.780 D [DefaultDispatcher-worker-1] Tint: renk filtresi yok (yeşil oyun arka planı 230,244,233)
+12-03 11:45:14.780 D [DefaultDispatcher-worker-1] GridParser: parse başladı: ekran 1440x2304
+12-03 11:45:15.125 I [DefaultDispatcher-worker-1] GridParser: ızgara sınırları (çizgi): üst=427 sol=220 sağ=1220 alt=1714 hücre=142.86px satır=9 sütun=7 küme=8
+12-03 11:45:15.153 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,1): sağAçık=false sağOkOranı=yok aşağıAçık=false aşağıOk=false
+12-03 11:45:15.154 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,2): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:45:15.154 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,3): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:45:15.154 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,4): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:45:15.155 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,5): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:45:15.155 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,6): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:45:15.156 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:45:15.156 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (2,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-03 11:45:15.156 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (3,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-03 11:45:15.157 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (3,4): sağAçık=true sağOkOranı=0.24 aşağıAçık=true aşağıOk=true
+12-03 11:45:15.157 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (4,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:45:15.158 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (4,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:45:15.158 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (5,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:45:15.158 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (5,6): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true
+12-03 11:45:15.159 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (6,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:45:15.159 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (6,3): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true
+12-03 11:45:15.160 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (7,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:45:15.160 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (7,5): sağAçık=true sağOkOranı=0.26 aşağıAçık=true aşağıOk=true
+12-03 11:45:15.161 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (8,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:45:15.161 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (9,1): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-03 11:45:15.161 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (9,4): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-03 11:45:15.161 I [DefaultDispatcher-worker-1] GridParser: Izgara okundu: 9 satır x 7 sütun, 24 yuva (ipucu=21 boş=40 dolu=2 turuncuAtlanan=0)
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] .  .  .  .  .  . 
+        r3  [#] .  ? [#] .  .  . 
+        r4  [#] .  .  .  .  . [#]
+        r5  [#] .  .  .  . [#] . 
+        r6  [#] . [#] .  .  .  . 
+        r7  [#] .  .  . [#] .  . 
+        r8  [#] .  .  .  .  .  . 
+        r9  [#] .  ? [#] .  .  . 
+        yuva ipucu(1,2) ↓ uzunluk=8 hücreler=(2,2)..(9,2) ipucuKutusu=[366,430-503,567]
+        yuva ipucu(1,3) ↓ uzunluk=4 hücreler=(2,3)..(5,3) ipucuKutusu=[509,430-646,567]
+        yuva ipucu(1,4) ↓ uzunluk=1 hücreler=(2,4)..(2,4) ipucuKutusu=[652,430-788,567]
+        yuva ipucu(1,5) ↓ uzunluk=5 hücreler=(2,5)..(6,5) ipucuKutusu=[794,430-931,567]
+        yuva ipucu(1,6) ↓ uzunluk=3 hücreler=(2,6)..(4,6) ipucuKutusu=[937,430-1074,567]
+        yuva ipucu(1,7) ↓ uzunluk=2 hücreler=(2,7)..(3,7) ipucuKutusu=[1080,430-1217,567]
+        yuva ipucu(2,1) → uzunluk=6 hücreler=(2,2)..(2,7) ipucuKutusu=[223,573-360,710]
+        yuva ipucu(3,1) → uzunluk=2 hücreler=(3,2)..(3,3) ipucuKutusu=[223,716-360,853]
+        yuva ipucu(3,4) → uzunluk=3 hücreler=(3,5)..(3,7) ipucuKutusu=[652,716-788,783]
+        yuva ipucu(3,4) ↓ uzunluk=5 hücreler=(4,4)..(8,4) ipucuKutusu=[652,785-788,853]
+        yuva ipucu(4,1) → uzunluk=5 hücreler=(4,2)..(4,6) ipucuKutusu=[223,859-360,995]
+        yuva ipucu(4,7) ↓ uzunluk=5 hücreler=(5,7)..(9,7) ipucuKutusu=[1080,859-1217,995]
+        yuva ipucu(5,1) → uzunluk=4 hücreler=(5,2)..(5,5) ipucuKutusu=[223,1001-360,1138]
+        yuva ipucu(5,6) → uzunluk=1 hücreler=(5,7)..(5,7) ipucuKutusu=[937,1001-1074,1068]
+        yuva ipucu(5,6) ↓ uzunluk=4 hücreler=(6,6)..(9,6) ipucuKutusu=[937,1070-1074,1138]
+        yuva ipucu(6,1) → uzunluk=1 hücreler=(6,2)..(6,2) ipucuKutusu=[223,1144-360,1281]
+        yuva ipucu(6,3) → uzunluk=4 hücreler=(6,4)..(6,7) ipucuKutusu=[509,1144-646,1211]
+        yuva ipucu(6,3) ↓ uzunluk=3 hücreler=(7,3)..(9,3) ipucuKutusu=[509,1213-646,1281]
+        yuva ipucu(7,1) → uzunluk=3 hücreler=(7,2)..(7,4) ipucuKutusu=[223,1287-360,1424]
+        yuva ipucu(7,5) → uzunluk=2 hücreler=(7,6)..(7,7) ipucuKutusu=[794,1287-931,1354]
+        yuva ipucu(7,5) ↓ uzunluk=2 hücreler=(8,5)..(9,5) ipucuKutusu=[794,1356-931,1424]
+        yuva ipucu(8,1) → uzunluk=6 hücreler=(8,2)..(8,7) ipucuKutusu=[223,1430-360,1567]
+        yuva ipucu(9,1) → uzunluk=2 hücreler=(9,2)..(9,3) ipucuKutusu=[223,1573-360,1710]
+        yuva ipucu(9,4) → uzunluk=3 hücreler=(9,5)..(9,7) ipucuKutusu=[652,1573-788,1710]
+12-03 11:45:15.161 I [DefaultDispatcher-worker-1] Game: ızgara 381ms'de okundu: 9x7, 24 yuva
+12-03 11:45:15.177 I [DefaultDispatcher-worker-1] Notes: ızgara okundu: 9x7, not=15 (oyunda dolduğu için silinen=1)
+12-03 11:45:15.205 I [main] Notes: not modu açıldı: not=15
+12-03 11:45:17.687 D [main] Notes: not yazıldı: A→(2,7) toplamNot=16
+12-03 11:45:41.923 D [main] Notes: not yazıldı: A→(7,2) toplamNot=17
+12-03 11:45:42.031 D [main] Notes: not yazıldı: H→(7,3) toplamNot=18
+12-03 11:45:42.156 D [main] Notes: not yazıldı: A→(7,4) toplamNot=19
+12-03 11:45:47.216 D [main] Notes: not yazıldı: A→(8,5) toplamNot=20
+12-03 11:45:48.910 D [main] Notes: not yazıldı: M→(8,2) toplamNot=21
+12-03 11:45:49.110 D [main] Notes: not yazıldı: A→(8,3) toplamNot=22
+12-03 11:45:49.266 D [main] Notes: not yazıldı: K→(8,4) toplamNot=23
+12-03 11:45:49.480 D [main] Notes: not yazıldı: A→(8,5) toplamNot=23
+12-03 11:45:49.732 D [main] Notes: not yazıldı: R→(8,6) toplamNot=24
+12-03 11:45:49.915 D [main] Notes: not yazıldı: A→(8,7) toplamNot=25
+12-03 11:45:50.480 D [main] Panel: panel metni: Notlar kaydedildi (25 harf).
+12-03 11:45:50.481 I [main] Notes: not modu kapandı: not=25
+12-03 11:45:51.325 I [main] UI: BUTON: 'Analiz' | Skor: ben 0 – rakip 0 | normal faz
+12-03 11:45:51.326 D [main] Panel: panel metni: Ekran yakalanıyor…
+12-03 11:45:51.330 I [main] ====: ========== ANALİZ (Analiz tuşu) ==========
+12-03 11:45:52.095 I [main] Capture: ekran yakalandı (analiz): 1440x2304 | son kare 95ms önce geldi | toplam kare=3766 (bekleme sırasında yeni=12) | süre=765ms | bellek 25MB/256MB
+12-03 11:45:52.211 I [GameLogWriter] Shot: ekran görüntüsü kaydedildi: İndirilenler/CrossUp/crossup_shot_20261203_114308_5_analiz.jpg (1440x2304)
+12-03 11:45:52.105 D [main] Capture: ekran görüntüsü dosyası: crossup_shot_20261203_114308_5_analiz.jpg
+12-03 11:45:52.106 I [DefaultDispatcher-worker-1] ====: ========== ANALİZ #3 (GameController) ==========
+12-03 11:45:52.107 I [DefaultDispatcher-worker-1] Game: analiz başlıyor | Skor: ben 0 – rakip 0 | tur: normal faz | rakipSonOynadığı=-1 rakipDeğiştirdi(uygulanan)=0 bekleyen=0 | önbellek: harf=0 aday=0 ocr=0 | bellek 25MB/256MB
+12-03 11:45:52.111 D [DefaultDispatcher-worker-1] Tint: renk filtresi yok (yeşil oyun arka planı 230,244,233)
+12-03 11:45:52.112 D [DefaultDispatcher-worker-1] GridParser: parse başladı: ekran 1440x2304
+12-03 11:45:52.137 D [main] Panel: panel metni: Izgara aranıyor…
+12-03 11:45:52.416 I [DefaultDispatcher-worker-1] GridParser: ızgara sınırları (çizgi): üst=427 sol=220 sağ=1220 alt=1713 hücre=142.86px satır=9 sütun=7 küme=10
+12-03 11:45:52.442 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,1): sağAçık=false sağOkOranı=yok aşağıAçık=false aşağıOk=false
+12-03 11:45:52.442 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,2): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:45:52.443 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,3): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:45:52.443 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,4): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:45:52.443 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,5): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:45:52.443 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,6): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:45:52.444 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:45:52.444 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (2,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-03 11:45:52.444 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (3,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-03 11:45:52.445 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (3,4): sağAçık=true sağOkOranı=0.24 aşağıAçık=true aşağıOk=true
+12-03 11:45:52.445 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (4,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:45:52.445 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (4,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:45:52.446 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (5,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:45:52.446 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (5,6): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true
+12-03 11:45:52.447 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (6,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:45:52.447 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (6,3): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true
+12-03 11:45:52.447 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (7,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:45:52.448 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (7,5): sağAçık=true sağOkOranı=0.26 aşağıAçık=true aşağıOk=true
+12-03 11:45:52.448 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (8,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:45:52.449 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (9,1): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-03 11:45:52.449 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (9,4): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-03 11:45:52.449 I [DefaultDispatcher-worker-1] GridParser: Izgara okundu: 9 satır x 7 sütun, 24 yuva (ipucu=21 boş=40 dolu=2 turuncuAtlanan=0)
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] .  .  .  .  .  . 
+        r3  [#] .  ? [#] .  .  . 
+        r4  [#] .  .  .  .  . [#]
+        r5  [#] .  .  .  . [#] . 
+        r6  [#] . [#] .  .  .  . 
+        r7  [#] .  .  . [#] .  . 
+        r8  [#] .  .  .  .  .  . 
+        r9  [#] .  ? [#] .  .  . 
+        yuva ipucu(1,2) ↓ uzunluk=8 hücreler=(2,2)..(9,2) ipucuKutusu=[366,430-503,567]
+        yuva ipucu(1,3) ↓ uzunluk=4 hücreler=(2,3)..(5,3) ipucuKutusu=[509,430-646,567]
+        yuva ipucu(1,4) ↓ uzunluk=1 hücreler=(2,4)..(2,4) ipucuKutusu=[652,430-788,567]
+        yuva ipucu(1,5) ↓ uzunluk=5 hücreler=(2,5)..(6,5) ipucuKutusu=[794,430-931,567]
+        yuva ipucu(1,6) ↓ uzunluk=3 hücreler=(2,6)..(4,6) ipucuKutusu=[937,430-1074,567]
+        yuva ipucu(1,7) ↓ uzunluk=2 hücreler=(2,7)..(3,7) ipucuKutusu=[1080,430-1217,567]
+        yuva ipucu(2,1) → uzunluk=6 hücreler=(2,2)..(2,7) ipucuKutusu=[223,573-360,710]
+        yuva ipucu(3,1) → uzunluk=2 hücreler=(3,2)..(3,3) ipucuKutusu=[223,716-360,853]
+        yuva ipucu(3,4) → uzunluk=3 hücreler=(3,5)..(3,7) ipucuKutusu=[652,716-788,783]
+        yuva ipucu(3,4) ↓ uzunluk=5 hücreler=(4,4)..(8,4) ipucuKutusu=[652,785-788,853]
+        yuva ipucu(4,1) → uzunluk=5 hücreler=(4,2)..(4,6) ipucuKutusu=[223,859-360,995]
+        yuva ipucu(4,7) ↓ uzunluk=5 hücreler=(5,7)..(9,7) ipucuKutusu=[1080,859-1217,995]
+        yuva ipucu(5,1) → uzunluk=4 hücreler=(5,2)..(5,5) ipucuKutusu=[223,1001-360,1138]
+        yuva ipucu(5,6) → uzunluk=1 hücreler=(5,7)..(5,7) ipucuKutusu=[937,1001-1074,1068]
+        yuva ipucu(5,6) ↓ uzunluk=4 hücreler=(6,6)..(9,6) ipucuKutusu=[937,1070-1074,1138]
+        yuva ipucu(6,1) → uzunluk=1 hücreler=(6,2)..(6,2) ipucuKutusu=[223,1144-360,1281]
+        yuva ipucu(6,3) → uzunluk=4 hücreler=(6,4)..(6,7) ipucuKutusu=[509,1144-646,1211]
+        yuva ipucu(6,3) ↓ uzunluk=3 hücreler=(7,3)..(9,3) ipucuKutusu=[509,1213-646,1281]
+        yuva ipucu(7,1) → uzunluk=3 hücreler=(7,2)..(7,4) ipucuKutusu=[223,1287-360,1424]
+        yuva ipucu(7,5) → uzunluk=2 hücreler=(7,6)..(7,7) ipucuKutusu=[794,1287-931,1354]
+        yuva ipucu(7,5) ↓ uzunluk=2 hücreler=(8,5)..(9,5) ipucuKutusu=[794,1356-931,1424]
+        yuva ipucu(8,1) → uzunluk=6 hücreler=(8,2)..(8,7) ipucuKutusu=[223,1430-360,1567]
+        yuva ipucu(9,1) → uzunluk=2 hücreler=(9,2)..(9,3) ipucuKutusu=[223,1573-360,1710]
+        yuva ipucu(9,4) → uzunluk=3 hücreler=(9,5)..(9,7) ipucuKutusu=[652,1573-788,1710]
+12-03 11:45:52.449 I [DefaultDispatcher-worker-1] Game: ızgara 337ms'de okundu: 9x7, 24 yuva
+12-03 11:45:52.471 I [DefaultDispatcher-worker-1] LetterReader: okuma başladı: tahtadan okunacak hücre=2 rafOku=true gevşekTahta=true kullanıcıyaSorabilir=false 29harfTamam=true şablon=32 (A:1 B:1 C:1 D:1 E:1 F:1 G:1 H:1 I:1 J:1 K:1 L:1 M:1 N:1 O:1 P:1 R:1 S:1 T:1 U:1 V:1 Y:1 Z:2 Ç:1 Ö:1 Ü:1 Ğ:2 İ:2 Ş:1)
+12-03 11:45:52.471 D [main] Panel: panel metni: Harfler okunuyor…
+12-03 11:45:52.512 I [DefaultDispatcher-worker-1] LetterReader: raf karoları: 6 adet [236,1785-377,1927] [401,1785-542,1927] [566,1785-707,1927] [731,1785-872,1927] [896,1785-1037,1927] [1061,1785-1202,1927] | ekran 1440x2304, tahta alt=1713, hücre=143; bant=1719..1918; yedek yöntem; mürekkep y=1785 x=278..1160 n=6; bulunan karo=6
+12-03 11:45:52.512 W [DefaultDispatcher-worker-1] LetterReader: raf#1 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[236,1785-377,1927]
+12-03 11:45:52.513 W [DefaultDispatcher-worker-1] LetterReader: raf#2 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[401,1785-542,1927]
+12-03 11:45:52.513 W [DefaultDispatcher-worker-1] LetterReader: raf#3 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[566,1785-707,1927]
+12-03 11:45:52.513 W [DefaultDispatcher-worker-1] LetterReader: raf#4 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[731,1785-872,1927]
+12-03 11:45:52.514 W [DefaultDispatcher-worker-1] LetterReader: raf#5 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[896,1785-1037,1927]
+12-03 11:45:52.514 W [DefaultDispatcher-worker-1] LetterReader: raf#6 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[1061,1785-1202,1927]
+12-03 11:45:52.514 I [DefaultDispatcher-worker-1] LetterReader: raf arama özeti: ekran 1440x2304, tahta alt=1713, hücre=143; bant=1719..1918; yedek yöntem; mürekkep y=1785 x=278..1160 n=6; bulunan karo=6; harfi çıkarılamayan karo=6
+12-03 11:45:52.515 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(3,3): T | en yakın: T=0 Y=73 Z=84 | en/boy=0.79
+12-03 11:45:52.516 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(9,3): C | en yakın: C=14 G=25 O=25 | en/boy=0.88
+12-03 11:45:52.516 I [DefaultDispatcher-worker-1] LetterReader: okuma özeti: raf= [] rafOkunamayan=6 tahtaOkunamayan=0 gevşekOkunan=0 toplamÇözülemeyen=6 şablonSayısı=32
+12-03 11:45:52.516 I [DefaultDispatcher-worker-1] Game: harf kaynağı: önbellekten=0 yeniOkunan=2 [(3,3)=T (9,3)=C] | gevşek=yok
+12-03 11:45:52.517 I [DefaultDispatcher-worker-1] Game: tahta (okunan harflerle):
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] .  .  .  .  .  . 
+        r3  [#] .  T [#] .  .  . 
+        r4  [#] .  .  .  .  . [#]
+        r5  [#] .  .  .  . [#] . 
+        r6  [#] . [#] .  .  .  . 
+        r7  [#] .  .  . [#] .  . 
+        r8  [#] .  .  .  .  .  . 
+        r9  [#] .  C [#] .  .  . 
+12-03 11:45:52.517 E [DefaultDispatcher-worker-1] Game: RAF OKUNAMADI: ekran 1440x2304, tahta alt=1713, hücre=143; bant=1719..1918; yedek yöntem; mürekkep y=1785 x=278..1160 n=6; bulunan karo=6; harfi çıkarılamayan karo=6
+12-03 11:45:52.518 E [main] Analyze: ANALİZ HATASI
+        java.lang.IllegalStateException: Raftaki harfler okunamadı.
+        [ekran 1440x2304, tahta alt=1713, hücre=143; bant=1719..1918; yedek yöntem; mürekkep y=1785 x=278..1160 n=6; bulunan karo=6; harfi çıkarılamayan karo=6]
+        	at J.m.a(SourceFile:4098)
+        	at L.m.i(SourceFile:49)
+        	at M0.a.c(SourceFile:7)
+        	at Y0.z.run(SourceFile:113)
+        	at c1.a.run(SourceFile:95)
+        
+12-03 11:45:52.518 D [main] Panel: panel metni: Hata: Raftaki harfler okunamadı.
+        [ekran 1440x2304, tahta alt=1713, hücre=143; bant=1719..1918; yedek yöntem; mürekkep y=1785 x=278..1160 n=6; bulunan karo=6; harfi çıkarılamayan karo=6]
+12-03 11:45:52.522 I [Thread-12] CloudSync: eşitleme başladı: content://com.android.providers.downloads.documents/document/raw%3A%2Fstorage%2Femulated%2F0%2FDownload%2F.trashed-1798821885-crossup_bulut%20(1).json | yerel: 1508 kelime, 32 harf şablonu
+12-03 11:45:53.890 I [Thread-12] ClueDb: buluttan birleştirme: +0 kelime (toplam 1508, atlanan eski kayıt=0)
+12-03 11:45:53.890 I [Thread-12] LetterDb: buluttan birleştirme: +0 şablon (toplam 32)
+12-03 11:45:53.890 I [Thread-12] CloudSync: buluttan okundu: 296126 karakter, yeni kayıt=0
+12-03 11:45:53.915 I [Thread-12] CloudSync: buluta yazıldı: 298167 bayt
+12-03 11:45:53.915 I [Thread-12] CloudSync: sonuç: Bulut eşitlendi (buluttan 0 yeni kayıt)
+12-03 11:46:35.073 I [main] UI: BUTON: '✏ Not' | Skor: ben 0 – rakip 0 | normal faz
+12-03 11:46:35.074 D [main] Panel: panel metni: Tahta okunuyor…
+12-03 11:46:35.078 I [main] ====: ========== NOT MODU AÇILIYOR (tuş) ==========
+12-03 11:46:35.844 I [main] Capture: ekran yakalandı (not): 1440x2304 | son kare 173ms önce geldi | toplam kare=5036 (bekleme sırasında yeni=10) | süre=766ms | bellek 22MB/256MB
+12-03 11:46:35.975 I [GameLogWriter] Shot: ekran görüntüsü kaydedildi: İndirilenler/CrossUp/crossup_shot_20261203_114308_6_not.jpg (1440x2304)
+12-03 11:46:35.856 D [main] Capture: ekran görüntüsü dosyası: crossup_shot_20261203_114308_6_not.jpg
+12-03 11:46:35.861 I [DefaultDispatcher-worker-1] ====: ========== IZGARA OKU (not modu) ==========
+12-03 11:46:35.868 D [DefaultDispatcher-worker-1] Tint: renk filtresi yok (yeşil oyun arka planı 230,244,233)
+12-03 11:46:35.869 D [DefaultDispatcher-worker-1] GridParser: parse başladı: ekran 1440x2304
+12-03 11:46:36.201 I [DefaultDispatcher-worker-1] GridParser: ızgara sınırları (çizgi): üst=427 sol=220 sağ=1220 alt=1713 hücre=142.86px satır=9 sütun=7 küme=9
+12-03 11:46:36.232 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,1): sağAçık=false sağOkOranı=yok aşağıAçık=false aşağıOk=false
+12-03 11:46:36.233 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,2): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:46:36.233 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,3): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:46:36.233 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,4): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:46:36.234 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,5): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:46:36.234 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,6): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:46:36.234 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:46:36.235 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (2,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-03 11:46:36.235 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (3,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-03 11:46:36.235 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (3,4): sağAçık=true sağOkOranı=0.24 aşağıAçık=true aşağıOk=true
+12-03 11:46:36.236 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (4,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false (sağ ok turuncu çerçeveyle örtülü → eklendi)
+12-03 11:46:36.236 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (4,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:46:36.236 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (5,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:46:36.237 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (5,6): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true
+12-03 11:46:36.237 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (6,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:46:36.238 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (6,3): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true (aşağı ok turuncu çerçeveyle örtülü + bölünmüş ipucu → eklendi)
+12-03 11:46:36.238 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (7,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:46:36.239 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (7,5): sağAçık=true sağOkOranı=0.26 aşağıAçık=true aşağıOk=true
+12-03 11:46:36.240 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (8,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false (sağ ok turuncu çerçeveyle örtülü → eklendi)
+12-03 11:46:36.240 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (9,1): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-03 11:46:36.241 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (9,4): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-03 11:46:36.241 I [DefaultDispatcher-worker-1] GridParser: Izgara okundu: 9 satır x 7 sütun, 24 yuva (ipucu=21 boş=30 dolu=12 turuncuAtlanan=0)
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] .  .  .  .  ?  . 
+        r3  [#] .  ? [#] .  .  . 
+        r4  [#] ?  .  .  ?  . [#]
+        r5  [#] .  .  .  . [#] . 
+        r6  [#] . [#] .  ?  .  . 
+        r7  [#] .  ?  . [#] .  . 
+        r8  [#] ?  ?  ?  ?  .  ? 
+        r9  [#] .  ? [#] .  .  . 
+        yuva ipucu(1,2) ↓ uzunluk=8 hücreler=(2,2)..(9,2) ipucuKutusu=[366,430-503,567]
+        yuva ipucu(1,3) ↓ uzunluk=4 hücreler=(2,3)..(5,3) ipucuKutusu=[509,430-646,567]
+        yuva ipucu(1,4) ↓ uzunluk=1 hücreler=(2,4)..(2,4) ipucuKutusu=[652,430-788,567]
+        yuva ipucu(1,5) ↓ uzunluk=5 hücreler=(2,5)..(6,5) ipucuKutusu=[794,430-931,567]
+        yuva ipucu(1,6) ↓ uzunluk=3 hücreler=(2,6)..(4,6) ipucuKutusu=[937,430-1074,567]
+        yuva ipucu(1,7) ↓ uzunluk=2 hücreler=(2,7)..(3,7) ipucuKutusu=[1080,430-1217,567]
+        yuva ipucu(2,1) → uzunluk=6 hücreler=(2,2)..(2,7) ipucuKutusu=[223,573-360,710]
+        yuva ipucu(3,1) → uzunluk=2 hücreler=(3,2)..(3,3) ipucuKutusu=[223,716-360,853]
+        yuva ipucu(3,4) → uzunluk=3 hücreler=(3,5)..(3,7) ipucuKutusu=[652,716-788,783]
+        yuva ipucu(3,4) ↓ uzunluk=5 hücreler=(4,4)..(8,4) ipucuKutusu=[652,785-788,853]
+        yuva ipucu(4,1) → uzunluk=5 hücreler=(4,2)..(4,6) ipucuKutusu=[223,859-360,995]
+        yuva ipucu(4,7) ↓ uzunluk=5 hücreler=(5,7)..(9,7) ipucuKutusu=[1080,859-1217,995]
+        yuva ipucu(5,1) → uzunluk=4 hücreler=(5,2)..(5,5) ipucuKutusu=[223,1001-360,1138]
+        yuva ipucu(5,6) → uzunluk=1 hücreler=(5,7)..(5,7) ipucuKutusu=[937,1001-1074,1068]
+        yuva ipucu(5,6) ↓ uzunluk=4 hücreler=(6,6)..(9,6) ipucuKutusu=[937,1070-1074,1138]
+        yuva ipucu(6,1) → uzunluk=1 hücreler=(6,2)..(6,2) ipucuKutusu=[223,1144-360,1281]
+        yuva ipucu(6,3) → uzunluk=4 hücreler=(6,4)..(6,7) ipucuKutusu=[509,1144-646,1211]
+        yuva ipucu(6,3) ↓ uzunluk=3 hücreler=(7,3)..(9,3) ipucuKutusu=[509,1213-646,1281]
+        yuva ipucu(7,1) → uzunluk=3 hücreler=(7,2)..(7,4) ipucuKutusu=[223,1287-360,1424]
+        yuva ipucu(7,5) → uzunluk=2 hücreler=(7,6)..(7,7) ipucuKutusu=[794,1287-931,1354]
+        yuva ipucu(7,5) ↓ uzunluk=2 hücreler=(8,5)..(9,5) ipucuKutusu=[794,1356-931,1424]
+        yuva ipucu(8,1) → uzunluk=6 hücreler=(8,2)..(8,7) ipucuKutusu=[223,1430-360,1567]
+        yuva ipucu(9,1) → uzunluk=2 hücreler=(9,2)..(9,3) ipucuKutusu=[223,1573-360,1710]
+        yuva ipucu(9,4) → uzunluk=3 hücreler=(9,5)..(9,7) ipucuKutusu=[652,1573-788,1710]
+12-03 11:46:36.242 I [DefaultDispatcher-worker-1] Game: ızgara 373ms'de okundu: 9x7, 24 yuva
+12-03 11:46:36.257 I [DefaultDispatcher-worker-1] Notes: ızgara okundu: 9x7, not=16 (oyunda dolduğu için silinen=9)
+12-03 11:46:36.290 I [main] Notes: not modu açıldı: not=16
+12-03 11:46:50.367 D [main] Panel: panel metni: Notlar kaydedildi (16 harf).
+12-03 11:46:50.367 I [main] Notes: not modu kapandı: not=16
+12-03 11:46:50.963 I [main] UI: BUTON: 'Analiz' | Skor: ben 0 – rakip 0 | normal faz
+12-03 11:46:50.963 D [main] Panel: panel metni: Ekran yakalanıyor…
+12-03 11:46:50.967 I [main] ====: ========== ANALİZ (Analiz tuşu) ==========
+12-03 11:46:51.730 I [main] Capture: ekran yakalandı (analiz): 1440x2304 | son kare 78ms önce geldi | toplam kare=5328 (bekleme sırasında yeni=14) | süre=763ms | bellek 30MB/256MB
+12-03 11:46:51.841 I [GameLogWriter] Shot: ekran görüntüsü kaydedildi: İndirilenler/CrossUp/crossup_shot_20261203_114308_7_analiz.jpg (1440x2304)
+12-03 11:46:51.745 D [main] Capture: ekran görüntüsü dosyası: crossup_shot_20261203_114308_7_analiz.jpg
+12-03 11:46:51.746 I [DefaultDispatcher-worker-1] ====: ========== ANALİZ #4 (GameController) ==========
+12-03 11:46:51.746 I [DefaultDispatcher-worker-1] Game: analiz başlıyor | Skor: ben 0 – rakip 0 | tur: normal faz | rakipSonOynadığı=-1 rakipDeğiştirdi(uygulanan)=0 bekleyen=0 | önbellek: harf=2 aday=0 ocr=0 | bellek 30MB/256MB
+12-03 11:46:51.751 D [DefaultDispatcher-worker-1] Tint: renk filtresi yok (yeşil oyun arka planı 230,244,233)
+12-03 11:46:51.751 D [DefaultDispatcher-worker-1] GridParser: parse başladı: ekran 1440x2304
+12-03 11:46:51.775 D [main] Panel: panel metni: Izgara aranıyor…
+12-03 11:46:52.056 I [DefaultDispatcher-worker-1] GridParser: ızgara sınırları (çizgi): üst=427 sol=220 sağ=1220 alt=1713 hücre=142.86px satır=9 sütun=7 küme=10
+12-03 11:46:52.087 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,1): sağAçık=false sağOkOranı=yok aşağıAçık=false aşağıOk=false
+12-03 11:46:52.087 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,2): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:46:52.088 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,3): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:46:52.088 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,4): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:46:52.088 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,5): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:46:52.089 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,6): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:46:52.089 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:46:52.089 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (2,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-03 11:46:52.090 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (3,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-03 11:46:52.090 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (3,4): sağAçık=true sağOkOranı=0.24 aşağıAçık=true aşağıOk=true
+12-03 11:46:52.091 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (4,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:46:52.091 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (4,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:46:52.091 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (5,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:46:52.092 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (5,6): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true
+12-03 11:46:52.092 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (6,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:46:52.093 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (6,3): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true
+12-03 11:46:52.093 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (7,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:46:52.093 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (7,5): sağAçık=true sağOkOranı=0.26 aşağıAçık=true aşağıOk=true
+12-03 11:46:52.094 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (8,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:46:52.094 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (9,1): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-03 11:46:52.095 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (9,4): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-03 11:46:52.095 I [DefaultDispatcher-worker-1] GridParser: Izgara okundu: 9 satır x 7 sütun, 24 yuva (ipucu=21 boş=30 dolu=12 turuncuAtlanan=0)
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] .  .  .  .  ?  . 
+        r3  [#] .  ? [#] .  .  . 
+        r4  [#] ?  .  .  ?  . [#]
+        r5  [#] .  .  .  . [#] . 
+        r6  [#] . [#] .  ?  .  . 
+        r7  [#] .  ?  . [#] .  . 
+        r8  [#] ?  ?  ?  ?  .  ? 
+        r9  [#] .  ? [#] .  .  . 
+        yuva ipucu(1,2) ↓ uzunluk=8 hücreler=(2,2)..(9,2) ipucuKutusu=[366,430-503,567]
+        yuva ipucu(1,3) ↓ uzunluk=4 hücreler=(2,3)..(5,3) ipucuKutusu=[509,430-646,567]
+        yuva ipucu(1,4) ↓ uzunluk=1 hücreler=(2,4)..(2,4) ipucuKutusu=[652,430-788,567]
+        yuva ipucu(1,5) ↓ uzunluk=5 hücreler=(2,5)..(6,5) ipucuKutusu=[794,430-931,567]
+        yuva ipucu(1,6) ↓ uzunluk=3 hücreler=(2,6)..(4,6) ipucuKutusu=[937,430-1074,567]
+        yuva ipucu(1,7) ↓ uzunluk=2 hücreler=(2,7)..(3,7) ipucuKutusu=[1080,430-1217,567]
+        yuva ipucu(2,1) → uzunluk=6 hücreler=(2,2)..(2,7) ipucuKutusu=[223,573-360,710]
+        yuva ipucu(3,1) → uzunluk=2 hücreler=(3,2)..(3,3) ipucuKutusu=[223,716-360,853]
+        yuva ipucu(3,4) → uzunluk=3 hücreler=(3,5)..(3,7) ipucuKutusu=[652,716-788,783]
+        yuva ipucu(3,4) ↓ uzunluk=5 hücreler=(4,4)..(8,4) ipucuKutusu=[652,785-788,853]
+        yuva ipucu(4,1) → uzunluk=5 hücreler=(4,2)..(4,6) ipucuKutusu=[223,859-360,995]
+        yuva ipucu(4,7) ↓ uzunluk=5 hücreler=(5,7)..(9,7) ipucuKutusu=[1080,859-1217,995]
+        yuva ipucu(5,1) → uzunluk=4 hücreler=(5,2)..(5,5) ipucuKutusu=[223,1001-360,1138]
+        yuva ipucu(5,6) → uzunluk=1 hücreler=(5,7)..(5,7) ipucuKutusu=[937,1001-1074,1068]
+        yuva ipucu(5,6) ↓ uzunluk=4 hücreler=(6,6)..(9,6) ipucuKutusu=[937,1070-1074,1138]
+        yuva ipucu(6,1) → uzunluk=1 hücreler=(6,2)..(6,2) ipucuKutusu=[223,1144-360,1281]
+        yuva ipucu(6,3) → uzunluk=4 hücreler=(6,4)..(6,7) ipucuKutusu=[509,1144-646,1211]
+        yuva ipucu(6,3) ↓ uzunluk=3 hücreler=(7,3)..(9,3) ipucuKutusu=[509,1213-646,1281]
+        yuva ipucu(7,1) → uzunluk=3 hücreler=(7,2)..(7,4) ipucuKutusu=[223,1287-360,1424]
+        yuva ipucu(7,5) → uzunluk=2 hücreler=(7,6)..(7,7) ipucuKutusu=[794,1287-931,1354]
+        yuva ipucu(7,5) ↓ uzunluk=2 hücreler=(8,5)..(9,5) ipucuKutusu=[794,1356-931,1424]
+        yuva ipucu(8,1) → uzunluk=6 hücreler=(8,2)..(8,7) ipucuKutusu=[223,1430-360,1567]
+        yuva ipucu(9,1) → uzunluk=2 hücreler=(9,2)..(9,3) ipucuKutusu=[223,1573-360,1710]
+        yuva ipucu(9,4) → uzunluk=3 hücreler=(9,5)..(9,7) ipucuKutusu=[652,1573-788,1710]
+12-03 11:46:52.095 I [DefaultDispatcher-worker-1] Game: ızgara 344ms'de okundu: 9x7, 24 yuva
+12-03 11:46:52.110 I [DefaultDispatcher-worker-1] LetterReader: okuma başladı: tahtadan okunacak hücre=10 rafOku=true gevşekTahta=true kullanıcıyaSorabilir=false 29harfTamam=true şablon=32 (A:1 B:1 C:1 D:1 E:1 F:1 G:1 H:1 I:1 J:1 K:1 L:1 M:1 N:1 O:1 P:1 R:1 S:1 T:1 U:1 V:1 Y:1 Z:2 Ç:1 Ö:1 Ü:1 Ğ:2 İ:2 Ş:1)
+12-03 11:46:52.110 D [main] Panel: panel metni: Harfler okunuyor…
+12-03 11:46:52.154 I [DefaultDispatcher-worker-1] LetterReader: raf karoları: 6 adet [234,1785-375,1927] [399,1785-540,1927] [564,1785-705,1927] [729,1785-870,1927] [894,1785-1035,1927] [1059,1785-1200,1927] | ekran 1440x2304, tahta alt=1713, hücre=143; bant=1719..1918; yedek yöntem; mürekkep y=1785 x=278..1156 n=6; bulunan karo=6
+12-03 11:46:52.154 W [DefaultDispatcher-worker-1] LetterReader: raf#1 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[234,1785-375,1927]
+12-03 11:46:52.155 W [DefaultDispatcher-worker-1] LetterReader: raf#2 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[399,1785-540,1927]
+12-03 11:46:52.155 W [DefaultDispatcher-worker-1] LetterReader: raf#3 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[564,1785-705,1927]
+12-03 11:46:52.156 W [DefaultDispatcher-worker-1] LetterReader: raf#4 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[729,1785-870,1927]
+12-03 11:46:52.156 W [DefaultDispatcher-worker-1] LetterReader: raf#5 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[894,1785-1035,1927]
+12-03 11:46:52.157 W [DefaultDispatcher-worker-1] LetterReader: raf#6 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[1059,1785-1200,1927]
+12-03 11:46:52.157 I [DefaultDispatcher-worker-1] LetterReader: raf arama özeti: ekran 1440x2304, tahta alt=1713, hücre=143; bant=1719..1918; yedek yöntem; mürekkep y=1785 x=278..1156 n=6; bulunan karo=6; harfi çıkarılamayan karo=6
+12-03 11:46:52.162 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(2,6): Ç | en yakın: Ç=9 Ş=54 O=90 | en/boy=0.69
+12-03 11:46:52.163 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(4,2): N | en yakın: N=1 H=42 U=75 | en/boy=0.83
+12-03 11:46:52.163 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(4,5): İ | en yakın: İ=17 I=41 B=110 | en/boy=0.16
+12-03 11:46:52.163 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(6,5): E | en yakın: E=0 F=43 L=54 | en/boy=0.70
+12-03 11:46:52.163 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(7,3): H | en yakın: H=0 N=41 U=57 | en/boy=0.83
+12-03 11:46:52.163 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(8,2): M | en yakın: M=4 H=87 N=88 | en/boy=1.06
+12-03 11:46:52.163 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(8,3): EŞLEŞMEDİ | en yakın: A=7 Z=7 Ğ=127 | en/boy=0.95
+12-03 11:46:52.164 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(8,4): K | en yakın: K=3 R=74 N=80 | en/boy=0.83
+12-03 11:46:52.164 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(8,5): EŞLEŞMEDİ | en yakın: A=6 Z=6 Ğ=125 | en/boy=0.94
+12-03 11:46:52.164 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(8,7): EŞLEŞMEDİ | en yakın: A=9 Z=9 Ğ=126 | en/boy=0.94
+12-03 11:46:52.164 D [DefaultDispatcher-worker-1] LetterReader: hücre(8,3): sorulmadı (soru kapalı/29 harf tamam)
+12-03 11:46:52.164 D [DefaultDispatcher-worker-1] LetterReader: hücre(8,5): sorulmadı (soru kapalı/29 harf tamam)
+12-03 11:46:52.164 D [DefaultDispatcher-worker-1] LetterReader: hücre(8,7): sorulmadı (soru kapalı/29 harf tamam)
+12-03 11:46:52.165 D [DefaultDispatcher-worker-1] LetterReader: gevşek eşleşme hücre(8,3): BULUNAMADI | en yakın: A=7 Z=7 Ğ=127
+12-03 11:46:52.165 D [DefaultDispatcher-worker-1] LetterReader: gevşek eşleşme hücre(8,5): BULUNAMADI | en yakın: A=6 Z=6 Ğ=125
+12-03 11:46:52.166 D [DefaultDispatcher-worker-1] LetterReader: gevşek eşleşme hücre(8,7): BULUNAMADI | en yakın: A=9 Z=9 Ğ=126
+12-03 11:46:52.167 D [DefaultDispatcher-worker-1] LetterReader: nokta/çengel kontrolü hücre(4,5): İ korundu (üst=1,alt=0,boşlukÜst=true)
+12-03 11:46:52.167 W [DefaultDispatcher-worker-1] LetterReader: ÇÖZÜLEMEDİ hücre(8,3) | en yakın: A=7 Z=7 Ğ=127 | en/boy=0.95 | parmak izi=0000001111000000000000111110000000000111111000000000011111100000000011110111000000001110011100000000111001111000000111100011100000011100001110000001110000111100001111111111110000111111111111000011100000011110011110000001111001110000000011101111000000001111
+12-03 11:46:52.167 W [DefaultDispatcher-worker-1] LetterReader: ÇÖZÜLEMEDİ hücre(8,5) | en yakın: A=6 Z=6 Ğ=125 | en/boy=0.94 | parmak izi=0000001111000000000001111110000000000111111000000000011111100000000011110111000000001110011100000000111001111000000111100011100000011100001110000011110000111100001111111111110000111111111111000111100000011110011110000000111001110000000011111111000000001111
+12-03 11:46:52.167 W [DefaultDispatcher-worker-1] LetterReader: ÇÖZÜLEMEDİ hücre(8,7) | en yakın: A=9 Z=9 Ğ=126 | en/boy=0.94 | parmak izi=0000001111000000000001111110000000000111111000000000011111110000000011110111000000001110011100000000111001111000000111100011100000011100001111000011110000111100001111111111110000111111111111100111100000011110011110000000111001110000000011111111000000001111
+12-03 11:46:52.167 I [DefaultDispatcher-worker-1] LetterReader: okuma özeti: raf= [] rafOkunamayan=6 tahtaOkunamayan=3 gevşekOkunan=0 toplamÇözülemeyen=9 şablonSayısı=32
+12-03 11:46:52.167 I [DefaultDispatcher-worker-1] Game: harf kaynağı: önbellekten=2 yeniOkunan=10 [(2,6)=Ç (4,2)=N (4,5)=İ (6,5)=E (7,3)=H (8,2)=M (8,3)=? (8,4)=K (8,5)=? (8,7)=?] | gevşek=yok
+12-03 11:46:52.167 I [DefaultDispatcher-worker-1] Game: tahta (okunan harflerle):
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] .  .  .  .  Ç  . 
+        r3  [#] .  T [#] .  .  . 
+        r4  [#] N  .  .  İ  . [#]
+        r5  [#] .  .  .  . [#] . 
+        r6  [#] . [#] .  E  .  . 
+        r7  [#] .  H  . [#] .  . 
+        r8  [#] M  ?  K  ?  .  ? 
+        r9  [#] .  C [#] .  .  . 
+12-03 11:46:52.167 E [DefaultDispatcher-worker-1] Game: RAF OKUNAMADI: ekran 1440x2304, tahta alt=1713, hücre=143; bant=1719..1918; yedek yöntem; mürekkep y=1785 x=278..1156 n=6; bulunan karo=6; harfi çıkarılamayan karo=6
+12-03 11:46:52.168 E [main] Analyze: ANALİZ HATASI
+        java.lang.IllegalStateException: Raftaki harfler okunamadı.
+        [ekran 1440x2304, tahta alt=1713, hücre=143; bant=1719..1918; yedek yöntem; mürekkep y=1785 x=278..1156 n=6; bulunan karo=6; harfi çıkarılamayan karo=6]
+        	at J.m.a(SourceFile:4098)
+        	at L.m.i(SourceFile:49)
+        	at M0.a.c(SourceFile:7)
+        	at Y0.z.run(SourceFile:113)
+        	at c1.a.run(SourceFile:95)
+        
+12-03 11:46:52.168 D [main] Panel: panel metni: Hata: Raftaki harfler okunamadı.
+        [ekran 1440x2304, tahta alt=1713, hücre=143; bant=1719..1918; yedek yöntem; mürekkep y=1785 x=278..1156 n=6; bulunan karo=6; harfi çıkarılamayan karo=6]
+12-03 11:46:52.171 I [Thread-13] CloudSync: eşitleme başladı: content://com.android.providers.downloads.documents/document/raw%3A%2Fstorage%2Femulated%2F0%2FDownload%2F.trashed-1798821885-crossup_bulut%20(1).json | yerel: 1508 kelime, 32 harf şablonu
+12-03 11:46:53.125 I [main] UI: BUTON: '✏ Not' | Skor: ben 0 – rakip 0 | normal faz
+12-03 11:46:53.126 D [main] Panel: panel metni: Tahta okunuyor…
+12-03 11:46:53.128 I [main] ====: ========== NOT MODU AÇILIYOR (tuş) ==========
+12-03 11:46:53.505 I [Thread-13] ClueDb: buluttan birleştirme: +0 kelime (toplam 1508, atlanan eski kayıt=0)
+12-03 11:46:53.505 I [Thread-13] LetterDb: buluttan birleştirme: +0 şablon (toplam 32)
+12-03 11:46:53.505 I [Thread-13] CloudSync: buluttan okundu: 296126 karakter, yeni kayıt=0
+12-03 11:46:53.526 I [Thread-13] CloudSync: buluta yazıldı: 298167 bayt
+12-03 11:46:53.527 I [Thread-13] CloudSync: sonuç: Bulut eşitlendi (buluttan 0 yeni kayıt)
+12-03 11:46:53.901 I [main] Capture: ekran yakalandı (not): 1440x2304 | son kare 173ms önce geldi | toplam kare=5364 (bekleme sırasında yeni=11) | süre=773ms | bellek 35MB/256MB
+12-03 11:46:54.025 I [GameLogWriter] Shot: ekran görüntüsü kaydedildi: İndirilenler/CrossUp/crossup_shot_20261203_114308_8_not.jpg (1440x2304)
+12-03 11:46:53.913 D [main] Capture: ekran görüntüsü dosyası: crossup_shot_20261203_114308_8_not.jpg
+12-03 11:46:53.914 I [DefaultDispatcher-worker-1] ====: ========== IZGARA OKU (not modu) ==========
+12-03 11:46:53.919 D [DefaultDispatcher-worker-1] Tint: renk filtresi yok (yeşil oyun arka planı 230,244,233)
+12-03 11:46:53.919 D [DefaultDispatcher-worker-1] GridParser: parse başladı: ekran 1440x2304
+12-03 11:46:54.245 I [DefaultDispatcher-worker-1] GridParser: ızgara sınırları (çizgi): üst=427 sol=220 sağ=1220 alt=1713 hücre=142.86px satır=9 sütun=7 küme=10
+12-03 11:46:54.278 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,1): sağAçık=false sağOkOranı=yok aşağıAçık=false aşağıOk=false
+12-03 11:46:54.278 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,2): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:46:54.279 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,3): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:46:54.279 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,4): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:46:54.279 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,5): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:46:54.279 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,6): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:46:54.280 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:46:54.280 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (2,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-03 11:46:54.280 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (3,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-03 11:46:54.281 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (3,4): sağAçık=true sağOkOranı=0.24 aşağıAçık=true aşağıOk=true
+12-03 11:46:54.281 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (4,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:46:54.282 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (4,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:46:54.282 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (5,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:46:54.283 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (5,6): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true
+12-03 11:46:54.283 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (6,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:46:54.283 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (6,3): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true
+12-03 11:46:54.284 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (7,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:46:54.284 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (7,5): sağAçık=true sağOkOranı=0.26 aşağıAçık=true aşağıOk=true
+12-03 11:46:54.285 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (8,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:46:54.285 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (9,1): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-03 11:46:54.285 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (9,4): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-03 11:46:54.285 I [DefaultDispatcher-worker-1] GridParser: Izgara okundu: 9 satır x 7 sütun, 24 yuva (ipucu=21 boş=30 dolu=12 turuncuAtlanan=0)
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] .  .  .  .  ?  . 
+        r3  [#] .  ? [#] .  .  . 
+        r4  [#] ?  .  .  ?  . [#]
+        r5  [#] .  .  .  . [#] . 
+        r6  [#] . [#] .  ?  .  . 
+        r7  [#] .  ?  . [#] .  . 
+        r8  [#] ?  ?  ?  ?  .  ? 
+        r9  [#] .  ? [#] .  .  . 
+        yuva ipucu(1,2) ↓ uzunluk=8 hücreler=(2,2)..(9,2) ipucuKutusu=[366,430-503,567]
+        yuva ipucu(1,3) ↓ uzunluk=4 hücreler=(2,3)..(5,3) ipucuKutusu=[509,430-646,567]
+        yuva ipucu(1,4) ↓ uzunluk=1 hücreler=(2,4)..(2,4) ipucuKutusu=[652,430-788,567]
+        yuva ipucu(1,5) ↓ uzunluk=5 hücreler=(2,5)..(6,5) ipucuKutusu=[794,430-931,567]
+        yuva ipucu(1,6) ↓ uzunluk=3 hücreler=(2,6)..(4,6) ipucuKutusu=[937,430-1074,567]
+        yuva ipucu(1,7) ↓ uzunluk=2 hücreler=(2,7)..(3,7) ipucuKutusu=[1080,430-1217,567]
+        yuva ipucu(2,1) → uzunluk=6 hücreler=(2,2)..(2,7) ipucuKutusu=[223,573-360,710]
+        yuva ipucu(3,1) → uzunluk=2 hücreler=(3,2)..(3,3) ipucuKutusu=[223,716-360,853]
+        yuva ipucu(3,4) → uzunluk=3 hücreler=(3,5)..(3,7) ipucuKutusu=[652,716-788,783]
+        yuva ipucu(3,4) ↓ uzunluk=5 hücreler=(4,4)..(8,4) ipucuKutusu=[652,785-788,853]
+        yuva ipucu(4,1) → uzunluk=5 hücreler=(4,2)..(4,6) ipucuKutusu=[223,859-360,995]
+        yuva ipucu(4,7) ↓ uzunluk=5 hücreler=(5,7)..(9,7) ipucuKutusu=[1080,859-1217,995]
+        yuva ipucu(5,1) → uzunluk=4 hücreler=(5,2)..(5,5) ipucuKutusu=[223,1001-360,1138]
+        yuva ipucu(5,6) → uzunluk=1 hücreler=(5,7)..(5,7) ipucuKutusu=[937,1001-1074,1068]
+        yuva ipucu(5,6) ↓ uzunluk=4 hücreler=(6,6)..(9,6) ipucuKutusu=[937,1070-1074,1138]
+        yuva ipucu(6,1) → uzunluk=1 hücreler=(6,2)..(6,2) ipucuKutusu=[223,1144-360,1281]
+        yuva ipucu(6,3) → uzunluk=4 hücreler=(6,4)..(6,7) ipucuKutusu=[509,1144-646,1211]
+        yuva ipucu(6,3) ↓ uzunluk=3 hücreler=(7,3)..(9,3) ipucuKutusu=[509,1213-646,1281]
+        yuva ipucu(7,1) → uzunluk=3 hücreler=(7,2)..(7,4) ipucuKutusu=[223,1287-360,1424]
+        yuva ipucu(7,5) → uzunluk=2 hücreler=(7,6)..(7,7) ipucuKutusu=[794,1287-931,1354]
+        yuva ipucu(7,5) ↓ uzunluk=2 hücreler=(8,5)..(9,5) ipucuKutusu=[794,1356-931,1424]
+        yuva ipucu(8,1) → uzunluk=6 hücreler=(8,2)..(8,7) ipucuKutusu=[223,1430-360,1567]
+        yuva ipucu(9,1) → uzunluk=2 hücreler=(9,2)..(9,3) ipucuKutusu=[223,1573-360,1710]
+        yuva ipucu(9,4) → uzunluk=3 hücreler=(9,5)..(9,7) ipucuKutusu=[652,1573-788,1710]
+12-03 11:46:54.286 I [DefaultDispatcher-worker-1] Game: ızgara 367ms'de okundu: 9x7, 24 yuva
+12-03 11:46:54.302 I [DefaultDispatcher-worker-1] Notes: ızgara okundu: 9x7, not=16 (oyunda dolduğu için silinen=0)
+12-03 11:46:54.324 I [main] Notes: not modu açıldı: not=16
+12-03 11:46:57.674 D [main] Notes: not yazıldı: İ→(3,6) toplamNot=17
+12-03 11:46:58.962 D [main] Notes: not yazıldı: Ç→(3,7) toplamNot=18
+12-03 11:47:04.278 D [main] Notes: not yazıldı: O→(5,2) toplamNot=19
+12-03 11:47:05.632 D [main] Notes: not yazıldı: A→(9,2) toplamNot=20
+12-03 11:47:12.577 D [main] Notes: not yazıldı: G→(5,7) toplamNot=21
+12-03 11:47:19.548 D [main] Notes: not yazıldı: P→(9,7) toplamNot=22
+12-03 11:47:22.694 D [main] Panel: panel metni: Notlar kaydedildi (22 harf).
+12-03 11:47:22.695 I [main] Notes: not modu kapandı: not=22
+12-03 11:48:01.139 I [main] UI: BUTON: '✏ Not' | Skor: ben 0 – rakip 0 | normal faz
+12-03 11:48:01.139 D [main] Panel: panel metni: Tahta okunuyor…
+12-03 11:48:01.143 I [main] ====: ========== NOT MODU AÇILIYOR (tuş) ==========
+12-03 11:48:01.906 I [main] Capture: ekran yakalandı (not): 1440x2304 | son kare 167ms önce geldi | toplam kare=6953 (bekleme sırasında yeni=10) | süre=762ms | bellek 47MB/256MB
+12-03 11:48:02.025 I [GameLogWriter] Shot: ekran görüntüsü kaydedildi: İndirilenler/CrossUp/crossup_shot_20261203_114308_9_not.jpg (1440x2304)
+12-03 11:48:01.916 D [main] Capture: ekran görüntüsü dosyası: crossup_shot_20261203_114308_9_not.jpg
+12-03 11:48:01.917 I [DefaultDispatcher-worker-1] ====: ========== IZGARA OKU (not modu) ==========
+12-03 11:48:01.921 D [DefaultDispatcher-worker-1] Tint: renk filtresi yok (yeşil oyun arka planı 230,244,233)
+12-03 11:48:01.921 D [DefaultDispatcher-worker-1] GridParser: parse başladı: ekran 1440x2304
+12-03 11:48:02.261 I [DefaultDispatcher-worker-1] GridParser: ızgara sınırları (çizgi): üst=427 sol=220 sağ=1220 alt=1713 hücre=142.86px satır=9 sütun=7 küme=6
+12-03 11:48:02.298 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,1): sağAçık=false sağOkOranı=yok aşağıAçık=false aşağıOk=false
+12-03 11:48:02.299 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,2): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:48:02.299 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,3): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:48:02.299 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,4): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true (aşağı ok turuncu çerçeveyle örtülü → eklendi)
+12-03 11:48:02.300 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,5): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:48:02.300 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,6): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:48:02.300 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:48:02.300 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (2,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-03 11:48:02.301 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (3,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false (sağ ok turuncu çerçeveyle örtülü → eklendi)
+12-03 11:48:02.301 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (3,4): sağAçık=true sağOkOranı=0.24 aşağıAçık=true aşağıOk=true
+12-03 11:48:02.302 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (4,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:48:02.302 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (4,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:48:02.302 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (5,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:48:02.303 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (5,6): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true
+12-03 11:48:02.303 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (6,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false (sağ ok turuncu çerçeveyle örtülü → eklendi)
+12-03 11:48:02.304 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (6,3): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true
+12-03 11:48:02.304 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (7,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:48:02.305 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (7,5): sağAçık=true sağOkOranı=0.26 aşağıAçık=true aşağıOk=true
+12-03 11:48:02.305 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (8,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:48:02.305 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (9,1): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-03 11:48:02.306 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (9,4): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-03 11:48:02.306 I [DefaultDispatcher-worker-1] GridParser: Izgara okundu: 9 satır x 7 sütun, 24 yuva (ipucu=21 boş=19 dolu=23 turuncuAtlanan=0)
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] ?  .  ?  ?  ?  ? 
+        r3  [#] ?  ? [#] .  ?  . 
+        r4  [#] ?  .  .  ?  . [#]
+        r5  [#] ?  ?  .  ? [#] . 
+        r6  [#] ? [#] .  ?  .  ? 
+        r7  [#] .  ?  . [#] .  . 
+        r8  [#] ?  ?  ?  ?  .  ? 
+        r9  [#] .  ? [#] .  .  . 
+        yuva ipucu(1,2) ↓ uzunluk=8 hücreler=(2,2)..(9,2) ipucuKutusu=[366,430-503,567]
+        yuva ipucu(1,3) ↓ uzunluk=4 hücreler=(2,3)..(5,3) ipucuKutusu=[509,430-646,567]
+        yuva ipucu(1,4) ↓ uzunluk=1 hücreler=(2,4)..(2,4) ipucuKutusu=[652,430-788,567]
+        yuva ipucu(1,5) ↓ uzunluk=5 hücreler=(2,5)..(6,5) ipucuKutusu=[794,430-931,567]
+        yuva ipucu(1,6) ↓ uzunluk=3 hücreler=(2,6)..(4,6) ipucuKutusu=[937,430-1074,567]
+        yuva ipucu(1,7) ↓ uzunluk=2 hücreler=(2,7)..(3,7) ipucuKutusu=[1080,430-1217,567]
+        yuva ipucu(2,1) → uzunluk=6 hücreler=(2,2)..(2,7) ipucuKutusu=[223,573-360,710]
+        yuva ipucu(3,1) → uzunluk=2 hücreler=(3,2)..(3,3) ipucuKutusu=[223,716-360,853]
+        yuva ipucu(3,4) → uzunluk=3 hücreler=(3,5)..(3,7) ipucuKutusu=[652,716-788,783]
+        yuva ipucu(3,4) ↓ uzunluk=5 hücreler=(4,4)..(8,4) ipucuKutusu=[652,785-788,853]
+        yuva ipucu(4,1) → uzunluk=5 hücreler=(4,2)..(4,6) ipucuKutusu=[223,859-360,995]
+        yuva ipucu(4,7) ↓ uzunluk=5 hücreler=(5,7)..(9,7) ipucuKutusu=[1080,859-1217,995]
+        yuva ipucu(5,1) → uzunluk=4 hücreler=(5,2)..(5,5) ipucuKutusu=[223,1001-360,1138]
+        yuva ipucu(5,6) → uzunluk=1 hücreler=(5,7)..(5,7) ipucuKutusu=[937,1001-1074,1068]
+        yuva ipucu(5,6) ↓ uzunluk=4 hücreler=(6,6)..(9,6) ipucuKutusu=[937,1070-1074,1138]
+        yuva ipucu(6,1) → uzunluk=1 hücreler=(6,2)..(6,2) ipucuKutusu=[223,1144-360,1281]
+        yuva ipucu(6,3) → uzunluk=4 hücreler=(6,4)..(6,7) ipucuKutusu=[509,1144-646,1211]
+        yuva ipucu(6,3) ↓ uzunluk=3 hücreler=(7,3)..(9,3) ipucuKutusu=[509,1213-646,1281]
+        yuva ipucu(7,1) → uzunluk=3 hücreler=(7,2)..(7,4) ipucuKutusu=[223,1287-360,1424]
+        yuva ipucu(7,5) → uzunluk=2 hücreler=(7,6)..(7,7) ipucuKutusu=[794,1287-931,1354]
+        yuva ipucu(7,5) ↓ uzunluk=2 hücreler=(8,5)..(9,5) ipucuKutusu=[794,1356-931,1424]
+        yuva ipucu(8,1) → uzunluk=6 hücreler=(8,2)..(8,7) ipucuKutusu=[223,1430-360,1567]
+        yuva ipucu(9,1) → uzunluk=2 hücreler=(9,2)..(9,3) ipucuKutusu=[223,1573-360,1710]
+        yuva ipucu(9,4) → uzunluk=3 hücreler=(9,5)..(9,7) ipucuKutusu=[652,1573-788,1710]
+12-03 11:48:02.306 I [DefaultDispatcher-worker-1] Game: ızgara 385ms'de okundu: 9x7, 24 yuva
+12-03 11:48:02.322 I [DefaultDispatcher-worker-1] Notes: ızgara okundu: 9x7, not=12 (oyunda dolduğu için silinen=10)
+12-03 11:48:02.360 I [main] Notes: not modu açıldı: not=12
+12-03 11:48:05.497 D [main] Notes: not yazıldı: U→(5,4) toplamNot=13
+12-03 11:48:09.044 D [main] Panel: panel metni: Notlar kaydedildi (13 harf).
+12-03 11:48:09.046 I [main] Notes: not modu kapandı: not=13
+12-03 11:48:12.037 I [main] UI: BUTON: 'Analiz' | Skor: ben 0 – rakip 0 | normal faz
+12-03 11:48:12.038 D [main] Panel: panel metni: Ekran yakalanıyor…
+12-03 11:48:12.039 I [main] ====: ========== ANALİZ (Analiz tuşu) ==========
+12-03 11:48:12.799 I [main] Capture: ekran yakalandı (analiz): 1440x2304 | son kare 67ms önce geldi | toplam kare=7166 (bekleme sırasında yeni=44) | süre=760ms | bellek 17MB/256MB
+12-03 11:48:12.878 I [GameLogWriter] Shot: ekran görüntüsü kaydedildi: İndirilenler/CrossUp/crossup_shot_20261203_114308_10_analiz.jpg (1440x2304)
+12-03 11:48:12.806 D [main] Capture: ekran görüntüsü dosyası: crossup_shot_20261203_114308_10_analiz.jpg
+12-03 11:48:12.807 I [DefaultDispatcher-worker-1] ====: ========== ANALİZ #5 (GameController) ==========
+12-03 11:48:12.807 I [DefaultDispatcher-worker-1] Game: analiz başlıyor | Skor: ben 0 – rakip 0 | tur: normal faz | rakipSonOynadığı=-1 rakipDeğiştirdi(uygulanan)=0 bekleyen=0 | önbellek: harf=9 aday=0 ocr=0 | bellek 17MB/256MB
+12-03 11:48:12.808 D [DefaultDispatcher-worker-1] Tint: renk filtresi yok (yeşil oyun arka planı 230,244,233)
+12-03 11:48:12.808 D [DefaultDispatcher-worker-1] GridParser: parse başladı: ekran 1440x2304
+12-03 11:48:12.834 D [main] Panel: panel metni: Izgara aranıyor…
+12-03 11:48:13.131 I [DefaultDispatcher-worker-1] GridParser: ızgara sınırları (çizgi): üst=427 sol=220 sağ=1220 alt=1713 hücre=142.86px satır=9 sütun=7 küme=9
+12-03 11:48:13.168 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,1): sağAçık=false sağOkOranı=yok aşağıAçık=false aşağıOk=false
+12-03 11:48:13.168 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,2): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:48:13.168 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,3): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:48:13.169 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,4): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:48:13.169 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,5): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:48:13.169 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,6): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:48:13.169 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:48:13.170 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (2,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-03 11:48:13.170 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (3,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-03 11:48:13.171 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (3,4): sağAçık=true sağOkOranı=0.24 aşağıAçık=true aşağıOk=true
+12-03 11:48:13.171 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (4,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:48:13.172 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (4,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:48:13.172 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (5,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:48:13.172 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (5,6): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true
+12-03 11:48:13.173 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (6,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:48:13.173 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (6,3): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true
+12-03 11:48:13.173 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (7,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:48:13.174 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (7,5): sağAçık=true sağOkOranı=0.26 aşağıAçık=true aşağıOk=true
+12-03 11:48:13.174 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (8,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:48:13.175 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (9,1): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-03 11:48:13.175 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (9,4): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-03 11:48:13.175 I [DefaultDispatcher-worker-1] GridParser: Izgara okundu: 9 satır x 7 sütun, 24 yuva (ipucu=21 boş=20 dolu=22 turuncuAtlanan=0)
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] ?  .  ?  ?  ?  ? 
+        r3  [#] ?  ? [#] .  ?  . 
+        r4  [#] ?  .  .  ?  . [#]
+        r5  [#] ?  ?  .  ? [#] . 
+        r6  [#] ? [#] .  ?  .  . 
+        r7  [#] .  ?  . [#] .  . 
+        r8  [#] ?  ?  ?  ?  .  ? 
+        r9  [#] .  ? [#] .  .  . 
+        yuva ipucu(1,2) ↓ uzunluk=8 hücreler=(2,2)..(9,2) ipucuKutusu=[366,430-503,567]
+        yuva ipucu(1,3) ↓ uzunluk=4 hücreler=(2,3)..(5,3) ipucuKutusu=[509,430-646,567]
+        yuva ipucu(1,4) ↓ uzunluk=1 hücreler=(2,4)..(2,4) ipucuKutusu=[652,430-788,567]
+        yuva ipucu(1,5) ↓ uzunluk=5 hücreler=(2,5)..(6,5) ipucuKutusu=[794,430-931,567]
+        yuva ipucu(1,6) ↓ uzunluk=3 hücreler=(2,6)..(4,6) ipucuKutusu=[937,430-1074,567]
+        yuva ipucu(1,7) ↓ uzunluk=2 hücreler=(2,7)..(3,7) ipucuKutusu=[1080,430-1217,567]
+        yuva ipucu(2,1) → uzunluk=6 hücreler=(2,2)..(2,7) ipucuKutusu=[223,573-360,710]
+        yuva ipucu(3,1) → uzunluk=2 hücreler=(3,2)..(3,3) ipucuKutusu=[223,716-360,853]
+        yuva ipucu(3,4) → uzunluk=3 hücreler=(3,5)..(3,7) ipucuKutusu=[652,716-788,783]
+        yuva ipucu(3,4) ↓ uzunluk=5 hücreler=(4,4)..(8,4) ipucuKutusu=[652,785-788,853]
+        yuva ipucu(4,1) → uzunluk=5 hücreler=(4,2)..(4,6) ipucuKutusu=[223,859-360,995]
+        yuva ipucu(4,7) ↓ uzunluk=5 hücreler=(5,7)..(9,7) ipucuKutusu=[1080,859-1217,995]
+        yuva ipucu(5,1) → uzunluk=4 hücreler=(5,2)..(5,5) ipucuKutusu=[223,1001-360,1138]
+        yuva ipucu(5,6) → uzunluk=1 hücreler=(5,7)..(5,7) ipucuKutusu=[937,1001-1074,1068]
+        yuva ipucu(5,6) ↓ uzunluk=4 hücreler=(6,6)..(9,6) ipucuKutusu=[937,1070-1074,1138]
+        yuva ipucu(6,1) → uzunluk=1 hücreler=(6,2)..(6,2) ipucuKutusu=[223,1144-360,1281]
+        yuva ipucu(6,3) → uzunluk=4 hücreler=(6,4)..(6,7) ipucuKutusu=[509,1144-646,1211]
+        yuva ipucu(6,3) ↓ uzunluk=3 hücreler=(7,3)..(9,3) ipucuKutusu=[509,1213-646,1281]
+        yuva ipucu(7,1) → uzunluk=3 hücreler=(7,2)..(7,4) ipucuKutusu=[223,1287-360,1424]
+        yuva ipucu(7,5) → uzunluk=2 hücreler=(7,6)..(7,7) ipucuKutusu=[794,1287-931,1354]
+        yuva ipucu(7,5) ↓ uzunluk=2 hücreler=(8,5)..(9,5) ipucuKutusu=[794,1356-931,1424]
+        yuva ipucu(8,1) → uzunluk=6 hücreler=(8,2)..(8,7) ipucuKutusu=[223,1430-360,1567]
+        yuva ipucu(9,1) → uzunluk=2 hücreler=(9,2)..(9,3) ipucuKutusu=[223,1573-360,1710]
+        yuva ipucu(9,4) → uzunluk=3 hücreler=(9,5)..(9,7) ipucuKutusu=[652,1573-788,1710]
+12-03 11:48:13.175 I [DefaultDispatcher-worker-1] Game: ızgara 367ms'de okundu: 9x7, 24 yuva
+12-03 11:48:13.191 I [DefaultDispatcher-worker-1] LetterReader: okuma başladı: tahtadan okunacak hücre=13 rafOku=true gevşekTahta=true kullanıcıyaSorabilir=false 29harfTamam=true şablon=32 (A:1 B:1 C:1 D:1 E:1 F:1 G:1 H:1 I:1 J:1 K:1 L:1 M:1 N:1 O:1 P:1 R:1 S:1 T:1 U:1 V:1 Y:1 Z:2 Ç:1 Ö:1 Ü:1 Ğ:2 İ:2 Ş:1)
+12-03 11:48:13.191 D [main] Panel: panel metni: Harfler okunuyor…
+12-03 11:48:13.230 I [DefaultDispatcher-worker-1] LetterReader: raf karoları: 6 adet [235,1785-376,1927] [400,1785-541,1927] [565,1785-706,1927] [730,1785-871,1927] [895,1785-1036,1927] [1060,1785-1201,1927] | ekran 1440x2304, tahta alt=1713, hücre=143; bant=1719..1918; yedek yöntem; mürekkep y=1785 x=280..1156 n=6; bulunan karo=6
+12-03 11:48:13.230 W [DefaultDispatcher-worker-1] LetterReader: raf#1 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[235,1785-376,1927]
+12-03 11:48:13.231 W [DefaultDispatcher-worker-1] LetterReader: raf#2 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[400,1785-541,1927]
+12-03 11:48:13.231 W [DefaultDispatcher-worker-1] LetterReader: raf#3 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[565,1785-706,1927]
+12-03 11:48:13.232 W [DefaultDispatcher-worker-1] LetterReader: raf#4 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[730,1785-871,1927]
+12-03 11:48:13.232 W [DefaultDispatcher-worker-1] LetterReader: raf#5 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[895,1785-1036,1927]
+12-03 11:48:13.232 W [DefaultDispatcher-worker-1] LetterReader: raf#6 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[1060,1785-1201,1927]
+12-03 11:48:13.232 I [DefaultDispatcher-worker-1] LetterReader: raf arama özeti: ekran 1440x2304, tahta alt=1713, hücre=143; bant=1719..1918; yedek yöntem; mürekkep y=1785 x=280..1156 n=6; bulunan karo=6; harfi çıkarılamayan karo=6
+12-03 11:48:13.237 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(2,2): P | en yakın: P=2 R=41 F=49 | en/boy=0.73
+12-03 11:48:13.238 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(2,4): Ğ | en yakın: Ğ=7 Ö=25 Ü=54 | en/boy=0.68
+12-03 11:48:13.238 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(2,5): EŞLEŞMEDİ | en yakın: A=6 Z=6 Ğ=125 | en/boy=0.94
+12-03 11:48:13.238 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(2,7): EŞLEŞMEDİ | en yakın: A=9 Z=9 Ğ=126 | en/boy=0.94
+12-03 11:48:13.238 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(3,2): EŞLEŞMEDİ | en yakın: A=4 Z=4 Ğ=126 | en/boy=0.95
+12-03 11:48:13.238 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(3,6): İ | en yakın: İ=17 I=41 B=110 | en/boy=0.16
+12-03 11:48:13.238 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(5,2): O | en yakın: O=7 C=29 G=29 | en/boy=0.91
+12-03 11:48:13.238 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(5,3): Ğ | en yakın: Ğ=10 Ö=20 Ü=57 | en/boy=0.70
+12-03 11:48:13.238 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(5,5): Z | en yakın: Z=3 E=82 T=86 | en/boy=0.78
+12-03 11:48:13.239 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(6,2): R | en yakın: R=7 P=40 B=60 | en/boy=0.76
+12-03 11:48:13.239 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(8,3): EŞLEŞMEDİ | en yakın: A=7 Z=7 Ğ=127 | en/boy=0.95
+12-03 11:48:13.239 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(8,5): EŞLEŞMEDİ | en yakın: A=6 Z=6 Ğ=125 | en/boy=0.94
+12-03 11:48:13.239 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(8,7): EŞLEŞMEDİ | en yakın: A=9 Z=9 Ğ=126 | en/boy=0.94
+12-03 11:48:13.239 D [DefaultDispatcher-worker-1] LetterReader: hücre(2,5): sorulmadı (soru kapalı/29 harf tamam)
+12-03 11:48:13.239 D [DefaultDispatcher-worker-1] LetterReader: hücre(2,7): sorulmadı (soru kapalı/29 harf tamam)
+12-03 11:48:13.239 D [DefaultDispatcher-worker-1] LetterReader: hücre(3,2): sorulmadı (soru kapalı/29 harf tamam)
+12-03 11:48:13.239 D [DefaultDispatcher-worker-1] LetterReader: hücre(8,3): sorulmadı (soru kapalı/29 harf tamam)
+12-03 11:48:13.239 D [DefaultDispatcher-worker-1] LetterReader: hücre(8,5): sorulmadı (soru kapalı/29 harf tamam)
+12-03 11:48:13.239 D [DefaultDispatcher-worker-1] LetterReader: hücre(8,7): sorulmadı (soru kapalı/29 harf tamam)
+12-03 11:48:13.240 D [DefaultDispatcher-worker-1] LetterReader: gevşek eşleşme hücre(2,5): BULUNAMADI | en yakın: A=6 Z=6 Ğ=125
+12-03 11:48:13.241 D [DefaultDispatcher-worker-1] LetterReader: gevşek eşleşme hücre(2,7): BULUNAMADI | en yakın: A=9 Z=9 Ğ=126
+12-03 11:48:13.241 D [DefaultDispatcher-worker-1] LetterReader: gevşek eşleşme hücre(3,2): BULUNAMADI | en yakın: A=4 Z=4 Ğ=126
+12-03 11:48:13.242 D [DefaultDispatcher-worker-1] LetterReader: gevşek eşleşme hücre(8,3): BULUNAMADI | en yakın: A=7 Z=7 Ğ=127
+12-03 11:48:13.242 D [DefaultDispatcher-worker-1] LetterReader: gevşek eşleşme hücre(8,5): BULUNAMADI | en yakın: A=6 Z=6 Ğ=125
+12-03 11:48:13.243 D [DefaultDispatcher-worker-1] LetterReader: gevşek eşleşme hücre(8,7): BULUNAMADI | en yakın: A=9 Z=9 Ğ=126
+12-03 11:48:13.243 D [DefaultDispatcher-worker-1] LetterReader: nokta/çengel kontrolü hücre(2,4): Ğ korundu (üst=1,alt=0,boşlukÜst=true)
+12-03 11:48:13.244 D [DefaultDispatcher-worker-1] LetterReader: nokta/çengel kontrolü hücre(3,6): İ korundu (üst=1,alt=0,boşlukÜst=true)
+12-03 11:48:13.246 D [DefaultDispatcher-worker-1] LetterReader: nokta/çengel kontrolü hücre(5,3): Ğ korundu (üst=1,alt=0,boşlukÜst=true)
+12-03 11:48:13.246 W [DefaultDispatcher-worker-1] LetterReader: ÇÖZÜLEMEDİ hücre(2,5) | en yakın: A=6 Z=6 Ğ=125 | en/boy=0.94 | parmak izi=0000001111000000000001111110000000000111111000000000011111100000000011110111000000001110011100000000111001111000000111100011100000011100001110000011110000111100001111111111110000111111111111000111100000011110011110000000111001110000000011111111000000001111
+12-03 11:48:13.246 W [DefaultDispatcher-worker-1] LetterReader: ÇÖZÜLEMEDİ hücre(2,7) | en yakın: A=9 Z=9 Ğ=126 | en/boy=0.94 | parmak izi=0000001111000000000001111110000000000111111000000000011111110000000011110111000000001110011100000000111001111000000111100011100000011100001111000011110000111100001111111111110000111111111111100111100000011110011110000000111001110000000011111111000000001111
+12-03 11:48:13.246 W [DefaultDispatcher-worker-1] LetterReader: ÇÖZÜLEMEDİ hücre(3,2) | en yakın: A=4 Z=4 Ğ=126 | en/boy=0.95 | parmak izi=0000001111000000000001111110000000000111111000000000011111100000000011100111000000001110011100000000111001110000000111100011100000011100001110000011110000111100001111111111110000111111111111000111100000011110011110000001111001110000000011101111000000001111
+12-03 11:48:13.246 W [DefaultDispatcher-worker-1] LetterReader: ÇÖZÜLEMEDİ hücre(8,3) | en yakın: A=7 Z=7 Ğ=127 | en/boy=0.95 | parmak izi=0000001111000000000000111110000000000111111000000000011111100000000011110111000000001110011100000000111001111000000111100011100000011100001110000001110000111100001111111111110000111111111111000011100000011110011110000001111001110000000011101111000000001111
+12-03 11:48:13.246 W [DefaultDispatcher-worker-1] LetterReader: ÇÖZÜLEMEDİ hücre(8,5) | en yakın: A=6 Z=6 Ğ=125 | en/boy=0.94 | parmak izi=0000001111000000000001111110000000000111111000000000011111100000000011110111000000001110011100000000111001111000000111100011100000011100001110000011110000111100001111111111110000111111111111000111100000011110011110000000111001110000000011111111000000001111
+12-03 11:48:13.246 W [DefaultDispatcher-worker-1] LetterReader: ÇÖZÜLEMEDİ hücre(8,7) | en yakın: A=9 Z=9 Ğ=126 | en/boy=0.94 | parmak izi=0000001111000000000001111110000000000111111000000000011111110000000011110111000000001110011100000000111001111000000111100011100000011100001111000011110000111100001111111111110000111111111111100111100000011110011110000000111001110000000011111111000000001111
+12-03 11:48:13.246 I [DefaultDispatcher-worker-1] LetterReader: okuma özeti: raf= [] rafOkunamayan=6 tahtaOkunamayan=6 gevşekOkunan=0 toplamÇözülemeyen=12 şablonSayısı=32
+12-03 11:48:13.246 I [DefaultDispatcher-worker-1] Game: harf kaynağı: önbellekten=9 yeniOkunan=13 [(2,2)=P (2,4)=Ğ (2,5)=? (2,7)=? (3,2)=? (3,6)=İ (5,2)=O (5,3)=Ğ (5,5)=Z (6,2)=R (8,3)=? (8,5)=? (8,7)=?] | gevşek=yok
+12-03 11:48:13.247 I [DefaultDispatcher-worker-1] Game: tahta (okunan harflerle):
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] P  .  Ğ  ?  Ç  ? 
+        r3  [#] ?  T [#] .  İ  . 
+        r4  [#] N  .  .  İ  . [#]
+        r5  [#] O  Ğ  .  Z [#] . 
+        r6  [#] R [#] .  E  .  . 
+        r7  [#] .  H  . [#] .  . 
+        r8  [#] M  ?  K  ?  .  ? 
+        r9  [#] .  C [#] .  .  . 
+12-03 11:48:13.247 E [DefaultDispatcher-worker-1] Game: RAF OKUNAMADI: ekran 1440x2304, tahta alt=1713, hücre=143; bant=1719..1918; yedek yöntem; mürekkep y=1785 x=280..1156 n=6; bulunan karo=6; harfi çıkarılamayan karo=6
+12-03 11:48:13.247 E [main] Analyze: ANALİZ HATASI
+        java.lang.IllegalStateException: Raftaki harfler okunamadı.
+        [ekran 1440x2304, tahta alt=1713, hücre=143; bant=1719..1918; yedek yöntem; mürekkep y=1785 x=280..1156 n=6; bulunan karo=6; harfi çıkarılamayan karo=6]
+        	at J.m.a(SourceFile:4098)
+        	at L.m.i(SourceFile:49)
+        	at M0.a.c(SourceFile:7)
+        	at Y0.z.run(SourceFile:113)
+        	at c1.a.run(SourceFile:95)
+        
+12-03 11:48:13.247 D [main] Panel: panel metni: Hata: Raftaki harfler okunamadı.
+        [ekran 1440x2304, tahta alt=1713, hücre=143; bant=1719..1918; yedek yöntem; mürekkep y=1785 x=280..1156 n=6; bulunan karo=6; harfi çıkarılamayan karo=6]
+12-03 11:48:13.251 I [Thread-14] CloudSync: eşitleme başladı: content://com.android.providers.downloads.documents/document/raw%3A%2Fstorage%2Femulated%2F0%2FDownload%2F.trashed-1798821885-crossup_bulut%20(1).json | yerel: 1508 kelime, 32 harf şablonu
+12-03 11:48:14.554 I [Thread-14] ClueDb: buluttan birleştirme: +0 kelime (toplam 1508, atlanan eski kayıt=0)
+12-03 11:48:14.554 I [Thread-14] LetterDb: buluttan birleştirme: +0 şablon (toplam 32)
+12-03 11:48:14.554 I [Thread-14] CloudSync: buluttan okundu: 296126 karakter, yeni kayıt=0
+12-03 11:48:14.572 I [Thread-14] CloudSync: buluta yazıldı: 298167 bayt
+12-03 11:48:14.573 I [Thread-14] CloudSync: sonuç: Bulut eşitlendi (buluttan 0 yeni kayıt)
+12-03 11:48:15.012 I [main] UI: BUTON: '✏ Not' | Skor: ben 0 – rakip 0 | normal faz
+12-03 11:48:15.013 D [main] Panel: panel metni: Tahta okunuyor…
+12-03 11:48:15.016 I [main] ====: ========== NOT MODU AÇILIYOR (tuş) ==========
+12-03 11:48:15.782 I [main] Capture: ekran yakalandı (not): 1440x2304 | son kare 156ms önce geldi | toplam kare=7300 (bekleme sırasında yeni=30) | süre=765ms | bellek 46MB/256MB
+12-03 11:48:15.925 I [GameLogWriter] Shot: ekran görüntüsü kaydedildi: İndirilenler/CrossUp/crossup_shot_20261203_114308_11_not.jpg (1440x2304)
+12-03 11:48:15.792 D [main] Capture: ekran görüntüsü dosyası: crossup_shot_20261203_114308_11_not.jpg
+12-03 11:48:15.793 I [DefaultDispatcher-worker-1] ====: ========== IZGARA OKU (not modu) ==========
+12-03 11:48:15.795 D [DefaultDispatcher-worker-1] Tint: renk filtresi yok (yeşil oyun arka planı 230,244,233)
+12-03 11:48:15.795 D [DefaultDispatcher-worker-1] GridParser: parse başladı: ekran 1440x2304
+12-03 11:48:16.141 I [DefaultDispatcher-worker-1] GridParser: ızgara sınırları (çizgi): üst=427 sol=220 sağ=1220 alt=1713 hücre=142.86px satır=9 sütun=7 küme=9
+12-03 11:48:16.180 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,1): sağAçık=false sağOkOranı=yok aşağıAçık=false aşağıOk=false
+12-03 11:48:16.180 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,2): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:48:16.180 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,3): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:48:16.181 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,4): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:48:16.181 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,5): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:48:16.181 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,6): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:48:16.182 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:48:16.182 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (2,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-03 11:48:16.182 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (3,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-03 11:48:16.183 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (3,4): sağAçık=true sağOkOranı=0.24 aşağıAçık=true aşağıOk=true
+12-03 11:48:16.183 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (4,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:48:16.183 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (4,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:48:16.184 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (5,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:48:16.184 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (5,6): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true
+12-03 11:48:16.184 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (6,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:48:16.185 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (6,3): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true
+12-03 11:48:16.185 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (7,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:48:16.186 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (7,5): sağAçık=true sağOkOranı=0.26 aşağıAçık=true aşağıOk=true
+12-03 11:48:16.186 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (8,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:48:16.186 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (9,1): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-03 11:48:16.187 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (9,4): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-03 11:48:16.187 I [DefaultDispatcher-worker-1] GridParser: Izgara okundu: 9 satır x 7 sütun, 24 yuva (ipucu=21 boş=20 dolu=22 turuncuAtlanan=0)
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] ?  .  ?  ?  ?  ? 
+        r3  [#] ?  ? [#] .  ?  . 
+        r4  [#] ?  .  .  ?  . [#]
+        r5  [#] ?  ?  .  ? [#] . 
+        r6  [#] ? [#] .  ?  .  . 
+        r7  [#] .  ?  . [#] .  . 
+        r8  [#] ?  ?  ?  ?  .  ? 
+        r9  [#] .  ? [#] .  .  . 
+        yuva ipucu(1,2) ↓ uzunluk=8 hücreler=(2,2)..(9,2) ipucuKutusu=[366,430-503,567]
+        yuva ipucu(1,3) ↓ uzunluk=4 hücreler=(2,3)..(5,3) ipucuKutusu=[509,430-646,567]
+        yuva ipucu(1,4) ↓ uzunluk=1 hücreler=(2,4)..(2,4) ipucuKutusu=[652,430-788,567]
+        yuva ipucu(1,5) ↓ uzunluk=5 hücreler=(2,5)..(6,5) ipucuKutusu=[794,430-931,567]
+        yuva ipucu(1,6) ↓ uzunluk=3 hücreler=(2,6)..(4,6) ipucuKutusu=[937,430-1074,567]
+        yuva ipucu(1,7) ↓ uzunluk=2 hücreler=(2,7)..(3,7) ipucuKutusu=[1080,430-1217,567]
+        yuva ipucu(2,1) → uzunluk=6 hücreler=(2,2)..(2,7) ipucuKutusu=[223,573-360,710]
+        yuva ipucu(3,1) → uzunluk=2 hücreler=(3,2)..(3,3) ipucuKutusu=[223,716-360,853]
+        yuva ipucu(3,4) → uzunluk=3 hücreler=(3,5)..(3,7) ipucuKutusu=[652,716-788,783]
+        yuva ipucu(3,4) ↓ uzunluk=5 hücreler=(4,4)..(8,4) ipucuKutusu=[652,785-788,853]
+        yuva ipucu(4,1) → uzunluk=5 hücreler=(4,2)..(4,6) ipucuKutusu=[223,859-360,995]
+        yuva ipucu(4,7) ↓ uzunluk=5 hücreler=(5,7)..(9,7) ipucuKutusu=[1080,859-1217,995]
+        yuva ipucu(5,1) → uzunluk=4 hücreler=(5,2)..(5,5) ipucuKutusu=[223,1001-360,1138]
+        yuva ipucu(5,6) → uzunluk=1 hücreler=(5,7)..(5,7) ipucuKutusu=[937,1001-1074,1068]
+        yuva ipucu(5,6) ↓ uzunluk=4 hücreler=(6,6)..(9,6) ipucuKutusu=[937,1070-1074,1138]
+        yuva ipucu(6,1) → uzunluk=1 hücreler=(6,2)..(6,2) ipucuKutusu=[223,1144-360,1281]
+        yuva ipucu(6,3) → uzunluk=4 hücreler=(6,4)..(6,7) ipucuKutusu=[509,1144-646,1211]
+        yuva ipucu(6,3) ↓ uzunluk=3 hücreler=(7,3)..(9,3) ipucuKutusu=[509,1213-646,1281]
+        yuva ipucu(7,1) → uzunluk=3 hücreler=(7,2)..(7,4) ipucuKutusu=[223,1287-360,1424]
+        yuva ipucu(7,5) → uzunluk=2 hücreler=(7,6)..(7,7) ipucuKutusu=[794,1287-931,1354]
+        yuva ipucu(7,5) ↓ uzunluk=2 hücreler=(8,5)..(9,5) ipucuKutusu=[794,1356-931,1424]
+        yuva ipucu(8,1) → uzunluk=6 hücreler=(8,2)..(8,7) ipucuKutusu=[223,1430-360,1567]
+        yuva ipucu(9,1) → uzunluk=2 hücreler=(9,2)..(9,3) ipucuKutusu=[223,1573-360,1710]
+        yuva ipucu(9,4) → uzunluk=3 hücreler=(9,5)..(9,7) ipucuKutusu=[652,1573-788,1710]
+12-03 11:48:16.187 I [DefaultDispatcher-worker-1] Game: ızgara 392ms'de okundu: 9x7, 24 yuva
+12-03 11:48:16.204 I [DefaultDispatcher-worker-1] Notes: ızgara okundu: 9x7, not=13 (oyunda dolduğu için silinen=0)
+12-03 11:48:16.229 I [main] Notes: not modu açıldı: not=13
+12-03 11:48:30.934 D [main] Notes: not yazıldı: A→(6,7) toplamNot=14
+12-03 11:48:32.097 D [main] Notes: not yazıldı: Z→(7,7) toplamNot=15
+12-03 11:48:34.693 D [main] Notes: not yazıldı: İ→(7,6) toplamNot=16
+12-03 11:48:45.031 D [main] Panel: panel metni: Notlar kaydedildi (16 harf).
+12-03 11:48:45.031 I [main] Notes: not modu kapandı: not=16
+12-03 11:49:29.891 I [main] UI: BUTON: '✏ Not' | Skor: ben 0 – rakip 0 | normal faz
+12-03 11:49:29.891 D [main] Panel: panel metni: Tahta okunuyor…
+12-03 11:49:29.894 I [main] ====: ========== NOT MODU AÇILIYOR (tuş) ==========
+12-03 11:49:30.663 I [main] Capture: ekran yakalandı (not): 1440x2304 | son kare 127ms önce geldi | toplam kare=8983 (bekleme sırasında yeni=12) | süre=769ms | bellek 19MB/256MB
+12-03 11:49:30.762 I [GameLogWriter] Shot: ekran görüntüsü kaydedildi: İndirilenler/CrossUp/crossup_shot_20261203_114308_12_not.jpg (1440x2304)
+12-03 11:49:30.673 D [main] Capture: ekran görüntüsü dosyası: crossup_shot_20261203_114308_12_not.jpg
+12-03 11:49:30.673 I [DefaultDispatcher-worker-1] ====: ========== IZGARA OKU (not modu) ==========
+12-03 11:49:30.678 D [DefaultDispatcher-worker-1] Tint: renk filtresi yok (yeşil oyun arka planı 230,244,233)
+12-03 11:49:30.678 D [DefaultDispatcher-worker-1] GridParser: parse başladı: ekran 1440x2304
+12-03 11:49:30.988 I [DefaultDispatcher-worker-1] GridParser: ızgara sınırları (çizgi): üst=427 sol=220 sağ=1220 alt=1714 hücre=142.86px satır=9 sütun=7 küme=7
+12-03 11:49:31.031 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,1): sağAçık=false sağOkOranı=yok aşağıAçık=false aşağıOk=false
+12-03 11:49:31.032 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,2): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:49:31.032 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,3): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:49:31.033 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,4): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:49:31.033 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,5): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:49:31.033 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,6): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:49:31.034 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:49:31.034 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (2,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-03 11:49:31.034 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (3,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-03 11:49:31.035 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (3,4): sağAçık=true sağOkOranı=0.24 aşağıAçık=true aşağıOk=true
+12-03 11:49:31.035 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (4,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:49:31.035 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (4,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:49:31.036 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (5,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:49:31.036 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (5,6): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true
+12-03 11:49:31.036 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (6,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:49:31.037 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (6,3): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true
+12-03 11:49:31.037 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (7,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:49:31.038 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (7,5): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true (sağ ok turuncu çerçeveyle örtülü + bölünmüş ipucu → eklendi)
+12-03 11:49:31.039 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (8,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:49:31.039 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (9,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false (sağ ok turuncu çerçeveyle örtülü → eklendi)
+12-03 11:49:31.039 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (9,4): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-03 11:49:31.040 I [DefaultDispatcher-worker-1] GridParser: Izgara okundu: 9 satır x 7 sütun, 24 yuva (ipucu=21 boş=10 dolu=32 turuncuAtlanan=0)
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] ?  ?  ?  ?  ?  ? 
+        r3  [#] ?  ? [#] .  ?  . 
+        r4  [#] ?  ?  .  ?  ? [#]
+        r5  [#] ?  ?  .  ? [#] . 
+        r6  [#] ? [#] .  ?  .  . 
+        r7  [#] ?  ?  . [#] ?  . 
+        r8  [#] ?  ?  ?  ?  ?  ? 
+        r9  [#] ?  ? [#] ?  ?  ? 
+        yuva ipucu(1,2) ↓ uzunluk=8 hücreler=(2,2)..(9,2) ipucuKutusu=[366,430-503,567]
+        yuva ipucu(1,3) ↓ uzunluk=4 hücreler=(2,3)..(5,3) ipucuKutusu=[509,430-646,567]
+        yuva ipucu(1,4) ↓ uzunluk=1 hücreler=(2,4)..(2,4) ipucuKutusu=[652,430-788,567]
+        yuva ipucu(1,5) ↓ uzunluk=5 hücreler=(2,5)..(6,5) ipucuKutusu=[794,430-931,567]
+        yuva ipucu(1,6) ↓ uzunluk=3 hücreler=(2,6)..(4,6) ipucuKutusu=[937,430-1074,567]
+        yuva ipucu(1,7) ↓ uzunluk=2 hücreler=(2,7)..(3,7) ipucuKutusu=[1080,430-1217,567]
+        yuva ipucu(2,1) → uzunluk=6 hücreler=(2,2)..(2,7) ipucuKutusu=[223,573-360,710]
+        yuva ipucu(3,1) → uzunluk=2 hücreler=(3,2)..(3,3) ipucuKutusu=[223,716-360,853]
+        yuva ipucu(3,4) → uzunluk=3 hücreler=(3,5)..(3,7) ipucuKutusu=[652,716-788,783]
+        yuva ipucu(3,4) ↓ uzunluk=5 hücreler=(4,4)..(8,4) ipucuKutusu=[652,785-788,853]
+        yuva ipucu(4,1) → uzunluk=5 hücreler=(4,2)..(4,6) ipucuKutusu=[223,859-360,995]
+        yuva ipucu(4,7) ↓ uzunluk=5 hücreler=(5,7)..(9,7) ipucuKutusu=[1080,859-1217,995]
+        yuva ipucu(5,1) → uzunluk=4 hücreler=(5,2)..(5,5) ipucuKutusu=[223,1001-360,1138]
+        yuva ipucu(5,6) → uzunluk=1 hücreler=(5,7)..(5,7) ipucuKutusu=[937,1001-1074,1068]
+        yuva ipucu(5,6) ↓ uzunluk=4 hücreler=(6,6)..(9,6) ipucuKutusu=[937,1070-1074,1138]
+        yuva ipucu(6,1) → uzunluk=1 hücreler=(6,2)..(6,2) ipucuKutusu=[223,1144-360,1281]
+        yuva ipucu(6,3) → uzunluk=4 hücreler=(6,4)..(6,7) ipucuKutusu=[509,1144-646,1211]
+        yuva ipucu(6,3) ↓ uzunluk=3 hücreler=(7,3)..(9,3) ipucuKutusu=[509,1213-646,1281]
+        yuva ipucu(7,1) → uzunluk=3 hücreler=(7,2)..(7,4) ipucuKutusu=[223,1287-360,1424]
+        yuva ipucu(7,5) → uzunluk=2 hücreler=(7,6)..(7,7) ipucuKutusu=[794,1287-931,1354]
+        yuva ipucu(7,5) ↓ uzunluk=2 hücreler=(8,5)..(9,5) ipucuKutusu=[794,1356-931,1424]
+        yuva ipucu(8,1) → uzunluk=6 hücreler=(8,2)..(8,7) ipucuKutusu=[223,1430-360,1567]
+        yuva ipucu(9,1) → uzunluk=2 hücreler=(9,2)..(9,3) ipucuKutusu=[223,1573-360,1710]
+        yuva ipucu(9,4) → uzunluk=3 hücreler=(9,5)..(9,7) ipucuKutusu=[652,1573-788,1710]
+12-03 11:49:31.040 I [DefaultDispatcher-worker-1] Game: ızgara 362ms'de okundu: 9x7, 24 yuva
+12-03 11:49:31.059 I [DefaultDispatcher-worker-1] Notes: ızgara okundu: 9x7, not=7 (oyunda dolduğu için silinen=9)
+12-03 11:49:31.078 I [main] Notes: not modu açıldı: not=7
+12-03 11:49:32.877 D [main] Panel: panel metni: Notlar kaydedildi (7 harf).
+12-03 11:49:32.878 I [main] Notes: not modu kapandı: not=7
+12-03 11:49:35.217 I [main] UI: BUTON: 'Analiz' | Skor: ben 0 – rakip 0 | normal faz
+12-03 11:49:35.217 D [main] Panel: panel metni: Ekran yakalanıyor…
+12-03 11:49:35.226 I [main] ====: ========== ANALİZ (Analiz tuşu) ==========
+12-03 11:49:35.989 I [main] Capture: ekran yakalandı (analiz): 1440x2304 | son kare 76ms önce geldi | toplam kare=9230 (bekleme sırasında yeni=33) | süre=763ms | bellek 27MB/256MB
+12-03 11:49:36.107 I [GameLogWriter] Shot: ekran görüntüsü kaydedildi: İndirilenler/CrossUp/crossup_shot_20261203_114308_13_analiz.jpg (1440x2304)
+12-03 11:49:35.997 D [main] Capture: ekran görüntüsü dosyası: crossup_shot_20261203_114308_13_analiz.jpg
+12-03 11:49:35.997 I [DefaultDispatcher-worker-1] ====: ========== ANALİZ #6 (GameController) ==========
+12-03 11:49:35.998 I [DefaultDispatcher-worker-1] Game: analiz başlıyor | Skor: ben 0 – rakip 0 | tur: normal faz | rakipSonOynadığı=-1 rakipDeğiştirdi(uygulanan)=0 bekleyen=0 | önbellek: harf=16 aday=0 ocr=0 | bellek 27MB/256MB
+12-03 11:49:36.002 D [DefaultDispatcher-worker-1] Tint: renk filtresi yok (yeşil oyun arka planı 230,244,233)
+12-03 11:49:36.002 D [DefaultDispatcher-worker-1] GridParser: parse başladı: ekran 1440x2304
+12-03 11:49:36.021 D [main] Panel: panel metni: Izgara aranıyor…
+12-03 11:49:36.291 I [DefaultDispatcher-worker-1] GridParser: ızgara sınırları (çizgi): üst=427 sol=220 sağ=1220 alt=1713 hücre=142.86px satır=9 sütun=7 küme=10
+12-03 11:49:36.332 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,1): sağAçık=false sağOkOranı=yok aşağıAçık=false aşağıOk=false
+12-03 11:49:36.333 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,2): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:49:36.333 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,3): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:49:36.333 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,4): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:49:36.334 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,5): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:49:36.334 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,6): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:49:36.334 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (1,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:49:36.335 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (2,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-03 11:49:36.335 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (3,1): sağAçık=true sağOkOranı=0.49 aşağıAçık=false aşağıOk=false
+12-03 11:49:36.336 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (3,4): sağAçık=true sağOkOranı=0.24 aşağıAçık=true aşağıOk=true
+12-03 11:49:36.336 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (4,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:49:36.336 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (4,7): sağAçık=false sağOkOranı=yok aşağıAçık=true aşağıOk=true
+12-03 11:49:36.336 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (5,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:49:36.337 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (5,6): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true
+12-03 11:49:36.337 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (6,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:49:36.338 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (6,3): sağAçık=true sağOkOranı=0.25 aşağıAçık=true aşağıOk=true
+12-03 11:49:36.338 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (7,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:49:36.339 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (7,5): sağAçık=true sağOkOranı=0.26 aşağıAçık=true aşağıOk=true
+12-03 11:49:36.339 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (8,1): sağAçık=true sağOkOranı=0.50 aşağıAçık=false aşağıOk=false
+12-03 11:49:36.339 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (9,1): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-03 11:49:36.340 D [DefaultDispatcher-worker-1] GridParser: ipucu hücresi (9,4): sağAçık=true sağOkOranı=0.51 aşağıAçık=false aşağıOk=false
+12-03 11:49:36.340 I [DefaultDispatcher-worker-1] GridParser: Izgara okundu: 9 satır x 7 sütun, 24 yuva (ipucu=21 boş=10 dolu=32 turuncuAtlanan=0)
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] ?  ?  ?  ?  ?  ? 
+        r3  [#] ?  ? [#] .  ?  . 
+        r4  [#] ?  ?  .  ?  ? [#]
+        r5  [#] ?  ?  .  ? [#] . 
+        r6  [#] ? [#] .  ?  .  . 
+        r7  [#] ?  ?  . [#] ?  . 
+        r8  [#] ?  ?  ?  ?  ?  ? 
+        r9  [#] ?  ? [#] ?  ?  ? 
+        yuva ipucu(1,2) ↓ uzunluk=8 hücreler=(2,2)..(9,2) ipucuKutusu=[366,430-503,567]
+        yuva ipucu(1,3) ↓ uzunluk=4 hücreler=(2,3)..(5,3) ipucuKutusu=[509,430-646,567]
+        yuva ipucu(1,4) ↓ uzunluk=1 hücreler=(2,4)..(2,4) ipucuKutusu=[652,430-788,567]
+        yuva ipucu(1,5) ↓ uzunluk=5 hücreler=(2,5)..(6,5) ipucuKutusu=[794,430-931,567]
+        yuva ipucu(1,6) ↓ uzunluk=3 hücreler=(2,6)..(4,6) ipucuKutusu=[937,430-1074,567]
+        yuva ipucu(1,7) ↓ uzunluk=2 hücreler=(2,7)..(3,7) ipucuKutusu=[1080,430-1217,567]
+        yuva ipucu(2,1) → uzunluk=6 hücreler=(2,2)..(2,7) ipucuKutusu=[223,573-360,710]
+        yuva ipucu(3,1) → uzunluk=2 hücreler=(3,2)..(3,3) ipucuKutusu=[223,716-360,853]
+        yuva ipucu(3,4) → uzunluk=3 hücreler=(3,5)..(3,7) ipucuKutusu=[652,716-788,783]
+        yuva ipucu(3,4) ↓ uzunluk=5 hücreler=(4,4)..(8,4) ipucuKutusu=[652,785-788,853]
+        yuva ipucu(4,1) → uzunluk=5 hücreler=(4,2)..(4,6) ipucuKutusu=[223,859-360,995]
+        yuva ipucu(4,7) ↓ uzunluk=5 hücreler=(5,7)..(9,7) ipucuKutusu=[1080,859-1217,995]
+        yuva ipucu(5,1) → uzunluk=4 hücreler=(5,2)..(5,5) ipucuKutusu=[223,1001-360,1138]
+        yuva ipucu(5,6) → uzunluk=1 hücreler=(5,7)..(5,7) ipucuKutusu=[937,1001-1074,1068]
+        yuva ipucu(5,6) ↓ uzunluk=4 hücreler=(6,6)..(9,6) ipucuKutusu=[937,1070-1074,1138]
+        yuva ipucu(6,1) → uzunluk=1 hücreler=(6,2)..(6,2) ipucuKutusu=[223,1144-360,1281]
+        yuva ipucu(6,3) → uzunluk=4 hücreler=(6,4)..(6,7) ipucuKutusu=[509,1144-646,1211]
+        yuva ipucu(6,3) ↓ uzunluk=3 hücreler=(7,3)..(9,3) ipucuKutusu=[509,1213-646,1281]
+        yuva ipucu(7,1) → uzunluk=3 hücreler=(7,2)..(7,4) ipucuKutusu=[223,1287-360,1424]
+        yuva ipucu(7,5) → uzunluk=2 hücreler=(7,6)..(7,7) ipucuKutusu=[794,1287-931,1354]
+        yuva ipucu(7,5) ↓ uzunluk=2 hücreler=(8,5)..(9,5) ipucuKutusu=[794,1356-931,1424]
+        yuva ipucu(8,1) → uzunluk=6 hücreler=(8,2)..(8,7) ipucuKutusu=[223,1430-360,1567]
+        yuva ipucu(9,1) → uzunluk=2 hücreler=(9,2)..(9,3) ipucuKutusu=[223,1573-360,1710]
+        yuva ipucu(9,4) → uzunluk=3 hücreler=(9,5)..(9,7) ipucuKutusu=[652,1573-788,1710]
+12-03 11:49:36.340 I [DefaultDispatcher-worker-1] Game: ızgara 338ms'de okundu: 9x7, 24 yuva
+12-03 11:49:36.354 D [main] Panel: panel metni: Harfler okunuyor…
+12-03 11:49:36.354 I [DefaultDispatcher-worker-1] LetterReader: okuma başladı: tahtadan okunacak hücre=16 rafOku=true gevşekTahta=true kullanıcıyaSorabilir=false 29harfTamam=true şablon=32 (A:1 B:1 C:1 D:1 E:1 F:1 G:1 H:1 I:1 J:1 K:1 L:1 M:1 N:1 O:1 P:1 R:1 S:1 T:1 U:1 V:1 Y:1 Z:2 Ç:1 Ö:1 Ü:1 Ğ:2 İ:2 Ş:1)
+12-03 11:49:36.394 I [DefaultDispatcher-worker-1] LetterReader: raf karoları: 6 adet [237,1785-378,1927] [402,1785-543,1927] [567,1785-708,1927] [732,1785-873,1927] [897,1785-1038,1927] [1062,1785-1203,1927] | ekran 1440x2304, tahta alt=1713, hücre=143; bant=1719..1918; yedek yöntem; mürekkep y=1785 x=280..1160 n=6; bulunan karo=6
+12-03 11:49:36.395 W [DefaultDispatcher-worker-1] LetterReader: raf#1 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[237,1785-378,1927]
+12-03 11:49:36.395 W [DefaultDispatcher-worker-1] LetterReader: raf#2 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[402,1785-543,1927]
+12-03 11:49:36.395 W [DefaultDispatcher-worker-1] LetterReader: raf#3 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[567,1785-708,1927]
+12-03 11:49:36.396 W [DefaultDispatcher-worker-1] LetterReader: raf#4 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[732,1785-873,1927]
+12-03 11:49:36.396 W [DefaultDispatcher-worker-1] LetterReader: raf#5 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[897,1785-1038,1927]
+12-03 11:49:36.396 W [DefaultDispatcher-worker-1] LetterReader: raf#6 karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[1062,1785-1203,1927]
+12-03 11:49:36.397 I [DefaultDispatcher-worker-1] LetterReader: raf arama özeti: ekran 1440x2304, tahta alt=1713, hücre=143; bant=1719..1918; yedek yöntem; mürekkep y=1785 x=280..1160 n=6; bulunan karo=6; harfi çıkarılamayan karo=6
+12-03 11:49:36.402 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(2,3): O | en yakın: O=7 C=29 G=29 | en/boy=0.91
+12-03 11:49:36.402 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(2,5): EŞLEŞMEDİ | en yakın: A=6 Z=6 Ğ=125 | en/boy=0.94
+12-03 11:49:36.402 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(2,7): EŞLEŞMEDİ | en yakın: A=9 Z=9 Ğ=126 | en/boy=0.94
+12-03 11:49:36.402 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(3,2): EŞLEŞMEDİ | en yakın: A=4 Z=4 Ğ=126 | en/boy=0.95
+12-03 11:49:36.403 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(4,3): EŞLEŞMEDİ | en yakın: A=7 Z=7 Ğ=127 | en/boy=0.95
+12-03 11:49:36.403 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(4,6): L | en yakın: L=0 E=55 U=86 | en/boy=0.63
+12-03 11:49:36.403 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(7,2): EŞLEŞMEDİ | en yakın: A=4 Z=4 Ğ=126 | en/boy=0.95
+12-03 11:49:36.403 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(7,6): İ | en yakın: İ=17 I=41 B=110 | en/boy=0.16
+12-03 11:49:36.403 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(8,3): EŞLEŞMEDİ | en yakın: A=7 Z=7 Ğ=127 | en/boy=0.95
+12-03 11:49:36.403 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(8,5): EŞLEŞMEDİ | en yakın: A=6 Z=6 Ğ=125 | en/boy=0.94
+12-03 11:49:36.403 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(8,6): R | en yakın: R=6 P=43 B=57 | en/boy=0.76
+12-03 11:49:36.403 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(8,7): EŞLEŞMEDİ | en yakın: A=9 Z=9 Ğ=126 | en/boy=0.94
+12-03 11:49:36.403 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(9,2): EŞLEŞMEDİ | en yakın: A=4 Z=4 Ğ=126 | en/boy=0.95
+12-03 11:49:36.404 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(9,5): H | en yakın: H=0 N=41 U=57 | en/boy=0.83
+12-03 11:49:36.404 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(9,6): EŞLEŞMEDİ | en yakın: A=6 Z=6 Ğ=125 | en/boy=0.94
+12-03 11:49:36.404 D [DefaultDispatcher-worker-1] LetterReader: şablon eşleştirme hücre(9,7): P | en yakın: P=15 F=40 R=48 | en/boy=0.75
+12-03 11:49:36.404 D [DefaultDispatcher-worker-1] LetterReader: hücre(2,5): sorulmadı (soru kapalı/29 harf tamam)
+12-03 11:49:36.404 D [DefaultDispatcher-worker-1] LetterReader: hücre(2,7): sorulmadı (soru kapalı/29 harf tamam)
+12-03 11:49:36.404 D [DefaultDispatcher-worker-1] LetterReader: hücre(3,2): sorulmadı (soru kapalı/29 harf tamam)
+12-03 11:49:36.404 D [DefaultDispatcher-worker-1] LetterReader: hücre(4,3): sorulmadı (soru kapalı/29 harf tamam)
+12-03 11:49:36.404 D [DefaultDispatcher-worker-1] LetterReader: hücre(7,2): sorulmadı (soru kapalı/29 harf tamam)
+12-03 11:49:36.404 D [DefaultDispatcher-worker-1] LetterReader: hücre(8,3): sorulmadı (soru kapalı/29 harf tamam)
+12-03 11:49:36.404 D [DefaultDispatcher-worker-1] LetterReader: hücre(8,5): sorulmadı (soru kapalı/29 harf tamam)
+12-03 11:49:36.404 D [DefaultDispatcher-worker-1] LetterReader: hücre(8,7): sorulmadı (soru kapalı/29 harf tamam)
+12-03 11:49:36.404 D [DefaultDispatcher-worker-1] LetterReader: hücre(9,2): sorulmadı (soru kapalı/29 harf tamam)
+12-03 11:49:36.404 D [DefaultDispatcher-worker-1] LetterReader: hücre(9,6): sorulmadı (soru kapalı/29 harf tamam)
+12-03 11:49:36.405 D [DefaultDispatcher-worker-1] LetterReader: gevşek eşleşme hücre(2,5): BULUNAMADI | en yakın: A=6 Z=6 Ğ=125
+12-03 11:49:36.405 D [DefaultDispatcher-worker-1] LetterReader: gevşek eşleşme hücre(2,7): BULUNAMADI | en yakın: A=9 Z=9 Ğ=126
+12-03 11:49:36.405 D [DefaultDispatcher-worker-1] LetterReader: gevşek eşleşme hücre(3,2): BULUNAMADI | en yakın: A=4 Z=4 Ğ=126
+12-03 11:49:36.405 D [DefaultDispatcher-worker-1] LetterReader: gevşek eşleşme hücre(4,3): BULUNAMADI | en yakın: A=7 Z=7 Ğ=127
+12-03 11:49:36.405 D [DefaultDispatcher-worker-1] LetterReader: gevşek eşleşme hücre(7,2): BULUNAMADI | en yakın: A=4 Z=4 Ğ=126
+12-03 11:49:36.406 D [DefaultDispatcher-worker-1] LetterReader: gevşek eşleşme hücre(8,3): BULUNAMADI | en yakın: A=7 Z=7 Ğ=127
+12-03 11:49:36.406 D [DefaultDispatcher-worker-1] LetterReader: gevşek eşleşme hücre(8,5): BULUNAMADI | en yakın: A=6 Z=6 Ğ=125
+12-03 11:49:36.406 D [DefaultDispatcher-worker-1] LetterReader: gevşek eşleşme hücre(8,7): BULUNAMADI | en yakın: A=9 Z=9 Ğ=126
+12-03 11:49:36.406 D [DefaultDispatcher-worker-1] LetterReader: gevşek eşleşme hücre(9,2): BULUNAMADI | en yakın: A=4 Z=4 Ğ=126
+12-03 11:49:36.407 D [DefaultDispatcher-worker-1] LetterReader: gevşek eşleşme hücre(9,6): BULUNAMADI | en yakın: A=6 Z=6 Ğ=125
+12-03 11:49:36.407 D [DefaultDispatcher-worker-1] LetterReader: nokta/çengel kontrolü hücre(7,6): İ korundu (üst=1,alt=0,boşlukÜst=true)
+12-03 11:49:36.407 W [DefaultDispatcher-worker-1] LetterReader: ÇÖZÜLEMEDİ hücre(2,5) | en yakın: A=6 Z=6 Ğ=125 | en/boy=0.94 | parmak izi=0000001111000000000001111110000000000111111000000000011111100000000011110111000000001110011100000000111001111000000111100011100000011100001110000011110000111100001111111111110000111111111111000111100000011110011110000000111001110000000011111111000000001111
+12-03 11:49:36.407 W [DefaultDispatcher-worker-1] LetterReader: ÇÖZÜLEMEDİ hücre(2,7) | en yakın: A=9 Z=9 Ğ=126 | en/boy=0.94 | parmak izi=0000001111000000000001111110000000000111111000000000011111110000000011110111000000001110011100000000111001111000000111100011100000011100001111000011110000111100001111111111110000111111111111100111100000011110011110000000111001110000000011111111000000001111
+12-03 11:49:36.408 W [DefaultDispatcher-worker-1] LetterReader: ÇÖZÜLEMEDİ hücre(3,2) | en yakın: A=4 Z=4 Ğ=126 | en/boy=0.95 | parmak izi=0000001111000000000001111110000000000111111000000000011111100000000011100111000000001110011100000000111001110000000111100011100000011100001110000011110000111100001111111111110000111111111111000111100000011110011110000001111001110000000011101111000000001111
+12-03 11:49:36.408 W [DefaultDispatcher-worker-1] LetterReader: ÇÖZÜLEMEDİ hücre(4,3) | en yakın: A=7 Z=7 Ğ=127 | en/boy=0.95 | parmak izi=0000001111000000000000111110000000000111111000000000011111100000000011110111000000001110011100000000111001111000000111100011100000011100001110000001110000111100001111111111110000111111111111000011100000011110011110000001111001110000000011101111000000001111
+12-03 11:49:36.408 W [DefaultDispatcher-worker-1] LetterReader: ÇÖZÜLEMEDİ hücre(7,2) | en yakın: A=4 Z=4 Ğ=126 | en/boy=0.95 | parmak izi=0000001111000000000001111110000000000111111000000000011111100000000011100111000000001110011100000000111001110000000111100011100000011100001110000011110000111100001111111111110000111111111111000111100000011110011110000001111001110000000011101111000000001111
+12-03 11:49:36.408 W [DefaultDispatcher-worker-1] LetterReader: ÇÖZÜLEMEDİ hücre(8,3) | en yakın: A=7 Z=7 Ğ=127 | en/boy=0.95 | parmak izi=0000001111000000000000111110000000000111111000000000011111100000000011110111000000001110011100000000111001111000000111100011100000011100001110000001110000111100001111111111110000111111111111000011100000011110011110000001111001110000000011101111000000001111
+12-03 11:49:36.408 W [DefaultDispatcher-worker-1] LetterReader: ÇÖZÜLEMEDİ hücre(8,5) | en yakın: A=6 Z=6 Ğ=125 | en/boy=0.94 | parmak izi=0000001111000000000001111110000000000111111000000000011111100000000011110111000000001110011100000000111001111000000111100011100000011100001110000011110000111100001111111111110000111111111111000111100000011110011110000000111001110000000011111111000000001111
+12-03 11:49:36.408 W [DefaultDispatcher-worker-1] LetterReader: ÇÖZÜLEMEDİ hücre(8,7) | en yakın: A=9 Z=9 Ğ=126 | en/boy=0.94 | parmak izi=0000001111000000000001111110000000000111111000000000011111110000000011110111000000001110011100000000111001111000000111100011100000011100001111000011110000111100001111111111110000111111111111100111100000011110011110000000111001110000000011111111000000001111
+12-03 11:49:36.408 W [DefaultDispatcher-worker-1] LetterReader: ÇÖZÜLEMEDİ hücre(9,2) | en yakın: A=4 Z=4 Ğ=126 | en/boy=0.95 | parmak izi=0000001111000000000001111110000000000111111000000000011111100000000011100111000000001110011100000000111001110000000111100011100000011100001110000011110000111100001111111111110000111111111111000111100000011110011110000001111001110000000011101111000000001111
+12-03 11:49:36.408 W [DefaultDispatcher-worker-1] LetterReader: ÇÖZÜLEMEDİ hücre(9,6) | en yakın: A=6 Z=6 Ğ=125 | en/boy=0.94 | parmak izi=0000001111000000000001111110000000000111111000000000011111100000000011110111000000001110011100000000111001111000000111100011100000011100001110000011110000111100001111111111110000111111111111000111100000011110011110000000111001110000000011111111000000001111
+12-03 11:49:36.408 I [DefaultDispatcher-worker-1] LetterReader: okuma özeti: raf= [] rafOkunamayan=6 tahtaOkunamayan=10 gevşekOkunan=0 toplamÇözülemeyen=16 şablonSayısı=32
+12-03 11:49:36.408 I [DefaultDispatcher-worker-1] Game: harf kaynağı: önbellekten=16 yeniOkunan=16 [(2,3)=O (2,5)=? (2,7)=? (3,2)=? (4,3)=? (4,6)=L (7,2)=? (7,6)=İ (8,3)=? (8,5)=? (8,6)=R (8,7)=? (9,2)=? (9,5)=H (9,6)=? (9,7)=P] | gevşek=yok
+12-03 11:49:36.408 I [DefaultDispatcher-worker-1] Game: tahta (okunan harflerle):
+             1  2  3  4  5  6  7 
+        r1  [#][#][#][#][#][#][#]
+        r2  [#] P  O  Ğ  ?  Ç  ? 
+        r3  [#] ?  T [#] .  İ  . 
+        r4  [#] N  ?  .  İ  L [#]
+        r5  [#] O  Ğ  .  Z [#] . 
+        r6  [#] R [#] .  E  .  . 
+        r7  [#] ?  H  . [#] İ  . 
+        r8  [#] M  ?  K  ?  R  ? 
+        r9  [#] ?  C [#] H  ?  P 
+12-03 11:49:36.408 E [DefaultDispatcher-worker-1] Game: RAF OKUNAMADI: ekran 1440x2304, tahta alt=1713, hücre=143; bant=1719..1918; yedek yöntem; mürekkep y=1785 x=280..1160 n=6; bulunan karo=6; harfi çıkarılamayan karo=6
+12-03 11:49:36.409 E [main] Analyze: ANALİZ HATASI
+        java.lang.IllegalStateException: Raftaki harfler okunamadı.
+        [ekran 1440x2304, tahta alt=1713, hücre=143; bant=1719..1918; yedek yöntem; mürekkep y=1785 x=280..1160 n=6; bulunan karo=6; harfi çıkarılamayan karo=6]
+        	at J.m.a(SourceFile:4098)
+        	at L.m.i(SourceFile:49)
+        	at M0.a.c(SourceFile:7)
+        	at Y0.z.run(SourceFile:113)
+        	at c1.a.run(SourceFile:95)
+        
+12-03 11:49:36.409 D [main] Panel: panel metni: Hata: Raftaki harfler okunamadı.
+        [ekran 1440x2304, tahta alt=1713, hücre=143; bant=1719..1918; yedek yöntem; mürekkep y=1785 x=280..1160 n=6; bulunan karo=6; harfi çıkarılamayan karo=6]
+12-03 11:49:36.412 I [Thread-15] CloudSync: eşitleme başladı: content://com.android.providers.downloads.documents/document/raw%3A%2Fstorage%2Femulated%2F0%2FDownload%2F.trashed-1798821885-crossup_bulut%20(1).json | yerel: 1508 kelime, 32 harf şablonu
+12-03 11:49:37.704 I [Thread-15] ClueDb: buluttan birleştirme: +0 kelime (toplam 1508, atlanan eski kayıt=0)
+12-03 11:49:37.704 I [Thread-15] LetterDb: buluttan birleştirme: +0 şablon (toplam 32)
+12-03 11:49:37.704 I [Thread-15] CloudSync: buluttan okundu: 296126 karakter, yeni kayıt=0
+12-03 11:49:37.724 I [Thread-15] CloudSync: buluta yazıldı: 298167 bayt
+12-03 11:49:37.725 I [Thread-15] CloudSync: sonuç: Bulut eşitlendi (buluttan 0 yeni kayıt)
+12-03 11:50:26.108 I [main] UI: BUTON: '⚙' | Skor: ben 0 – rakip 0 | normal faz
+12-03 11:50:27.021 I [main] UI: BUTON: 'Yeni oyun' | Skor: ben 0 – rakip 0 | normal faz
+12-03 11:50:27.021 I [main] ====: ========== YENİ OYUN (elle sıfırlama) ==========
+12-03 11:50:27.021 I [main] Game: sıfırlanmadan önce: Skor: ben 0 – rakip 0 | normal faz
+12-03 11:50:27.021 I [main] Turns: tur takibi sıfırlandı
+12-03 11:50:27.022 D [main] Panel: panel metni: Sıfırlandı. Skor: ben 0 – rakip 0
+12-03 11:50:28.052 I [main] UI: BUTON: 'Bekleyen' | Skor: ben 0 – rakip 0 | normal faz
+12-03 11:50:28.053 D [main] Panel: panel metni: Onay bekleyen bir şey yok.
+12-03 11:50:29.332 I [main] UI: BUTON: 'Bekleyen' | Skor: ben 0 – rakip 0 | normal faz
+12-03 11:50:29.332 D [main] Panel: panel metni: Onay bekleyen bir şey yok.
+12-03 11:50:39.300 I [main] UI: BUTON: '✕' | Skor: ben 0 – rakip 0 | normal faz
+12-03 11:50:39.313 I [main] ====: ========== SERVİS KAPANIYOR ==========
+12-03 11:50:39.327 I [main] Service: servis kapandı
+12-03 11:50:39.377 W [main] Service: MediaProjection durduruldu (sistem/kullanıcı) → servis kapanıyor
+12-03 11:50:41.810 I [Thread-17] CloudSync: eşitleme başladı: content://com.android.providers.downloads.documents/document/raw%3A%2Fstorage%2Femulated%2F0%2FDownload%2F.trashed-1798821885-crossup_bulut%20(1).json | yerel: 1508 kelime, 32 harf şablonu
+12-03 11:50:42.280 D [Thread-16] Updater: GitHub yanıt kodu=200
+12-03 11:50:42.280 I [Thread-16] Updater: son sürüm: v246 (build=246) şu an=v246 yeni mi=false apk=https://github.com/perfectlypathetic/CrossUp/releases/download/v246/CrossUp.apk
+12-03 11:50:42.280 I [main] Update: kontrol: son=v246 şu an=v246 yeni=false
+12-03 11:50:42.928 I [Thread-17] ClueDb: buluttan birleştirme: +0 kelime (toplam 1508, atlanan eski kayıt=0)
+12-03 11:50:42.928 I [Thread-17] LetterDb: buluttan birleştirme: +0 şablon (toplam 32)
+12-03 11:50:42.928 I [Thread-17] CloudSync: buluttan okundu: 296126 karakter, yeni kayıt=0
+12-03 11:50:42.946 I [Thread-17] CloudSync: buluta yazıldı: 298167 bayt
+12-03 11:50:42.946 I [Thread-17] CloudSync: sonuç: Bulut eşitlendi (buluttan 0 yeni kayıt)
+12-03 11:50:43.529 I [main] Main: BUTON: Logu paylaş
+12-03 11:50:43.533 I [GameLogWriter] GameLog: paylaşım istendi: crossup_log.txt (147 KB)

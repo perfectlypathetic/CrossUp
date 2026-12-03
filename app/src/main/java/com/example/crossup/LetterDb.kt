@@ -285,6 +285,8 @@ class LetterDb private constructor(ctx: Context) {
                 }
             }
         }.onFailure { GameLog.e("LetterDb", "letters.json okunamadı", it) }
+        val pruned = pruneConflictingDuplicates()
+        if (pruned > 0) save()
         GameLog.i("LetterDb", "yüklendi: ${list.size} harf şablonu (${counts()})")
     }
 
@@ -410,9 +412,49 @@ class LetterDb private constructor(ctx: Context) {
     @Synchronized
     fun snapshot(): JSONArray = toJsonArray()
 
+    /**
+     * Yanlış etiketlenmiş kopya şablonları temizler: farklı iki harfin neredeyse özdeş
+     * (mesafe <= 8) şablonu varsa ve birinin tek şablonu varken diğerinin kendine ait
+     * ayrı bir şablonu daha (mesafe > MAX_DIST) varsa, çakışan fazlalık şablon silinir.
+     */
+    private fun pruneConflictingDuplicates(): Int {
+        var removed = 0
+        while (true) {
+            val counts = HashMap<Char, Int>()
+            for (t in list) counts[t.ch] = (counts[t.ch] ?: 0) + 1
+            var dropIdx = -1
+            var dropCh = ' '
+            var keepCh = ' '
+            var dropDist = 0
+            outer@ for (i in list.indices) {
+                val ti = list[i]
+                if ((counts[ti.ch] ?: 0) <= 1) continue
+                for (j in list.indices) {
+                    if (i == j) continue
+                    val tj = list[j]
+                    if (tj.ch == ti.ch || (counts[tj.ch] ?: 0) != 1) continue
+                    val d = dist(ti.fp, tj.fp)
+                    if (d <= 8) {
+                        val hasDistinctOwn = list.any { it !== ti && it.ch == ti.ch && dist(it.fp, tj.fp) > MAX_DIST }
+                        if (hasDistinctOwn) {
+                            dropIdx = i; dropCh = ti.ch; keepCh = tj.ch; dropDist = d
+                            break@outer
+                        }
+                    }
+                }
+            }
+            if (dropIdx < 0) break
+            list.removeAt(dropIdx)
+            removed++
+            GameLog.w("LetterDb", "çakışan hatalı şablon temizlendi: '$dropCh' (tek şablonlu '$keepCh' ile mesafe=$dropDist)")
+        }
+        return removed
+    }
+
     /** JSON'daki şablonları birleştirerek ekler. Yeni eklenen şablon sayısını döner. */
     @Synchronized
     fun mergeJson(a: JSONArray): Int {
+        val before = list.size
         var added = 0
         for (i in 0 until a.length()) {
             runCatching {
@@ -421,9 +463,11 @@ class LetterDb private constructor(ctx: Context) {
                 if (add(fp, o.getString("c")[0])) added++
             }
         }
-        if (added > 0) save()
-        GameLog.i("LetterDb", "buluttan birleştirme: +$added şablon (toplam ${list.size})")
-        return added
+        val pruned = pruneConflictingDuplicates()
+        if (added > 0 || pruned > 0) save()
+        val netAdded = (list.size - before).coerceAtLeast(0)
+        GameLog.i("LetterDb", "buluttan birleştirme: +$netAdded şablon (toplam ${list.size})")
+        return netAdded
     }
 
     private fun toJsonArray(): JSONArray {
