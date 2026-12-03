@@ -303,7 +303,12 @@ class LetterReader(ctx: Context) {
             if (d.toDouble() / n > 0.06) {
                 if (top < 0) top = y
                 bot = y
-            } else if (top >= 0 && y - bot > gapBreak) break
+            } else if (top >= 0 && y - bot > gapBreak) {
+                // Tahta altındaki ince gölge bandını (ör. 6..15px) atla, gerçek raf karolarını ara.
+                if (bot - top < cw / 2) {
+                    top = -1; bot = -1
+                } else break
+            }
         }
         info.append("; bant=$top..$bot")
         if (top < 0 || bot - top < cw / 2) return emptyList()

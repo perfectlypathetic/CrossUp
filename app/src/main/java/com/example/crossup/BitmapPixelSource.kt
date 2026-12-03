@@ -48,9 +48,14 @@ fun Bitmap.normalizeTint(): Bitmap {
     val right = edgeMedian(w - 4)
     val (mr, mg, mb) = if (right != null && (right.first + right.second + right.third) > (left.first + left.second + left.third)) right else left
 
-    // Kenar zaten (neredeyse) beyazsa filtre yok. Çok koyuysa (koyu tema vb.) dokunma.
+    // Kenar zaten (neredeyse) beyazsa veya yeni tasarımın açık nane-yeşili arka planıysa filtre yok.
+    // Çok koyuysa (koyu tema vb.) dokunma.
     if (mr >= 246 && mg >= 246 && mb >= 246) {
         GameLog.d("Tint", "renk filtresi yok (sol kenar rengi $mr,$mg,$mb)")
+        return this
+    }
+    if (mr in 185..248 && mg in 215..253 && mb in 195..248 && mg - mr >= 6 && mg - mb >= 4) {
+        GameLog.d("Tint", "renk filtresi yok (yeşil oyun arka planı $mr,$mg,$mb)")
         return this
     }
     if (minOf(mr, mg, mb) < 120) {
@@ -59,8 +64,8 @@ fun Bitmap.normalizeTint(): Bitmap {
     }
 
     // Süre azaldığında oyunun yalnızca dış kenarları kırmızı/pembe yanıp söner; tahtanın ortası
-    // gerçek ipucu yeşili (0xD7F1CA) ve beyaz (0xFEFEFE) olarak kalır. Bu durumda düzeltme yapılırsa
-    // ipucu yeşili bozulup "Izgara YOK" hatasına yol açar.
+    // gerçek ipucu yeşili (yeni 0xDBEDDE / eski 0xD7F1CA) ve beyaz (0xFEFEFE) olarak kalır.
+    // Bu durumda düzeltme yapılırsa ipucu yeşili bozulup "Izgara YOK" hatasına yol açar.
     var cTot = 0; var cGreen = 0; var cWhite = 0
     val cx0 = w * 18 / 100; val cx1 = w * 82 / 100
     var cy = h * 18 / 100; val cy1 = h * 72 / 100
@@ -70,8 +75,11 @@ fun Bitmap.normalizeTint(): Bitmap {
             val p = getPixel(cx, cy)
             val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
             cTot++
-            if (kotlin.math.abs(r - 0xD7) + kotlin.math.abs(g - 0xF1) + kotlin.math.abs(b - 0xCA) < 35 &&
-                g - r >= 8 && g - b >= 15) cGreen++
+            val isNewGreen = kotlin.math.abs(r - 0xDB) + kotlin.math.abs(g - 0xED) + kotlin.math.abs(b - 0xDE) < 35 &&
+                g - r >= 8 && g - b >= 8
+            val isOldGreen = kotlin.math.abs(r - 0xD7) + kotlin.math.abs(g - 0xF1) + kotlin.math.abs(b - 0xCA) < 35 &&
+                g - r >= 8 && g - b >= 15
+            if (isNewGreen || isOldGreen) cGreen++
             else if (kotlin.math.abs(r - 254) + kotlin.math.abs(g - 254) + kotlin.math.abs(b - 254) < 20 &&
                 b - r < 6) cWhite++
             cx += 8

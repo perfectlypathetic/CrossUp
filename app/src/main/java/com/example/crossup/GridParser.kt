@@ -54,11 +54,14 @@ class ParsedBoard(
 
 class ParserConfig(
     val cols: Int = 7,
-    val clueGreen: Int = 0xD7F1CA,      // ipucu hücresi arka planı
+    val clueGreen: Int = 0xDBEDDE,      // ipucu hücresi arka planı (yeni tasarım)
+    val oldClueGreen: Int = 0xD7F1CA,   // eski tasarım ipucu hücresi arka planı
     val white: Int = 0xFEFEFE,          // boş hücre
-    val greenTol: Int = 40,
+    val greenTol: Int = 35,
+    val oldGreenTol: Int = 40,
     val whiteTol: Int = 25,
-    val darkMax: Int = 90,              // ok üçgeni: R,G,B hepsi bunun altında
+    val darkMax: Int = 90,              // eski siyah ok üçgeni: R,G,B hepsi bunun altında
+    val arrowGreen: Int = 0x6C9A78,     // yeni tasarım yeşil ok üçgeni
     val busyRingMin: Double = 45.0      // resimli hücre: halkadaki renk dağılımı bundan büyükse "resim"
 )
 
@@ -67,14 +70,107 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
 
     private data class GridBounds(val top: Int, val left: Int, val right: Int, val bottom: Int, val cw: Double, val rows: Int)
 
-    private fun greenCount3(src: PixelSource, y: Int): Int {
+    private fun oldGreenCount3(src: PixelSource, y: Int): Int {
         var g = 0
         var x = 0
-        while (x < src.width) { if (isGreen(src.rgb(x, y))) g++; x += 3 }
+        while (x < src.width) { if (isOldGreen(src.rgb(x, y))) g++; x += 3 }
         return g
     }
 
     private var lastBoundDiag = ""
+
+    /**
+     * Yeni tasarımın ızgara çizgileri (#ADC4B2 / #B2C1B6) üzerinden ızgara sınırlarını bulur.
+     * Dış arka plan da açık yeşil olduğu için yalnızca yeşil taraması yerine yatay çizgi kümelerini kullanır.
+     */
+    private fun findGridBoundsByBorders(src: PixelSource): GridBounds? {
+        val w = src.width
+        val h = src.height
+        val yFrom = (h * 0.08).toInt()
+        val yTo = (h * 0.85).toInt()
+        val minRun = (w * 0.50).toInt()
+        val gapMax = maxOf(6, (w * 0.007).roundToInt())
+        val centerTol = w * 0.08
+
+        data class HRun(val y: Int, val left: Int, val right: Int)
+        val runs = ArrayList<HRun>()
+        for (y in yFrom until yTo) {
+            var bestLen = 0; var bestL = 0; var bestR = 0
+            var curL = -1; var lastB = -100
+            var x = 0
+            while (x < w) {
+                if (isGridBorder(src.rgb(x, y))) {
+                    if (curL < 0) curL = x
+                    lastB = x
+                } else if (curL >= 0 && x - lastB > gapMax) {
+                    val ln = lastB - curL
+                    if (ln > bestLen) { bestLen = ln; bestL = curL; bestR = lastB }
+                    curL = -1
+                }
+                x += 2
+            }
+            if (curL >= 0) {
+                val ln = lastB - curL
+                if (ln > bestLen) { bestLen = ln; bestL = curL; bestR = lastB }
+            }
+            if (bestLen >= minRun) {
+                val cx = (bestL + bestR) * 0.5
+                if (abs(cx - w * 0.5) <= centerTol) runs.add(HRun(y, bestL, bestR))
+            }
+        }
+        if (runs.size < 2) return null
+
+        val clusters = ArrayList<MutableList<HRun>>()
+        for (r in runs) {
+            if (clusters.isEmpty() || r.y - clusters.last().last().y > 6) {
+                clusters.add(mutableListOf(r))
+            } else {
+                clusters.last().add(r)
+            }
+        }
+        if (clusters.size < 2) return null
+
+        val top = clusters.first().last().y + 1
+        val bottom = clusters.last().first().y
+        val ls = clusters.map { it[it.size / 2].left }.sorted()
+        val rs = clusters.map { it[it.size / 2].right }.sorted()
+        var left = ls[ls.size / 2]
+        var right = rs[rs.size / 2] + 1
+
+        // Dış çerçevenin iç kenarına otur (çift çizgi/gölge varsa 1..6px içeri kay).
+        val midY = (top + bottom) / 2
+        var lastLeftB = -1
+        for (x in left..minOf(w - 1, left + 8)) if (isGridBorder(src.rgb(x, midY))) lastLeftB = x
+        if (lastLeftB >= left) left = lastLeftB + 1
+        var firstRightB = -1
+        for (x in right - 1 downTo maxOf(0, right - 9)) if (isGridBorder(src.rgb(x, midY))) firstRightB = x
+        if (firstRightB in 1 until right) right = firstRightB
+
+        val cw = (right - left) / cfg.cols.toDouble()
+        val rows = if (cw > 0) ((bottom - top) / cw).roundToInt() else 0
+        if (cw < 20 || rows !in 2..14) return null
+
+        // Doğrulama: ilk satırda ipucu yeşili bulunmalı (rastgele gri çizgileri ele).
+        val row0Bot = minOf(bottom, top + cw.roundToInt())
+        var gCnt = 0; var tot = 0
+        var yy = top + maxOf(4, (cw * 0.08).roundToInt())
+        while (yy < row0Bot - maxOf(4, (cw * 0.08).roundToInt())) {
+            var xx = left + maxOf(4, (cw * 0.08).roundToInt())
+            while (xx < right - maxOf(4, (cw * 0.08).roundToInt())) {
+                tot++
+                if (isGreen(src.rgb(xx, yy))) gCnt++
+                xx += 6
+            }
+            yy += 6
+        }
+        if (tot == 0 || gCnt * 10 < tot) {
+            GameLog.d(GP, "çizgi ızgarası reddedildi: ilk satır yeşil oranı düşük ($gCnt/$tot)")
+            return null
+        }
+
+        GameLog.i(GP, "ızgara sınırları (çizgi): üst=$top sol=$left sağ=$right alt=$bottom hücre=${GameLog.f(cw)}px satır=$rows sütun=${cfg.cols} küme=${clusters.size}")
+        return GridBounds(top, left, right, bottom, cw, rows)
+    }
 
     private fun findGridBounds(src: PixelSource, minG: Int): GridBounds? {
         val gap = (src.width * 0.35).toInt()
@@ -85,10 +181,10 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
         var maxG3 = 0
         var lastReject = ""
         while (y < src.height) {
-            val g0 = greenCount3(src, y)
+            val g0 = oldGreenCount3(src, y)
             if (g0 > maxG3) maxG3 = g0
             if (g0 <= minG) { y++; continue }
-            if (y + confirmDy < src.height && greenCount3(src, y + confirmDy) <= minG) { y++; continue }
+            if (y + confirmDy < src.height && oldGreenCount3(src, y + confirmDy) <= minG) { y++; continue }
 
             val top = y
             var minX = Int.MAX_VALUE
@@ -101,7 +197,7 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
                 var rMax = -1
                 var x = 0
                 while (x < src.width) {
-                    if (isGreen(src.rgb(x, yy))) {
+                    if (isOldGreen(src.rgb(x, yy))) {
                         cnt++
                         if (x < rMin) rMin = x
                         if (x > rMax) rMax = x
@@ -140,8 +236,10 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
     /** Izgara bulunamazsa null döner (ör. oyun ekranı açık değil). */
     fun parse(src: PixelSource): ParsedBoard? {
         GameLog.d(GP, "parse başladı: ekran ${src.width}x${src.height}")
-        // Önce üst satırda %30 yeşil ara; çok resimli üst satırlar için %15'e düş.
-        val bounds = findGridBounds(src, src.width / 10) ?: findGridBounds(src, src.width / 20)
+        // Önce yeni tasarımın ızgara çizgilerinden bul; olmazsa eski tasarım yeşil taramasına düş.
+        val bounds = findGridBoundsByBorders(src)
+            ?: findGridBounds(src, src.width / 10)
+            ?: findGridBounds(src, src.width / 20)
         if (bounds == null) {
             GameLog.w(GP, "Izgara YOK: ekranda geçerli ızgara bulunamadı (ekran ${src.width}x${src.height} | $lastBoundDiag)")
             return null
@@ -373,16 +471,16 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
         return n > 0 && orange * 2 > n
     }
 
-    /** Hücrenin sağ kenarının hemen dışındaki siyah üçgenin dikey konumu (0..1); yoksa null. */
+    /** Hücrenin sağ kenarının hemen dışındaki ok üçgeninin dikey konumu (0..1); yoksa null. */
     private fun rightArrowRatio(src: PixelSource, rc: Rect): Double? {
         val h = rc.y1 - rc.y0
         val m = edgeMargin(h)
         val a0 = arrowStart(h); val a1 = arrowEnd(h)
         var sum = 0.0; var count = 0
         for (y in rc.y0 + m until rc.y1 - m) {
-            var dark = false
-            for (x in rc.x1 + a0..rc.x1 + a1) if (isDark(src.rgb(x, y))) { dark = true; break }
-            if (dark) { sum += (y - rc.y0); count++ }
+            var hit = false
+            for (x in rc.x1 + a0..rc.x1 + a1) if (isArrowPx(src.rgb(x, y))) { hit = true; break }
+            if (hit) { sum += (y - rc.y0); count++ }
         }
         return if (count < arrowMinPx(h)) null else (sum / count) / h
     }
@@ -393,9 +491,9 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
         val a0 = arrowStart(w); val a1 = arrowEnd(w)
         var count = 0
         for (x in rc.x0 + m until rc.x1 - m) {
-            var dark = false
-            for (y in rc.y1 + a0..rc.y1 + a1) if (isDark(src.rgb(x, y))) { dark = true; break }
-            if (dark) count++
+            var hit = false
+            for (y in rc.y1 + a0..rc.y1 + a1) if (isArrowPx(src.rgb(x, y))) { hit = true; break }
+            if (hit) count++
         }
         return count >= arrowMinPx(w)
     }
@@ -431,7 +529,7 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
         return r >= 185 && g in 105..215 && r - b >= 50
     }
 
-    /** İpucu hücresi ortadan yatay ince gri çizgiyle ikiye bölünmüş mü? */
+    /** İpucu hücresi ortadan yatay ince çizgiyle ikiye bölünmüş mü? */
     private fun hasHorizontalDivider(src: PixelSource, rc: Rect): Boolean {
         val w = rc.x1 - rc.x0
         if (w < 20) return false
@@ -445,39 +543,39 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             for (x in x0 until x1) {
                 val p = src.rgb(x, y)
                 val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
-                if (!isGreen(p) && r in 120..235 && abs(r - g) <= 14 && abs(g - b) <= 14) linePx++
+                if (!isGreen(p) && r in 115..235 && abs(r - g) <= 24 && abs(g - b) <= 20) linePx++
             }
             if (linePx * 10 >= span * 8) return true
         }
         return false
     }
 
-    /** Sağ kenarın dışında koyu piksel içeren satır sayısı. */
+    /** Sağ kenarın dışında ok pikseli içeren satır sayısı. */
     private fun rightArrowRows(src: PixelSource, rc: Rect): Int {
         val h = rc.y1 - rc.y0
         val m = edgeMargin(h)
         val a0 = arrowStart(h); val a1 = arrowEnd(h)
         var count = 0
         for (y in rc.y0 + m until rc.y1 - m) {
-            for (x in rc.x1 + a0..rc.x1 + a1) if (isDark(src.rgb(x, y))) { count++; break }
+            for (x in rc.x1 + a0..rc.x1 + a1) if (isArrowPx(src.rgb(x, y))) { count++; break }
         }
         return count
     }
 
-    /** Alt kenarın dışında koyu piksel içeren sütun sayısı. */
+    /** Alt kenarın dışında ok pikseli içeren sütun sayısı. */
     private fun downArrowCols(src: PixelSource, rc: Rect): Int {
         val w = rc.x1 - rc.x0
         val m = edgeMargin(w)
         val a0 = arrowStart(w); val a1 = arrowEnd(w)
         var count = 0
         for (x in rc.x0 + m until rc.x1 - m) {
-            for (y in rc.y1 + a0..rc.y1 + a1) if (isDark(src.rgb(x, y))) { count++; break }
+            for (y in rc.y1 + a0..rc.y1 + a1) if (isArrowPx(src.rgb(x, y))) { count++; break }
         }
         return count
     }
 
     /**
-     * Sağdaki koyu şekil üçgen gibi sivriliyor ve bitişik bir küme oluşturuyor mu?
+     * Sağdaki ok şekli üçgen gibi sivriliyor ve bitişik bir küme oluşturuyor mu?
      * Karo çerçevesi/köşesi ise ya uzun bir çizgi olur, ya iki uçta kopuk kalır, ya da ucu dışarı taşmaz.
      */
     private fun rightArrowTapers(src: PixelSource, rc: Rect): Boolean {
@@ -491,9 +589,9 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
         var firstY = Int.MAX_VALUE; var lastY = -1
         for (y in rc.y0 + m until rc.y1 - m) {
             var b = false; var md = false; var f = false
-            for (x in rc.x1 + s0..rc.x1 + s1) if (isDark(src.rgb(x, y))) { b = true; break }
-            for (x in rc.x1 + s1 + 1..rc.x1 + s2) if (isDark(src.rgb(x, y))) { md = true; break }
-            for (x in rc.x1 + s2 + 1..rc.x1 + s3) if (isDark(src.rgb(x, y))) { f = true; break }
+            for (x in rc.x1 + s0..rc.x1 + s1) if (isArrowPx(src.rgb(x, y))) { b = true; break }
+            for (x in rc.x1 + s1 + 1..rc.x1 + s2) if (isArrowPx(src.rgb(x, y))) { md = true; break }
+            for (x in rc.x1 + s2 + 1..rc.x1 + s3) if (isArrowPx(src.rgb(x, y))) { f = true; break }
             if (b || md || f) {
                 count++
                 if (y < firstY) firstY = y
@@ -510,7 +608,7 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             span <= h * 0.45 && count * 2 >= span
     }
 
-    /** Alttaki koyu şekil üçgen gibi sivriliyor ve bitişik bir küme oluşturuyor mu? */
+    /** Alttaki ok şekli üçgen gibi sivriliyor ve bitişik bir küme oluşturuyor mu? */
     private fun downArrowTapers(src: PixelSource, rc: Rect): Boolean {
         val w = rc.x1 - rc.x0
         val m = edgeMargin(w)
@@ -522,9 +620,9 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
         var firstX = Int.MAX_VALUE; var lastX = -1
         for (x in rc.x0 + m until rc.x1 - m) {
             var b = false; var md = false; var f = false
-            for (y in rc.y1 + s0..rc.y1 + s1) if (isDark(src.rgb(x, y))) { b = true; break }
-            for (y in rc.y1 + s1 + 1..rc.y1 + s2) if (isDark(src.rgb(x, y))) { md = true; break }
-            for (y in rc.y1 + s2 + 1..rc.y1 + s3) if (isDark(src.rgb(x, y))) { f = true; break }
+            for (y in rc.y1 + s0..rc.y1 + s1) if (isArrowPx(src.rgb(x, y))) { b = true; break }
+            for (y in rc.y1 + s1 + 1..rc.y1 + s2) if (isArrowPx(src.rgb(x, y))) { md = true; break }
+            for (y in rc.y1 + s2 + 1..rc.y1 + s3) if (isArrowPx(src.rgb(x, y))) { f = true; break }
             if (b || md || f) {
                 count++
                 if (x < firstX) firstX = x
@@ -557,11 +655,24 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
         return Rect(rc.x0 + p, rc.y0 + p, rc.x1 - p, rc.y1 - p)
     }
 
-    /** Ipucu yeşili: renge yakın VE gerçekten yeşilimsi (açık gri butonlar yeşil sayılmaz). */
-    private fun isGreen(p: Int): Boolean {
-        if (!near(p, cfg.clueGreen, cfg.greenTol)) return false
+    /** Yeni tasarım ızgara çerçeve/bölücü çizgisi (#ADC4B2 / #B2C1B6). */
+    private fun isGridBorder(p: Int): Boolean {
+        val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
+        return r in 145..205 && g in 160..215 && b in 150..205 && abs(r - b) <= 18 && g >= r - 2
+    }
+
+    /** Eski tasarım ipucu yeşili (0xD7F1CA): dış arka planı beyaz olan eski sürüm taraması için. */
+    private fun isOldGreen(p: Int): Boolean {
+        if (!near(p, cfg.oldClueGreen, cfg.oldGreenTol)) return false
         val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
         return g - r >= 8 && g - b >= 15
+    }
+
+    /** İpucu yeşili: yeni (0xDBEDDE) veya eski (0xD7F1CA) ipucu arka planı. */
+    private fun isGreen(p: Int): Boolean {
+        val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
+        if (near(p, cfg.clueGreen, cfg.greenTol) && g - r >= 8 && g - b >= 8) return true
+        return isOldGreen(p)
     }
     /** Boş hücre beyazı: nötr beyaza yakın VE mavi karo tonu yok. */
     private fun isWhite(p: Int): Boolean {
@@ -577,6 +688,16 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
     }
     private fun isDark(p: Int) =
         maxOf((p shr 16) and 0xFF, (p shr 8) and 0xFF, p and 0xFF) < cfg.darkMax
+
+    /** Yeni tasarım yeşil ok üçgeni (#6C9A78). */
+    private fun isArrowGreen(p: Int): Boolean {
+        if (!near(p, cfg.arrowGreen, 60)) return false
+        val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
+        return g - r >= 20 && g - b >= 15
+    }
+
+    /** Ok üçgeni pikseli: eski siyah veya yeni yeşil üçgen. */
+    private fun isArrowPx(p: Int) = isDark(p) || isArrowGreen(p)
 
     private fun near(p: Int, ref: Int, tol: Int): Boolean =
         abs(((p shr 16) and 0xFF) - ((ref shr 16) and 0xFF)) +

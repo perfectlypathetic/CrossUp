@@ -171,7 +171,9 @@ class TdkMatcher(ctx: Context) {
                 val p = crop.getPixel(x, y)
                 val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
                 tot++
-                if (kotlin.math.abs(r - 0xD7) + kotlin.math.abs(g - 0xF1) + kotlin.math.abs(b - 0xCA) < 45) bgGreen++
+                val isNewClueGreen = kotlin.math.abs(r - 0xDB) + kotlin.math.abs(g - 0xED) + kotlin.math.abs(b - 0xDE) < 40
+                val isOldClueGreen = kotlin.math.abs(r - 0xD7) + kotlin.math.abs(g - 0xF1) + kotlin.math.abs(b - 0xCA) < 45
+                if (isNewClueGreen || isOldClueGreen) bgGreen++
                 else if (maxOf(r, g, b) > 125 && maxOf(r, g, b) - minOf(r, g, b) > 25) nonGreenColor++
                 x += 2
             }
@@ -531,11 +533,11 @@ class TdkMatcher(ctx: Context) {
             val left = r0.x0
             val right = board.cellRects[0].last().x1
             val mid = bmp.width / 2
-            val y0 = (top - cw * 0.92).toInt().coerceIn(0, bmp.height - 8)
-            val y1 = (top - cw * 0.50).toInt().coerceIn(y0 + 8, bmp.height)
+            val y0 = (top - cw * 0.80).toInt().coerceIn(0, bmp.height - 8)
+            val y1 = (top - cw * 0.24).toInt().coerceIn(y0 + 8, bmp.height)
             val lx0 = (left + cw * 0.60).toInt().coerceIn(0, mid - 8)
-            val lx1 = (mid - cw * 0.86).toInt().coerceIn(lx0 + 8, bmp.width)
-            val rx0 = (mid + cw * 0.86).toInt().coerceIn(0, bmp.width - 8)
+            val lx1 = (mid - cw * 0.68).toInt().coerceIn(lx0 + 8, bmp.width)
+            val rx0 = (mid + cw * 0.72).toInt().coerceIn(0, bmp.width - 8)
             val rx1 = (right - cw * 0.60).toInt().coerceIn(rx0 + 8, bmp.width)
 
             suspend fun ocrScoreBox(rect: Rect, blackAt: Int = 175, whiteAt: Int = 238, scale: Int = 3): Pair<String, List<Triple<String, Double, Double>>> {
@@ -578,8 +580,8 @@ class TdkMatcher(ctx: Context) {
             val gluedRight = Regex("^[^\\p{L}\\d]*\\d+[\\p{L}]").containsMatchIn(rTxt)
             val bannerBlocked = gluedLeft || gluedRight
             // Skor her zaman ortaya yakın iç bölgededir; kullanıcı adındaki sayıları (ör. rakip="1881") dışla.
-            val lxScoreMin = (mid - cw * 1.70).toInt().coerceIn(lx0, lx1 - 8)
-            val rxScoreMax = (mid + cw * 1.70).toInt().coerceIn(rx0 + 8, rx1)
+            val lxScoreMin = (mid - cw * 1.50).toInt().coerceIn(lx0, lx1 - 8)
+            val rxScoreMax = (mid + cw * 1.55).toInt().coerceIn(rx0 + 8, rx1)
             val lScoreTxt = lEls
                 .filter { (it.second + it.third) * 0.5 >= lxScoreMin }
                 .sortedBy { it.second }
