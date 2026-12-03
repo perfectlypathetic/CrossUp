@@ -131,19 +131,21 @@ object GitHubSync {
         null
     }
 
-    private fun decryptToken(encoded: String): String? = try {
-        val raw = Base64.decode(encoded, Base64.NO_WRAP)
-        if (raw.size < 14) return null
-        val ivLen = raw[0].toInt() and 0xFF
-        if (raw.size <= 1 + ivLen) return null
-        val iv = raw.copyOfRange(1, 1 + ivLen)
-        val ct = raw.copyOfRange(1 + ivLen, raw.size)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
-        String(cipher.doFinal(ct), Charsets.UTF_8).trim()
-    } catch (e: Exception) {
-        GameLog.w(TAG, "token çözme hatası: ${e.message}")
-        null
+    private fun decryptToken(encoded: String): String? {
+        return try {
+            val raw = Base64.decode(encoded, Base64.NO_WRAP)
+            if (raw.size < 14) return null
+            val ivLen = raw[0].toInt() and 0xFF
+            if (raw.size <= 1 + ivLen) return null
+            val iv = raw.copyOfRange(1, 1 + ivLen)
+            val ct = raw.copyOfRange(1 + ivLen, raw.size)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
+            String(cipher.doFinal(ct), Charsets.UTF_8).trim()
+        } catch (e: Exception) {
+            GameLog.w(TAG, "token çözme hatası: ${e.message}")
+            null
+        }
     }
 
     fun lastMessage(ctx: Context): String = prefs(ctx).getString(KEY_MSG, "") ?: ""
