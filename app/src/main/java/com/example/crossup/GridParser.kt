@@ -88,7 +88,7 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
         val h = src.height
         val yFrom = (h * 0.08).toInt()
         val yTo = (h * 0.85).toInt()
-        val minRun = (w * 0.50).toInt()
+        val minRun = (w * 0.45).toInt()
         val gapMax = maxOf(6, (w * 0.007).roundToInt())
         val centerTol = w * 0.08
 
@@ -158,7 +158,7 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             if (firstRightB in 1 until right) right = firstRightB
 
             val cw = (right - left) / cfg.cols.toDouble()
-            val rows = if (cw > 0) ((bottom - top) / cw).roundToInt() else 0
+            var rows = if (cw > 0) ((bottom - top) / cw).roundToInt() else 0
             if (cw < 20 || rows !in 2..14) continue
 
             // Doğrulama: ilk satırda ipucu yeşili bulunmalı (rastgele gri çizgileri ele).
@@ -179,8 +179,34 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
                 continue
             }
 
-            GameLog.i(GP, "ızgara sınırları (çizgi): üst=$top sol=$left sağ=$right alt=$bottom hücre=${GameLog.f(cw)}px satır=$rows sütun=${cfg.cols} küme=${sub.size}")
-            return GridBounds(top, left, right, bottom, cw, rows)
+            // Maç Özeti gibi ekranlarda alt satırlardaki siyah çerçeveli yeşil karolar yatay ızgara çizgisini
+            // bölebilir; sol dış dikey çerçeve devam ettiği sürece eksik kalan alt satırları uzat.
+            var extBottom = bottom
+            while (rows < 14) {
+                val ry0 = (top + rows * cw).roundToInt()
+                val ry1 = (top + (rows + 1) * cw).roundToInt()
+                if (ry1 > h) break
+                var lHits = 0; var rTot = 0
+                var yScan = ry0 + 4
+                val lx0 = maxOf(0, left - 4)
+                val lx1 = minOf(w - 1, left + 2)
+                while (yScan < ry1 - 4) {
+                    rTot++
+                    var hit = false
+                    for (x in lx0..lx1) {
+                        if (isGridBorder(src.rgb(x, yScan))) { hit = true; break }
+                    }
+                    if (hit) lHits++
+                    yScan += 2
+                }
+                if (rTot > 0 && lHits * 10 >= rTot * 6) {
+                    rows++
+                    extBottom = ry1
+                } else break
+            }
+
+            GameLog.i(GP, "ızgara sınırları (çizgi): üst=$top sol=$left sağ=$right alt=$extBottom hücre=${GameLog.f(cw)}px satır=$rows sütun=${cfg.cols} küme=${sub.size}")
+            return GridBounds(top, left, right, extBottom, cw, rows)
         }
         if (lastGreenReject.isNotEmpty()) {
             GameLog.d(GP, "çizgi ızgarası reddedildi: ilk satır yeşil oranı düşük ($lastGreenReject)")
@@ -282,6 +308,7 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
         //     Turuncu taslak harf karoları onaylanmamış taslaktır: EMPTY sayılır ve asla CLUE olmaz.
         var orangeSkipped = 0
         val orangeCells = HashSet<CellPos>()
+        val greenTileCells = HashSet<CellPos>()
         for (r in 0 until rows) for (c in 0 until cfg.cols) {
             if (kinds[r][c] != CellKind.FILLED) continue
             val rc = rects[r][c]
@@ -291,6 +318,10 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
                 kinds[r][c] = CellKind.EMPTY
                 orangeCells.add(CellPos(r, c))
                 orangeSkipped++
+                continue
+            }
+            if (isGreenTile(src, rc)) {
+                greenTileCells.add(CellPos(r, c))
                 continue
             }
 
@@ -316,6 +347,8 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             val downNonClue = r + 1 < rows && kinds[r + 1][c] != CellKind.CLUE
             val rightIsOrange = rightNonClue && CellPos(r, c + 1) in orangeCells
             val downIsOrange = downNonClue && CellPos(r + 1, c) in orangeCells
+            val rightIsGreenTile = rightNonClue && CellPos(r, c + 1) in greenTileCells
+            val downIsGreenTile = downNonClue && CellPos(r + 1, c) in greenTileCells
             val rightOpen = rightNonClue && !rightIsOrange
             val downOpen = downNonClue && !downIsOrange
             var ratioRight = if (rightOpen) rightArrowRatio(src, rc) else null
@@ -339,23 +372,25 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
                     orangeCoveredNote += " (aşağı ok turuncu çerçeveyle örtülü + bölünmüş ipucu → eklendi)"
                 }
             }
-            // Taslak (turuncu) karo komşu oka bastığında yönü yapısal olarak kurtar.
-            if (rightIsOrange && ratioRight == null) {
+            // Taslak (turuncu) karo veya Maç Özeti'ndeki siyah çerçeveli yeşil karo komşu oka bastığında yönü yapısal olarak kurtar.
+            val rightCovered = rightIsOrange || rightIsGreenTile
+            val downCovered = downIsOrange || downIsGreenTile
+            if (rightCovered && ratioRight == null) {
                 if (!downNonClue || (c == 0 && r > 0)) {
                     ratioRight = 0.5
-                    orangeCoveredNote += " (sağda taslak karo → sağ yuva korundu)"
-                } else if (ratioDown && hasHorizontalDivider(src, rc)) {
+                    orangeCoveredNote += " (sağda örtücü karo → sağ yuva korundu)"
+                } else if ((ratioDown || downCovered) && hasHorizontalDivider(src, rc)) {
                     ratioRight = 0.25
-                    orangeCoveredNote += " (sağda taslak karo + bölünmüş ipucu → sağ yuva korundu)"
+                    orangeCoveredNote += " (sağda örtücü karo + bölünmüş ipucu → sağ yuva korundu)"
                 }
             }
-            if (downIsOrange && !ratioDown) {
+            if (downCovered && !ratioDown) {
                 if (!rightNonClue || (r == 0 && c > 0)) {
                     ratioDown = true
-                    orangeCoveredNote += " (altta taslak karo → aşağı yuva korundu)"
+                    orangeCoveredNote += " (altta örtücü karo → aşağı yuva korundu)"
                 } else if (ratioRight != null && (ratioRight < 0.4 || ratioRight > 0.6)) {
                     ratioDown = true
-                    orangeCoveredNote += " (altta taslak karo + bölünmüş ipucu → aşağı yuva korundu)"
+                    orangeCoveredNote += " (altta örtücü karo + bölünmüş ipucu → aşağı yuva korundu)"
                 }
             }
             GameLog.d(GP, "ipucu hücresi (${r + 1},${c + 1}): sağAçık=$rightOpen sağOkOranı=${if (ratioRight == null) "yok" else GameLog.f(ratioRight)} aşağıAçık=$downOpen aşağıOk=$ratioDown$orangeCoveredNote")
@@ -440,8 +475,8 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
                 val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
                 val lum = (r * 30 + g * 59 + b * 11) / 100
                 // Turuncu/sarı rakip isim rozeti ("wiwi" vb.) boş hücrenin alt kenarına taşabilir;
-                // harf mürekkebi ya koyu nötr (r-b < 35) ya da mavi harftir.
-                if ((lum < 175 && r - b < 35) || (b - r >= 25 && r < 160)) ink++
+                // harf mürekkebi ya koyu/silik gri nötr (r-b < 35, |r-g| < 25) ya da mavi harftir.
+                if ((lum < 210 && r - b < 35 && abs(r - g) < 25) || (b - r >= 25 && r < 160)) ink++
                 total++
                 x += 3
             }
@@ -485,6 +520,32 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
         sample(rc.x0 + m0, rc.y0 + m0, rc.x0 + m1, rc.y1 - m0)
         sample(rc.x1 - m1, rc.y0 + m0, rc.x1 - m0, rc.y1 - m0)
         return n > 0 && orange * 2 > n
+    }
+
+    /** Maç Özeti ekranındaki kullanıcının koyduğu yeşil karo (#40B069, siyah çerçeveli, beyaz harfli). */
+    private fun isGreenTile(src: PixelSource, rc: Rect): Boolean {
+        var n = 0; var gr = 0
+        fun sample(x0: Int, y0: Int, x1: Int, y1: Int) {
+            var y = y0
+            while (y < y1) {
+                var x = x0
+                while (x < x1) {
+                    val p = src.rgb(x, y); n++
+                    val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
+                    if (g > r + 35 && g > b + 20 && g in 100..215 && r < 120) gr++
+                    x += 2
+                }
+                y += 2
+            }
+        }
+        val len = minOf(rc.x1 - rc.x0, rc.y1 - rc.y0)
+        val m0 = maxOf(4, (len * 0.12).roundToInt())
+        val m1 = maxOf(m0 + 4, (len * 0.22).roundToInt())
+        sample(rc.x0 + m0, rc.y0 + m0, rc.x1 - m0, rc.y0 + m1)
+        sample(rc.x0 + m0, rc.y1 - m1, rc.x1 - m0, rc.y1 - m0)
+        sample(rc.x0 + m0, rc.y0 + m0, rc.x0 + m1, rc.y1 - m0)
+        sample(rc.x1 - m1, rc.y0 + m0, rc.x1 - m0, rc.y1 - m0)
+        return n > 0 && gr * 2 > n
     }
 
     /** Hücrenin sağ kenarının hemen dışındaki ok üçgeninin dikey konumu (0..1); yoksa null. */

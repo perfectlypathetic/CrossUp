@@ -100,6 +100,9 @@ class GameController(ctx: Context) {
     private val relaxedCells = HashSet<CellPos>()
     /** Oyun başında (ipuçları henüz silikleşmeden) yakalanan orijinal ipucu (ckey, bitmap) önbelleği: slotKey -> (ckey, clue). */
     private val gameClues = HashMap<String, Pair<String, Bitmap>>()
+    /** Elle sıfırlama ("Yeni oyun") sonrasında Maç Özeti'nden Öğren basılırsa normal tahtadaki ipucu kırpmalarını korumak için yedek. */
+    private var prevGameClues: Map<String, Pair<String, Bitmap>> = emptyMap()
+    private var prevGameSlotKeys: Set<String> = emptySet()
     // NOT: Aşağıdaki üç önbellek yuva konumuna değil, İPUCU GÖRÜNTÜSÜNÜN parmak izine göre tutulur.
     // Izgara okuması bir an şaşsa / yeni oyun başlasa bile aynı ipucu bir daha sorulmaz / okunmaz.
     private val candCache = ConcurrentHashMap<String, List<Candidate>>()
@@ -173,6 +176,10 @@ class GameController(ctx: Context) {
         solvedNotes.clear()
         dismissedSolved.clear()
         rejectedSolved.clear()
+        if (gameClues.isNotEmpty()) {
+            prevGameClues = HashMap(gameClues)
+            prevGameSlotKeys = HashSet(lastSlotKeys)
+        }
         gameClues.clear()
         signature = ""
         lastSlotKeys = emptySet()
@@ -532,6 +539,23 @@ class GameController(ctx: Context) {
 
     /** Oyun başındaki (silikleşmemiş) ipucu görüntülerini ve parmak izlerini yuva bazında bir kez saklar. */
     private fun captureClues(bmp: Bitmap, board: ParsedBoard) {
+        if (gameClues.isEmpty() && prevGameClues.isNotEmpty()) {
+            val keys = board.slots.map { slotKey(it) }.toSet()
+            if (keys == prevGameSlotKeys) {
+                var same = 0
+                for (s in board.slots) {
+                    val prev = prevGameClues[slotKey(s)] ?: continue
+                    val ck = db.key(bmp.crop(s.clueRect))
+                    if (ck == "BLANK" || ck.length < 258 || ck[256] != '@') continue
+                    if (ClueDb.sameKey(prev.first, ck)) same++
+                }
+                if (same >= 2) {
+                    gameClues.putAll(prevGameClues)
+                    GameLog.i("Clue", "önceki oyunun orijinal ipuçları geri yüklendi (${gameClues.size} yuva, eşleşen=$same)")
+                    return
+                }
+            }
+        }
         var added = 0
         for (s in board.slots) {
             val sk = slotKey(s)
@@ -806,7 +830,12 @@ class GameController(ctx: Context) {
      *  - dolu olmayan ve veritabanında cevabı OLMAYAN yuva -> çözülmemiş yuva (kullanıcı bilirse yazar)
      * Sonucu kalıcı bekleme listesine yazar, ekran görüntüsünü de saklar.
      */
-    private suspend fun recordPending(bmp: Bitmap, board: ParsedBoard, known: Map<CellPos, Char>): PendResult {
+    private suspend fun recordPending(
+        bmp: Bitmap,
+        board: ParsedBoard,
+        known: Map<CellPos, Char>,
+        includeRelaxed: Boolean = false
+    ): PendResult {
         val entries = ArrayList<PendingEntry>()
         val boardClues = HashMap<String, String>()
         var words = 0
@@ -817,7 +846,7 @@ class GameController(ctx: Context) {
             val resolvedKey = resolveClueKey(ck, clue)
             val sid = slotKey(s)
             boardClues[sid] = resolvedKey
-            val chars: List<Char?> = s.cells.map { c -> if (c in known && c !in relaxedCells) known[c] else null }
+            val chars: List<Char?> = s.cells.map { c -> if (c in known && (includeRelaxed || c !in relaxedCells)) known[c] else null }
             val complete = chars.all { it != null }
             val word = if (complete) chars.joinToString("") else ""
             val pattern = chars.joinToString("") { (it ?: '_').toString() }
@@ -850,24 +879,26 @@ class GameController(ctx: Context) {
         val board = syncSignature(bmp, parseBoard(bmp))
         captureClues(bmp, board)
 
+        val confirmMode = PendingStore.confirmEnabled(appCtx)
         val filled = board.cellsOf(CellKind.FILLED)
-        // Daha önce gevşek eşleşmeyle okunmuş harfler güvenilmez: öğrenmeden önce sıkı şekilde yeniden okunur.
+        // Daha önce gevşek eşleşmeyle okunmuş harfler güvenilmez: öğrenmeden önce yeniden okunur.
         for (p in filled) if (p in relaxedCells) { letterCache.remove(p); relaxedCells.remove(p) }
         val need = filled.filter { it !in letterCache }
         progress("Harfler okunuyor…")
-        // Öğrenirken sıkı eşleşme: yanlış harften yanlış kelime kaydedilmesin.
+        // Otomatik kayıtta sıkı eşleşme; onay modunda (kullanıcı tek tek doğrulayacağı için)
+        // Maç Özeti gibi daha küçük karelerdeki harfler için gevşek eşleşmeye izin verilir.
         // 29 harfin tamamı kayıtlıysa harf tanıma (sorma/ML Kit) asla yapılmaz.
         val effectiveAsk = if (LetterDb.get(appCtx).isComplete()) null else ask
-        val reading = letters.read(bmp, board, need, effectiveAsk, includeRack = false, relaxBoard = false)
+        val reading = letters.read(bmp, board, need, effectiveAsk, includeRack = false, relaxBoard = confirmMode)
         for (p in need) reading.letters[p]?.let { letterCache[p] = it }
 
         val known = HashMap<CellPos, Char>()
         for (p in filled) letterCache[p]?.let { known[p] = it }
         GameLog.i("Learn", "tahta (okunan harflerle):\n" + board.dump(known))
 
-        if (PendingStore.confirmEnabled(appCtx)) {
+        if (confirmMode) {
             progress("Onay listesi hazırlanıyor…")
-            val pr = recordPending(bmp, board, known)
+            val pr = recordPending(bmp, board, known, includeRelaxed = true)
             val fullSlots = board.slots.count { s -> s.cells.all { it in known } }
             val unreadCells = filled.count { it !in known }
             GameLog.i("Learn", "ÖĞREN (onay modu): dolu yuva=$fullSlots onay bekleyen=${pr.words} çözülmemiş=${pr.unsolved} okunamayan hücre=$unreadCells")
