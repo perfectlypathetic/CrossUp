@@ -61,6 +61,7 @@ class MainActivity : Activity() {
         const val REQ_PROJECTION = 100
         const val REQ_CLOUD_NEW = 103
         const val REQ_CLOUD_PICK = 104
+        const val REQ_EXPORT_DB = 105
         const val CHECK_INTERVAL_MS = 30_000L        // art arda kontrolü engeller
         var declinedBuild = 0                        // "Sonra" denen sürüm, tekrar sorulmaz
     }
@@ -110,6 +111,13 @@ class MainActivity : Activity() {
             textSize = 14f; setPadding(0, 10, 0, 10)
             text = "Sürüm: v${BuildConfig.BUILD_NUMBER}"
         }
+        val updateBtn = Button(this).apply {
+            text = "Güncelle"
+            setOnClickListener {
+                GameLog.i("Main", "BUTON: Güncelle")
+                checkUpdate(manual = true)
+            }
+        }
 
         val ghSyncBtn = Button(this).apply {
             text = "Ortak GitHub: şimdi eşitle"
@@ -153,6 +161,19 @@ class MainActivity : Activity() {
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
                             Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
                     }, REQ_CLOUD_PICK
+                )
+            }
+        }
+        val exportDbBtn = Button(this).apply {
+            text = "Veritabanını farklı kaydet"
+            setOnClickListener {
+                GameLog.i("Main", "BUTON: Veritabanını farklı kaydet")
+                startActivityForResult(
+                    Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/json"
+                        putExtra(Intent.EXTRA_TITLE, CloudSync.defaultExportName())
+                    }, REQ_EXPORT_DB
                 )
             }
         }
@@ -231,9 +252,9 @@ class MainActivity : Activity() {
                 addView(confirmSwitch); addView(pendBtn)
                 addView(filterNote)
                 addView(info)
-                addView(updInfo)
+                addView(updInfo); addView(updateBtn)
                 addView(ghSyncBtn)
-                addView(cloudNew); addView(cloudPick)
+                addView(cloudNew); addView(cloudPick); addView(exportDbBtn)
                 addView(logSwitch); addView(logShare); addView(logClear)
                 addView(advancedToggle); addView(ghTokenBtn); addView(resetDb)
             })
@@ -402,11 +423,15 @@ class MainActivity : Activity() {
 
     // ---------- Otomatik güncelleme (GitHub Releases) ----------
 
-    private fun checkUpdate() {
+    private fun checkUpdate(manual: Boolean = false) {
         // Güncelleme zaten indiriliyor / kurulum onayı bekliyor: tekrar sorma.
-        if (Updater.busyBuild != 0) { updInfo.text = Updater.status; return }
+        if (Updater.busyBuild != 0) {
+            updInfo.text = Updater.status
+            if (manual) Toast.makeText(this, Updater.status, Toast.LENGTH_SHORT).show()
+            return
+        }
         val now = System.currentTimeMillis()
-        if (now - lastCheck < CHECK_INTERVAL_MS) return
+        if (!manual && now - lastCheck < CHECK_INTERVAL_MS) return
         lastCheck = now
 
         updInfo.text = "Güncelleme kontrol ediliyor…"
@@ -418,12 +443,16 @@ class MainActivity : Activity() {
                 if (rel == null) GameLog.w("Update", "kontrol başarısız: ${result.exceptionOrNull()?.message}")
                 else GameLog.i("Update", "kontrol: son=${rel.tag} şu an=v${BuildConfig.BUILD_NUMBER} yeni=${rel.isNewer}")
                 if (rel == null) {
-                    updInfo.text = "Güncelleme kontrolü başarısız: ${result.exceptionOrNull()?.message}"
+                    val msg = "Güncelleme kontrolü başarısız: ${result.exceptionOrNull()?.message}"
+                    updInfo.text = msg
+                    if (manual) Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
                 } else if (rel.isNewer) {
                     updInfo.text = "Yeni sürüm var: ${rel.tag} (şu an: v${BuildConfig.BUILD_NUMBER})"
-                    if (rel.build != declinedBuild && Updater.busyBuild == 0) askUpdate(rel)
+                    if ((manual || rel.build != declinedBuild) && Updater.busyBuild == 0) askUpdate(rel)
                 } else {
-                    updInfo.text = "Uygulama güncel (v${BuildConfig.BUILD_NUMBER})"
+                    val msg = "Uygulama güncel (v${BuildConfig.BUILD_NUMBER})"
+                    updInfo.text = msg
+                    if (manual) Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
                 }
             }
         }.start()
@@ -564,6 +593,16 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
                         refreshInfo()
+                    }
+                }.start()
+            }
+            REQ_EXPORT_DB -> {
+                val uri = data.data ?: return
+                Toast.makeText(this, "Veritabanı kaydediliyor…", Toast.LENGTH_SHORT).show()
+                Thread {
+                    val msg = CloudSync.exportSnapshot(applicationContext, uri)
+                    runOnUiThread {
+                        if (!isFinishing) Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
                     }
                 }.start()
             }

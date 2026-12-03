@@ -55,6 +55,34 @@ object CloudSync {
             .put("letters", LetterDb.get(ctx).snapshot())
             .toString()
 
+    fun defaultExportName(): String {
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+        return "crossup_yedek_$stamp.json"
+    }
+
+    /** Veritabanını (kelimeler + harf şablonları) seçilen konuma tek seferlik kaydeder; bulut bağlantısını değiştirmez. */
+    @Synchronized
+    fun exportSnapshot(ctx: Context, uri: Uri): String {
+        val app = ctx.applicationContext
+        val clueCount = ClueDb.get(app).size()
+        val letterCount = LetterDb.get(app).size()
+        GameLog.i("CloudSync", "farklı kaydet başladı: $uri | $clueCount kelime, $letterCount harf şablonu")
+        return try {
+            val bytes = buildJson(app).toByteArray(Charsets.UTF_8)
+            val out = try {
+                app.contentResolver.openOutputStream(uri, "wt")
+            } catch (e: Exception) {
+                app.contentResolver.openOutputStream(uri, "w")
+            } ?: error("Dosya yazılamadı")
+            out.use { it.write(bytes); it.flush() }
+            GameLog.i("CloudSync", "farklı kaydet tamamlandı: ${bytes.size} bayt")
+            "Veritabanı kaydedildi ($clueCount kelime, $letterCount harf şablonu)"
+        } catch (e: Exception) {
+            GameLog.e("CloudSync", "farklı kaydet HATASI", e)
+            "Kaydetme hatası: ${e.message ?: e.javaClass.simpleName}"
+        }
+    }
+
     /** Metni yerel veriye birleştirir. Eski yedek biçimini (sadece kelimeler) de tanır. Eklenen kayıt sayısını döner. */
     private fun mergeText(ctx: Context, text: String): Int {
         val o = JSONObject(text)
