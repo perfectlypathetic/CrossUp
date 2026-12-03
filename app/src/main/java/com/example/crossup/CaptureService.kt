@@ -528,7 +528,10 @@ class CaptureService : Service() {
             return
         }
         try {
-            startActivity(Intent(this, ReviewActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            startActivity(
+                Intent(this, ReviewActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            )
         } catch (e: Throwable) {
             GameLog.e("Review", "onay ekranı açılamadı", e)
             status.text = "Onay ekranı açılamadı: ${e.message ?: e.javaClass.simpleName}\nUygulamayı açıp 'Bekleyen onaylar' tuşuna bas."

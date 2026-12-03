@@ -1,0 +1,234 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="com.example.crossup"
+4    android:versionCode="256"
+5    android:versionName="1.256" >
+6
+7    <uses-sdk
+8        android:minSdkVersion="30"
+9        android:targetSdkVersion="34" />
+10
+11    <uses-permission android:name="android.permission.INTERNET" />
+11-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:4:5-67
+11-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:4:22-64
+12    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+12-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:5:5-78
+12-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:5:22-75
+13    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+13-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:6:5-77
+13-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:6:22-74
+14    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+14-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:7:5-94
+14-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:7:22-91
+15    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+15-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:8:5-77
+15-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:8:22-74
+16    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+16-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:9:5-87
+16-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:9:22-84
+17    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+17-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:10:5-83
+17-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:10:22-80
+18
+19    <permission
+19-->[androidx.core:core:1.9.0] /Users/opus/.gradle/caches/8.11.1/transforms/63dc9be807b03d11fd72d29353abaea4/transformed/core-1.9.0/AndroidManifest.xml:22:5-24:47
+20        android:name="com.example.crossup.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+20-->[androidx.core:core:1.9.0] /Users/opus/.gradle/caches/8.11.1/transforms/63dc9be807b03d11fd72d29353abaea4/transformed/core-1.9.0/AndroidManifest.xml:23:9-81
+21        android:protectionLevel="signature" />
+21-->[androidx.core:core:1.9.0] /Users/opus/.gradle/caches/8.11.1/transforms/63dc9be807b03d11fd72d29353abaea4/transformed/core-1.9.0/AndroidManifest.xml:24:9-44
+22
+23    <uses-permission android:name="com.example.crossup.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" /> <!-- Although the *SdkVersion is captured in gradle build files, this is required for non gradle builds -->
+23-->[androidx.core:core:1.9.0] /Users/opus/.gradle/caches/8.11.1/transforms/63dc9be807b03d11fd72d29353abaea4/transformed/core-1.9.0/AndroidManifest.xml:26:5-97
+23-->[androidx.core:core:1.9.0] /Users/opus/.gradle/caches/8.11.1/transforms/63dc9be807b03d11fd72d29353abaea4/transformed/core-1.9.0/AndroidManifest.xml:26:22-94
+24    <!-- <uses-sdk android:minSdkVersion="14"/> -->
+25    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+25-->[com.google.android.datatransport:transport-backend-cct:2.3.3] /Users/opus/.gradle/caches/8.11.1/transforms/7c89e65b8438a540fa9429bd9e6576ca/transformed/transport-backend-cct-2.3.3/AndroidManifest.xml:25:5-79
+25-->[com.google.android.datatransport:transport-backend-cct:2.3.3] /Users/opus/.gradle/caches/8.11.1/transforms/7c89e65b8438a540fa9429bd9e6576ca/transformed/transport-backend-cct-2.3.3/AndroidManifest.xml:25:22-76
+26
+27    <application
+27-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:12:5-54:19
+28        android:allowBackup="false"
+28-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:13:9-36
+29        android:appComponentFactory="androidx.core.app.CoreComponentFactory"
+29-->[androidx.core:core:1.9.0] /Users/opus/.gradle/caches/8.11.1/transforms/63dc9be807b03d11fd72d29353abaea4/transformed/core-1.9.0/AndroidManifest.xml:28:18-86
+30        android:extractNativeLibs="true"
+31        android:label="CrossUp"
+31-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:14:9-32
+32        android:theme="@android:style/Theme.DeviceDefault.Light.DarkActionBar" >
+32-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:15:9-79
+33        <activity
+33-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:17:9-24:20
+34            android:name="com.example.crossup.MainActivity"
+34-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:18:13-41
+35            android:exported="true" >
+35-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:19:13-36
+36            <intent-filter>
+36-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:20:13-23:29
+37                <action android:name="android.intent.action.MAIN" />
+37-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:21:17-69
+37-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:21:25-66
+38
+39                <category android:name="android.intent.category.LAUNCHER" />
+39-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:22:17-77
+39-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:22:27-74
+40            </intent-filter>
+41        </activity>
+42        <activity
+42-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:26:9-31:77
+43            android:name="com.example.crossup.ReviewActivity"
+43-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:27:13-43
+44            android:configChanges="orientation|screenSize|keyboardHidden"
+44-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:31:13-74
+45            android:exported="false"
+45-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:28:13-37
+46            android:taskAffinity="com.example.crossup.review"
+46-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:29:13-62
+47            android:windowSoftInputMode="adjustResize" />
+47-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:30:13-55
+48
+49        <service
+49-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:33:9-36:63
+50            android:name="com.example.crossup.service.CaptureService"
+50-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:34:13-51
+51            android:exported="false"
+51-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:35:13-37
+52            android:foregroundServiceType="mediaProjection" />
+52-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:36:13-60
+53        <service
+53-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:38:9-41:56
+54            android:name="com.example.crossup.UpdateService"
+54-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:39:13-42
+55            android:exported="false"
+55-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:40:13-37
+56            android:foregroundServiceType="dataSync" />
+56-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:41:13-53
+57
+58        <receiver
+58-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:43:9-45:40
+59            android:name="com.example.crossup.InstallReceiver"
+59-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:44:13-44
+60            android:exported="false" />
+60-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:45:13-37
+61        <receiver
+61-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:47:9-53:20
+62            android:name="com.example.crossup.AppUpdatedReceiver"
+62-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:48:13-47
+63            android:exported="false" >
+63-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:49:13-37
+64            <intent-filter>
+64-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:50:13-52:29
+65                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+65-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:51:17-84
+65-->/Users/opus/Projects/CrossUp/app/src/main/AndroidManifest.xml:51:25-81
+66            </intent-filter>
+67        </receiver>
+68
+69        <service
+69-->[com.google.android.gms:play-services-mlkit-text-recognition-common:19.1.0] /Users/opus/.gradle/caches/8.11.1/transforms/793999ae08b403c6e66fe929e522c4f0/transformed/play-services-mlkit-text-recognition-common-19.1.0/AndroidManifest.xml:9:9-15:19
+70            android:name="com.google.mlkit.common.internal.MlKitComponentDiscoveryService"
+70-->[com.google.android.gms:play-services-mlkit-text-recognition-common:19.1.0] /Users/opus/.gradle/caches/8.11.1/transforms/793999ae08b403c6e66fe929e522c4f0/transformed/play-services-mlkit-text-recognition-common-19.1.0/AndroidManifest.xml:10:13-91
+71            android:directBootAware="true"
+71-->[com.google.mlkit:common:18.11.0] /Users/opus/.gradle/caches/8.11.1/transforms/78da4c26d0f4453c474a761018aee500/transformed/common-18.11.0/AndroidManifest.xml:17:13-43
+72            android:exported="false" >
+72-->[com.google.android.gms:play-services-mlkit-text-recognition-common:19.1.0] /Users/opus/.gradle/caches/8.11.1/transforms/793999ae08b403c6e66fe929e522c4f0/transformed/play-services-mlkit-text-recognition-common-19.1.0/AndroidManifest.xml:11:13-37
+73            <meta-data
+73-->[com.google.android.gms:play-services-mlkit-text-recognition-common:19.1.0] /Users/opus/.gradle/caches/8.11.1/transforms/793999ae08b403c6e66fe929e522c4f0/transformed/play-services-mlkit-text-recognition-common-19.1.0/AndroidManifest.xml:12:13-14:85
+74                android:name="com.google.firebase.components:com.google.mlkit.vision.text.internal.TextRegistrar"
+74-->[com.google.android.gms:play-services-mlkit-text-recognition-common:19.1.0] /Users/opus/.gradle/caches/8.11.1/transforms/793999ae08b403c6e66fe929e522c4f0/transformed/play-services-mlkit-text-recognition-common-19.1.0/AndroidManifest.xml:13:17-114
+75                android:value="com.google.firebase.components.ComponentRegistrar" />
+75-->[com.google.android.gms:play-services-mlkit-text-recognition-common:19.1.0] /Users/opus/.gradle/caches/8.11.1/transforms/793999ae08b403c6e66fe929e522c4f0/transformed/play-services-mlkit-text-recognition-common-19.1.0/AndroidManifest.xml:14:17-82
+76            <meta-data
+76-->[com.google.mlkit:vision-common:17.3.0] /Users/opus/.gradle/caches/8.11.1/transforms/7ccac0de2dc7fa20595bde269af0ccfa/transformed/vision-common-17.3.0/AndroidManifest.xml:12:13-14:85
+77                android:name="com.google.firebase.components:com.google.mlkit.vision.common.internal.VisionCommonRegistrar"
+77-->[com.google.mlkit:vision-common:17.3.0] /Users/opus/.gradle/caches/8.11.1/transforms/7ccac0de2dc7fa20595bde269af0ccfa/transformed/vision-common-17.3.0/AndroidManifest.xml:13:17-124
+78                android:value="com.google.firebase.components.ComponentRegistrar" />
+78-->[com.google.mlkit:vision-common:17.3.0] /Users/opus/.gradle/caches/8.11.1/transforms/7ccac0de2dc7fa20595bde269af0ccfa/transformed/vision-common-17.3.0/AndroidManifest.xml:14:17-82
+79            <meta-data
+79-->[com.google.mlkit:common:18.11.0] /Users/opus/.gradle/caches/8.11.1/transforms/78da4c26d0f4453c474a761018aee500/transformed/common-18.11.0/AndroidManifest.xml:20:13-22:85
+80                android:name="com.google.firebase.components:com.google.mlkit.common.internal.CommonComponentRegistrar"
+80-->[com.google.mlkit:common:18.11.0] /Users/opus/.gradle/caches/8.11.1/transforms/78da4c26d0f4453c474a761018aee500/transformed/common-18.11.0/AndroidManifest.xml:21:17-120
+81                android:value="com.google.firebase.components.ComponentRegistrar" />
+81-->[com.google.mlkit:common:18.11.0] /Users/opus/.gradle/caches/8.11.1/transforms/78da4c26d0f4453c474a761018aee500/transformed/common-18.11.0/AndroidManifest.xml:22:17-82
+82        </service>
+83
+84        <provider
+84-->[com.google.mlkit:common:18.11.0] /Users/opus/.gradle/caches/8.11.1/transforms/78da4c26d0f4453c474a761018aee500/transformed/common-18.11.0/AndroidManifest.xml:9:9-13:38
+85            android:name="com.google.mlkit.common.internal.MlKitInitProvider"
+85-->[com.google.mlkit:common:18.11.0] /Users/opus/.gradle/caches/8.11.1/transforms/78da4c26d0f4453c474a761018aee500/transformed/common-18.11.0/AndroidManifest.xml:10:13-78
+86            android:authorities="com.example.crossup.mlkitinitprovider"
+86-->[com.google.mlkit:common:18.11.0] /Users/opus/.gradle/caches/8.11.1/transforms/78da4c26d0f4453c474a761018aee500/transformed/common-18.11.0/AndroidManifest.xml:11:13-69
+87            android:exported="false"
+87-->[com.google.mlkit:common:18.11.0] /Users/opus/.gradle/caches/8.11.1/transforms/78da4c26d0f4453c474a761018aee500/transformed/common-18.11.0/AndroidManifest.xml:12:13-37
+88            android:initOrder="99" />
+88-->[com.google.mlkit:common:18.11.0] /Users/opus/.gradle/caches/8.11.1/transforms/78da4c26d0f4453c474a761018aee500/transformed/common-18.11.0/AndroidManifest.xml:13:13-35
+89
+90        <activity
+90-->[com.google.android.gms:play-services-base:18.5.0] /Users/opus/.gradle/caches/8.11.1/transforms/869874c51c0d2b1355ad984b5d261a5b/transformed/play-services-base-18.5.0/AndroidManifest.xml:5:9-173
+91            android:name="com.google.android.gms.common.api.GoogleApiActivity"
+91-->[com.google.android.gms:play-services-base:18.5.0] /Users/opus/.gradle/caches/8.11.1/transforms/869874c51c0d2b1355ad984b5d261a5b/transformed/play-services-base-18.5.0/AndroidManifest.xml:5:19-85
+92            android:exported="false"
+92-->[com.google.android.gms:play-services-base:18.5.0] /Users/opus/.gradle/caches/8.11.1/transforms/869874c51c0d2b1355ad984b5d261a5b/transformed/play-services-base-18.5.0/AndroidManifest.xml:5:146-170
+93            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+93-->[com.google.android.gms:play-services-base:18.5.0] /Users/opus/.gradle/caches/8.11.1/transforms/869874c51c0d2b1355ad984b5d261a5b/transformed/play-services-base-18.5.0/AndroidManifest.xml:5:86-145
+94
+95        <meta-data
+95-->[com.google.android.gms:play-services-basement:18.4.0] /Users/opus/.gradle/caches/8.11.1/transforms/5560cbdf073b21eb6e2d675e3d1b134b/transformed/play-services-basement-18.4.0/AndroidManifest.xml:6:9-122
+96            android:name="com.google.android.gms.version"
+96-->[com.google.android.gms:play-services-basement:18.4.0] /Users/opus/.gradle/caches/8.11.1/transforms/5560cbdf073b21eb6e2d675e3d1b134b/transformed/play-services-basement-18.4.0/AndroidManifest.xml:6:20-65
+97            android:value="@integer/google_play_services_version" />
+97-->[com.google.android.gms:play-services-basement:18.4.0] /Users/opus/.gradle/caches/8.11.1/transforms/5560cbdf073b21eb6e2d675e3d1b134b/transformed/play-services-basement-18.4.0/AndroidManifest.xml:6:66-119
+98
+99        <provider
+99-->[androidx.emoji2:emoji2:1.2.0] /Users/opus/.gradle/caches/8.11.1/transforms/4182f43019e8dbdf28cc216339a09760/transformed/emoji2-1.2.0/AndroidManifest.xml:24:9-32:20
+100            android:name="androidx.startup.InitializationProvider"
+100-->[androidx.emoji2:emoji2:1.2.0] /Users/opus/.gradle/caches/8.11.1/transforms/4182f43019e8dbdf28cc216339a09760/transformed/emoji2-1.2.0/AndroidManifest.xml:25:13-67
+101            android:authorities="com.example.crossup.androidx-startup"
+101-->[androidx.emoji2:emoji2:1.2.0] /Users/opus/.gradle/caches/8.11.1/transforms/4182f43019e8dbdf28cc216339a09760/transformed/emoji2-1.2.0/AndroidManifest.xml:26:13-68
+102            android:exported="false" >
+102-->[androidx.emoji2:emoji2:1.2.0] /Users/opus/.gradle/caches/8.11.1/transforms/4182f43019e8dbdf28cc216339a09760/transformed/emoji2-1.2.0/AndroidManifest.xml:27:13-37
+103            <meta-data
+103-->[androidx.emoji2:emoji2:1.2.0] /Users/opus/.gradle/caches/8.11.1/transforms/4182f43019e8dbdf28cc216339a09760/transformed/emoji2-1.2.0/AndroidManifest.xml:29:13-31:52
+104                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+104-->[androidx.emoji2:emoji2:1.2.0] /Users/opus/.gradle/caches/8.11.1/transforms/4182f43019e8dbdf28cc216339a09760/transformed/emoji2-1.2.0/AndroidManifest.xml:30:17-75
+105                android:value="androidx.startup" />
+105-->[androidx.emoji2:emoji2:1.2.0] /Users/opus/.gradle/caches/8.11.1/transforms/4182f43019e8dbdf28cc216339a09760/transformed/emoji2-1.2.0/AndroidManifest.xml:31:17-49
+106            <meta-data
+106-->[androidx.lifecycle:lifecycle-process:2.4.1] /Users/opus/.gradle/caches/8.11.1/transforms/17e0554d8c777024505c610a8b91ac00/transformed/lifecycle-process-2.4.1/AndroidManifest.xml:31:13-33:52
+107                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
+107-->[androidx.lifecycle:lifecycle-process:2.4.1] /Users/opus/.gradle/caches/8.11.1/transforms/17e0554d8c777024505c610a8b91ac00/transformed/lifecycle-process-2.4.1/AndroidManifest.xml:32:17-78
+108                android:value="androidx.startup" />
+108-->[androidx.lifecycle:lifecycle-process:2.4.1] /Users/opus/.gradle/caches/8.11.1/transforms/17e0554d8c777024505c610a8b91ac00/transformed/lifecycle-process-2.4.1/AndroidManifest.xml:33:17-49
+109        </provider>
+110
+111        <service
+111-->[com.google.android.datatransport:transport-backend-cct:2.3.3] /Users/opus/.gradle/caches/8.11.1/transforms/7c89e65b8438a540fa9429bd9e6576ca/transformed/transport-backend-cct-2.3.3/AndroidManifest.xml:29:9-35:19
+112            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+112-->[com.google.android.datatransport:transport-backend-cct:2.3.3] /Users/opus/.gradle/caches/8.11.1/transforms/7c89e65b8438a540fa9429bd9e6576ca/transformed/transport-backend-cct-2.3.3/AndroidManifest.xml:30:13-103
+113            android:exported="false" >
+113-->[com.google.android.datatransport:transport-backend-cct:2.3.3] /Users/opus/.gradle/caches/8.11.1/transforms/7c89e65b8438a540fa9429bd9e6576ca/transformed/transport-backend-cct-2.3.3/AndroidManifest.xml:31:13-37
+114            <meta-data
+114-->[com.google.android.datatransport:transport-backend-cct:2.3.3] /Users/opus/.gradle/caches/8.11.1/transforms/7c89e65b8438a540fa9429bd9e6576ca/transformed/transport-backend-cct-2.3.3/AndroidManifest.xml:32:13-34:39
+115                android:name="backend:com.google.android.datatransport.cct.CctBackendFactory"
+115-->[com.google.android.datatransport:transport-backend-cct:2.3.3] /Users/opus/.gradle/caches/8.11.1/transforms/7c89e65b8438a540fa9429bd9e6576ca/transformed/transport-backend-cct-2.3.3/AndroidManifest.xml:33:17-94
+116                android:value="cct" />
+116-->[com.google.android.datatransport:transport-backend-cct:2.3.3] /Users/opus/.gradle/caches/8.11.1/transforms/7c89e65b8438a540fa9429bd9e6576ca/transformed/transport-backend-cct-2.3.3/AndroidManifest.xml:34:17-36
+117        </service>
+118        <service
+118-->[com.google.android.datatransport:transport-runtime:2.2.6] /Users/opus/.gradle/caches/8.11.1/transforms/3c6ddca42eb6d8814d4528069016fe6c/transformed/transport-runtime-2.2.6/AndroidManifest.xml:26:9-30:19
+119            android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService"
+119-->[com.google.android.datatransport:transport-runtime:2.2.6] /Users/opus/.gradle/caches/8.11.1/transforms/3c6ddca42eb6d8814d4528069016fe6c/transformed/transport-runtime-2.2.6/AndroidManifest.xml:27:13-117
+120            android:exported="false"
+120-->[com.google.android.datatransport:transport-runtime:2.2.6] /Users/opus/.gradle/caches/8.11.1/transforms/3c6ddca42eb6d8814d4528069016fe6c/transformed/transport-runtime-2.2.6/AndroidManifest.xml:28:13-37
+121            android:permission="android.permission.BIND_JOB_SERVICE" >
+121-->[com.google.android.datatransport:transport-runtime:2.2.6] /Users/opus/.gradle/caches/8.11.1/transforms/3c6ddca42eb6d8814d4528069016fe6c/transformed/transport-runtime-2.2.6/AndroidManifest.xml:29:13-69
+122        </service>
+123
+124        <receiver
+124-->[com.google.android.datatransport:transport-runtime:2.2.6] /Users/opus/.gradle/caches/8.11.1/transforms/3c6ddca42eb6d8814d4528069016fe6c/transformed/transport-runtime-2.2.6/AndroidManifest.xml:32:9-34:40
+125            android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver"
+125-->[com.google.android.datatransport:transport-runtime:2.2.6] /Users/opus/.gradle/caches/8.11.1/transforms/3c6ddca42eb6d8814d4528069016fe6c/transformed/transport-runtime-2.2.6/AndroidManifest.xml:33:13-132
+126            android:exported="false" />
+126-->[com.google.android.datatransport:transport-runtime:2.2.6] /Users/opus/.gradle/caches/8.11.1/transforms/3c6ddca42eb6d8814d4528069016fe6c/transformed/transport-runtime-2.2.6/AndroidManifest.xml:34:13-37
+127    </application>
+128
+129</manifest>

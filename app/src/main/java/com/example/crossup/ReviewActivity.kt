@@ -3,6 +3,7 @@ package com.example.crossup
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.Dialog
+import android.content.Intent
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.os.Bundle
@@ -93,6 +94,22 @@ class ReviewActivity : Activity() {
             addView(scroll); addView(bottom)
         })
         load()
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        wantId = intent?.getStringExtra("sid")
+        load()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val all = store.snapshot()
+        val s = all.firstOrNull { it.id == wantId } ?: all.maxByOrNull { it.updatedAt }
+        if (s?.id != cur?.id || s?.updatedAt != cur?.updatedAt || s?.items?.size != cur?.items?.size) {
+            load()
+        }
     }
 
     override fun onPause() {

@@ -481,6 +481,10 @@ class GameController(ctx: Context) {
             GameLog.e("Game", "IZGARA BULUNAMADI (ekran ${bmp.width}x${bmp.height}) - oyun ekranı açık mı?")
             error("Izgara bulunamadı (oyun ekranı açık mı?)")
         }
+        if (board.rows < 6 || board.cols < 5 || board.slots.size < 6) {
+            GameLog.w("Game", "ızgara eksik/bozuk okundu (${board.rows}x${board.cols}, ${board.slots.size} yuva) — ekranda pencere/animasyon olabilir")
+            error("Izgara tam okunamadı (${board.rows}x${board.cols}, ${board.slots.size} yuva). Ekrandaki pencere kapanınca tekrar dene.")
+        }
         GameLog.i("Game", "ızgara ${System.currentTimeMillis() - t0}ms'de okundu: ${board.rows}x${board.cols}, ${board.slots.size} yuva")
         return board
     }
@@ -1028,6 +1032,8 @@ class GameController(ctx: Context) {
         // Önceki planda önerilen harflerden tahtaya yerleşmeyip hâlâ boş kalanlar yanlış çıkmıştır;
         // aynı harflerin aynı hücrelere bir daha önerilmesini engelle.
         val newlyWrong = ArrayList<Pair<CellPos, Char>>()
+        val emptyCellsNow = board.cellsOf(CellKind.EMPTY)
+        val soleRemainingCell = if (emptyCellsNow.size == 1 && reading.rack.size == 1 && board.orangeSkipped == 0) emptyCellsNow[0] else null
         if (turnChanged && !lastWasMidTurnDraft && prevPlanBeforeTrack != null && prevPlanBeforeTrack.placements.isNotEmpty()) {
             val filledSet = filled.toSet()
             val oldPlanCells = prevPlanBeforeTrack.placements.map { it.cell }.toSet()
@@ -1037,6 +1043,7 @@ class GameController(ctx: Context) {
                 for (pl in prevPlanBeforeTrack.placements) {
                     if (pl.cell !in filledSet && pl.cell !in board.orangeCells) {
                         val ch = pl.letter.toString().uppercase(TR)[0]
+                        if (soleRemainingCell != null && pl.cell == soleRemainingCell && ch == reading.rack[0]) continue
                         val added = wrongPlacements.computeIfAbsent(pl.cell) { ConcurrentHashMap.newKeySet() }.add(ch)
                         if (added) newlyWrong.add(pl.cell to ch)
                         if (notes.get(pl.cell)?.toString()?.uppercase(TR)?.get(0) == ch) notes.remove(pl.cell)
@@ -1044,6 +1051,9 @@ class GameController(ctx: Context) {
                     }
                 }
             }
+        }
+        if (soleRemainingCell != null) {
+            wrongPlacements.remove(soleRemainingCell)
         }
         pruneDismissed(board)
         st.forbidden.clear()
