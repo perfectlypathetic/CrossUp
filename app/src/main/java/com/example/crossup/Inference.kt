@@ -17,6 +17,8 @@ class Inference(private val st: GameState) {
 
     companion object {
         private const val UNTRUSTED_Z_FULL = 0.20
+        /** Çapraz doğrulaması olmayan tek yuva TDK tanım araması için tavan güven (%72). */
+        private const val UNTRUSTED_SINGLE_CAP = 0.72
     }
 
     private data class SlotConflict(val rival: WordSlot, val rivalPeak: Double, val rivalTrusted: Boolean)
@@ -196,8 +198,9 @@ class Inference(private val st: GameState) {
         }
         val slotConf = slotConfidences(refined)
         if (dists.size == 1) {
-            val (s, _, m) = dists[0]
-            val sc = slotConf[s] ?: 1.0
+            val (s, isTrusted, m) = dists[0]
+            var sc = slotConf[s] ?: 1.0
+            if (!isTrusted) sc = minOf(sc, UNTRUSTED_SINGLE_CAP)
             return if (sc < 0.999) m.mapValues { it.value * sc } else m
         }
 

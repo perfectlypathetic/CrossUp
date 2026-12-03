@@ -462,12 +462,12 @@ class ClueDb private constructor(ctx: Context) {
             }
             return null
         }
+        if (key in map) return key
         val qd = descOf(key)?.let { decode(it) }
         var best: String? = null
         var bs = BIGD
         for (k in map.keys) {
             if (isText(k)) continue
-            if (k == key) return k
             val s = score(key, qd, k, false)
             if (s < bs) { bs = s; best = k }
         }

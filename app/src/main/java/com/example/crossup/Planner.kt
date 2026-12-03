@@ -409,7 +409,61 @@ class Planner(
                         baseDist[uCell] = mapOf(l to 1.0)
                         guess[uCell] = l
                         guessP[uCell] = 1.0
+                        locked.add(uCell)
                         GameLog.i("Planner", "raf elemesi (son hücre): ${cellLabel(uCell)} → $l (torba=0, rakipEli=0)")
+                    }
+                    break
+                }
+                // Kalan 2..4 boş hücrede not/çözüm eksik veya rafta olmayan harf gösteriyorsa,
+                // kalan raf harflerinin sözlükle uyumlu permütasyonlarını dene (ör. ETER/NE/UÇAR).
+                if (unlocked.size in 2..4 && remRack.values.sum() == unlocked.size) {
+                    val simBoard = HashMap(st.known)
+                    for (lc in locked) guess[lc]?.let { simBoard[lc] = it }
+                    val valid = ArrayList<CharArray>()
+                    val curAssign = CharArray(unlocked.size)
+                    fun search(idx: Int) {
+                        if (idx == unlocked.size) {
+                            valid.add(curAssign.copyOf())
+                            return
+                        }
+                        val uCell = unlocked[idx]
+                        for (ch in remRack.keys.toList()) {
+                            val cnt = remRack[ch] ?: 0
+                            if (cnt <= 0) continue
+                            if (!fitsDict(uCell, ch, simBoard)) continue
+                            if (cnt == 1) remRack.remove(ch) else remRack[ch] = cnt - 1
+                            simBoard[uCell] = ch
+                            curAssign[idx] = ch
+                            search(idx + 1)
+                            simBoard.remove(uCell)
+                            remRack[ch] = cnt
+                        }
+                    }
+                    search(0)
+                    if (valid.isNotEmpty()) {
+                        for (i in unlocked.indices) {
+                            val uCell = unlocked[i]
+                            val counts = HashMap<Char, Int>()
+                            for (a in valid) counts[a[i]] = (counts[a[i]] ?: 0) + 1
+                            val total = valid.size.toDouble()
+                            val dist = counts.mapValues { it.value / total }
+                            baseDist[uCell] = dist
+                            if (counts.size == 1) {
+                                val l = counts.keys.first()
+                                rackInferred[uCell] = l
+                                guess[uCell] = l
+                                guessP[uCell] = 1.0
+                                locked.add(uCell)
+                                GameLog.i("Planner", "raf permütasyonu (son el): ${cellLabel(uCell)} → $l (torba=0, rakipEli=0, geçerli=${valid.size})")
+                            } else {
+                                val best = dist.maxByOrNull { it.value }
+                                if (best != null && best.value >= 0.6) {
+                                    guess[uCell] = best.key; guessP[uCell] = best.value
+                                } else {
+                                    guess.remove(uCell); guessP.remove(uCell)
+                                }
+                            }
+                        }
                     }
                     break
                 }

@@ -411,6 +411,21 @@ class TdkMatcher(ctx: Context) {
         return if (filledRows * 10 >= bh * 8 && ink * 10 >= bw * bh * 5) "I" else null
     }
 
+    /**
+     * Harf veya alt çizgiye bitişik '0' rakamlarını 'O' harfine düzeltir ("0_DU" → "O_DU", "0ZANIN" → "OZANIN").
+     * Sayısal ipuçlarını ("22. HARF", "10. YIL") bozmaz.
+     */
+    private fun fixZeroAsO(s: String): String {
+        if (!s.contains('0')) return s
+        var cur = s
+        val rx = Regex("(?<=[\\p{L}_])0|0(?=[\\p{L}_])")
+        while (true) {
+            val next = rx.replace(cur, "O")
+            if (next == cur) return cur
+            cur = next
+        }
+    }
+
     /** İpucu görüntüsündeki yazıyı okur. Okunamazsa boş metin döner. Ortadan bölünmüş kelimeler birleştirilir. */
     suspend fun readClue(crop: Bitmap): String {
         if (!db.isLoaded) return ""
@@ -441,7 +456,7 @@ class TdkMatcher(ctx: Context) {
                 val leftTxt = if (leftRaw.isEmpty()) "" else collapseDoubledOcr(leftRaw, countInkClusters(crop, yt, yb, 3, bx0))
                 val rightTxt = if (rightRaw.isEmpty()) "" else collapseDoubledOcr(rightRaw, countInkClusters(crop, yt, yb, bx1 + 1, crop.width - 3))
                 if (leftTxt.isNotEmpty() || rightTxt.isNotEmpty()) {
-                    val res = "${leftTxt}_${rightTxt}"
+                    val res = fixZeroAsO("${leftTxt}_${rightTxt}")
                     lastJoins = ""
                     val fixNote = if (leftTxt != leftRaw || rightTxt != rightRaw) " (çiftleme düzeltildi: ${leftRaw}_${rightRaw})" else ""
                     GameLog.d(TAG, "OCR ${crop.width}x${crop.height} (altçizgi x=$bx0..$bx1): \"$res\"$fixNote")
@@ -451,9 +466,12 @@ class TdkMatcher(ctx: Context) {
             val lines = ocrLines(crop).toMutableList()
             val greenBg = isGreenClueBg(crop)
             fun isPicSubText(ls: List<ClueLine>, joinedUpper: String): Boolean {
-                // Resimli harf çıkarma ipuçları ("-LE", "RAK-", "J-") ince/gri çizimlerde yeşil
-                // arka plan oranını düşürmeyebilir (ör. tenis raketi); tireli önek/sonek her zaman resimlidir.
+                // Resimli harf çıkarma ipuçları ("-LE", "RAK-", "J-", "kan-" + "J-a") ince/gri çizimlerde yeşil
+                // arka plan oranını düşürmeyebilir; tireli önek/sonek her zaman resimlidir.
                 if (Regex("(?:^|\\s)-\\p{L}|\\p{L}-(?:\\s|$)").containsMatchIn(joinedUpper)) return true
+                // joinLines tireli satırları birleştirmeden önce ham satırlarda küçük harfli tire eki varsa ("kan-", "J-a")
+                // kesinlikle resimli harf çıkarma ipucudur (normal ipuçları BÜYÜK harflidir).
+                if (ls.any { ln -> Regex("(?:^|\\s)-\\p{Ll}|\\p{Ll}-(?:\\s|$)|-\\p{Ll}+$").containsMatchIn(ln.text.trim()) }) return true
                 // ML Kit tireyi düşürse bile CrossUp harf çıkarma ekleri küçük harfle yazılır ("rak", "le", "j").
                 // Normal yazılı ipuçları tamamen BÜYÜK harflidir.
                 val allShortLower = ls.isNotEmpty() && ls.all { ln ->
@@ -504,7 +522,7 @@ class TdkMatcher(ctx: Context) {
                     }
                 }
             }
-            val joined = joinLines(lines).uppercase(TR)
+            val joined = fixZeroAsO(joinLines(lines).uppercase(TR))
             if (isPicSubText(lines, joined)) {
                 GameLog.d(TAG, "OCR ${crop.width}x${crop.height}: \"$joined\" → resimli harf çıkarma ipucu, metin yok sayıldı")
                 return ""
@@ -951,7 +969,7 @@ class TdkMatcher(ctx: Context) {
         }
         val keep = hits.take(MAX_CANDS)
         lastReason = "ÇÖZÜLDÜ (boşluk): " + keep.take(3).joinToString(",")
-        return keep.map { Candidate(it, 1.0) }
+        return keep.map { Candidate(it, 1.0, fromDb = true) }
     }
 
     private fun candidatesCore(clueText: String, length: Int, pattern: String, exactAt: BooleanArray? = null): List<Candidate>? {
@@ -973,27 +991,35 @@ class TdkMatcher(ctx: Context) {
 
         elementSymbol(clueText, length, pattern)?.let { sym ->
             lastReason = "ÇÖZÜLDÜ (element): $sym"
-            return listOf(Candidate(sym, 1.0))
+            return listOf(Candidate(sym, 1.0, fromDb = true))
         }
 
         letterName(clueText, length, pattern)?.let { name ->
             lastReason = "ÇÖZÜLDÜ (harf adı): $name"
-            return listOf(Candidate(name, 1.0))
+            return listOf(Candidate(name, 1.0, fromDb = true))
         }
 
         romanNumeral(clueText, length, pattern)?.let { rom ->
             lastReason = "ÇÖZÜLDÜ (romen): $rom"
-            return listOf(Candidate(rom, 1.0))
+            return listOf(Candidate(rom, 1.0, fromDb = true))
         }
 
         ordinalNote(clueText, length, pattern)?.let { note ->
             lastReason = "ÇÖZÜLDÜ (nota): $note"
-            return listOf(Candidate(note, 1.0))
+            return listOf(Candidate(note, 1.0, fromDb = true))
         }
 
         ordinalLetter(clueText, length, pattern)?.let { ltr ->
             lastReason = "ÇÖZÜLDÜ (sıralı harf): $ltr"
-            return listOf(Candidate(ltr, 1.0))
+            return listOf(Candidate(ltr, 1.0, fromDb = true))
+        }
+
+        // "ÖKSÜZ DEĞİL", "VEGAN DEĞİL" gibi olumsuz/zıt anlamlı ipuçlarında TDK tanım araması
+        // olumsuzlanan kelimenin eş anlamlılarını (ters cevabı) döndürür; yanlış aday üretme.
+        val foldedTokens = TdkDb.fold(clueText).split(Regex("[^a-z]+")).filter { it.isNotEmpty() }
+        if (foldedTokens.size in 2..3 && foldedTokens.last() == "degil") {
+            lastReason = "olumsuz ipucu (DEĞİL)"
+            return null
         }
 
         val q = TdkDb.stems(clueText)
@@ -1004,7 +1030,7 @@ class TdkMatcher(ctx: Context) {
             abbrevSingleLetter(clueText, length, pattern)?.let { ch ->
                 lastReason = "ÇÖZÜLDÜ (kısaltma): $ch"
                 GameLog.d(TAG, "TDK kısaltma: \"$clueText\" -> $ch")
-                return listOf(Candidate(ch, 1.0))
+                return listOf(Candidate(ch, 1.0, fromDb = true))
             }
             GameLog.d(TAG, "TDK arama: kökler=$q uzunluk=$length desen=$pattern → 0 sonuç")
             lastReason = "sözlükte eşleşme yok"
