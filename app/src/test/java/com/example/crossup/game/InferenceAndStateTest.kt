@@ -134,7 +134,10 @@ class InferenceAndStateTest {
         st2.cellNotes[CellPos(0, 2)] = 'V'
         st2.forbidden[CellPos(0, 2)] = setOf('V')
 
-        val plan = Planner(st2).plan(listOf('E', 'V'), TurnContext(poolSize = 0, oppHeld = 0))
+        val plan = Planner(st2).plan(
+            listOf('E', 'V'),
+            TurnContext(endgame = false, myMovesLeft = 99, opponentMovesAfterMe = 0, poolSize = 0, oppHeld = 0)
+        )
         assertTrue(plan.placements.none { it.cell == CellPos(0, 2) && it.letter == 'V' })
     }
 }

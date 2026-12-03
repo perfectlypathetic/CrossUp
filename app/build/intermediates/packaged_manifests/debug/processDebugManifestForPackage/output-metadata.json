@@ -11,8 +11,8 @@
       "type": "SINGLE",
       "filters": [],
       "attributes": [],
-      "versionCode": 1,
-      "versionName": "1.1",
+      "versionCode": 253,
+      "versionName": "1.253",
       "outputFile": "AndroidManifest.xml"
     }
   ],

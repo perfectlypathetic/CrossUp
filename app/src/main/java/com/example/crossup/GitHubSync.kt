@@ -36,6 +36,7 @@ object GitHubSync {
     private const val KEYSTORE_ALIAS = "crossup_gh_token_v1"
     private const val KEY_DEVICE = "device_id"
     private const val KEY_LAST_PULL = "last_pull_ms"
+    private const val KEY_LAST_PULL_BUILD = "last_pull_build"
     private const val KEY_LAST_PUSH = "last_push_ms"
     private const val KEY_ETAG = "last_etag"
     private const val KEY_MSG = "last_msg"
@@ -171,7 +172,9 @@ object GitHubSync {
         if (now - lastAutoAttemptMs < RETRY_COOLDOWN_MS) return false
 
         val p = prefs(app)
-        val pullDue = now - p.getLong(KEY_LAST_PULL, 0L) >= WEEK_MS
+        val dbEmpty = ClueDb.get(app).size() == 0
+        val appUpdated = BuildConfig.BUILD_NUMBER > 0 && p.getInt(KEY_LAST_PULL_BUILD, 0) != BuildConfig.BUILD_NUMBER
+        val pullDue = dbEmpty || appUpdated || (now - p.getLong(KEY_LAST_PULL, 0L) >= WEEK_MS)
         val pushDue = hasToken(app) && ClueDb.get(app).size() > 0 &&
             (now - p.getLong(KEY_LAST_PUSH, 0L) >= WEEK_MS)
         if (!pullDue && !pushDue) return false
@@ -179,7 +182,7 @@ object GitHubSync {
         if (!running.compareAndSet(false, true)) return false
         lastAutoAttemptMs = now
         try {
-            runSync(app, doPull = pullDue, doPush = pushDue, useEtag = true)
+            runSync(app, doPull = pullDue, doPush = pushDue, useEtag = !dbEmpty)
             return true
         } finally {
             running.set(false)
@@ -196,8 +199,9 @@ object GitHubSync {
             return "GitHub eşitlemesi zaten sürüyor…"
         }
         return try {
-            val canPush = hasToken(app) && ClueDb.get(app).size() > 0
-            runSync(app, doPull = true, doPush = canPush, useEtag = true)
+            val dbSize = ClueDb.get(app).size()
+            val canPush = hasToken(app) && dbSize > 0
+            runSync(app, doPull = true, doPush = canPush, useEtag = dbSize > 0)
         } finally {
             running.set(false)
         }
@@ -226,12 +230,18 @@ object GitHubSync {
                 val code = c.responseCode
                 when (code) {
                     304 -> {
-                        p.edit().putLong(KEY_LAST_PULL, System.currentTimeMillis()).apply()
+                        p.edit()
+                            .putLong(KEY_LAST_PULL, System.currentTimeMillis())
+                            .putInt(KEY_LAST_PULL_BUILD, BuildConfig.BUILD_NUMBER)
+                            .apply()
                         GameLog.i(TAG, "indirme: 304 değişmedi")
                         "Ortak liste güncel"
                     }
                     404 -> {
-                        p.edit().putLong(KEY_LAST_PULL, System.currentTimeMillis()).apply()
+                        p.edit()
+                            .putLong(KEY_LAST_PULL, System.currentTimeMillis())
+                            .putInt(KEY_LAST_PULL_BUILD, BuildConfig.BUILD_NUMBER)
+                            .apply()
                         GameLog.i(TAG, "indirme: 404 henüz ortak dosya yok")
                         "Henüz ortak kelime yok"
                     }
@@ -240,7 +250,9 @@ object GitHubSync {
                         val o = JSONObject(text)
                         val clues = if (o.has("clues")) o.getJSONObject("clues") else o
                         val added = ClueDb.get(ctx).mergeJson(clues)
-                        val ed = p.edit().putLong(KEY_LAST_PULL, System.currentTimeMillis())
+                        val ed = p.edit()
+                            .putLong(KEY_LAST_PULL, System.currentTimeMillis())
+                            .putInt(KEY_LAST_PULL_BUILD, BuildConfig.BUILD_NUMBER)
                         c.getHeaderField("ETag")?.let { ed.putString(KEY_ETAG, it) }
                         ed.apply()
                         GameLog.i(TAG, "indirme tamam: +$added yeni kelime")

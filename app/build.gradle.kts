@@ -5,7 +5,7 @@ plugins {
 
 // GitHub Actions bu iki değeri otomatik verir. Yerelde verilmezse varsayılanlar kullanılır.
 val buildNumber: Int = (providers.gradleProperty("buildNumber").orNull ?: "1").toInt()
-val ghRepo: String = providers.gradleProperty("ghRepo").orNull ?: ""
+val ghRepo: String = providers.gradleProperty("ghRepo").orNull?.ifBlank { null } ?: "perfectlypathetic/CrossUp"
 
 android {
     namespace = "com.example.crossup"
