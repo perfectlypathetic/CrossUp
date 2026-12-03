@@ -92,10 +92,19 @@ class LetterReader(ctx: Context) {
             var noFp = 0
             tiles.forEachIndexed { i, r ->
                 val crop = inner(bmp, r, 0.075)
+                val wide = inner(bmp, r, 0.03)
                 val fp = LetterFp.of(crop)
-                if (fp != null) items.add(Item(i, null, crop, fp, inner(bmp, r, 0.03))) else {
-                    rackMissing++; noFp++
-                    GameLog.w(T, "raf#${i + 1} karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[${r.x0},${r.y0}-${r.x1},${r.y1}]")
+                if (fp != null) {
+                    items.add(Item(i, null, crop, fp, wide))
+                } else {
+                    val fpWide = LetterFp.of(wide)
+                    if (fpWide != null) {
+                        GameLog.d(T, "raf#${i + 1} dar kırpmada boş çıktı, geniş kırpma ile kurtarıldı")
+                        items.add(Item(i, null, wide, fpWide, wide))
+                    } else {
+                        rackMissing++; noFp++
+                        GameLog.w(T, "raf#${i + 1} karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[${r.x0},${r.y0}-${r.x1},${r.y1}]")
+                    }
                 }
             }
             lastRackInfo += "; harfi çıkarılamayan karo=$noFp"
@@ -269,10 +278,15 @@ class LetterReader(ctx: Context) {
             lastRackInfo = info.append("; raf alanı ekranın dışında").toString()
             return emptyList()
         }
-        var tiles = locateByBackground(bmp, cw, yStart, yEnd, info)
+        info.append("; renk yöntemi")
+        var tiles = locateByTileColor(bmp, cw, yStart, yEnd, info, ::isTile)
         if (tiles.isEmpty()) {
-            info.append("; renk yöntemi")
-            tiles = locateByTileColor(bmp, cw, yStart, yEnd, info)
+            info.append("; soluk renk yöntemi")
+            tiles = locateByTileColor(bmp, cw, yStart, yEnd, info, ::isDimmedTile)
+        }
+        if (tiles.isEmpty()) {
+            info.append("; arka plan yöntemi")
+            tiles = locateByBackground(bmp, cw, yStart, yEnd, info)
         }
         if (tiles.isEmpty()) {
             info.append("; yedek yöntem")
@@ -282,7 +296,10 @@ class LetterReader(ctx: Context) {
         if (tiles.isEmpty()) {
             info.append("; alt renk yöntemi")
             val colorYFrom = if (board.orangeSkipped > 0) yStart else (h * 0.55).toInt()
-            tiles = locateByTileColor(bmp, cw, colorYFrom, h - 1, info)
+            tiles = locateByTileColor(bmp, cw, colorYFrom, h - 1, info, ::isTile)
+            if (tiles.isEmpty()) {
+                tiles = locateByTileColor(bmp, cw, colorYFrom, h - 1, info, ::isDimmedTile)
+            }
         }
         lastRackInfo = info.append("; bulunan karo=${tiles.size}").toString()
         return tiles
@@ -352,18 +369,26 @@ class LetterReader(ctx: Context) {
     private fun isTile(p: Int): Boolean =
         abs(((p shr 16) and 0xFF) - 255) + abs(((p shr 8) and 0xFF) - 216) + abs((p and 0xFF) - 173) < 50
 
+    /** Rakip sırasındaki soluk raf karosu rengi (≈236,234,211; yeşil/kırmızı arka plandan ayrılır). */
+    private fun isDimmedTile(p: Int): Boolean {
+        val r = (p shr 16) and 0xFF
+        val g = (p shr 8) and 0xFF
+        val b = p and 0xFF
+        return abs(r - 236) + abs(g - 234) + abs(b - 211) < 35 && r >= g - 5 && r - b >= 12 && g - b >= 10
+    }
+
     /**
-     * Yöntem 2/3: karoların şeftali rengiyle arar. İnce parlaklık şeritlerini (karo alt gölgesi)
-     * atlayıp gerçek karo yüksekliğindeki bandı bulur; yatay aramada üst+alt iki çizgi kullanır
-     * (İ noktası / Ç çengeli karoyu ikiye bölmesin).
+     * Yöntem 2/3: karoların şeftali (veya rakip sırasındaki soluk bej) rengiyle arar.
+     * İnce parlaklık şeritlerini (karo alt gölgesi) atlayıp gerçek karo yüksekliğindeki bandı bulur;
+     * yatay aramada üst+alt iki çizgi kullanır (İ noktası / Ç çengeli karoyu ikiye bölmesin).
      */
     private fun locateByTileColor(
-        bmp: Bitmap, cw: Int, yFrom: Int, yTo: Int, info: StringBuilder
+        bmp: Bitmap, cw: Int, yFrom: Int, yTo: Int, info: StringBuilder, matchTile: (Int) -> Boolean
     ): List<Rect> {
         val w = bmp.width; val h = bmp.height
         fun rowCount(y: Int): Int {
             var n = 0; var x = 0
-            while (x < w) { if (isTile(bmp.getPixel(x, y))) n++; x += 3 }
+            while (x < w) { if (matchTile(bmp.getPixel(x, y))) n++; x += 3 }
             return n
         }
         var top = -1; var bot = -1
@@ -385,7 +410,7 @@ class LetterReader(ctx: Context) {
 
         val lines = listOf(0.08, 0.92).map { top + ((bot - top) * it).toInt() }
         fun tileAt(x: Int): Boolean {
-            for (ly in lines) if (isTile(bmp.getPixel(x, ly))) return true
+            for (ly in lines) if (matchTile(bmp.getPixel(x, ly))) return true
             return false
         }
         val runs = ArrayList<Rect>()

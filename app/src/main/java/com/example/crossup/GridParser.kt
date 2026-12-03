@@ -130,46 +130,62 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
         }
         if (clusters.size < 2) return null
 
-        val top = clusters.first().last().y + 1
-        val bottom = clusters.last().first().y
-        val ls = clusters.map { it[it.size / 2].left }.sorted()
-        val rs = clusters.map { it[it.size / 2].right }.sorted()
-        var left = ls[ls.size / 2]
-        var right = rs[rs.size / 2] + 1
+        // Kalın arka plan bantlarını ele (ör. süre uyarısında üst geçiş bandı 30..60px kalınlığında olabilir;
+        // gerçek ızgara çizgileri en fazla birkaç piksel kalınlığındadır).
+        val maxClusterThickness = maxOf(10, (h * 0.008).roundToInt())
+        clusters.removeAll { it.last().y - it.first().y > maxClusterThickness }
+        if (clusters.size < 2) return null
 
-        // Dış çerçevenin iç kenarına otur (çift çizgi/gölge varsa 1..6px içeri kay).
-        val midY = (top + bottom) / 2
-        var lastLeftB = -1
-        for (x in left..minOf(w - 1, left + 8)) if (isGridBorder(src.rgb(x, midY))) lastLeftB = x
-        if (lastLeftB >= left) left = lastLeftB + 1
-        var firstRightB = -1
-        for (x in right - 1 downTo maxOf(0, right - 9)) if (isGridBorder(src.rgb(x, midY))) firstRightB = x
-        if (firstRightB in 1 until right) right = firstRightB
+        // İlk satır yeşil doğrulaması başarısız olursa üstteki olası ince arka plan çizgisini atlayıp tekrar dene.
+        var lastGreenReject = ""
+        val maxTrims = minOf(3, clusters.size - 2)
+        for (trim in 0..maxTrims) {
+            val top = clusters[trim].last().y + 1
+            val bottom = clusters.last().first().y
+            val sub = clusters.subList(trim, clusters.size)
+            val ls = sub.map { it[it.size / 2].left }.sorted()
+            val rs = sub.map { it[it.size / 2].right }.sorted()
+            var left = ls[ls.size / 2]
+            var right = rs[rs.size / 2] + 1
 
-        val cw = (right - left) / cfg.cols.toDouble()
-        val rows = if (cw > 0) ((bottom - top) / cw).roundToInt() else 0
-        if (cw < 20 || rows !in 2..14) return null
+            // Dış çerçevenin iç kenarına otur (çift çizgi/gölge varsa 1..6px içeri kay).
+            val midY = (top + bottom) / 2
+            var lastLeftB = -1
+            for (x in left..minOf(w - 1, left + 8)) if (isGridBorder(src.rgb(x, midY))) lastLeftB = x
+            if (lastLeftB >= left) left = lastLeftB + 1
+            var firstRightB = -1
+            for (x in right - 1 downTo maxOf(0, right - 9)) if (isGridBorder(src.rgb(x, midY))) firstRightB = x
+            if (firstRightB in 1 until right) right = firstRightB
 
-        // Doğrulama: ilk satırda ipucu yeşili bulunmalı (rastgele gri çizgileri ele).
-        val row0Bot = minOf(bottom, top + cw.roundToInt())
-        var gCnt = 0; var tot = 0
-        var yy = top + maxOf(4, (cw * 0.08).roundToInt())
-        while (yy < row0Bot - maxOf(4, (cw * 0.08).roundToInt())) {
-            var xx = left + maxOf(4, (cw * 0.08).roundToInt())
-            while (xx < right - maxOf(4, (cw * 0.08).roundToInt())) {
-                tot++
-                if (isGreen(src.rgb(xx, yy))) gCnt++
-                xx += 6
+            val cw = (right - left) / cfg.cols.toDouble()
+            val rows = if (cw > 0) ((bottom - top) / cw).roundToInt() else 0
+            if (cw < 20 || rows !in 2..14) continue
+
+            // Doğrulama: ilk satırda ipucu yeşili bulunmalı (rastgele gri çizgileri ele).
+            val row0Bot = minOf(bottom, top + cw.roundToInt())
+            var gCnt = 0; var tot = 0
+            var yy = top + maxOf(4, (cw * 0.08).roundToInt())
+            while (yy < row0Bot - maxOf(4, (cw * 0.08).roundToInt())) {
+                var xx = left + maxOf(4, (cw * 0.08).roundToInt())
+                while (xx < right - maxOf(4, (cw * 0.08).roundToInt())) {
+                    tot++
+                    if (isGreen(src.rgb(xx, yy))) gCnt++
+                    xx += 6
+                }
+                yy += 6
             }
-            yy += 6
-        }
-        if (tot == 0 || gCnt * 10 < tot) {
-            GameLog.d(GP, "çizgi ızgarası reddedildi: ilk satır yeşil oranı düşük ($gCnt/$tot)")
-            return null
-        }
+            if (tot == 0 || gCnt * 10 < tot) {
+                lastGreenReject = "$gCnt/$tot"
+                continue
+            }
 
-        GameLog.i(GP, "ızgara sınırları (çizgi): üst=$top sol=$left sağ=$right alt=$bottom hücre=${GameLog.f(cw)}px satır=$rows sütun=${cfg.cols} küme=${clusters.size}")
-        return GridBounds(top, left, right, bottom, cw, rows)
+            GameLog.i(GP, "ızgara sınırları (çizgi): üst=$top sol=$left sağ=$right alt=$bottom hücre=${GameLog.f(cw)}px satır=$rows sütun=${cfg.cols} küme=${sub.size}")
+            return GridBounds(top, left, right, bottom, cw, rows)
+        }
+        if (lastGreenReject.isNotEmpty()) {
+            GameLog.d(GP, "çizgi ızgarası reddedildi: ilk satır yeşil oranı düşük ($lastGreenReject)")
+        }
+        return null
     }
 
     private fun findGridBounds(src: PixelSource, minG: Int): GridBounds? {
