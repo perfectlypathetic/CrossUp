@@ -1,0 +1,70 @@
+package com.example.crossup.game
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Test
+
+class EndgameSolverTest {
+
+    @Test
+    fun singleWordFinishScoresDoublePerLetter() {
+        // 2 boş hücre (A, B) aynı kelimede; ikisi de bende, son tur bende.
+        val solver = EndgameSolver(
+            letterOf = charArrayOf('A', 'B'),
+            slotMasks = intArrayOf(0b11),
+            slotLens = intArrayOf(2),
+            seq = booleanArrayOf(true),
+            myTiles = listOf('A', 'B'),
+            bonus5 = BONUS_5_LETTERS,
+            bonus6 = BONUS_6_LETTERS
+        )
+        val bestVal = solver.solveRoot(0b11)
+        val best = solver.bestRoot()
+        assertNotNull(best)
+        // 2 harf (+2) + biten kelimedeki 2 harf ekstra (+2) = 4 puan
+        assertEquals(4, bestVal)
+        assertEquals(0b11, best?.taken)
+        assertEquals("", solver.oppSummary())
+    }
+
+    @Test
+    fun sixLetterTurnGetsSixPointBonus() {
+        val letters = charArrayOf('A', 'B', 'C', 'D', 'E', 'F')
+        val fullMask = (1 shl 6) - 1
+        val solver = EndgameSolver(
+            letterOf = letters,
+            slotMasks = intArrayOf(fullMask),
+            slotLens = intArrayOf(6),
+            seq = booleanArrayOf(true),
+            myTiles = letters.toList(),
+            bonus5 = BONUS_5_LETTERS,
+            bonus6 = BONUS_6_LETTERS
+        )
+        val bestVal = solver.solveRoot(fullMask)
+        // 6 harf (+6) + bitirme (+6) + 6 harf bonusu (+6) = 18
+        assertEquals(18, bestVal)
+    }
+
+    @Test
+    fun minimaxHoldsLetterToDenyOpponentFinish() {
+        // 2 hücrelik bir kelime: 0='A' (bende), 1='B' (rakipte).
+        // Sıra: Ben -> Rakip -> Ben.
+        // Ben hemen 'A' koyarsam (+1), rakip 'B' koyup kelimeyi bitirir (-2) => net -1.
+        // Ben pas geçersem (0): rakip 'B' koyarsa (-1) ben 'A' ile bitiririm (+2) => net +1;
+        // rakip de pas geçerse ben son turda 'A' koyarım (+1) => net +1.
+        val solver = EndgameSolver(
+            letterOf = charArrayOf('A', 'B'),
+            slotMasks = intArrayOf(0b11),
+            slotLens = intArrayOf(2),
+            seq = booleanArrayOf(true, false, true),
+            myTiles = listOf('A'),
+            bonus5 = BONUS_5_LETTERS,
+            bonus6 = BONUS_6_LETTERS
+        )
+        val bestVal = solver.solveRoot(0b11)
+        val best = solver.bestRoot()
+        assertEquals("B", solver.oppSummary())
+        assertEquals(1, bestVal)
+        assertEquals(0, best?.taken)
+    }
+}
