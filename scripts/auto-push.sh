@@ -41,21 +41,44 @@ if ! has_github_credentials; then
 fi
 
 # Çalışma dizininde değişiklik varsa stage & commit et
+#   Kullanım:  ./scripts/auto-push.sh                 → otomatik mesaj
+#              ./scripts/auto-push.sh "feat: yeni X"  → kendi commit mesajın
+MAX_FILE_MB="${MAX_FILE_MB:-10}"
 COMMIT_MSG=""
 if [ -n "$(git status --porcelain)" ]; then
     git add -A
 
+    # --- Güvenlik kontrolleri: derleme çıktıları, imza anahtarları ve büyük dosyalar commit'e girmesin ---
+    BLOCKED=$(git diff --cached --name-only --diff-filter=AM | grep -E '(^|/)(build|\.gradle|\.kotlin|\.idea)/|\.(apk|aab|jks|keystore|log)$|^local\.properties$' || true)
+    LARGE=""
+    while IFS= read -r f; do
+        [ -f "$f" ] || continue
+        size_kb=$(( $(wc -c < "$f") / 1024 ))
+        [ "$size_kb" -gt $((MAX_FILE_MB * 1024)) ] && LARGE="$LARGE\n  $f (${size_kb} KB)"
+    done < <(git diff --cached --name-only --diff-filter=AM)
+    if [ -n "$BLOCKED" ] || [ -n "$LARGE" ]; then
+        git reset -q
+        echo "[$TIMESTAMP] ❌ Commit iptal edildi. Şu dosyalar repoya girmemeli:" | tee -a "$LOG_FILE"
+        [ -n "$BLOCKED" ] && echo "$BLOCKED" | sed 's/^/  /' | tee -a "$LOG_FILE"
+        [ -n "$LARGE" ] && printf "  > ${MAX_FILE_MB} MB:%b\n" "$LARGE" | tee -a "$LOG_FILE"
+        echo "  → .gitignore'a ekleyin veya 'git rm --cached <dosya>' ile çıkarın." | tee -a "$LOG_FILE"
+        exit 1
+    fi
+
     CHANGED_FILES=$(git diff --cached --name-only | head -5)
     FILE_COUNT=$(git diff --cached --name-only | wc -l | tr -d ' ')
 
-    if [ "$FILE_COUNT" -eq 1 ]; then
-        COMMIT_MSG="Auto: Update $CHANGED_FILES"
+    if [ -n "${1:-}" ]; then
+        COMMIT_MSG="$1"
+    elif [ "$FILE_COUNT" -eq 1 ]; then
+        COMMIT_MSG="chore: update $CHANGED_FILES"
     else
         FIRST_FILE=$(echo "$CHANGED_FILES" | head -1)
-        COMMIT_MSG="Auto: Update $FIRST_FILE and $((FILE_COUNT - 1)) more"
+        COMMIT_MSG="chore: update $FIRST_FILE and $((FILE_COUNT - 1)) more"
     fi
 
-    git commit -m "$COMMIT_MSG" || exit 1
+    # Gövdeye değişen dosyaların listesini ekle (git log'da neyin değiştiği görünsün)
+    git commit -q -m "$COMMIT_MSG" -m "$(git diff --cached --stat | tail -n 25)" || exit 1
 fi
 
 # Diğer PC'den gelen değişiklikleri çek (rebase ile temiz geçmiş)

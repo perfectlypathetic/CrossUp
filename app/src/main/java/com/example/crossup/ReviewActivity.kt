@@ -19,6 +19,7 @@ import com.example.crossup.ai.PendingSession
 import com.example.crossup.ai.PendingStore
 import com.example.crossup.ai.TR_ALPHABET
 import com.example.crossup.game.TR
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -260,7 +261,7 @@ class ReviewActivity : Activity() {
         if (toSave.isNotEmpty()) db.putAll(toSave)
         if (saved > 0 && CloudSync.uri(applicationContext) != null) {
             val app = applicationContext
-            Thread { CloudSync.sync(app) }.start()
+            AppScope.launch { CloudSync.sync(app) }
         }
         return intArrayOf(saved, bad)
     }

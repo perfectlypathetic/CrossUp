@@ -1,0 +1,143 @@
+package com.example.crossup.game
+
+import com.example.crossup.parser.CellKind
+import com.example.crossup.parser.CellPos
+import com.example.crossup.parser.Dir
+import com.example.crossup.parser.ParsedBoard
+import com.example.crossup.parser.Rect
+import com.example.crossup.parser.WordSlot
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ScoreTrackerTest {
+
+    private fun makeBoard(
+        rows: Int,
+        cols: Int,
+        filled: Set<CellPos>,
+        slots: List<WordSlot> = emptyList(),
+        orangeSkipped: Int = 0
+    ): ParsedBoard {
+        val kinds = List(rows) { r ->
+            List(cols) { c ->
+                when {
+                    r == 0 || c == 0 -> CellKind.CLUE
+                    CellPos(r, c) in filled -> CellKind.FILLED
+                    else -> CellKind.EMPTY
+                }
+            }
+        }
+        val rects = List(rows) { r ->
+            List(cols) { c -> Rect(c * 10, r * 10, (c + 1) * 10, (r + 1) * 10) }
+        }
+        return ParsedBoard(rows, cols, kinds, rects, slots, orangeSkipped = orangeSkipped)
+    }
+
+    @Test
+    fun tracksOwnWordCompletionAndSixLetterBonus() {
+        val tracker = ScoreTracker()
+        val slot = WordSlot(
+            Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20),
+            (1..6).map { CellPos(1, it) }
+        )
+        val b0 = makeBoard(2, 7, emptySet(), listOf(slot))
+        val st0 = GameState(b0)
+        tracker.track(b0, st0, listOf('K', 'A', 'L', 'E', 'M', 'S'))
+        assertEquals(0, tracker.myScore)
+        assertEquals(0, tracker.oppScore)
+
+        val plan = Plan(
+            placements = listOf(
+                Placement('K', CellPos(1, 1), 1.0),
+                Placement('A', CellPos(1, 2), 1.0),
+                Placement('L', CellPos(1, 3), 1.0),
+                Placement('E', CellPos(1, 4), 1.0),
+                Placement('M', CellPos(1, 5), 1.0),
+                Placement('S', CellPos(1, 6), 1.0)
+            ),
+            expectedValue = 18.0,
+            pass = false
+        )
+        tracker.recordPlan(plan)
+
+        val filled1 = slot.cells.toSet()
+        val b1 = makeBoard(2, 7, filled1, listOf(slot))
+        val st1 = GameState(b1).apply {
+            known[CellPos(1, 1)] = 'K'; known[CellPos(1, 2)] = 'A'
+            known[CellPos(1, 3)] = 'L'; known[CellPos(1, 4)] = 'E'
+            known[CellPos(1, 5)] = 'M'; known[CellPos(1, 6)] = 'S'
+        }
+        tracker.track(b1, st1, listOf('B', 'C', 'D', 'F', 'G', 'H'))
+        // 6 harf * 2 puan (kelime bitirme) + 6 (BONUS_6_LETTERS) = 18
+        assertEquals(18, tracker.myScore)
+        assertEquals(0, tracker.oppScore)
+        assertTrue(tracker.turnChanged)
+        assertTrue(tracker.lastIPlayed)
+        assertEquals(6, tracker.lastMineCells.size)
+    }
+
+    @Test
+    fun rejectsImpossibleScreenScoreJump() {
+        val tracker = ScoreTracker()
+        val b0 = makeBoard(2, 3, setOf(CellPos(1, 1)))
+        val st0 = GameState(b0).apply { known[CellPos(1, 1)] = 'A' }
+        tracker.track(b0, st0, listOf('B', 'C', 'D', 'E', 'F', 'G'), scrMy = 5, scrOpp = 4)
+        assertEquals(5, tracker.myScore)
+        assertEquals(4, tracker.oppScore)
+
+        // Tahta değişmediğinde imkansız OCR sıçraması (örn. 5 -> 555) yoksayılmalı
+        tracker.track(b0, st0, listOf('B', 'C', 'D', 'E', 'F', 'G'), scrMy = 555, scrOpp = 4)
+        assertEquals(5, tracker.myScore)
+        assertEquals(4, tracker.oppScore)
+    }
+
+    @Test
+    fun midTurnOrangeDraftPreservesRackAndDoesNotAdvanceTurn() {
+        val tracker = ScoreTracker()
+        val b0 = makeBoard(2, 4, emptySet())
+        tracker.track(b0, GameState(b0), listOf('A', 'B', 'C', 'D', 'E', 'F'))
+        assertEquals("ABCDEF", tracker.prevRack)
+
+        // Kullanıcı 2 harfi tahtaya taslak (turuncu) olarak koymuş, rafta 4 harf kalmış
+        val bDraft = makeBoard(2, 4, emptySet(), orangeSkipped = 2)
+        tracker.track(bDraft, GameState(bDraft), listOf('A', 'B', 'C', 'D'))
+        assertFalse(tracker.turnChanged)
+        assertTrue(tracker.lastWasMidTurnDraft)
+        assertEquals("ABCDEF", tracker.prevRack)
+    }
+
+    @Test
+    fun oppSwapCyclesAndAppliesOnlyWhenOppPlacedNoTiles() {
+        val tracker = ScoreTracker()
+        for (i in 1..6) {
+            tracker.addOppSwap()
+            assertEquals(i, tracker.oppSwapPending)
+        }
+        tracker.addOppSwap()
+        assertEquals(0, tracker.oppSwapPending)
+
+        tracker.addOppSwap()
+        tracker.addOppSwap() // 2 harf değiştirdi
+        tracker.applyPendingOppSwap()
+        assertEquals(2, tracker.oppSwapApplied)
+        assertEquals(0, tracker.oppSwapPending)
+        assertEquals(0, tracker.oppLastPlayed)
+        assertTrue(tracker.turnChanged)
+        assertEquals(4, tracker.estimateOppHeld())
+    }
+
+    @Test
+    fun adjustScoreAndResetWorkCleanly() {
+        val tracker = ScoreTracker()
+        tracker.adjustScore(me = true, delta = 7)
+        tracker.adjustScore(me = false, delta = -2)
+        assertEquals("Skor: ben 7 – rakip -2", tracker.scoreLabel())
+
+        tracker.reset()
+        assertEquals("Skor: ben 0 – rakip 0", tracker.scoreLabel())
+        assertEquals(-1, tracker.oppLastPlayed)
+        assertFalse(tracker.histKnown)
+    }
+}

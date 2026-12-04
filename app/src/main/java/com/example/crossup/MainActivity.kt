@@ -27,6 +27,13 @@ import com.example.crossup.ai.LetterDb
 import com.example.crossup.ai.PendingStore
 import com.example.crossup.ai.TdkDb
 import com.example.crossup.service.CaptureService
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 class MainActivity : Activity() {
     private lateinit var goBtn: Button
@@ -39,6 +46,27 @@ class MainActivity : Activity() {
     // Başlatma sırasında renk filtresi / Twilight kontrolü durumu
     private var checkingStartup = false
     private val uiHandler = Handler(Looper.getMainLooper())
+
+    /** Ekrana bağlı kapsam: Activity yok olunca iptal edilir, sonuç kapanmış ekrana yazılmaz. */
+    private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /**
+     * [work]'ü arka planda ([AppScope], ekran kapansa da tamamlanır) çalıştırır; sonucu ekran hâlâ
+     * açıksa ana iş parçacığında [onResult]'a verir. Hata loglanır, uygulama çökmez.
+     */
+    private fun <T> background(tag: String, work: () -> T, onResult: (T) -> Unit = {}) {
+        uiScope.launch {
+            val result = try {
+                AppScope.async { work() }.await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                GameLog.e("Main", "arka plan işi hata verdi: $tag", e)
+                return@launch
+            }
+            if (!isFinishing && !isDestroyed) onResult(result)
+        }
+    }
     private val calRefreshRunnable = object : Runnable {
         override fun run() {
             if (!checkingStartup) return
@@ -124,15 +152,10 @@ class MainActivity : Activity() {
             setOnClickListener {
                 GameLog.i("Main", "BUTON: Ortak GitHub eşitle")
                 Toast.makeText(this@MainActivity, "GitHub ile eşitleniyor…", Toast.LENGTH_SHORT).show()
-                Thread {
-                    val msg = GitHubSync.syncNow(applicationContext)
-                    runOnUiThread {
-                        if (!isFinishing) {
-                            Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
-                            refreshInfo()
-                        }
-                    }
-                }.start()
+                background("github-sync", { GitHubSync.syncNow(applicationContext) }) { msg ->
+                    Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
+                    refreshInfo()
+                }
             }
         }
         val cloudNew = Button(this).apply {
@@ -330,18 +353,15 @@ class MainActivity : Activity() {
             .setPositiveButton("Evet, sıfırla") { _, _ ->
                 GameLog.i("Main", "BUTON: Veritabanını sıfırla")
                 val app = applicationContext
-                Thread {
+                background("db-reset", {
                     CloudSync.clear(app)
                     ClueDb.get(app).clear()
                     LetterDb.get(app).clear()
                     PendingStore.get(app).clear()
-                    runOnUiThread {
-                        if (!isFinishing) {
-                            refreshInfo()
-                            Toast.makeText(this@MainActivity, "Veritabanı sıfırlandı", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                }.start()
+                }) {
+                    refreshInfo()
+                    Toast.makeText(this@MainActivity, "Veritabanı sıfırlandı", Toast.LENGTH_SHORT).show()
+                }
             }
             .setNegativeButton("İptal", null)
             .show()
@@ -444,10 +464,8 @@ class MainActivity : Activity() {
         lastCheck = now
 
         updInfo.text = "Güncelleme kontrol ediliyor…"
-        Thread {
-            val result = runCatching { Updater.latest() }
-            runOnUiThread {
-                if (isFinishing) return@runOnUiThread
+        background("update-check", { runCatching { Updater.latest() } }) { result ->
+            run {
                 val rel = result.getOrNull()
                 if (rel == null) GameLog.w("Update", "kontrol başarısız: ${result.exceptionOrNull()?.message}")
                 else GameLog.i("Update", "kontrol: son=${rel.tag} şu an=v${BuildConfig.BUILD_NUMBER} yeni=${rel.isNewer}")
@@ -464,7 +482,7 @@ class MainActivity : Activity() {
                     if (manual) Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
                 }
             }
-        }.start()
+        }
     }
 
     private fun askUpdate(rel: Updater.Release) {
@@ -498,7 +516,10 @@ class MainActivity : Activity() {
         updInfo.text = Updater.status
         try {
             startForegroundService(Intent(this, UpdateService::class.java)
-                .putExtra("url", rel.apkUrl).putExtra("build", rel.build).putExtra("tag", rel.tag))
+                .putExtra("url", rel.apkUrl)
+                .putExtra("build", rel.build)
+                .putExtra("tag", rel.tag)
+                .putExtra("sha256Url", rel.sha256Url))
         } catch (e: Exception) {
             GameLog.e("Update", "güncelleme servisi başlatılamadı", e)
             Updater.finish("Güncelleme başlatılamadı: ${e.message}")
@@ -532,26 +553,18 @@ class MainActivity : Activity() {
         // TDK sözlüğünü arka planda yükle (yüklüyse hemen biter).
         val tdkDb = TdkDb.get(this)
         if (!tdkDb.isLoaded) {
-            Thread {
-                tdkDb.ensureLoaded()
-                runOnUiThread { refreshInfo() }
-            }.start()
+            background("tdk-load", { tdkDb.ensureLoaded() }) { refreshInfo() }
         }
 
         // Bulut bağlıysa arka planda eşitle.
         if (CloudSync.uri(this) != null) {
-            Thread {
-                CloudSync.sync(applicationContext)
-                runOnUiThread { refreshInfo() }
-            }.start()
+            background("cloud-sync", { CloudSync.sync(applicationContext) }) { refreshInfo() }
         }
 
         // Haftalık ortak GitHub eşitlemesi (zamanı geldiyse arka planda indirir ve token varsa yükler).
-        Thread {
-            if (GitHubSync.syncIfDue(applicationContext)) {
-                runOnUiThread { if (!isFinishing) refreshInfo() }
-            }
-        }.start()
+        background("github-sync-due", { GitHubSync.syncIfDue(applicationContext) }) { changed ->
+            if (changed) refreshInfo()
+        }
     }
 
     private fun refreshInfo() {
@@ -580,6 +593,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         finishStartupCheck()
+        uiScope.cancel()
         super.onDestroy()
     }
 
@@ -597,23 +611,17 @@ class MainActivity : Activity() {
                 val uri = data.data ?: return
                 CloudSync.setUri(this, uri, data.flags)
                 Toast.makeText(this, "Eşitleniyor…", Toast.LENGTH_SHORT).show()
-                Thread {
-                    val msg = CloudSync.sync(applicationContext)
-                    runOnUiThread {
-                        Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
-                        refreshInfo()
-                    }
-                }.start()
+                background("cloud-sync-first", { CloudSync.sync(applicationContext) }) { msg ->
+                    Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
+                    refreshInfo()
+                }
             }
             REQ_EXPORT_DB -> {
                 val uri = data.data ?: return
                 Toast.makeText(this, "Veritabanı kaydediliyor…", Toast.LENGTH_SHORT).show()
-                Thread {
-                    val msg = CloudSync.exportSnapshot(applicationContext, uri)
-                    runOnUiThread {
-                        if (!isFinishing) Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
-                    }
-                }.start()
+                background("db-export", { CloudSync.exportSnapshot(applicationContext, uri) }) { msg ->
+                    Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
+                }
             }
         }
     }

@@ -50,9 +50,9 @@ class TdkDbTest {
     fun invertedIndexRewardsMultiStemCoverageAndPattern() {
         val db = TdkDb.fromLinesForTest(
             listOf(
-                "TERAZİ\tolcme aleti agirlik tarti",
-                "METRE\tolcme aleti uzunluk",
-                "KANTAR\tagirlik tarti buyuk olcme aleti demir",
+                "TERAZİ\tolcme aleti agirl tarti",
+                "METRE\tolcme aleti uzunl",
+                "KANTAR\tagirl tarti buyuk olcme aleti demir",
                 "CEKUL\tdikey hiza aleti"
             )
         )

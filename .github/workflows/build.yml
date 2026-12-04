@@ -1,65 +1,128 @@
-name: Build APK
+name: Build & Release
 
 on:
   workflow_dispatch:
+  pull_request:
   push:
     branches: [ main ]
     paths-ignore:
       - 'community/**'
       - 'scripts/**'
-      - '*.md'
+      - 'docs/**'
+      - '**/*.md'
       - '.gitignore'
+      - '.gitattributes'
+      - '.editorconfig'
       - '.geminiignore'
+      - '.vscode/**'
+
+# A newer push to the same ref cancels the older, still-running build.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  GRADLE_OPTS: -Dorg.gradle.daemon=false
 
 jobs:
-  build:
+  # ------------------------------------------------------------------ quality gate (every push / PR)
+  verify:
+    name: Unit tests & lint
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
-      - name: Java Kur
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
-      - name: Gradle Kur
-        uses: gradle/actions/setup-gradle@v6
+      # Also validates gradle-wrapper.jar checksum against gradle.org (supply-chain protection).
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Unit tests
+        run: ./gradlew testDebugUnitTest
+
+      - name: Android lint (non-blocking)
+        continue-on-error: true
+        run: ./gradlew lintDebug
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          gradle-version: 8.11.1
+          name: reports
+          path: |
+            app/build/reports/tests/
+            app/build/reports/lint-results-debug.html
+          retention-days: 14
 
-      - name: Birim Testleri Calistir
-        run: gradle testDebugUnitTest
+  # ------------------------------------------------------------------ signed release (main only)
+  release:
+    name: Signed APK release
+    needs: verify
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
 
-      - name: Imza anahtarini hazirla
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Prepare signing key
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          SECRET_KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          SECRET_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          SECRET_KEY_PASS: ${{ secrets.KEY_PASS }}
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$SECRET_KEYSTORE_PASS" ]; then
             printf '%s' "$KEYSTORE_B64" | base64 -d > app/crossup.jks
-          else
+            {
+              echo "KEYSTORE_PASS=$SECRET_KEYSTORE_PASS"
+              echo "KEY_PASS=${SECRET_KEY_PASS:-$SECRET_KEYSTORE_PASS}"
+              echo "KEY_ALIAS=${SECRET_KEY_ALIAS:-crossup}"
+            } >> "$GITHUB_ENV"
+          elif [ -f crossup.keystore.b64 ]; then
+            # TRANSITIONAL: legacy key committed to the repo (public!). See README → "Security / signing".
+            echo "::warning title=Insecure signing::Using legacy keystore from the repository. Add KEYSTORE_B64/KEYSTORE_PASS/KEY_ALIAS/KEY_PASS secrets and delete crossup.keystore.b64."
             base64 -d crossup.keystore.b64 > app/crossup.jks
+            {
+              echo "KEYSTORE_PASS=crossup123"
+              echo "KEY_PASS=crossup123"
+              echo "KEY_ALIAS=crossup"
+            } >> "$GITHUB_ENV"
+          else
+            echo "::error::No signing key available (secrets missing and no legacy keystore)."
+            exit 1
           fi
 
-      - name: APK Derle
-        env:
-          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASS: ${{ secrets.KEY_PASS }}
-        run: gradle assembleRelease -PbuildNumber=${{ github.run_number }} -PghRepo=${{ github.repository }}
+      - name: Build release APK
+        run: ./gradlew assembleRelease -PbuildNumber=${{ github.run_number }} -PghRepo=${{ github.repository }}
 
-      - name: APK adini duzenle
-        run: cp "$(ls app/build/outputs/apk/release/*.apk | head -n 1)" CrossUp.apk
+      - name: Collect artifact
+        run: |
+          cp "$(ls app/build/outputs/apk/release/*.apk | head -n 1)" CrossUp.apk
+          sha256sum CrossUp.apk | tee CrossUp.apk.sha256
+          rm -f app/crossup.jks
 
-      - name: GitHub Release olustur
+      - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v${{ github.run_number }}" CrossUp.apk \
+          gh release create "v${{ github.run_number }}" CrossUp.apk CrossUp.apk.sha256 \
             --target "${{ github.sha }}" \
             --title "CrossUp ${{ github.run_number }}" \
-            --notes "Otomatik derleme #${{ github.run_number }}" \
+            --generate-notes \
             --latest

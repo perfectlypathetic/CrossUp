@@ -1,4 +1,0 @@
-#Thu Dec 03 16:08:53 TRT 2026
-base.0=/Users/opus/Projects/CrossUp/app/build/intermediates/dex/release/minifyReleaseWithR8/classes.dex
-renamed.0=classes.dex
-path.0=classes.dex

@@ -5,15 +5,15 @@
 - **Never read large Kotlin files in full** (`CaptureService.kt`, `GameController.kt`, `Planner.kt`, `ClueDb.kt`, `GameLog.kt`, `MainActivity.kt`, `GridParser.kt`, `LetterReader.kt`, `ReviewActivity.kt`, `Updater.kt`). Locate symbols with `grep -rn` first, then read only the target line range (`StartLine`/`EndLine`, <= 120 lines).
 - Batch independent `grep` / `read_file` calls in parallel to minimize multi-turn round-trips.
 - Do not spawn subagents or run broad repo scans for targeted edits; use the file map below.
-- Keep responses concise. Release APK builds run on GitHub Actions (`.github/workflows/build.yml`); only run local commands when explicitly requested.
+- Keep responses concise. Release APK builds run on GitHub Actions (`.github/workflows/build.yml`: `verify` → `release`); local builds use `./gradlew` (JDK 17). Only run local commands when explicitly requested.
+- Never hardcode secrets (signing passwords, tokens) in code or build scripts; versions live only in `gradle/libs.versions.toml`.
 
 ## Project File Map (`app/src/main/java/com/example/crossup/`)
-- `MainActivity.kt` (`MainActivity`), `ReviewActivity.kt` (`ReviewActivity`): UI & pending-word review.
-- `CaptureService.kt` (`CaptureService`, `MarkerView`): foreground overlay, screen capture, tap automation.
-- `GameController.kt` (`GameController`, `NoteBook`, `TurnTracker`): main turn loop & orchestration.
-- `GridParser.kt` (`GridParser`, `ParsedBoard`, `WordSlot`), `BitmapPixelSource.kt`: board geometry & cell parsing.
-- `LetterReader.kt` (`LetterReader`, `Reading`), `LetterDb.kt` (`LetterDb`, `LetterFp`): OCR & letter fingerprinting.
-- `ClueDb.kt` (`ClueDb`), `PendingStore.kt` (`PendingStore`), `CloudSync.kt`: clue cache, pending queue & sync.
-- `Planner.kt` (`Planner`, `EndgameSolver`), `Inference.kt`, `GameState.kt`: move planning & crossword inference.
-- `ai/TdkDb.kt`, `ai/TdkMatcher.kt`: TDK word lookup & matching (`assets/tdk.txt`).
-- `GameLog.kt` (`GameLog`), `Updater.kt` (`Updater`): logging & app updater.
+Folder == Kotlin package (e.g. `game/Planner.kt` → `com.example.crossup.game`). Keep it that way for new files.
+- root: `MainActivity.kt`, `ReviewActivity.kt` (UI & pending-word review), `AppScope.kt` (shared IO coroutine scope), `GameLog.kt` (`GameLog`), `Updater.kt` (`Updater`, `UpdateService`, receivers, SHA-256 verification).
+- `service/`: `CaptureService.kt` (foreground overlay & lifecycle), `ScreenCapturer.kt` (MediaProjection/VirtualDisplay), `StartupFilterChecker.kt` (screen filter check), `NoteOverlayController.kt` (note-mode QWERTY overlay), `MarkerView.kt`.
+- `game/`: `GameController.kt` (turn orchestration), `ScoreTracker.kt` (score & opponent rack tracking), `BoardNoteManager.kt` (notes, dismissed & wrong placements), `GameModels.kt` (`NoteBook`, `TurnTracker`, `Analysis`), `Planner.kt`, `EndgameSolver.kt`, `PlanModels.kt`, `Inference.kt`, `GameState.kt`.
+- `parser/`: `GridParser.kt` (`GridParser`, `ParsedBoard`, `WordSlot`, `PixelSource`), `BitmapPixelSource.kt`.
+- `ai/`: `LetterReader.kt`, `LetterDb.kt` (OCR & fingerprints), `ClueDb.kt`, `PendingStore.kt`, `CloudSync.kt`, `GitHubSync.kt`, `TdkDb.kt`, `TdkMatcher.kt` (`assets/tdk.txt`).
+- Unit tests: `app/src/test/java/com/example/crossup/<package>/` (run in CI before every release).
+- Docs: `README.md` (architecture, build, release, security), `docs/` (engineering notes).

@@ -1,0 +1,148 @@
+package com.example.crossup.parser
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GridParserTest {
+
+    private class ArrayPixelSource(
+        override val width: Int,
+        override val height: Int,
+        bgColor: Int
+    ) : PixelSource {
+        private val px = IntArray(width * height) { bgColor }
+
+        override fun rgb(x: Int, y: Int): Int {
+            if (x !in 0 until width || y !in 0 until height) return 0
+            return px[y * width + x]
+        }
+
+        fun set(x: Int, y: Int, color: Int) {
+            if (x in 0 until width && y in 0 until height) px[y * width + x] = color
+        }
+
+        fun fillRect(x0: Int, y0: Int, x1: Int, y1: Int, color: Int) {
+            for (y in maxOf(0, y0) until minOf(height, y1)) {
+                for (x in maxOf(0, x0) until minOf(width, x1)) {
+                    px[y * width + x] = color
+                }
+            }
+        }
+
+        fun drawGreenRightArrow(rc: Rect, color: Int = 0x6C9A78) {
+            val midY = (rc.y0 + rc.y1) / 2
+            for (dx in 1..6) {
+                val half = 7 - dx
+                for (dy in -half..half) {
+                    set(rc.x1 + dx, midY + dy, color)
+                }
+            }
+        }
+
+        fun drawGreenDownArrow(rc: Rect, color: Int = 0x6C9A78) {
+            val midX = (rc.x0 + rc.x1) / 2
+            for (dy in 1..6) {
+                val half = 7 - dy
+                for (dx in -half..half) {
+                    set(midX + dx, rc.y1 + dy, color)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun blankScreenReturnsNull() {
+        val src = ArrayPixelSource(700, 1200, 0xFFFFFF)
+        assertNull(GridParser().parse(src))
+    }
+
+    @Test
+    fun parsesSyntheticModernBoardAndExtractsSlots() {
+        val src = ArrayPixelSource(700, 1200, 0xEEF5EF)
+        val border = 0xADC4B2
+        val clueGreen = 0xDBEDDE
+        val emptyWhite = 0xFEFEFE
+        val filledTile = 0xDFD9CE
+
+        val left = 35
+        val top = 200
+        val cell = 90
+        val rows = 5
+        val cols = 7
+        val right = left + cols * cell   // 665
+        val bottom = top + rows * cell   // 650
+
+        fun cellRect(r: Int, c: Int) = Rect(
+            left + c * cell, top + r * cell,
+            left + (c + 1) * cell, top + (r + 1) * cell
+        )
+
+        // Hücre dolguları: 0. satır ve 0. sütun ipucu, (2,1) orta ipucu, (1,1) dolu karo, kalanlar boş
+        for (r in 0 until rows) {
+            for (c in 0 until cols) {
+                val rc = cellRect(r, c)
+                val color = when {
+                    r == 0 || c == 0 -> clueGreen
+                    r == 2 && c == 1 -> clueGreen
+                    r == 1 && c == 1 -> filledTile
+                    else -> emptyWhite
+                }
+                src.fillRect(rc.x0, rc.y0, rc.x1, rc.y1, color)
+            }
+        }
+
+        // Izgara çizgileri (dış + iç yatay/dikey çizgiler)
+        for (r in 0..rows) {
+            val y = if (r == 0) top - 1 else top + r * cell
+            src.fillRect(left - 1, y, right + 1, y + 1, border)
+        }
+        for (c in 0..cols) {
+            val x = if (c == 0) left - 1 else if (c == cols) right else left + c * cell
+            src.fillRect(x, top - 1, x + 1, bottom + 1, border)
+        }
+
+        // Oklar:
+        // (1,0) → sağa 6 harf (1,1..1,6)
+        src.drawGreenRightArrow(cellRect(1, 0))
+        // (0,1) ↓ aşağı 1 harf (1,1) -> (2,1) CLUE olduğu için 1 hücre
+        src.drawGreenDownArrow(cellRect(0, 1))
+        // (0,2) ↓ aşağı 4 harf (1,2..4,2)
+        src.drawGreenDownArrow(cellRect(0, 2))
+        // (2,1) → sağa 5 harf (2,2..2,6)
+        src.drawGreenRightArrow(cellRect(2, 1))
+
+        val board = GridParser().parse(src)
+        assertNotNull(board)
+        board!!
+
+        assertEquals(rows, board.rows)
+        assertEquals(cols, board.cols)
+        assertEquals(CellKind.CLUE, board.kinds[0][0])
+        assertEquals(CellKind.CLUE, board.kinds[2][1])
+        assertEquals(CellKind.FILLED, board.kinds[1][1])
+        assertEquals(CellKind.EMPTY, board.kinds[1][2])
+
+        val across10 = board.slots.firstOrNull { it.dir == Dir.ACROSS && it.clueCell == CellPos(1, 0) }
+        assertNotNull(across10)
+        assertEquals(6, across10!!.length)
+        assertEquals(CellPos(1, 1), across10.cells.first())
+        assertEquals(CellPos(1, 6), across10.cells.last())
+
+        val down02 = board.slots.firstOrNull { it.dir == Dir.DOWN && it.clueCell == CellPos(0, 2) }
+        assertNotNull(down02)
+        assertEquals(4, down02!!.length)
+        assertEquals(listOf(CellPos(1, 2), CellPos(2, 2), CellPos(3, 2), CellPos(4, 2)), down02.cells)
+
+        val across21 = board.slots.firstOrNull { it.dir == Dir.ACROSS && it.clueCell == CellPos(2, 1) }
+        assertNotNull(across21)
+        assertEquals(5, across21!!.length)
+
+        val dump = board.dump(mapOf(CellPos(1, 1) to 'A'))
+        assertTrue(dump.contains("[#]"))
+        assertTrue(dump.contains(" A "))
+        assertTrue(board.describeSlots().contains("uzunluk=6"))
+    }
+}

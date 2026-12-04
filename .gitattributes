@@ -1,0 +1,19 @@
+# Normalize line endings: LF in the repo, regardless of OS.
+* text=auto eol=lf
+
+# Windows scripts keep CRLF.
+*.bat  text eol=crlf
+*.cmd  text eol=crlf
+
+# Binary files: never diff / never convert.
+*.jar  binary
+*.jks  binary
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.webp binary
+*.apk  binary
+
+# Large generated dictionary: no textual diffs in PRs / git log -p.
+app/src/main/assets/tdk.txt -diff linguist-generated=true
+community/clues.json        -diff linguist-generated=true

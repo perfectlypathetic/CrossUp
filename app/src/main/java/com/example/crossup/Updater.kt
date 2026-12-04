@@ -15,11 +15,19 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.widget.Toast
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
 /**
  * GitHub Releases üzerinden kendini güncelleme.
@@ -28,7 +36,13 @@ import java.net.URL
  */
 object Updater {
 
-    data class Release(val build: Int, val tag: String, val apkUrl: String, val notes: String) {
+    data class Release(
+        val build: Int,
+        val tag: String,
+        val apkUrl: String,
+        val notes: String,
+        val sha256Url: String = ""
+    ) {
         val isNewer: Boolean get() = build > BuildConfig.BUILD_NUMBER
     }
 
@@ -106,23 +120,59 @@ object Updater {
                 ?: throw Exception("Sürüm etiketi anlaşılamadı: $tag")
             val assets = o.optJSONArray("assets") ?: JSONArray()
             var url = ""
+            var shaUrl = ""
             for (i in 0 until assets.length()) {
                 val a = assets.getJSONObject(i)
-                if (a.optString("name").endsWith(".apk")) {
+                val name = a.optString("name")
+                if (url.isEmpty() && name.endsWith(".apk")) {
                     url = a.optString("browser_download_url")
-                    break
+                } else if (shaUrl.isEmpty() && (name.endsWith(".apk.sha256") || name.endsWith(".sha256"))) {
+                    shaUrl = a.optString("browser_download_url")
                 }
             }
             if (url.isEmpty()) throw Exception("Sürümde APK dosyası yok")
-            val rel = Release(build, tag, url, o.optString("body"))
-            GameLog.i("Updater", "son sürüm: $tag (build=$build) şu an=v${BuildConfig.BUILD_NUMBER} yeni mi=${rel.isNewer} apk=$url")
+            val rel = Release(build, tag, url, o.optString("body"), shaUrl)
+            GameLog.i("Updater", "son sürüm: $tag (build=$build) şu an=v${BuildConfig.BUILD_NUMBER} yeni mi=${rel.isNewer} apk=$url sha=${shaUrl.isNotEmpty()}")
             return rel
         } finally {
             c.disconnect()
         }
     }
 
-    /** APK'yı indirir. İlerleme 0-100 olarak bildirilir. */
+    /** `sha256sum` çıktısındaki 64 haneli onaltılık özeti ayrıştırır; geçersizse null döner. */
+    internal fun parseSha256(text: String): String? {
+        val firstLine = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: return null
+        val token = firstLine.split(Regex("\\s+")).firstOrNull()?.lowercase() ?: return null
+        return if (token.length == 64 && token.all { it in '0'..'9' || it in 'a'..'f' }) token else null
+    }
+
+    /** Dosyanın SHA-256 özetini küçük harfli 64 haneli hex olarak hesaplar. */
+    internal fun sha256Hex(file: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { inp ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = inp.read(buf)
+                if (n < 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun fetchExpectedSha256(shaUrl: String): String {
+        val c = open(shaUrl, false)
+        try {
+            val code = c.responseCode
+            if (code != 200) throw Exception("SHA-256 indirilemedi: $code")
+            val text = c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+            return parseSha256(text) ?: throw Exception("SHA-256 dosyası geçersiz biçimde")
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    /** APK'yı indirir (varsa SHA-256 özetini doğrular). İlerleme 0-100 olarak bildirilir. */
     fun download(ctx: Context, rel: Release, onProgress: (Int) -> Unit): File {
         val out = File(ctx.cacheDir, "update.apk")
         if (out.exists()) out.delete()
@@ -152,6 +202,18 @@ object Updater {
             GameLog.i("Updater", "APK indirildi: ${out.length()} bayt (beklenen $total)")
         } finally {
             c.disconnect()
+        }
+        if (rel.sha256Url.isNotBlank()) {
+            val expected = fetchExpectedSha256(rel.sha256Url)
+            val actual = sha256Hex(out)
+            if (actual != expected) {
+                out.delete()
+                GameLog.e("Updater", "APK SHA-256 uyuşmuyor: beklenen=$expected gerçek=$actual")
+                throw Exception("APK bütünlük doğrulaması başarısız (SHA-256 uyuşmuyor)")
+            }
+            GameLog.i("Updater", "APK SHA-256 doğrulandı: ${actual.take(12)}…")
+        } else {
+            GameLog.w("Updater", "bu sürümde .sha256 dosyası yok; bütünlük kontrolü atlandı")
         }
         return out
     }
@@ -240,7 +302,8 @@ class InstallReceiver : BroadcastReceiver() {
  * başka uygulamaya geçilse de indirme devam eder. İlerleme bildirimde görünür.
  */
 class UpdateService : Service() {
-    private var worker: Thread? = null
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var job: Job? = null
     private val handler = Handler(Looper.getMainLooper())
 
     override fun onBind(i: Intent?): IBinder? = null
@@ -249,15 +312,16 @@ class UpdateService : Service() {
         val url = intent?.getStringExtra("url") ?: ""
         val build = intent?.getIntExtra("build", 0) ?: 0
         val tag = intent?.getStringExtra("tag") ?: ""
+        val shaUrl = intent?.getStringExtra("sha256Url") ?: ""
         if (url.isEmpty() || build == 0) { stopSelf(); return START_NOT_STICKY }
 
         startForeground(NOTIF_ID, notif("Güncelleme hazırlanıyor…", -1), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        if (worker?.isAlive == true) return START_NOT_STICKY    // zaten çalışıyor: ikinci kez başlatma
+        if (job?.isActive == true) return START_NOT_STICKY    // zaten çalışıyor: ikinci kez başlatma
 
         Updater.begin(build)
-        worker = Thread {
+        job = serviceScope.launch {
             try {
-                val rel = Updater.Release(build, tag, url, "")
+                val rel = Updater.Release(build, tag, url, "", shaUrl)
                 val apk = Updater.download(applicationContext, rel) { p ->
                     Updater.setStatus("İndiriliyor… %$p")
                     update("İndiriliyor… %$p", p)
@@ -272,12 +336,14 @@ class UpdateService : Service() {
                     if (Updater.busyBuild == build) Updater.finish("Kurulum onayı gelmedi. Tekrar dene.")
                     stopSelf()
                 }, 180_000)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Throwable) {
                 GameLog.e("Update", "güncelleme hatası", e)
                 Updater.finish("Güncelleme hatası: ${e.message ?: e.javaClass.simpleName}")
                 stopSelf()
             }
-        }.also { it.start() }
+        }
         return START_NOT_STICKY
     }
 
@@ -301,6 +367,7 @@ class UpdateService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        serviceScope.cancel()
         super.onDestroy()
     }
 

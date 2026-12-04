@@ -1,11 +1,36 @@
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
 }
 
-// GitHub Actions bu iki değeri otomatik verir. Yerelde verilmezse varsayılanlar kullanılır.
-val buildNumber: Int = (providers.gradleProperty("buildNumber").orNull ?: "1").toInt()
+// ---------------------------------------------------------------------------------------------
+// Build metadata — GitHub Actions passes these (-PbuildNumber / -PghRepo). Local defaults below.
+// ---------------------------------------------------------------------------------------------
+val buildNumber: Int = providers.gradleProperty("buildNumber").orNull?.toIntOrNull() ?: 1
 val ghRepo: String = providers.gradleProperty("ghRepo").orNull?.ifBlank { null } ?: "perfectlypathetic/CrossUp"
+val isCi: Boolean = System.getenv("CI").equals("true", ignoreCase = true)
+
+// ---------------------------------------------------------------------------------------------
+// Signing — credentials are NEVER stored in the repo.
+// Resolution order: environment variable (CI secrets) → Gradle property (~/.gradle/gradle.properties).
+// ---------------------------------------------------------------------------------------------
+fun secret(env: String, prop: String): String? =
+    System.getenv(env)?.ifBlank { null } ?: providers.gradleProperty(prop).orNull?.ifBlank { null }
+
+val keystoreFile: File = file(secret("KEYSTORE_PATH", "keystorePath") ?: "crossup.jks")
+val keystorePass: String? = secret("KEYSTORE_PASS", "keystorePass")
+val keyAliasName: String = secret("KEY_ALIAS", "keyAlias") ?: "crossup"
+val keyPass: String? = secret("KEY_PASS", "keyPass") ?: keystorePass
+val hasReleaseKey: Boolean = keystoreFile.isFile && keystorePass != null && keyPass != null
+
+if (!hasReleaseKey) {
+    if (isCi && gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }) {
+        throw GradleException(
+            "Release signing key missing in CI. Set KEYSTORE_B64 / KEYSTORE_PASS / KEY_ALIAS / KEY_PASS secrets."
+        )
+    }
+    logger.warn("CrossUp: release keystore not configured → falling back to the Android debug key (local build only).")
+}
 
 android {
     namespace = "com.example.crossup"
@@ -21,57 +46,49 @@ android {
         buildConfigField("int", "BUILD_NUMBER", buildNumber.toString())
         buildConfigField("String", "GH_REPO", "\"$ghRepo\"")
 
-        // APK küçültme 1: sadece modern telefon (arm64) için derle.
-        // ML Kit her işlemci türü için ayrı büyük kütüphane koyuyordu (4 kopya).
-        ndk {
-            abiFilters += "arm64-v8a"
-        }
+        // Only arm64 devices are supported: ML Kit otherwise ships one native lib per ABI (4x size).
+        ndk { abiFilters += "arm64-v8a" }
     }
 
-    // APK küçültme 2: kütüphaneleri APK içinde sıkıştırılmış tut (indirme boyutu düşer).
+    // Keep native libs compressed inside the APK → smaller download.
     packaging {
-        jniLibs {
-            useLegacyPackaging = true
-        }
+        jniLibs { useLegacyPackaging = true }
+        resources { excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "DebugProbesKt.bin") }
     }
 
-    buildFeatures {
-        buildConfig = true
-    }
+    buildFeatures { buildConfig = true }
 
     signingConfigs {
-        create("crossup") {
-            storeFile = file(System.getenv("KEYSTORE_PATH")?.ifBlank { null } ?: "crossup.jks")
-            storePassword = System.getenv("KEYSTORE_PASS")?.ifBlank { null }
-                ?: providers.gradleProperty("keystorePass").orNull?.ifBlank { null }
-                ?: "crossup123"
-            keyAlias = System.getenv("KEY_ALIAS")?.ifBlank { null }
-                ?: providers.gradleProperty("keyAlias").orNull?.ifBlank { null }
-                ?: "crossup"
-            keyPassword = System.getenv("KEY_PASS")?.ifBlank { null }
-                ?: providers.gradleProperty("keyPass").orNull?.ifBlank { null }
-                ?: "crossup123"
+        if (hasReleaseKey) {
+            create("crossup") {
+                storeFile = keystoreFile
+                storePassword = keystorePass
+                keyAlias = keyAliasName
+                keyPassword = keyPass
+            }
         }
     }
 
     buildTypes {
+        // Debug & release share the same key (when available) so a debug build can update a release install.
+        val signing = if (hasReleaseKey) signingConfigs.getByName("crossup") else signingConfigs.getByName("debug")
         getByName("release") {
-            signingConfig = signingConfigs.getByName("crossup")
+            signingConfig = signing
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         getByName("debug") {
-            signingConfig = signingConfigs.getByName("crossup")
+            signingConfig = signing
         }
     }
 
     lint {
+        // Lint runs as a separate, non-blocking CI job (report uploaded as an artifact).
         checkReleaseBuilds = false
         abortOnError = false
+        htmlReport = true
+        xmlReport = true
     }
 
     testOptions {
@@ -88,7 +105,7 @@ android {
 }
 
 dependencies {
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
-    implementation("com.google.mlkit:text-recognition:16.0.1")
-    testImplementation("junit:junit:4.13.2")
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.mlkit.text.recognition)
+    testImplementation(libs.junit)
 }
