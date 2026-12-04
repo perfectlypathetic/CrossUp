@@ -155,6 +155,8 @@ class GameController(ctx: Context) {
     private var oppCellsNow = 0
     /** Bu analizde benim tahtaya yerleştirdiğim doğrulanan hücreler (plan dışına çıkılıp çıkılmadığını anlamak için). */
     private var lastMineCells: Set<CellPos> = emptySet()
+    /** Bu analizde benim gerçekten hamle yaptığım algılandı mı (rakip ilk oynadıysa false). */
+    private var lastIPlayed = false
     private var runNo = 0
 
     /**
@@ -224,6 +226,7 @@ class GameController(ctx: Context) {
         turnChanged = false
         oppCellsNow = 0
         lastMineCells = emptySet()
+        lastIPlayed = false
         val psm = prevScreenMyScore
         val pso = prevScreenOppScore
         // Ekran skoru OCR'ının imkansız bir sıçrama (ör. "34" -> "344") üretmesini engelle:
@@ -272,6 +275,7 @@ class GameController(ctx: Context) {
                     (oldPlan != null && oldPlan.placements.isNotEmpty() && rackNow != prevRack) ||
                     ((oppScoredZero || myScoredOnScreen) && rackNow != prevRack && (newCells.size <= 6 || myScoredOnScreen))
                 )
+                lastIPlayed = iPlayed
                 GameLog.i("Score", "ben oynadım mı=$iPlayed (önceki plan yerleştirme=${oldPlan?.placements?.size ?: 0}, raf değişti=${rackNow != prevRack}, ekranRakipSıfırFark=$oppScoredZero, ekranBenSıfırFark=$myScoredZero, ekranBenArtış=$myScoredOnScreen)")
                 val mine = HashSet<CellPos>()
                 val mineLetters = ArrayList<Char>()
@@ -528,6 +532,21 @@ class GameController(ctx: Context) {
             val overlap = keys.intersect(lastSlotKeys).size.toDouble() / denom
             val newGame = cluesChanged || (!(clueSame >= 2 && clueDiff == 0) && signature.isNotEmpty() && overlap < 0.5)
             val can = canonicalBoard
+            if (newGame && can != null && signature.isNotEmpty() && board.cols == can.cols && board.rows < can.rows && board.slots.isNotEmpty()) {
+                // Üstten/alttan gelen bildirim ("+12 Tüm harfleri koydu" vb.) ilk/son satırı kapatıp
+                // ızgarayı 1..2 satır eksik ve kaymış okutabilir; aynı oyunsa durumu sıfırlama!
+                var bestShift = 0
+                var bestShiftOverlap = 0.0
+                for (dr in 1..(can.rows - board.rows)) {
+                    val shifted = board.slots.map { "${it.dir}${it.clueCell.r + dr},${it.clueCell.c}:${it.length}" }.toSet()
+                    val ov = shifted.intersect(lastSlotKeys).size.toDouble() / shifted.size
+                    if (ov > bestShiftOverlap) { bestShiftOverlap = ov; bestShift = dr }
+                }
+                if (bestShiftOverlap >= 0.6) {
+                    GameLog.w("Game", "ızgara eksik/kaymış okundu (${board.rows}x${board.cols} vs ${can.rows}x${can.cols}, kayma=+$bestShift örtüşme=${GameLog.f(bestShiftOverlap)}) — bildirim/pencere üst satırı kapatmış olabilir, oyun durumu korundu")
+                    error("Izgara eksik okundu (${board.rows}x${board.cols}). Ekrandaki bildirim kapanınca tekrar dene.")
+                }
+            }
             if (!newGame && can != null && board.rows == can.rows && board.cols == can.cols && !keys.containsAll(lastSlotKeys)) {
                 val missing = lastSlotKeys - keys
                 GameLog.i("Game", "ızgara geçici okuma farkı (yuva=${keys.size}→${can.slots.size} korundu, eksik=${missing.joinToString(" ")}) → harf önbelleği korundu")
@@ -1003,9 +1022,10 @@ class GameController(ctx: Context) {
         GameLog.i("Game", "tahta (okunan harflerle):\n" + board.dump(st.known))
 
         // Raf tamamen okunamadıysa plan yapılamaz. Bir kısmı okunduysa kalan harflerle devam edilir.
-        if (reading.rack.isEmpty()) GameLog.e("Game", "RAF OKUNAMADI: ${letters.lastRackInfo}")
-        if (reading.rack.isEmpty())
-            error("Raftaki harfler okunamadı.\n[${letters.lastRackInfo}]")
+        if (reading.rack.isEmpty()) {
+            GameLog.e("Game", "RAF OKUNAMADI: ${letters.lastRackInfo}")
+            error("Rafta harf bulunamadı (sıra rakipte olabilir — sıran gelince tekrar dene).")
+        }
         val rackUnread = letters.lastUnresolvedRack
         GameLog.i("Game", "raf: ${reading.rack.joinToString("")} (okunamayan raf karosu=$rackUnread) | tahtada dolu=${filled.size} harfi bilinen=${filled.count { it in st.known }} gevşek okunan=${relaxedCells.size}")
 
@@ -1034,13 +1054,16 @@ class GameController(ctx: Context) {
         val newlyWrong = ArrayList<Pair<CellPos, Char>>()
         val emptyCellsNow = board.cellsOf(CellKind.EMPTY)
         val soleRemainingCell = if (emptyCellsNow.size == 1 && reading.rack.size == 1 && board.orangeSkipped == 0) emptyCellsNow[0] else null
-        if (turnChanged && !lastWasMidTurnDraft && prevPlanBeforeTrack != null && prevPlanBeforeTrack.placements.isNotEmpty()) {
+        if (turnChanged && lastIPlayed && !lastWasMidTurnDraft && prevPlanBeforeTrack != null && prevPlanBeforeTrack.placements.isNotEmpty()) {
             val filledSet = filled.toSet()
             val oldPlanCells = prevPlanBeforeTrack.placements.map { it.cell }.toSet()
             val ignoredPlan = lastMineCells.isNotEmpty() && lastMineCells.none { it in oldPlanCells }
             val waitForOppInEndgame = turns.endgame && !turns.nextIsMine && lastMineCells.isEmpty()
             if (!ignoredPlan && !waitForOppInEndgame) {
                 for (pl in prevPlanBeforeTrack.placements) {
+                    // %100 kesin (pl.p >= 0.99) bir hamle tahtaya konmadıysa kullanıcı o harfi
+                    // bilerek bırakmış/süre yetmemiş olabilir; kesin harfleri yanlış diye yasaklama.
+                    if (pl.p >= 0.99) continue
                     if (pl.cell !in filledSet && pl.cell !in board.orangeCells) {
                         val ch = pl.letter.toString().uppercase(TR)[0]
                         if (soleRemainingCell != null && pl.cell == soleRemainingCell && ch == reading.rack[0]) continue

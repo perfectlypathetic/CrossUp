@@ -180,12 +180,39 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
                 continue
             }
 
+            // Üst satır sağ üstten gelen bildirimle ("+12 Tüm harfleri koydu") bölünebilir;
+            // sol dış dikey çerçeve yukarı doğru devam ettiği sürece eksik üst satırları uzat.
+            var extTop = top
+            val minTopY = (h * 0.12).roundToInt()
+            while (rows < 14) {
+                val ry1 = extTop
+                val ry0 = (extTop - cw).roundToInt()
+                if (ry0 < minTopY) break
+                var lHits = 0; var rTot = 0
+                var yScan = ry0 + 4
+                val lx0 = maxOf(0, left - 4)
+                val lx1 = minOf(w - 1, left + 2)
+                while (yScan < ry1 - 4) {
+                    rTot++
+                    var hit = false
+                    for (x in lx0..lx1) {
+                        if (isGridBorder(src.rgb(x, yScan))) { hit = true; break }
+                    }
+                    if (hit) lHits++
+                    yScan += 2
+                }
+                if (rTot > 0 && lHits * 10 >= rTot * 6) {
+                    rows++
+                    extTop = ry0
+                } else break
+            }
+
             // Maç Özeti gibi ekranlarda alt satırlardaki siyah çerçeveli yeşil karolar yatay ızgara çizgisini
             // bölebilir; sol dış dikey çerçeve devam ettiği sürece eksik kalan alt satırları uzat.
             var extBottom = bottom
             while (rows < 14) {
-                val ry0 = (top + rows * cw).roundToInt()
-                val ry1 = (top + (rows + 1) * cw).roundToInt()
+                val ry0 = (extTop + rows * cw).roundToInt()
+                val ry1 = (extTop + (rows + 1) * cw).roundToInt()
                 if (ry1 > h) break
                 var lHits = 0; var rTot = 0
                 var yScan = ry0 + 4
@@ -206,8 +233,8 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
                 } else break
             }
 
-            GameLog.i(GP, "ızgara sınırları (çizgi): üst=$top sol=$left sağ=$right alt=$extBottom hücre=${GameLog.f(cw)}px satır=$rows sütun=${cfg.cols} küme=${sub.size}")
-            return GridBounds(top, left, right, extBottom, cw, rows)
+            GameLog.i(GP, "ızgara sınırları (çizgi): üst=$extTop sol=$left sağ=$right alt=$extBottom hücre=${GameLog.f(cw)}px satır=$rows sütun=${cfg.cols} küme=${sub.size}")
+            return GridBounds(extTop, left, right, extBottom, cw, rows)
         }
         if (lastGreenReject.isNotEmpty()) {
             GameLog.d(GP, "çizgi ızgarası reddedildi: ilk satır yeşil oranı düşük ($lastGreenReject)")

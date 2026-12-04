@@ -54,6 +54,87 @@ class TdkMatcher(ctx: Context) {
         const val MAX_TIED = 30
         /** 1-2 harflik cevaplarda eşit aday sınırı. */
         const val MAX_TIED_SHORT = 10
+
+        /** Çevrimdışı zıt anlamlı bulmaca tablosu ("X DEĞİL" kalıpları için). */
+        internal val ANTONYMS: Map<String, List<String>> = hashMapOf(
+            "oksuz" to listOf("YETİM"), "yetim" to listOf("ÖKSÜZ"),
+            "vegan" to listOf("ETÇİL", "OBUR"),
+            "aci" to listOf("TATLI"), "tatli" to listOf("ACI", "TUZLU", "EKŞİ"),
+            "ak" to listOf("KARA"), "kara" to listOf("AK", "BEYAZ"),
+            "beyaz" to listOf("SİYAH", "KARA"), "siyah" to listOf("BEYAZ", "AK"),
+            "acik" to listOf("KAPALI", "KOYU"), "kapali" to listOf("AÇIK"),
+            "agir" to listOf("HAFİF"), "hafif" to listOf("AĞIR"),
+            "alcak" to listOf("YÜKSEK"), "yuksek" to listOf("ALÇAK"),
+            "alt" to listOf("ÜST"), "ust" to listOf("ALT"),
+            "arti" to listOf("EKSİ"), "eksi" to listOf("ARTI"),
+            "asagi" to listOf("YUKARI"), "yukari" to listOf("AŞAĞI"),
+            "az" to listOf("ÇOK"), "cok" to listOf("AZ"),
+            "baris" to listOf("SAVAŞ", "HARP"), "savas" to listOf("BARIŞ", "SULH"),
+            "bati" to listOf("DOĞU", "ŞARK"), "dogu" to listOf("BATI", "GARP"),
+            "kuzey" to listOf("GÜNEY"), "guney" to listOf("KUZEY"),
+            "bayat" to listOf("TAZE"), "taze" to listOf("BAYAT"),
+            "bekar" to listOf("EVLİ"), "evli" to listOf("BEKAR"),
+            "bos" to listOf("DOLU"), "dolu" to listOf("BOŞ"),
+            "buyuk" to listOf("KÜÇÜK", "UFAK"), "kucuk" to listOf("BÜYÜK", "İRİ"),
+            "canli" to listOf("ÖLÜ", "CANSIZ"), "olu" to listOf("CANLI", "DİRİ", "SAĞ"),
+            "diri" to listOf("ÖLÜ"), "sag" to listOf("SOL", "ÖLÜ"), "sol" to listOf("SAĞ"),
+            "cesur" to listOf("KORKAK"), "korkak" to listOf("CESUR", "YİĞİT"),
+            "cimri" to listOf("CÖMERT"), "comert" to listOf("CİMRİ"),
+            "cirkin" to listOf("GÜZEL"), "guzel" to listOf("ÇİRKİN"),
+            "dar" to listOf("GENİŞ", "BOL"), "genis" to listOf("DAR"),
+            "derin" to listOf("SIĞ"), "sig" to listOf("DERİN"),
+            "dik" to listOf("EĞİK", "YATAY"), "yatay" to listOf("DİKEY", "DİK"), "dikey" to listOf("YATAY"),
+            "dogal" to listOf("YAPAY", "SUNİ"), "yapay" to listOf("DOĞAL", "TABİİ"),
+            "dogru" to listOf("YANLIŞ", "EĞRİ"), "yanlis" to listOf("DOĞRU"),
+            "dost" to listOf("DÜŞMAN"), "dusman" to listOf("DOST"),
+            "duz" to listOf("EĞRİ", "TERS", "KIVIRCIK"), "ters" to listOf("DÜZ"),
+            "erkek" to listOf("KADIN", "DİŞİ"), "kadin" to listOf("ERKEK"), "disi" to listOf("ERKEK"),
+            "erken" to listOf("GEÇ"), "gec" to listOf("ERKEN"),
+            "eski" to listOf("YENİ"), "yeni" to listOf("ESKİ"),
+            "fakir" to listOf("ZENGİN", "VARLIKLI"), "zengin" to listOf("FAKİR", "YOKSUL"),
+            "gece" to listOf("GÜNDÜZ"), "gunduz" to listOf("GECE"),
+            "genc" to listOf("YAŞLI", "İHTİYAR"), "yasli" to listOf("GENÇ"),
+            "gercek" to listOf("SAHTE", "HAYAL", "YAPAY"), "sahte" to listOf("GERÇEK", "ASLI"),
+            "geri" to listOf("İLERİ"), "ileri" to listOf("GERİ"),
+            "giris" to listOf("ÇIKIŞ"), "cikis" to listOf("GİRİŞ", "İNİŞ"),
+            "gizli" to listOf("AÇIK", "ALENİ"),
+            "hizli" to listOf("YAVAŞ"), "yavas" to listOf("HIZLI", "ÇABUK"),
+            "ic" to listOf("DIŞ"), "dis" to listOf("İÇ"),
+            "ilk" to listOf("SON"), "son" to listOf("İLK"),
+            "ilkel" to listOf("MODERN", "ÇAĞDAŞ"), "modern" to listOf("İLKEL", "ESKİ"),
+            "ince" to listOf("KALIN"), "kalin" to listOf("İNCE"),
+            "iyi" to listOf("KÖTÜ", "FENA"), "kotu" to listOf("İYİ"),
+            "kaba" to listOf("NAZİK", "KİBAR"), "nazik" to listOf("KABA"),
+            "karanlik" to listOf("AYDINLIK"), "aydinlik" to listOf("KARANLIK"),
+            "kati" to listOf("SIVI", "YUMUŞAK"), "sivi" to listOf("KATI"),
+            "kisa" to listOf("UZUN"), "uzun" to listOf("KISA"),
+            "kis" to listOf("YAZ"), "yaz" to listOf("KIŞ"),
+            "kuru" to listOf("YAŞ", "ISLAK", "NEMLİ"), "yas" to listOf("KURU"), "islak" to listOf("KURU"),
+            "mat" to listOf("PARLAK"), "parlak" to listOf("MAT"),
+            "mutlu" to listOf("ÜZGÜN", "MUTSUZ"), "uzgun" to listOf("MUTLU", "NEŞELİ"),
+            "negatif" to listOf("POZİTİF"), "pozitif" to listOf("NEGATİF"),
+            "olgun" to listOf("HAM", "TOY"), "ham" to listOf("OLGUN"),
+            "on" to listOf("ARKA"), "arka" to listOf("ÖN"),
+            "ozgur" to listOf("TUTSAK", "ESİR"), "esir" to listOf("ÖZGÜR", "HÜR"),
+            "pahali" to listOf("UCUZ"), "ucuz" to listOf("PAHALI"),
+            "pasif" to listOf("AKTİF", "ETKİN"), "aktif" to listOf("PASİF"),
+            "saglam" to listOf("ÇÜRÜK", "BOZUK"), "curuk" to listOf("SAĞLAM"),
+            "sert" to listOf("YUMUŞAK"), "yumusak" to listOf("SERT"),
+            "sessiz" to listOf("SESLİ", "GÜRÜLTÜLÜ"),
+            "sicak" to listOf("SOĞUK"), "soguk" to listOf("SICAK"),
+            "somut" to listOf("SOYUT"), "soyut" to listOf("SOMUT"),
+            "tek" to listOf("ÇİFT"), "cift" to listOf("TEK"),
+            "tembel" to listOf("ÇALIŞKAN"), "caliskan" to listOf("TEMBEL"),
+            "temiz" to listOf("KİRLİ", "PİS"), "kirli" to listOf("TEMİZ"), "pis" to listOf("TEMİZ"),
+            "tok" to listOf("AÇ"), "ac" to listOf("TOK"),
+            "uzak" to listOf("YAKIN"), "yakin" to listOf("UZAK", "IRAK"),
+            "var" to listOf("YOK"), "yok" to listOf("VAR"),
+            "yerli" to listOf("YABANCI"), "yabanci" to listOf("YERLİ"),
+            "zayif" to listOf("ŞİŞMAN", "GÜÇLÜ", "KUVVETLİ"), "sisman" to listOf("ZAYIF", "SISKA", "İNCE"),
+            "dev" to listOf("CÜCE"), "cuce" to listOf("DEV"),
+            "zor" to listOf("KOLAY"), "kolay" to listOf("ZOR", "GÜÇ"),
+            "koy" to listOf("KENT", "ŞEHİR"), "kent" to listOf("KÖY"), "sehir" to listOf("KÖY")
+        )
         /** OCR'dan en az bu kadar harf okunmalı, yoksa resimli ipucu sayılır. */
         const val MIN_LETTERS = 3
         /** OCR öncesi görüntü bu yüksekliğe (piksel) büyütülür (en çok 4 kat). */
@@ -937,6 +1018,30 @@ class TdkMatcher(ctx: Context) {
         return ch.toString()
     }
 
+    /** "SOĞUK DEĞİL", "ÖKSÜZ DEĞİL" gibi olumsuz bulmaca ipuçları için çevrimdışı zıt anlam eşleştirici (<1 ms). */
+    private fun negatedAntonym(
+        tokens: List<String>,
+        length: Int,
+        pattern: String,
+        exactAt: BooleanArray?
+    ): List<Candidate>? {
+        val key = tokens.joinToString(" ")
+        val raw = ANTONYMS[key] ?: (if (tokens.size == 1) ANTONYMS[tokens[0]] else null) ?: return null
+        val matched = raw.filter { w ->
+            if (w.length != length) return@filter false
+            for (i in w.indices) {
+                val p = pattern[i]
+                if (p == '?') continue
+                val ok = if (exactAt != null && i < exactAt.size && exactAt[i]) w[i] == p
+                else com.example.crossup.game.boardLetterFits(p, w[i])
+                if (!ok) return@filter false
+            }
+            true
+        }
+        if (matched.isEmpty()) return null
+        return matched.take(MAX_CANDS).map { Candidate(it, 1.0, fromDb = true) }
+    }
+
     /**
      * OCR metninden aday üretir.
      * null  = güven düşük / yazı yok / TDK'da uygun kelime yok.
@@ -1014,10 +1119,14 @@ class TdkMatcher(ctx: Context) {
             return listOf(Candidate(ltr, 1.0, fromDb = true))
         }
 
-        // "ÖKSÜZ DEĞİL", "VEGAN DEĞİL" gibi olumsuz/zıt anlamlı ipuçlarında TDK tanım araması
-        // olumsuzlanan kelimenin eş anlamlılarını (ters cevabı) döndürür; yanlış aday üretme.
+        // "ÖKSÜZ DEĞİL", "SOĞUK DEĞİL" gibi olumsuz/zıt anlamlı ipuçlarında önce çevrimdışı
+        // zıt anlam tablosunu dene; eşleşme yoksa TDK tanım aramasının ters cevap üretmesini engelle.
         val foldedTokens = TdkDb.fold(clueText).split(Regex("[^a-z]+")).filter { it.isNotEmpty() }
         if (foldedTokens.size in 2..3 && foldedTokens.last() == "degil") {
+            negatedAntonym(foldedTokens.dropLast(1), length, pattern, exactAt)?.let { ants ->
+                lastReason = "ÇÖZÜLDÜ (zıt anlam): " + ants.take(3).joinToString(",") { it.word }
+                return ants
+            }
             lastReason = "olumsuz ipucu (DEĞİL)"
             return null
         }

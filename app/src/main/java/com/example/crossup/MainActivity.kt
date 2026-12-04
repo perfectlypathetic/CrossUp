@@ -221,13 +221,7 @@ class MainActivity : Activity() {
         }
         val logClear = Button(this).apply {
             text = "Eski logları sil"
-            setOnClickListener {
-                GameLog.i("Main", "BUTON: Eski logları sil")
-                GameLog.clearOld(this@MainActivity) { m ->
-                    Toast.makeText(this@MainActivity, m, Toast.LENGTH_LONG).show()
-                    refreshInfo()
-                }
-            }
+            setOnClickListener { confirmClearLogs() }
         }
 
         // Log düğmeleri sadece log açıkken görünür.
@@ -348,6 +342,21 @@ class MainActivity : Activity() {
                         }
                     }
                 }.start()
+            }
+            .setNegativeButton("İptal", null)
+            .show()
+    }
+
+    private fun confirmClearLogs() {
+        AlertDialog.Builder(this)
+            .setTitle("Loglar silinsin mi?")
+            .setMessage("Kayıtlı tüm log dosyaları ve ekran görüntüleri kalıcı olarak silinecek.")
+            .setPositiveButton("Evet, sil") { _, _ ->
+                GameLog.i("Main", "BUTON: Eski logları sil")
+                GameLog.clearOld(this@MainActivity) { m ->
+                    Toast.makeText(this@MainActivity, m, Toast.LENGTH_LONG).show()
+                    refreshInfo()
+                }
             }
             .setNegativeButton("İptal", null)
             .show()

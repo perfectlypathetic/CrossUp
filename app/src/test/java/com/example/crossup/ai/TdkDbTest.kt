@@ -29,4 +29,66 @@ class TdkDbTest {
         assertTrue("teraz" in stems)
         assertTrue("aleti" in stems)
     }
+
+    @Test
+    fun bm25PrefersConciseSynonymOverBloatedDefinition() {
+        val db = TdkDb.fromLinesForTest(
+            listOf(
+                "ŞEMS\tgunes",
+                "KÜRE\tgunes siste etraf donen buyuk gok cismi yildiz gezeg uzay",
+                "AYNA\tyuzey isigi yansi cam",
+                "YAZI\tgunes isigi duvar okuma yazma metin harf kalem kagit"
+            )
+        )
+        val hits = db.search(4, "????", TdkDb.stems("Güneş"))
+        assertEquals("ŞEMS", hits.first().word)
+        assertTrue(hits[0].score > hits[1].score * 1.5)
+        assertEquals("ŞEMS", db.canonicalWord("sems"))
+    }
+
+    @Test
+    fun invertedIndexRewardsMultiStemCoverageAndPattern() {
+        val db = TdkDb.fromLinesForTest(
+            listOf(
+                "TERAZİ\tolcme aleti agirlik tarti",
+                "METRE\tolcme aleti uzunluk",
+                "KANTAR\tagirlik tarti buyuk olcme aleti demir",
+                "CEKUL\tdikey hiza aleti"
+            )
+        )
+        val hits = db.search(6, "T?????", TdkDb.stems("ağırlık ölçme aleti"))
+        assertEquals(1, hits.size)
+        assertEquals("TERAZİ", hits[0].word)
+        assertEquals(3, hits[0].matched)
+    }
+
+    @Test
+    fun vowelDropAndConsonantSofteningMatchBaseStems() {
+        val db = TdkDb.fromLinesForTest(
+            listOf(
+                "HORTUM\tfil burun uzun organ",
+                "ÇARIK\tayak giyil deri",
+                "KALP\tkan pompa organ"
+            )
+        )
+        // "burnu" -> "burun" ünlü düşmesi ile eşleşmeli
+        val h1 = db.search(6, "??????", TdkDb.stems("Filin burnu"))
+        assertEquals("HORTUM", h1.firstOrNull()?.word)
+        // "ayağı" -> "ayagi" -> "ayak" ünsüz yumuşaması ile eşleşmeli
+        val h2 = db.search(5, "?????", TdkDb.stems("Ayağı koruyan deri"))
+        assertEquals("ÇARIK", h2.firstOrNull()?.word)
+    }
+
+    @Test
+    fun adjacentBigramBoostsExactPhraseOrder() {
+        val db = TdkDb.fromLinesForTest(
+            listOf(
+                "MARTI\tdeniz kusu beyaz kanat",
+                "BALIK\tdeniz canli solun kusu"
+            )
+        )
+        val hits = db.search(5, "?????", TdkDb.stems("Deniz kuşu"))
+        assertEquals("MARTI", hits.first().word)
+        assertTrue(hits[0].score > hits[1].score)
+    }
 }

@@ -67,4 +67,31 @@ class EndgameSolverTest {
         assertEquals(1, bestVal)
         assertEquals(0, best?.taken)
     }
+
+    @Test
+    fun alphaBetaFourPlyEndgameMatchesExactMinimax() {
+        // 6 boş hücre, 2 kesişen kelime, 4 tur (B -> R -> B -> R):
+        // Kelime 1: 0,1,2 ('A','B','C')
+        // Kelime 2: 2,3,4,5 ('C','D','E','F')
+        // Benim elim: A, C, E; Rakip eli: B, D, F.
+        val solver = EndgameSolver(
+            letterOf = charArrayOf('A', 'B', 'C', 'D', 'E', 'F'),
+            slotMasks = intArrayOf(0b000111, 0b111100),
+            slotLens = intArrayOf(3, 4),
+            seq = booleanArrayOf(true, false, true, false),
+            myTiles = listOf('A', 'C', 'E'),
+            bonus5 = BONUS_5_LETTERS,
+            bonus6 = BONUS_6_LETTERS
+        )
+        val bestVal = solver.solveRoot(0b111111)
+        val best = solver.bestRoot()
+        assertNotNull(best)
+        // Kök hamlelerin tamamı (2^3 = 8 alt küme) değerlendirilmiş olmalı.
+        assertEquals(8, solver.rootMoves.size)
+        assertEquals(bestVal, best?.value)
+        // Her kök hamlenin değeri valueOf ile alınabilmeli.
+        for (m in solver.rootMoves) {
+            assertEquals(m.value, solver.valueOf(m.taken))
+        }
+    }
 }

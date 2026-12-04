@@ -140,4 +140,31 @@ class InferenceAndStateTest {
         )
         assertTrue(plan.placements.none { it.cell == CellPos(0, 2) && it.letter == 'V' })
     }
+
+    @Test
+    fun softBeliefPropagationBoostsAgreeingUntrustedTdkSlotsWithoutZeroing() {
+        // İki güvenilmez (TDK) yuva (0,2)'de kesişiyor:
+        // ACROSS: "EL" (0.4), "EV" (0.6) -> pos1: L=%40, V=%60
+        // DOWN:   "LA" (0.5), "LE" (0.5) -> pos0: L=%100
+        // Hard pruning güvenilmez yuvaları budamaz, ancak Soft BP "EL"'yi "EV"'nin üzerine çıkarmalı.
+        val kinds = listOf(
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.CLUE, CellKind.EMPTY)
+        )
+        val across = WordSlot(Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10), listOf(CellPos(0, 1), CellPos(0, 2)))
+        val down = WordSlot(Dir.DOWN, CellPos(0, 1), Rect(10, 0, 20, 10), listOf(CellPos(0, 2), CellPos(1, 2)))
+        val board = simpleBoard(2, 3, kinds, listOf(across, down))
+
+        val st = GameState(board)
+        st.cands[across] = listOf(Candidate("EL", 0.4, fromDb = false), Candidate("EV", 0.6, fromDb = false))
+        st.cands[down] = listOf(Candidate("LA", 0.5, fromDb = false), Candidate("LE", 0.5, fromDb = false))
+
+        val inf = Inference(st)
+        val refined = inf.refine(st.known)
+        val acrossList = refined[across].orEmpty()
+        assertEquals(2, acrossList.size) // sıfırlama yok
+        val wEl = acrossList.first { it.word == "EL" }.weight
+        val wEv = acrossList.first { it.word == "EV" }.weight
+        assertTrue("Soft BP 'EL' ağırlığını 'EV' üzerine çıkarmalı: EL=$wEl EV=$wEv", wEl > wEv * 2.0)
+    }
 }

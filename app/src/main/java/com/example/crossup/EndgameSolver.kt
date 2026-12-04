@@ -19,13 +19,22 @@ class EndgameSolver(
 ) {
     class RootMove(val taken: Int, val value: Int, val gain: Int, val n: Int)
 
+    companion object {
+        private const val NEG_INF = -1_000_000
+        private const val POS_INF = 1_000_000
+        private const val FLAG_EXACT = 0L
+        private const val FLAG_LOWER = 1L
+        private const val FLAG_UPPER = 2L
+    }
+
     private val nc = letterOf.size
     private val letters: List<Char> = letterOf.toList().distinct()
     private val nl = letters.size
     private val lidx = IntArray(nc) { letters.indexOf(letterOf[it]) }
     private val myCnt = IntArray(nl)
     private val oppCnt = IntArray(nl)
-    private val memo = HashMap<Long, Int>()
+    /** Transposition table: key -> (value << 2) | boundFlag (EXACT/LOWER/UPPER). */
+    private val tt = HashMap<Long, Long>()
     val rootMoves = ArrayList<RootMove>()
 
     init {
@@ -63,43 +72,96 @@ class EndgameSolver(
         return pts
     }
 
-    private fun solve(mask: Int, idx: Int): Int {
+    private fun solve(mask: Int, idx: Int, alpha0: Int, beta0: Int): Int {
         if (idx >= seq.size || mask == 0) return 0
+        var alpha = alpha0
+        var beta = beta0
         val k = key(mask, idx)
-        val hit = memo[k]
-        if (hit != null) return hit
+        val hit = tt[k]
+        if (hit != null) {
+            val ttVal = (hit shr 2).toInt()
+            when (hit and 3L) {
+                FLAG_EXACT -> return ttVal
+                FLAG_LOWER -> {
+                    if (ttVal >= beta) return ttVal
+                    if (ttVal > alpha) alpha = ttVal
+                }
+                FLAG_UPPER -> {
+                    if (ttVal <= alpha) return ttVal
+                    if (ttVal < beta) beta = ttVal
+                }
+            }
+        }
         val isMe = seq[idx]
-        val start = if (isMe) Int.MIN_VALUE else Int.MAX_VALUE
-        val v = search(0, mask, idx, 0, 0, isMe, start)
-        memo[k] = v
+        val start = if (isMe) NEG_INF else POS_INF
+        val v = search(0, mask, idx, 0, 0, isMe, start, alpha, beta)
+        val flag = when {
+            v <= alpha0 -> FLAG_UPPER
+            v >= beta0 -> FLAG_LOWER
+            else -> FLAG_EXACT
+        }
+        tt[k] = (v.toLong() shl 2) or flag
         return v
     }
 
-    private fun search(pos: Int, mask: Int, idx: Int, taken: Int, n: Int, isMe: Boolean, best0: Int): Int {
+    private fun search(
+        pos: Int,
+        mask: Int,
+        idx: Int,
+        taken: Int,
+        n: Int,
+        isMe: Boolean,
+        best0: Int,
+        alpha0: Int,
+        beta0: Int
+    ): Int {
         if (pos == nc) {
             val gain = points(taken, n, mask)
-            val child = solve(mask and taken.inv(), idx + 1)
+            val nextMask = mask and taken.inv()
+            val child = if (idx == 0) {
+                // Kök hamlelerin her biri için tam minimax değeri gerekir (valueOf / stratejik sakla açıklaması).
+                solve(nextMask, idx + 1, NEG_INF, POS_INF)
+            } else {
+                val cAlpha = if (isMe) alpha0 - gain else alpha0 + gain
+                val cBeta = if (isMe) beta0 - gain else beta0 + gain
+                solve(nextMask, idx + 1, cAlpha, cBeta)
+            }
             val v = (if (isMe) gain else -gain) + child
             if (idx == 0) rootMoves.add(RootMove(taken, v, gain, n))
             return if (isMe) maxOf(best0, v) else minOf(best0, v)
         }
-        var best = search(pos + 1, mask, idx, taken, n, isMe, best0)
+
+        var best = best0
+        var alpha = alpha0
+        var beta = beta0
+
+        // Hamle sıralaması: önce harf koymayı dene (kelime bitirme / 6 harf bonusu erken bulunur -> daha fazla alpha-beta budaması).
         if (((mask shr pos) and 1) == 1) {
             val li = lidx[pos]
             val cnt = if (isMe) myCnt else oppCnt
             if (cnt[li] > 0) {
                 cnt[li]--
-                best = search(pos + 1, mask, idx, taken or (1 shl pos), n + 1, isMe, best)
+                best = search(pos + 1, mask, idx, taken or (1 shl pos), n + 1, isMe, best, alpha, beta)
                 cnt[li]++
+                if (idx > 0) {
+                    if (isMe) {
+                        if (best > alpha) alpha = best
+                        if (alpha >= beta) return best
+                    } else {
+                        if (best < beta) beta = best
+                        if (alpha >= beta) return best
+                    }
+                }
             }
         }
+        best = search(pos + 1, mask, idx, taken, n, isMe, best, alpha, beta)
         return best
     }
 
     /** Sıra bende (seq[0] = true) iken tüm hamleleri dener; rootMoves dolar. */
     fun solveRoot(mask: Int): Int {
         rootMoves.clear()
-        return search(0, mask, 0, 0, 0, true, Int.MIN_VALUE)
+        return search(0, mask, 0, 0, 0, true, NEG_INF, NEG_INF, POS_INF)
     }
 
     /** En iyi hamle: önce değer, eşitse anlık puan, eşitse çok harf. */

@@ -19,6 +19,10 @@ class Inference(private val st: GameState) {
         private const val UNTRUSTED_Z_FULL = 0.20
         /** Çapraz doğrulaması olmayan tek yuva TDK tanım araması için tavan güven (%72). */
         private const val UNTRUSTED_SINGLE_CAP = 0.72
+        /** Yumuşak inanç yayılımı (soft BP) için güvenilmez/güvenilir rakip gürültü tabanı. */
+        private const val BP_EPS_UNTRUSTED = 0.25
+        private const val BP_EPS_TRUSTED = 0.05
+        private const val BP_PASSES = 2
     }
 
     private data class SlotConflict(val rival: WordSlot, val rivalPeak: Double, val rivalTrusted: Boolean)
@@ -175,6 +179,101 @@ class Inference(private val st: GameState) {
                 }
                 filtered
             }
+        }
+        cur = softBeliefPropagate(cur, fixed)
+        return cur
+    }
+
+    /**
+     * Yumuşak olasılıksal inanç yayılımı (damped loopy belief propagation).
+     * Kesişen TDK yuvaları birbirini kesin olarak silmeden (gürültü tabanı eps > 0),
+     * uyuşan kelimelerin ağırlığını güçlendirip uyuşmayanları bastırır; böylece
+     * tahta genelinde zincirleme çapraz doğrulama sağlanır.
+     */
+    private fun softBeliefPropagate(
+        initial: Map<WordSlot, List<Candidate>>,
+        fixed: Map<CellPos, Char>
+    ): Map<WordSlot, List<Candidate>> {
+        var cur = initial
+        repeat(BP_PASSES) {
+            val trusted = HashMap<WordSlot, Boolean>(cur.size * 2)
+            val slotDists = HashMap<WordSlot, Array<Map<Char, Double>>>(cur.size * 2)
+            for ((s, list) in cur) {
+                if (list.isEmpty()) continue
+                val total = list.sumOf { it.weight }
+                if (total <= 0.0) continue
+                trusted[s] = list.any { it.fromDb || it.weight > 1.0 }
+                slotDists[s] = Array(s.length) { i ->
+                    val m = HashMap<Char, Double>()
+                    for (c in list) m.merge(c.word.uppercase(TR)[i], c.weight / total, Double::plus)
+                    m
+                }
+            }
+            if (slotDists.size < 2) return cur
+
+            val next = HashMap<WordSlot, List<Candidate>>(cur.size * 2)
+            for ((s, list) in cur) {
+                if (list.size < 2) {
+                    next[s] = list
+                    continue
+                }
+                val origSum = list.sumOf { it.weight }
+                if (origSum <= 0.0) {
+                    next[s] = list
+                    continue
+                }
+                // Kesişen rakipleri hücre bazında önceden topla.
+                val crossRivals = arrayOfNulls<List<Pair<Boolean, Map<Char, Double>>>>(s.length)
+                var hasAnyRival = false
+                for (i in s.cells.indices) {
+                    val cell = s.cells[i]
+                    if (cell in fixed) continue
+                    val rivals = ArrayList<Pair<Boolean, Map<Char, Double>>>(2)
+                    for (r in st.slotsAt(cell)) {
+                        if (r == s) continue
+                        val rd = slotDists[r] ?: continue
+                        val ri = r.cells.indexOf(cell)
+                        if (ri in rd.indices) rivals.add((trusted[r] == true) to rd[ri])
+                    }
+                    if (rivals.isNotEmpty()) {
+                        crossRivals[i] = rivals
+                        hasAnyRival = true
+                    }
+                }
+                if (!hasAnyRival) {
+                    next[s] = list
+                    continue
+                }
+                val newWeights = DoubleArray(list.size)
+                var newSum = 0.0
+                for (ci in list.indices) {
+                    val c = list[ci]
+                    val w = c.word.uppercase(TR)
+                    var factor = 1.0
+                    for (i in s.cells.indices) {
+                        val rivals = crossRivals[i] ?: continue
+                        val ch = w[i]
+                        for ((rTrusted, rDist) in rivals) {
+                            val eps = if (rTrusted) BP_EPS_TRUSTED else BP_EPS_UNTRUSTED
+                            val pCross = rDist[ch] ?: 0.0
+                            factor *= (eps + (1.0 - eps) * pCross)
+                        }
+                    }
+                    val nw = c.weight * factor
+                    newWeights[ci] = nw
+                    newSum += nw
+                }
+                if (newSum > 0.0) {
+                    val scale = origSum / newSum
+                    next[s] = List(list.size) { ci ->
+                        val c = list[ci]
+                        c.copy(weight = newWeights[ci] * scale)
+                    }
+                } else {
+                    next[s] = list
+                }
+            }
+            cur = next
         }
         return cur
     }

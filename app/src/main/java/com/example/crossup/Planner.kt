@@ -621,120 +621,165 @@ class Planner(
     // ------------------------------------------------------------------ NORMAL FAZ (ve belirsiz son4)
 
     private fun planHeuristic(rack: List<Char>, ctx: TurnContext): Plan {
-        // 1) Açgözlü zincir: her adımda beklenen değeri (tamamlama bonusu - rakip riski dahil) en çok
-        //    artıran (harf, hücre); sözlükte olmayan kelime oluşturan hamleler elenir.
+        // 1) Beam Search (genişlik=6): tek yollu açgözlü zincir yerine en iyi kısmi hamleleri paralel
+        //    izler; 6 harf bonusu (+6) ve çapraz kelime tamamlama sinerjilerini yakalar.
+        val beamWidth = 6
+        val branchPerBeam = 4
         val base = HashMap<CellPos, Char>(st.known)
-        val assumed = HashMap<CellPos, Char>()
-        val left = rack.toMutableList()
-        val chosen = ArrayList<Placement>()
-        val stepLogs = ArrayList<String>()
         val dictRejects = LinkedHashMap<String, String>()
         var stopReason = "raf bitti"
-        while (left.isNotEmpty() && chosen.size < 6) {
-            val boardNow = base + assumed
-            val refined = inf.refine(boardNow)
-            val curEv = if (chosen.isEmpty()) 0.0 else evalFull(chosen, rack, ctx).total
-            var bestBundle: List<Placement>? = null
-            var bestStepEvObj: Ev? = null
-            var bestRate = Double.NEGATIVE_INFINITY
-            var bestStepEv = Double.NEGATIVE_INFINITY
-            var bestFinishes = false
-            var bestMinP = 0.0
-            var anyAboveMinP = false
+        var anyAboveMinPGlobal = false
 
-            fun consider(bundle: List<Placement>, finishes: Boolean) {
-                val evObj = evalFull(chosen + bundle, rack, ctx)
-                val stepEv = evObj.total
-                val rate = (stepEv - curEv) / bundle.size
-                val minP = bundle.minOf { it.p }
-                if (bestBundle == null ||
-                    rate > bestRate + 1e-6 ||
-                    (kotlin.math.abs(rate - bestRate) <= 1e-6 &&
-                        (stepEv > bestStepEv + 1e-6 ||
-                            (kotlin.math.abs(stepEv - bestStepEv) <= 1e-6 &&
-                                (minP > bestMinP + 1e-6 || (kotlin.math.abs(minP - bestMinP) <= 1e-6 && finishes && !bestFinishes)))))
-                ) {
-                    bestBundle = bundle
-                    bestStepEvObj = evObj
-                    bestRate = rate
-                    bestStepEv = stepEv
-                    bestFinishes = finishes
-                    bestMinP = minP
-                }
-            }
+        class Beam(
+            val chosen: List<Placement>,
+            val assumed: Map<CellPos, Char>,
+            val left: List<Char>,
+            val ev: Double,
+            val stepLogs: List<String>
+        )
+        class CandExp(
+            val bundle: List<Placement>,
+            val evObj: Ev,
+            val rate: Double,
+            val minP: Double,
+            val finishes: Boolean
+        )
 
-            // Tek harfli adaylar
-            for (cell in empties) {
-                if (cell in assumed) continue
-                val d = rackInferred[cell]?.let { mapOf(it to 1.0) } ?: inf.cellDist(cell, refined)
-                val finishes = st.board.slots.any { slot ->
-                    cell in slot.cells && slot.cells.count { it !in base && it !in assumed && it != cell } == 0
+        fun beamSig(pl: List<Placement>): String =
+            pl.sortedWith(compareBy<Placement> { it.cell.r }.thenBy { it.cell.c }.thenBy { it.letter })
+                .joinToString(";") { "${it.cell.r},${it.cell.c}:${it.letter}" }
+
+        var beams = listOf(Beam(emptyList(), emptyMap(), rack.toList(), 0.0, emptyList()))
+        var bestBeam = beams[0]
+        var deepestBest: Beam? = null
+
+        for (round in 0 until 6) {
+            val nextBySig = LinkedHashMap<String, Beam>()
+            var expandedAny = false
+            for (beam in beams) {
+                if (beam.left.isEmpty() || beam.chosen.size >= 6) continue
+                val boardNow = HashMap<CellPos, Char>(base.size + beam.assumed.size)
+                boardNow.putAll(base)
+                boardNow.putAll(beam.assumed)
+                val refined = inf.refine(boardNow)
+                val curEv = beam.ev
+                val exps = ArrayList<CandExp>()
+
+                fun addExp(bundle: List<Placement>, finishes: Boolean) {
+                    val evObj = evalFull(beam.chosen + bundle, rack, ctx)
+                    val rate = (evObj.total - curEv) / bundle.size
+                    val minP = bundle.minOf { it.p }
+                    exps.add(CandExp(bundle, evObj, rate, minP, finishes))
                 }
-                for (l in left.distinct()) {
-                    val p = d[l] ?: 0.0
-                    if (p <= 0.05) continue
-                    anyAboveMinP = true
-                    if (!fitsDict(cell, l, boardNow)) {
-                        if (p >= 0.15) {
-                            val rk = "${l}→${cellLabel(cell)}"
-                            if (rk !in dictRejects && dictRejects.size < 12) {
-                                dictRejects[rk] = "%${(p * 100).toInt()} [$lastDictReject]"
+
+                // Tek harfli adaylar
+                for (cell in empties) {
+                    if (cell in beam.assumed) continue
+                    val d = rackInferred[cell]?.let { mapOf(it to 1.0) } ?: inf.cellDist(cell, refined)
+                    val finishes = st.board.slots.any { slot ->
+                        cell in slot.cells && slot.cells.count { it !in base && it !in beam.assumed && it != cell } == 0
+                    }
+                    for (l in beam.left.distinct()) {
+                        val p = d[l] ?: 0.0
+                        if (p <= 0.05) continue
+                        anyAboveMinPGlobal = true
+                        if (!fitsDict(cell, l, boardNow)) {
+                            if (p >= 0.15) {
+                                val rk = "${l}→${cellLabel(cell)}"
+                                if (rk !in dictRejects && dictRejects.size < 12) {
+                                    dictRejects[rk] = "%${(p * 100).toInt()} [$lastDictReject]"
+                                }
                             }
+                            continue
                         }
-                        continue
-                    }
-                    consider(listOf(Placement(l, cell, p)), finishes)
-                }
-            }
-
-            // Çok harfli kelime tamamlama paketleri (2..min(3, kalan): tek tek bakıldığında ara risk
-            // yüzünden elenen ama birlikte kelime bitiren çiftler/üçlüler, örn. ABİYE için İ+Y)
-            val maxBundle = minOf(3, 6 - chosen.size, left.size)
-            if (maxBundle >= 2) {
-                for (slot in st.board.slots) {
-                    val rem = slot.cells.filter { it !in base && it !in assumed }
-                    if (rem.size !in 2..maxBundle) continue
-                    val avail = left.toMutableList()
-                    val tempBoard = HashMap(boardNow)
-                    val bundle = ArrayList<Placement>(rem.size)
-                    var ok = true
-                    for (c in rem) {
-                        val d = rackInferred[c]?.let { mapOf(it to 1.0) } ?: inf.cellDist(c, refined)
-                        val pick = avail.distinct()
-                            .map { it to (d[it] ?: 0.0) }
-                            .filter { it.second > 0.05 }
-                            .maxByOrNull { it.second }
-                        if (pick == null || !fitsDict(c, pick.first, tempBoard)) {
-                            ok = false; break
-                        }
-                        bundle.add(Placement(pick.first, c, pick.second))
-                        tempBoard[c] = pick.first
-                        avail.remove(pick.first)
-                    }
-                    if (ok && bundle.size == rem.size) {
-                        anyAboveMinP = true
-                        consider(bundle, finishes = true)
+                        addExp(listOf(Placement(l, cell, p)), finishes)
                     }
                 }
-            }
 
-            val bList = bestBundle
-            val eo = bestStepEvObj
-            if (bList == null || eo == null) {
-                stopReason = if (!anyAboveMinP) "p>0.05 aday kalmadı" else "uygun adayların tümü sözlükle elendi"
+                // Çok harfli kelime tamamlama paketleri (2..min(3, kalan): tek tek bakıldığında ara risk
+                // yüzünden elenen ama birlikte kelime bitiren çiftler/üçlüler, örn. ABİYE için İ+Y)
+                val maxBundle = minOf(3, 6 - beam.chosen.size, beam.left.size)
+                if (maxBundle >= 2) {
+                    for (slot in st.board.slots) {
+                        val rem = slot.cells.filter { it !in base && it !in beam.assumed }
+                        if (rem.size !in 2..maxBundle) continue
+                        val avail = beam.left.toMutableList()
+                        val tempBoard = HashMap(boardNow)
+                        val bundle = ArrayList<Placement>(rem.size)
+                        var ok = true
+                        for (c in rem) {
+                            val d = rackInferred[c]?.let { mapOf(it to 1.0) } ?: inf.cellDist(c, refined)
+                            val pick = avail.distinct()
+                                .map { it to (d[it] ?: 0.0) }
+                                .filter { it.second > 0.05 }
+                                .maxByOrNull { it.second }
+                            if (pick == null || !fitsDict(c, pick.first, tempBoard)) {
+                                ok = false; break
+                            }
+                            bundle.add(Placement(pick.first, c, pick.second))
+                            tempBoard[c] = pick.first
+                            avail.remove(pick.first)
+                        }
+                        if (ok && bundle.size == rem.size) {
+                            anyAboveMinPGlobal = true
+                            addExp(bundle, finishes = true)
+                        }
+                    }
+                }
+
+                if (exps.isEmpty()) continue
+                expandedAny = true
+                exps.sortWith(
+                    compareByDescending<CandExp> { it.rate }
+                        .thenByDescending { it.evObj.total }
+                        .thenByDescending { it.minP }
+                        .thenByDescending { it.finishes }
+                )
+                for (exp in exps.take(branchPerBeam)) {
+                    val nextChosen = beam.chosen + exp.bundle
+                    val nextAssumed = HashMap(beam.assumed)
+                    val nextLeft = beam.left.toMutableList()
+                    for (b in exp.bundle) {
+                        nextAssumed[b.cell] = b.letter
+                        nextLeft.remove(b.letter)
+                    }
+                    val tag = if (exp.bundle.size > 1) "[paket:${exp.bundle.joinToString("+") { "${it.letter}→${cellLabel(it.cell)}" }}]"
+                    else "${exp.bundle[0].letter}→${cellLabel(exp.bundle[0].cell)}"
+                    val logEntry = "#${nextChosen.size}:$tag(%${(exp.minP * 100).toInt()},EV=${GameLog.f(exp.evObj.total)},harf=${GameLog.f(exp.evObj.letterPts)},bitir=${GameLog.f(exp.evObj.finishBonus)},risk=${GameLog.f(exp.evObj.risk)})"
+                    val candBeam = Beam(nextChosen, nextAssumed, nextLeft, exp.evObj.total, beam.stepLogs + logEntry)
+                    val sig = beamSig(nextChosen)
+                    val prev = nextBySig[sig]
+                    if (prev == null || candBeam.ev > prev.ev + 1e-6) {
+                        nextBySig[sig] = candBeam
+                    }
+                }
+            }
+            if (!expandedAny || nextBySig.isEmpty()) {
+                if (bestBeam.chosen.isEmpty()) {
+                    stopReason = if (!anyAboveMinPGlobal) "p>0.05 aday kalmadı" else "uygun adayların tümü sözlükle elendi"
+                }
                 break
             }
-            for (b in bList) {
-                chosen.add(b)
-                assumed[b.cell] = b.letter
-                left.remove(b.letter)
+            val ranked = nextBySig.values.sortedWith(
+                compareByDescending<Beam> { it.ev }.thenByDescending { it.chosen.size }
+            )
+            beams = ranked.take(beamWidth)
+            val top = beams[0]
+            deepestBest = top
+            if (top.ev > bestBeam.ev + 1e-6 || (kotlin.math.abs(top.ev - bestBeam.ev) <= 1e-6 && top.chosen.size > bestBeam.chosen.size)) {
+                bestBeam = top
             }
-            val tag = if (bList.size > 1) "[paket:${bList.joinToString("+") { "${it.letter}→${cellLabel(it.cell)}" }}]"
-            else "${bList[0].letter}→${cellLabel(bList[0].cell)}"
-            stepLogs.add("#${chosen.size}:$tag(%${(bList.minOf { it.p } * 100).toInt()},EV=${GameLog.f(eo.total)},harf=${GameLog.f(eo.letterPts)},bitir=${GameLog.f(eo.finishBonus)},risk=${GameLog.f(eo.risk)})")
         }
-        if (left.isEmpty()) stopReason = "raftaki tüm harfler yerleştirildi"
+
+        // En iyi tam zinciri seç: derinlik sonundaki en iyi beam ile ara turlardaki en yüksek EV'yi kıyasla;
+        // eşit veya çok yakınsa daha uzun zinciri al (adım 2'deki alt küme değerlendirmesi fazlalıkları budar).
+        val db = deepestBest
+        val selectedBeam = if (db != null && db.ev >= bestBeam.ev - 1e-6) db else bestBeam
+        val chosen = selectedBeam.chosen.toMutableList()
+        val stepLogs = selectedBeam.stepLogs.toMutableList()
+        if (selectedBeam.left.isEmpty()) stopReason = "raftaki tüm harfler yerleştirildi"
         else if (chosen.size >= 6) stopReason = "6 harf sınırına ulaşıldı"
+        else if (chosen.isNotEmpty()) stopReason = "beam arama tamamlandı (genişlik=$beamWidth)"
 
         // Sıralı koşullu olasılıkları baştan (veya startIdx'ten) yeniden hesapla;
         // yerel iyileştirme ve alt küme değerlendirmesinde döngüsel koşullamayı önler.

@@ -124,7 +124,9 @@ object LetterFp {
         bmp.getPixels(px, 0, w, 0, 0, w, h)
         val lum = IntArray(w * h)
         val hist = IntArray(256)
+        val greenBadge = BooleanArray(w * h)
         var mn = 255; var mx = 0; var sum = 0L; var greenTilePx = 0
+        var mnNoBadge = 255; var sumNoBadge = 0L; var cntNoBadge = 0
         for (i in px.indices) {
             val p = px[i]
             val r = (p shr 16) and 0xFF
@@ -136,6 +138,14 @@ object LetterFp {
             if (l < mn) mn = l
             if (l > mx) mx = l
             sum += l
+            val isGreenDom = g > r + 20 && g > b + 10
+            if (isGreenDom) {
+                greenBadge[i] = true
+            } else {
+                if (l < mnNoBadge) mnNoBadge = l
+                sumNoBadge += l
+                cntNoBadge++
+            }
             if (g > r + 35 && g > b + 20 && g in 100..215 && r < 120) greenTilePx++
         }
         val ink: BooleanArray
@@ -153,18 +163,20 @@ object LetterFp {
         } else {
             // Arka plan parlaklığını (90. yüzdelik) kullan; 'M' gibi kalın harfler soluk rafta
             // ortalamayı aşağı çekip gerçek kontrastı maskelemesin.
+            // Yeşil "+1"/"+"5 puan rozetleri koyu mürekkep sayılmaz (harf mürekkebi nötr koyu/siyahtır).
             val p90Target = (px.size * 9) / 10
             var acc = 0; var bg = 255
             for (v in 0..255) {
                 acc += hist[v]
                 if (acc >= p90Target) { bg = v; break }
             }
-            val mean = sum.toDouble() / px.size
+            val effMn = if (cntNoBadge > 0) mnNoBadge else mn
+            val mean = if (cntNoBadge > 0) sumNoBadge.toDouble() / cntNoBadge else sum.toDouble() / px.size
             // Maç Özeti'ndeki silik gri harfler (#BBBBBB) beyaz arka planda ~68 kontrast verir.
             val minContrast = if (bg >= 235) 45 else 60
-            if (bg - mn < minContrast) return null      // kontrast yok: harf yok
-            val thr = mn + (mean - mn) * 0.5            // koyu mürekkep eşiği
-            ink = BooleanArray(w * h) { lum[it] < thr }
+            if (bg - effMn < minContrast) return null      // kontrast yok: harf yok
+            val thr = effMn + (mean - effMn) * 0.5         // koyu mürekkep eşiği
+            ink = BooleanArray(w * h) { !greenBadge[it] && lum[it] < thr }
         }
 
         // Kenara değen mürekkep parçalarını sil (kenardan başlayıp yayılarak).

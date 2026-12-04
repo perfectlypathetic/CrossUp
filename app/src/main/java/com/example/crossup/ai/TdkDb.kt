@@ -18,18 +18,21 @@ class TdkHit(val word: String, val score: Double, val matched: Int = 1)
  * Dosya biçimi: her satır "KELİME<TAB>kök1 kök2 kök3 ..." (kökler aksansız, ilk 5 harf).
  * Kelimeler harf sayısına göre gruplanır; arama sadece ilgili uzunluktaki gruba bakar.
  */
-class TdkDb private constructor(private val ctx: Context) {
+class TdkDb private constructor(private val ctx: Context?) {
 
     private class Bucket {
         val words = ArrayList<String>()
         val stems = ArrayList<IntArray>()
+        /** Ters indeks: stemId -> bu kökü içeren kelime indeksleri (O(posting) hızlı arama). */
+        val postings = HashMap<Int, IntArray>()
+        var avgDocLen: Double = 1.0
     }
 
     private var buckets: Array<Bucket> = emptyArray()
     private var stemId: HashMap<String, Int> = HashMap()
     private var idf: DoubleArray = DoubleArray(0)
-    /** Başlık kelimelerin aksansız küçük harfli hali (satır sonunda bölünmüş kelimeleri birleştirmek için). */
-    private var wordSet: HashSet<String> = HashSet()
+    /** Başlık kelimelerin aksansız küçük harfli hali -> TDK kanonik büyük harfli yazımı (O(1) arama). */
+    private var canonicalMap: HashMap<String, String> = HashMap()
 
     @Volatile var isLoaded = false; private set
     @Volatile var wordCount = 0; private set
@@ -40,12 +43,73 @@ class TdkDb private constructor(private val ctx: Context) {
         const val ASSET = "tdk.txt"
         const val MAX_LEN = 12
         const val STEM_LEN = 5
+        /** BM25 tanım uzunluğu normalizasyon katsayısı (0 = kapalı, 1 = tam uzunluk cezası). */
+        private const val BM25_B = 0.50
+        /** Kısa/doğrudan eş anlamlı tanımların alabileceği en yüksek uzunluk çarpanı (1 / 0.70 ≈ 1.43x). */
+        private const val MIN_LEN_NORM = 0.70
+        /** Çoklu sorgu kökü eşleşmesinde kapsama bonusu. */
+        private const val COVERAGE_BOOST = 0.18
+        /** Tanımda ardışık (yan yana) geçen sorgu kök çiftleri için bigram yakınlık bonusu. */
+        private const val BIGRAM_BOOST = 0.12
+        private const val MAX_BIGRAM_BOOST = 0.24
+
+        /** Türkçe ünlü düşmesi (çekimli kök <-> yalın kök, 5 harfe kırpılmış aksansız biçimler). */
+        private val VOWEL_DROP_VARIANTS = hashMapOf(
+            "burnu" to "burun", "burna" to "burun", "burni" to "burun",
+            "agzi" to "agiz", "agza" to "agiz", "agzin" to "agiz",
+            "sehri" to "sehir", "sehre" to "sehir", "sehrin" to "sehir",
+            "beyni" to "beyin", "beyne" to "beyin",
+            "gogsu" to "gogus", "gogse" to "gogus",
+            "omzu" to "omuz", "omza" to "omuz", "omzun" to "omuz",
+            "karni" to "karin", "karna" to "karin",
+            "boynu" to "boyun", "boyna" to "boyun",
+            "alni" to "alin", "alna" to "alin", "alnin" to "alin",
+            "akli" to "akil", "akla" to "akil", "aklin" to "akil",
+            "fikri" to "fikir", "fikre" to "fikir",
+            "resmi" to "resim", "resme" to "resim",
+            "ismi" to "isim", "isme" to "isim", "ismin" to "isim",
+            "cismi" to "cisim", "cisme" to "cisim",
+            "kismi" to "kisim", "kisma" to "kisim",
+            "hukmu" to "hukum", "hukme" to "hukum",
+            "omru" to "omur", "omre" to "omur", "omrun" to "omur",
+            "emri" to "emir", "emre" to "emir", "emrin" to "emir",
+            "sabri" to "sabir", "sabra" to "sabir",
+            "sukru" to "sukur", "sukre" to "sukur",
+            "asli" to "asil", "asla" to "asil", "aslin" to "asil",
+            "nesli" to "nesil", "nesle" to "nesil",
+            "zihni" to "zihin", "zihne" to "zihin",
+            "kesfi" to "kesif", "kesfe" to "kesif",
+            "vakti" to "vakit", "vakte" to "vakit",
+            "nakti" to "nakit", "nakdi" to "nakit",
+            "oglu" to "ogul", "ogla" to "ogul", "oglun" to "ogul",
+            "gonlu" to "gonul", "gonle" to "gonul",
+            "bagri" to "bagir", "bagra" to "bagir",
+            "devri" to "devir", "devre" to "devir",
+            "nehri" to "nehir", "nehre" to "nehir",
+            "zehri" to "zehir", "zehre" to "zehir",
+            "kabri" to "kabir", "kabre" to "kabir",
+            "satri" to "satir", "satra" to "satir",
+            "kahri" to "kahir", "kahra" to "kahir",
+            "kaybi" to "kayip", "kayba" to "kayip",
+            "kutbu" to "kutup", "kutba" to "kutup",
+            "metni" to "metin", "metne" to "metin",
+            "ufku" to "ufuk", "ufka" to "ufuk", "ufkun" to "ufuk",
+            "zulmu" to "zulum", "zulme" to "zulum",
+            "nutku" to "nutuk", "nutka" to "nutuk",
+            "keyfi" to "keyif", "keyfe" to "keyif",
+            "lutfu" to "lutuf", "lutfa" to "lutuf",
+            "hakki" to "hak", "haddi" to "had", "sirri" to "sir"
+        )
 
         @Volatile private var inst: TdkDb? = null
         fun get(ctx: Context): TdkDb =
             inst ?: synchronized(this) {
                 inst ?: TdkDb(ctx.applicationContext).also { inst = it }
             }
+
+        /** Birim testleri için bellek-içi satırlardan TdkDb oluşturur (Android Context gerekmez). */
+        internal fun fromLinesForTest(lines: List<String>): TdkDb =
+            TdkDb(null).apply { loadLines(lines.asSequence()) }
 
         // Python betiğindeki (tdk_hazirla.py) liste ile birebir aynı olmalı.
         private val STOP = hashSetOf(
@@ -116,7 +180,9 @@ class TdkDb private constructor(private val ctx: Context) {
         }
     }
 
-    private fun localFile() = File(ctx.filesDir, "tdk.txt")
+    private fun requireCtx(): Context = checkNotNull(ctx) { "TdkDb Context olmadan dosya işlemi yapamaz" }
+
+    private fun localFile() = File(requireCtx().filesDir, "tdk.txt")
 
     /**
      * Sözlük dosyasını açar: 1) telefona yüklenmiş kopya  2) assets/tdk.txt  3) assets'te adı "tdk" ile başlayan dosya.
@@ -125,12 +191,13 @@ class TdkDb private constructor(private val ctx: Context) {
     private fun openAsset(): InputStream {
         val local = localFile()
         if (local.exists() && local.length() > 0) return local.inputStream()
+        val assets = requireCtx().assets
         try {
-            return ctx.assets.open(ASSET)
+            return assets.open(ASSET)
         } catch (e: IOException) {
-            val names = try { ctx.assets.list("")?.toList() ?: emptyList() } catch (x: Exception) { emptyList() }
+            val names = try { assets.list("")?.toList() ?: emptyList() } catch (x: Exception) { emptyList() }
             val alt = names.firstOrNull { it.startsWith("tdk", ignoreCase = true) }
-            if (alt != null) return ctx.assets.open(alt)
+            if (alt != null) return assets.open(alt)
             val found = if (names.isEmpty()) "assets klasörü boş/yok" else names.take(8).joinToString(",")
             throw IOException("assets'te tdk.txt yok. Bulunanlar: $found")
         }
@@ -144,7 +211,7 @@ class TdkDb private constructor(private val ctx: Context) {
     fun installFrom(inp: InputStream): Boolean {
         return try {
             val f = localFile()
-            val t = File(ctx.filesDir, "tdk.txt.tmp")
+            val t = File(requireCtx().filesDir, "tdk.txt.tmp")
             t.outputStream().use { out -> inp.copyTo(out) }
             if (t.length() == 0L) throw IOException("seçilen dosya boş")
             f.delete()
@@ -168,52 +235,11 @@ class TdkDb private constructor(private val ctx: Context) {
         val t0 = System.currentTimeMillis()
         GameLog.i(TAG, "sözlük yükleniyor…")
         try {
-            val bk = Array(MAX_LEN + 1) { Bucket() }
-            val ids = HashMap<String, Int>()
-            val dfList = ArrayList<Int>()
-            val ws = HashSet<String>()
-            var n = 0
-
-            openAsset().bufferedReader(Charsets.UTF_8).useLines { lines ->
-                for (line in lines) {
-                    if (line.isEmpty() || line[0] == '#') continue
-                    val tab = line.indexOf('\t')
-                    if (tab <= 0) continue
-                    val word = line.substring(0, tab)
-                    if (word.length !in 1..MAX_LEN) continue
-                    val parts = line.substring(tab + 1).trim().split(' ')
-                    val tmp = IntArray(parts.size)
-                    var k = 0
-                    for (p in parts) {
-                        if (p.isEmpty()) continue
-                        var id = ids[p]
-                        if (id == null) {
-                            id = dfList.size
-                            ids[p] = id
-                            dfList.add(0)
-                        }
-                        dfList[id] = dfList[id] + 1
-                        tmp[k++] = id
-                    }
-                    ws.add(fold(word))
-                    bk[word.length].words.add(word)
-                    bk[word.length].stems.add(tmp.copyOf(k))
-                    n++
-                }
+            val stemCount = openAsset().bufferedReader(Charsets.UTF_8).useLines { lines ->
+                loadLines(lines)
             }
-
-            if (n == 0) throw IOException("tdk.txt okundu ama içinde kelime yok")
-
-            wordSet = ws
-            val total = n.toDouble()
-            idf = DoubleArray(dfList.size) { ln(1.0 + total / dfList[it]) }
-            buckets = bk
-            stemId = ids
-            wordCount = n
-            isLoaded = true
-            lastError = ""
-            Log.i(TAG, "TDK yüklendi: $n kelime, ${dfList.size} kök")
-            GameLog.i(TAG, "TDK yüklendi: $n kelime, ${dfList.size} kök, ${System.currentTimeMillis() - t0} ms, kaynak=${if (localFile().exists() && localFile().length() > 0) "telefona yüklenmiş kopya" else "assets"}")
+            Log.i(TAG, "TDK yüklendi: $wordCount kelime, $stemCount kök")
+            GameLog.i(TAG, "TDK yüklendi: $wordCount kelime, $stemCount kök, ${System.currentTimeMillis() - t0} ms, kaynak=${if (localFile().exists() && localFile().length() > 0) "telefona yüklenmiş kopya" else "assets"}")
             return true
         } catch (e: Throwable) {   // OutOfMemoryError dahil
             lastError = (e.message ?: e.javaClass.simpleName).take(120)
@@ -223,13 +249,96 @@ class TdkDb private constructor(private val ctx: Context) {
         }
     }
 
+    /** Satır dizisinden sözlüğü, BM25 uzunluk istatistiklerini ve ters indeksi oluşturur. */
+    private fun loadLines(lines: Sequence<String>): Int {
+        val bk = Array(MAX_LEN + 1) { Bucket() }
+        val ids = HashMap<String, Int>()
+        val dfList = ArrayList<Int>()
+        val cm = HashMap<String, String>()
+        var n = 0
+
+        for (line in lines) {
+            if (line.isEmpty() || line[0] == '#') continue
+            val tab = line.indexOf('\t')
+            if (tab <= 0) continue
+            val word = line.substring(0, tab)
+            if (word.length !in 1..MAX_LEN) continue
+            val parts = line.substring(tab + 1).trim().split(' ')
+            val tmp = IntArray(parts.size)
+            var k = 0
+            for (p in parts) {
+                if (p.isEmpty()) continue
+                var id = ids[p]
+                if (id == null) {
+                    id = dfList.size
+                    ids[p] = id
+                    dfList.add(0)
+                }
+                dfList[id] = dfList[id] + 1
+                tmp[k++] = id
+            }
+            val folded = fold(word)
+            if (folded !in cm) cm[folded] = word
+            val b = bk[word.length]
+            b.words.add(word)
+            b.stems.add(tmp.copyOf(k))
+            n++
+        }
+
+        if (n == 0) throw IOException("tdk.txt okundu ama içinde kelime yok")
+
+        // Her uzunluk kovası için ortalama tanım uzunluğu (BM25) ve kompakt ters indeks (posting list) oluştur.
+        for (len in 1..MAX_LEN) {
+            val b = bk[len]
+            if (b.words.isEmpty()) continue
+            var totalStems = 0L
+            val counts = HashMap<Int, Int>()
+            for (i in b.stems.indices) {
+                val st = b.stems[i]
+                totalStems += maxOf(1, st.size)
+                for (id in st) counts[id] = (counts[id] ?: 0) + 1
+            }
+            b.avgDocLen = maxOf(1.0, totalStems.toDouble() / b.words.size)
+            val cursors = HashMap<Int, Int>(counts.size * 2)
+            for ((id, cnt) in counts) {
+                b.postings[id] = IntArray(cnt)
+                cursors[id] = 0
+            }
+            for (i in b.stems.indices) {
+                for (id in b.stems[i]) {
+                    val arr = b.postings[id] ?: continue
+                    val pos = cursors[id] ?: 0
+                    if (pos == 0 || arr[pos - 1] != i) {
+                        arr[pos] = i
+                        cursors[id] = pos + 1
+                    }
+                }
+            }
+            // Aynı tanımda tekrar eden kökler varsa diziyi gerçek uzunluğuna kırp.
+            for ((id, pos) in cursors) {
+                val arr = b.postings[id] ?: continue
+                if (pos < arr.size) b.postings[id] = arr.copyOf(pos)
+            }
+        }
+
+        canonicalMap = cm
+        val total = n.toDouble()
+        idf = DoubleArray(dfList.size) { ln(1.0 + total / dfList[it]) }
+        buckets = bk
+        stemId = ids
+        wordCount = n
+        isLoaded = true
+        lastError = ""
+        return dfList.size
+    }
+
     /** Aksansız küçük harfli metin, sözlükte başlık kelime olarak var mı? */
-    fun isWord(folded: String): Boolean = folded in wordSet
+    fun isWord(folded: String): Boolean = folded in canonicalMap
 
     /** Aksansız küçük harfli kelimenin TDK'daki Türkçe büyük harfli yazımını döner (ör. "gumus" -> "GÜMÜŞ"). */
     fun canonicalWord(folded: String): String? {
-        if (!isLoaded || folded.length !in 1..MAX_LEN || folded !in wordSet) return null
-        return buckets[folded.length].words.firstOrNull { fold(it) == folded }
+        if (!isLoaded || folded.length !in 1..MAX_LEN) return null
+        return canonicalMap[folded]
     }
 
     /** Verilen uzunluk ve desene (ör. "?TR", büyük harf) uyan en az bir kelime sözlükte var mı? */
@@ -247,22 +356,22 @@ class TdkDb private constructor(private val ctx: Context) {
      */
     fun looksLikeWord(folded: String): Boolean {
         if (!isLoaded || folded.isEmpty()) return false
-        if (folded in wordSet) return true
+        if (folded in canonicalMap) return true
         for (suf in SUFFIXES) {
             if (folded.length - suf.length >= 3 && folded.endsWith(suf)) {
                 val root = folded.substring(0, folded.length - suf.length)
-                if (root in wordSet) return true
+                if (root in canonicalMap) return true
                 // ikinci kat ek (ör. kitap-lar-in)
                 for (suf2 in SUFFIXES) {
                     if (root.length - suf2.length >= 3 && root.endsWith(suf2) &&
-                        root.substring(0, root.length - suf2.length) in wordSet) return true
+                        root.substring(0, root.length - suf2.length) in canonicalMap) return true
                 }
             }
         }
         for (vs in VERB_SUFFIXES) {
             if (folded.length - vs.length >= 2 && folded.endsWith(vs)) {
                 val stem = folded.substring(0, folded.length - vs.length)
-                if ((stem + "mak") in wordSet || (stem + "mek") in wordSet) return true
+                if ((stem + "mak") in canonicalMap || (stem + "mek") in canonicalMap) return true
             }
         }
         return false
@@ -280,19 +389,33 @@ class TdkDb private constructor(private val ctx: Context) {
         return true
     }
 
-    /** 5 harfli Türkçe köklerde ünsüz yumuşaması/sertleşmesi eşdeğeri (ör. kagid <-> kagit, kitab <-> kitap). */
-    private fun consonantVariant(q: String): String? {
-        if (q.length != STEM_LEN) return null
-        val alt = when (q.last()) {
-            'd' -> 't'
-            't' -> 'd'
-            'b' -> 'p'
-            'p' -> 'b'
-            'g' -> 'k'
-            'k' -> 'g'
-            else -> return null
+    /** Türkçe kök varyantları: ünlü düşmesi (burnu->burun), ünsüz yumuşaması (kitab<->kitap, ayagi->ayak, kalb<->kalp). */
+    private fun stemVariants(q: String): List<String> {
+        val out = ArrayList<String>(3)
+        VOWEL_DROP_VARIANTS[q]?.let { out.add(it) }
+        if (q.length in 4..STEM_LEN) {
+            val alt = when (q.last()) {
+                'd' -> 't'
+                't' -> 'd'
+                'b' -> 'p'
+                'p' -> 'b'
+                'g' -> 'k'
+                'k' -> 'g'
+                else -> null
+            }
+            if (alt != null) out.add(q.dropLast(1) + alt)
         }
-        return q.dropLast(1) + alt
+        // 5 harfli çekimli köklerde sonda ünlü + yumuşamış ünsüz (ör. ayagi -> ayak, etegi -> etek, ocagi -> ocak)
+        if (q.length == STEM_LEN && q[4] in "aeiou") {
+            val soft = when (q[3]) {
+                'g' -> 'k'
+                'b' -> 'p'
+                'd' -> 't'
+                else -> null
+            }
+            if (soft != null) out.add(q.substring(0, 3) + soft)
+        }
+        return out
     }
 
     /**
@@ -301,7 +424,7 @@ class TdkDb private constructor(private val ctx: Context) {
      */
     fun search(length: Int, pattern: String, query: Set<String>, exactAt: BooleanArray? = null): List<TdkHit> {
         if (!isLoaded || length !in 1..MAX_LEN || query.isEmpty()) return emptyList()
-        // Her sorgu kökü kendi grubuna atanır; ünsüz yumuşaması varyantı aynı grupta yer alır
+        // Her sorgu kökü kendi grubuna atanır; ünlü düşmesi/ünsüz yumuşaması varyantları aynı grupta yer alır
         // ki bir tanımda ikisi birden geçse bile çift puan yazılmasın.
         val idToGroup = HashMap<Int, Int>()
         val idToWeight = HashMap<Int, Double>()
@@ -314,7 +437,7 @@ class TdkDb private constructor(private val ctx: Context) {
                 idToWeight[id] = idf[id]
                 any = true
             }
-            consonantVariant(q)?.let { alt ->
+            for (alt in stemVariants(q)) {
                 stemId[alt]?.let { id ->
                     if (id !in idToGroup) {
                         idToGroup[id] = g
@@ -328,28 +451,60 @@ class TdkDb private constructor(private val ctx: Context) {
         if (groups == 0) return emptyList()
 
         val b = buckets[length]
-        val out = ArrayList<TdkHit>()
+        // Ters indeks: tüm kovayı taramak yerine yalnızca sorgu köklerinden en az birini içeren adayları topla.
+        val candIndices = LinkedHashSet<Int>()
+        for (id in idToGroup.keys) {
+            val posting = b.postings[id] ?: continue
+            for (idx in posting) candIndices.add(idx)
+        }
+        if (candIndices.isEmpty()) return emptyList()
+
+        val out = ArrayList<TdkHit>(candIndices.size)
         val bestPerGroup = DoubleArray(groups)
-        for (i in b.words.indices) {
+        val avgdl = b.avgDocLen
+        for (i in candIndices) {
             val w = b.words[i]
             if (!fits(w, pattern, exactAt)) continue
             bestPerGroup.fill(0.0)
-            var hitAny = false
-            for (id in b.stems[i]) {
-                val g = idToGroup[id] ?: continue
-                val x = idToWeight[id] ?: continue
+            val docStems = b.stems[i]
+            var prevGroup = -1
+            var bigramMask = 0L
+            for (id in docStems) {
+                val g = idToGroup[id]
+                if (g == null) {
+                    prevGroup = -1
+                    continue
+                }
+                val x = idToWeight[id] ?: 0.0
                 if (x > bestPerGroup[g]) bestPerGroup[g] = x
-                hitAny = true
+                if (prevGroup >= 0 && kotlin.math.abs(g - prevGroup) == 1) {
+                    val pairIdx = minOf(g, prevGroup)
+                    if (pairIdx < 63) bigramMask = bigramMask or (1L shl pairIdx)
+                }
+                prevGroup = g
             }
-            if (!hitAny) continue
-            var s = 0.0
+            var raw = 0.0
             var m = 0
             for (g in 0 until groups) {
-                if (bestPerGroup[g] > 0.0) { s += bestPerGroup[g]; m++ }
+                if (bestPerGroup[g] > 0.0) { raw += bestPerGroup[g]; m++ }
             }
-            if (s > 0.0) out.add(TdkHit(w, s, m))
+            if (raw <= 0.0) continue
+            // BM25 tanım uzunluğu normalizasyonu: kısa doğrudan eş anlamlıları öne çıkarır, uzun ansiklopedik tanımları dengeler.
+            val dl = maxOf(1, docStems.size)
+            val lenNorm = (1.0 - BM25_B + BM25_B * (dl.toDouble() / avgdl)).coerceAtLeast(MIN_LEN_NORM)
+            var s = raw / lenNorm
+            // Çoklu sorgu kökü kapsama bonusu + ardışık (bigram) ifade yakınlık bonusu.
+            if (groups >= 2 && m >= 2) {
+                val cov = (m - 1).toDouble() / (groups - 1).toDouble()
+                s *= (1.0 + COVERAGE_BOOST * cov)
+                val bigrams = bigramMask.countOneBits()
+                if (bigrams > 0) {
+                    s *= (1.0 + minOf(MAX_BIGRAM_BOOST, bigrams * BIGRAM_BOOST))
+                }
+            }
+            out.add(TdkHit(w, s, m))
         }
-        out.sortByDescending { it.score }
+        out.sortWith(compareByDescending<TdkHit> { it.score }.thenByDescending { it.matched })
         return out
     }
 
