@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CrossUp</string>
+    <string name="notif_channel_capture">CrossUp</string>
+    <string name="notif_capture_title">CrossUp asistanı çalışıyor</string>
+    <string name="notif_channel_update">Güncelleme</string>
+</resources>

@@ -8,6 +8,7 @@ import android.view.*
 import android.widget.*
 import com.example.crossup.AppScope
 import com.example.crossup.GameLog
+import com.example.crossup.R
 import com.example.crossup.ReviewActivity
 import com.example.crossup.ai.CloudSync
 import com.example.crossup.ai.PendingStore
@@ -25,6 +26,9 @@ class CaptureService : Service() {
         const val STARTUP_FILTER = 2
         const val STARTUP_ABORTED = 3
         const val CAL_BLUE = 0xFF2196F3.toInt()
+        private const val PREF_OVERLAY = "overlay_ui"
+        private const val KEY_PANEL_X = "panel_x"
+        private const val KEY_PANEL_Y = "panel_y"
         @Volatile var onStartupResult: ((Int, String?) -> Unit)? = null
     }
 
@@ -48,6 +52,10 @@ class CaptureService : Service() {
     private lateinit var btnUseNotes: Button
     private lateinit var btnConfirm: Button
     private lateinit var btnPending: Button
+    private lateinit var btnCollapse: Button
+    private lateinit var statusScroll: ScrollView
+    private lateinit var extraPanelView: LinearLayout
+    private var panelCollapsed = false
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -230,15 +238,21 @@ class CaptureService : Service() {
             addView(extraRow1)
             addView(extraRow2)
         }
+        extraPanelView = extraPanel
 
+        btnCollapse = btn("▴", 0.5f) {
+            setPanelCollapsed(!panelCollapsed)
+        }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(btn("Analiz", 1.4f) { analyze() })
             addView(btn("✏ Not", 1.1f) { enterNoteMode() })
-            addView(btn("⚙", 0.6f) {
+            addView(btn("⚙", 0.55f) {
+                if (panelCollapsed) setPanelCollapsed(false)
                 extraPanel.visibility = if (extraPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
             })
-            addView(btn("✕", 0.6f) { stopSelf() })
+            addView(btnCollapse)
+            addView(btn("✕", 0.55f) { stopSelf() })
         }
 
         val dm = resources.displayMetrics
@@ -250,13 +264,21 @@ class CaptureService : Service() {
             }
         }
         scroll.addView(status)
+        statusScroll = scroll
+        val panelW = (dm.widthPixels * 0.92f).toInt()
+        val maxX = (dm.widthPixels - panelW).coerceAtLeast(0)
+        val maxY = (dm.heightPixels - 100).coerceAtLeast(0)
+        val overlayPrefs = getSharedPreferences(PREF_OVERLAY, MODE_PRIVATE)
+        val defaultX = (dm.widthPixels * 0.04f).toInt().coerceIn(0, maxX)
+        val defaultY = (dm.heightPixels * 0.55f).toInt().coerceIn(0, maxY)
         panelLp = WindowManager.LayoutParams(
-            (dm.widthPixels * 0.92f).toInt(), WindowManager.LayoutParams.WRAP_CONTENT, type,
+            panelW, WindowManager.LayoutParams.WRAP_CONTENT, type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = (dm.widthPixels * 0.04f).toInt(); y = (dm.heightPixels * 0.55f).toInt()
+            x = overlayPrefs.getInt(KEY_PANEL_X, defaultX).coerceIn(0, maxX)
+            y = overlayPrefs.getInt(KEY_PANEL_Y, defaultY).coerceIn(0, maxY)
         }
 
         // Sürükleme tutamacı (görsel ipucu; panelin herhangi bir yerinden tutup sürüklenebilir).
@@ -322,6 +344,12 @@ class CaptureService : Service() {
                         return true
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        if (dragging) {
+                            getSharedPreferences(PREF_OVERLAY, MODE_PRIVATE).edit()
+                                .putInt(KEY_PANEL_X, panelLp.x)
+                                .putInt(KEY_PANEL_Y, panelLp.y)
+                                .apply()
+                        }
                         dragging = false
                         return true
                     }
@@ -335,6 +363,13 @@ class CaptureService : Service() {
         wm.addView(panel, panelLp)
         refreshConfirmUi()
         GameLog.i("Overlay", "panel eklendi: x=${panelLp.x} y=${panelLp.y} genişlik=${panelLp.width}")
+    }
+
+    private fun setPanelCollapsed(collapsed: Boolean) {
+        panelCollapsed = collapsed
+        statusScroll.visibility = if (collapsed) View.GONE else View.VISIBLE
+        if (collapsed) extraPanelView.visibility = View.GONE
+        btnCollapse.text = if (collapsed) "▾" else "▴"
     }
 
     /** Onay düğmesinin ve bekleyen sayacının yazısını günceller. */
@@ -422,6 +457,7 @@ class CaptureService : Service() {
 
     private fun analyze() {
         if (busy) { GameLog.w("Analyze", "ANALİZ isteği yok sayıldı: başka işlem sürüyor"); return }
+        if (panelCollapsed) setPanelCollapsed(false)
         busy = true; status.text = "Ekran yakalanıyor…"
         val gen = ++progressGen
         scope.launch {
@@ -570,9 +606,9 @@ class CaptureService : Service() {
 
     private fun notification(): Notification {
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel("cap", "CrossUp", NotificationManager.IMPORTANCE_LOW))
-        return Notification.Builder(this, "cap").setContentTitle("CrossUp asistanı çalışıyor")
-            .setSmallIcon(android.R.drawable.ic_menu_view).build()
+        nm.createNotificationChannel(NotificationChannel("cap", getString(R.string.notif_channel_capture), NotificationManager.IMPORTANCE_LOW))
+        return Notification.Builder(this, "cap").setContentTitle(getString(R.string.notif_capture_title))
+            .setSmallIcon(R.drawable.ic_notif_crossup).build()
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {

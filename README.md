@@ -12,12 +12,12 @@ Kelime/bulmaca oyunlarında ekranı okuyup (ML Kit OCR + parmak izi), tahtayı �
 
 ```mermaid
 flowchart LR
-    UI["MainActivity / ReviewActivity"] -->|başlat| SVC["service/CaptureService<br/>(MediaProjection + overlay)"]
+    UI["CrossUpApp / Activities"] -->|başlat| SVC["service/CaptureService<br/>(MediaProjection + overlay)"]
     SVC -->|ekran karesi| PARSER["parser/GridParser<br/>BitmapPixelSource"]
     PARSER -->|ParsedBoard| GC["game/GameController"]
     GC --> READ["ai/LetterReader<br/>LetterDb (OCR + parmak izi)"]
     GC --> PLAN["game/Planner<br/>EndgameSolver, Inference"]
-    PLAN --> DICT["ai/TdkDb, TdkMatcher<br/>ClueDb"]
+    PLAN --> DICT["ai/TdkDb, TdkMatcher<br/>ClueTextJoiner, ClueSolver, ClueDb"]
     GC -->|hamle| SVC
     DICT <--> SYNC["ai/CloudSync (SAF)<br/>ai/GitHubSync (community)"]
     UI --> UPD["Updater<br/>(GitHub Releases)"]
@@ -26,12 +26,14 @@ flowchart LR
 Klasör yapısı **Kotlin paketleriyle birebir aynıdır**:
 
 ```
-app/src/main/java/com/example/crossup/
-├── MainActivity.kt, ReviewActivity.kt, GameLog.kt, Updater.kt   # uygulama kabuğu
-├── service/   # foreground servis, ekran yakalama, overlay
-├── parser/    # tahta geometrisi ve hücre çözümleme (saf Kotlin, test edilebilir)
-├── game/      # tur döngüsü, planlama, çıkarım (saf Kotlin, test edilebilir)
-└── ai/        # OCR, sözlük, ipucu veritabanı, eşitleme
+app/src/main/
+├── res/       # uyarlanabilir uygulama ikonu, bildirim ikonu, tema ve metinler
+└── java/com/example/crossup/
+    ├── CrossUpApp.kt, MainActivity.kt, ReviewActivity.kt, GameLog.kt, Updater.kt   # uygulama kabuğu
+    ├── service/   # foreground servis, ekran yakalama, kalıcı konumlu overlay
+    ├── parser/    # tahta geometrisi ve hücre çözümleme (saf Kotlin, test edilebilir)
+    ├── game/      # tur döngüsü, planlama, çıkarım (saf Kotlin, test edilebilir)
+    └── ai/        # atomik JSON depolama, OCR, ipucu birleştirme/çözme, sözlük, eşitleme
 ```
 
 ## Geliştirme
@@ -54,24 +56,9 @@ Pull request'lerde sadece **verify** çalışır; APK yayınlanmaz. Bağımlıl�
 
 ## Güvenlik / imzalama
 
-İmza parolaları artık **koda yazılmaz**; sırasıyla ortam değişkeni (CI secret) → `~/.gradle/gradle.properties` okunur.
+İmza parolaları ve anahtar deposu **kodda veya repoda tutulmaz**; yalnızca GitHub Actions gizli anahtarlarından (`KEYSTORE_B64`, `KEYSTORE_PASS`, `KEY_ALIAS`, `KEY_PASS`) ya da yerel geliştirmede `~/.gradle/gradle.properties` üzerinden okunur. Gizli anahtarlar eksikse CI `release` işi başarısız olur; yerelde debug anahtarına düşülür.
 
-> [!WARNING]
-> `crossup.keystore.b64` ve eski varsayılan parola Git geçmişinde herkese açık durumda. Bu anahtarla imzalanmış bir APK'yı **herkes** üretebilir ve cihazdaki CrossUp'ın üzerine "güncelleme" olarak kurdurabilir. CI şu an geçiş modunda bu anahtarı uyarı vererek kullanıyor.
-
-Kalıcı çözüm (bir kerelik):
-
-```bash
-# 1) Yeni anahtar üret
-keytool -genkeypair -v -keystore crossup-release.jks -alias crossup \
-        -keyalg RSA -keysize 4096 -validity 10000
-# 2) GitHub → Settings → Secrets and variables → Actions:
-#    KEYSTORE_B64 = $(base64 -i crossup-release.jks)   KEYSTORE_PASS, KEY_ALIAS, KEY_PASS
-# 3) Repodan eski anahtarı sil
-git rm crossup.keystore.b64 && git commit -m "security: remove public signing key"
-```
-
-İmza değiştiği için telefondaki uygulamayı **bir kez** kaldırıp yeni APK'yı kurmak gerekir (veriler için önce *Farklı kaydet* ile yedek alın).
+Uygulama içi `Updater`, yalnızca HTTPS üzerinden güvenilir GitHub alan adlarından (`github.com`, `api.github.com`, `*.githubusercontent.com`) indirme kabul eder; APK'yı geçici dosyaya indirip `.apk.sha256` özetiyle doğruladıktan sonra kurulumu başlatır.
 
 ## Katkı kuralları
 

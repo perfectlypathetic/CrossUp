@@ -11,6 +11,12 @@ import com.example.crossup.ai.PendingEntry
 import com.example.crossup.ai.PendingStore
 import com.example.crossup.ai.TdkMatcher
 import com.example.crossup.parser.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.ConcurrentHashMap
 
 class GameController(ctx: Context) {
@@ -685,18 +691,32 @@ class GameController(ctx: Context) {
             candCache.clear()
             candCacheDbSize = dbSizeNow
         }
-        val results = HashMap<WordSlot, List<Candidate>>()
-        val unsolved = ArrayList<WordSlot>()
-        for (s in todo) {
+        val clueInputs = todo.map { s ->
             val pattern = s.cells.map { st.known[it] ?: '?' }.joinToString("")
             val (ckey, crop) = clueFor(bmp, s)      // oyun başında yakalanan orijinal ipucu (silikleşmeden)
-            val key = clueId(ckey, s.length)
-            val local = localCands(s, key, ckey, pattern, crop)
-            if (local != null) {
-                results[s] = local
+            Triple(s, pattern, Triple(clueId(ckey, s.length), ckey, crop))
+        }
+        val sem = Semaphore(4)
+        val localResults = coroutineScope {
+            clueInputs.map { (s, pattern, keyAndCrop) ->
+                val (key, ckey, crop) = keyAndCrop
+                async(Dispatchers.Default) {
+                    sem.withPermit {
+                        localCands(s, key, ckey, pattern, crop)
+                    }
+                }
+            }.awaitAll()
+        }
+        val results = HashMap<WordSlot, List<Candidate>>()
+        val unsolved = ArrayList<WordSlot>()
+        for (res in localResults) {
+            if (res.tdkHit) tdkHits++
+            res.debugLine?.let { tdkDebug.add(it) }
+            if (res.cands != null) {
+                results[res.slot] = res.cands
             } else {
-                unsolved.add(s)
-                results[s] = emptyList()
+                unsolved.add(res.slot)
+                results[res.slot] = emptyList()
             }
         }
         GameLog.i("Game", "ipucu çözümü (bellek/veritabanı/TDK): çözülen=${results.size - unsolved.size} çözülemeyen=${unsolved.size} TDK ile çözülen=$tdkHits")
@@ -826,11 +846,18 @@ class GameController(ctx: Context) {
         return sb.toString()
     }
 
+    private data class SlotLocalResult(
+        val slot: WordSlot,
+        val cands: List<Candidate>?,
+        val tdkHit: Boolean = false,
+        val debugLine: String? = null
+    )
+
     /**
      * Yerel çözüm: 1) bellek  2) telefondaki veritabanı  3) TDK sözlüğü.
-     * Liste dönerse yuva çözülmüştür. null dönerse çözülemedi demektir.
+     * Durumsuz [SlotLocalResult] döner (eşzamanlı çağrılar için güvenli).
      */
-    private suspend fun localCands(s: WordSlot, key: String, ckey: String, pattern: String, crop: Bitmap): List<Candidate>? {
+    private suspend fun localCands(s: WordSlot, key: String, ckey: String, pattern: String, crop: Bitmap): SlotLocalResult {
         // Tahtadan okunan harf nokta/çengel kaçırmış olabilir (Ö→O, İ→I…): onları uyumlu say.
         fun fits(w: String) = w.length == pattern.length &&
             w.indices.all { pattern[it] == '?' || boardLetterFits(pattern[it], w[it]) }
@@ -840,7 +867,7 @@ class GameController(ctx: Context) {
             val f = c.filter { fits(it.word) }
             val ocrTxt = ocrCache[ckey]?.take(50) ?: if (ckey in ocrEmpty) "<resim/boş>" else "<okunmadı>"
             GameLog.d("Clue", "${slotName(s)} desen=$pattern ipucu=${ClueDb.shortId(ckey)} OCR=\"$ocrTxt\": bellekte ${c.size} aday, desene uyan ${f.size} [${f.take(5).joinToString(",") { it.word }}]")
-            if (f.isNotEmpty()) return f
+            if (f.isNotEmpty()) return SlotLocalResult(s, f)
         }
 
         // 2) Telefondaki veritabanı (yazılı ipuçlarında metin anahtarı öncelikli, eski kayıtlar için görsel anahtar yedek)
@@ -854,31 +881,32 @@ class GameController(ctx: Context) {
         val hitSrc = if (txtHit.isNotEmpty()) "metin" else if (hit.isNotEmpty()) "görsel" else "yok"
         GameLog.d("Clue", "${slotName(s)} desen=$pattern ipucu=${ClueDb.shortId(logKey)} OCR=\"${text.take(50)}\": veritabanı($hitSrc) → ${if (hit.isEmpty()) "bulunamadı" else hit.joinToString(",")}")
         if (hit.isNotEmpty()) {
-            if (DEBUG_TDK) tdkDebug.add("${s.length}h → kayıtlı veritabanından: ${hit.take(3).joinToString(",")}")
+            val dbg = if (DEBUG_TDK) "${s.length}h → kayıtlı veritabanından: ${hit.take(3).joinToString(",")}" else null
             val dbCands = hit.map { Candidate(it, 1.0, fromDb = true) }
             val merged = if ('_' in text && tdk.ready) {
-                val extra = tdk.candidates(text, s.length, pattern).orEmpty()
+                val extra = tdk.solve(text, s.length, pattern).candidates.orEmpty()
                     .filter { e -> hit.none { it.equals(e.word, ignoreCase = true) } }
                     .map { Candidate(it.word, it.weight * 0.6) }
                 dbCands + extra
             } else dbCands
-            return merged.also { candCache[key] = it }
+            candCache[key] = merged
+            return SlotLocalResult(s, merged, debugLine = dbg)
         }
 
         // 3) TDK sözlüğü: ipucu yazısı bir kez okunur (OCR), her seferinde güncel desenle aranır.
         //    Güven düşükse / resimli ipucuysa null döner.
         if (tdk.ready) {
-            val t = tdk.candidates(text, s.length, pattern)
-            GameLog.i("Clue", "${slotName(s)} desen=$pattern ipucu=${ClueDb.shortId(ckey)} OCR=\"${text.take(60)}\" → ${if (t == null) "TDK ÇÖZEMEDİ (${tdk.lastReason})" else "TDK çözdü: " + t.take(5).joinToString(",") { it.word }}")
-            if (DEBUG_TDK) tdkDebug.add("${s.length}h \"${text.take(40)}\" → ${tdk.lastReason}")
+            val res = tdk.solve(text, s.length, pattern)
+            val t = res.candidates
+            GameLog.i("Clue", "${slotName(s)} desen=$pattern ipucu=${ClueDb.shortId(ckey)} OCR=\"${text.take(60)}\" → ${if (t == null) "TDK ÇÖZEMEDİ (${res.reason})" else "TDK çözdü: " + t.take(5).joinToString(",") { it.word }}")
+            val dbg = if (DEBUG_TDK) "${s.length}h \"${text.take(40)}\" → ${res.reason}" else null
             if (t != null) {
-                tdkHits++
-                return t
+                return SlotLocalResult(s, t, tdkHit = true, debugLine = dbg)
             }
-        } else if (DEBUG_TDK) {
-            tdkDebug.add("${s.length}h → sözlük yüklü değil")
+            return SlotLocalResult(s, null, debugLine = dbg)
         }
 
-        return null
+        val dbg = if (DEBUG_TDK) "${s.length}h → sözlük yüklü değil" else null
+        return SlotLocalResult(s, null, debugLine = dbg)
     }
 }

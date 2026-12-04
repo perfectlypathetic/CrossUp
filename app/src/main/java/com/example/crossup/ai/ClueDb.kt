@@ -36,9 +36,7 @@ import kotlin.math.roundToInt
  */
 class ClueDb private constructor(ctx: Context) {
     private val dir = ctx.filesDir
-    private val file = File(dir, "clues3.json")
-    private val tmp = File(dir, "clues3.json.tmp")
-    private val bak = File(dir, "clues3.json.bak")
+    private val storage = AtomicJsonFile(File(dir, "clues3.json"), TAG)
     private val map = HashMap<String, MutableSet<String>>()
 
     /** Son içe aktarmada atlanan eski biçimli (v2) kayıt sayısı. */
@@ -171,16 +169,9 @@ class ClueDb private constructor(ctx: Context) {
             File(dir, "clues.json.bak").let { if (it.exists()) it.delete() }
         }
 
-        var ok = false
-        if (file.exists()) {
-            ok = runCatching { map.putAll(parse(file.readText())) }.isSuccess
-            if (!ok) runCatching {
-                file.renameTo(File(dir, "clues3.corrupt.${System.currentTimeMillis()}.json"))
-            }
-        }
-        if (!ok && bak.exists()) runCatching { map.putAll(parse(bak.readText())) }
-        if (file.exists() && !ok) GameLog.w(TAG, "ana dosya (clues3.json) okunamadı/bozuk, yedeğe bakıldı")
-        GameLog.i(TAG, "yüklendi: ${map.size} ipucu kaydı, ${map.values.sumOf { it.size }} kelime (ana dosya ok=$ok, atlanan eski kayıt=$lastSkipped)")
+        val loaded = storage.read { parse(it) }
+        loaded.value?.let { map.putAll(it) }
+        GameLog.i(TAG, "yüklendi: ${map.size} ipucu kaydı, ${map.values.sumOf { it.size }} kelime (ana dosya ok=${loaded.primaryOk}, yedekten=${loaded.fromBackup}, atlanan eski kayıt=$lastSkipped)")
     }
 
     private fun parse(text: String): HashMap<String, MutableSet<String>> = parseObj(JSONObject(text))
@@ -609,9 +600,7 @@ class ClueDb private constructor(ctx: Context) {
     fun clear() {
         map.clear()
         lastSkipped = 0
-        runCatching { file.delete() }
-        runCatching { tmp.delete() }
-        runCatching { bak.delete() }
+        storage.deleteAll()
         GameLog.i(TAG, "veritabanı sıfırlandı")
     }
 
@@ -659,11 +648,7 @@ class ClueDb private constructor(ctx: Context) {
     }
 
     private fun save() {
-        runCatching {
-            val json = toJson()
-            tmp.writeText(json)
-            if (file.exists()) runCatching { file.copyTo(bak, overwrite = true) }
-            if (!tmp.renameTo(file)) file.writeText(json)
-        }.onFailure { GameLog.e(TAG, "kaydetme hatası", it) }
+        runCatching { storage.write(toJson()) }
+            .onFailure { GameLog.e(TAG, "kaydetme hatası", it) }
     }
 }

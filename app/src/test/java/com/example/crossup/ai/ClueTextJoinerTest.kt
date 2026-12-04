@@ -1,0 +1,114 @@
+package com.example.crossup.ai
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ClueTextJoinerTest {
+
+    private fun testDb(): TdkDb = TdkDb.fromLinesForTest(
+        listOf(
+            "KUYRUKLU\tuzun kuyruk",
+            "HİLAL\tyeni ay",
+            "YAPILAN\tedilen is",
+            "İŞ\tcalisma ugras",
+            "YÖNETİCİ\tidare eden",
+            "Sİ\tnota birimi",
+            "KATIŞIKSIZ\tsaf ari",
+            "AKTİVİTE\tetkinlik islem",
+            "ÖLÇÜ\tbirim olcme"
+        )
+    )
+
+    @Test
+    fun joinsHyphenatedAndSplitTurkishWordsAcrossLines() {
+        val joiner = ClueTextJoiner(testDb())
+
+        val hyphenated = joiner.joinLines(
+            listOf(
+                ClueLine("KUYRUK-", 10, 30, 10, 0.85f),
+                ClueLine("LU HİLAL", 40, 60, 10, 0.50f)
+            )
+        )
+        assertEquals("KUYRUKLU HİLAL", hyphenated.text)
+
+        val split = joiner.joinLines(
+            listOf(
+                ClueLine("KUYRUKL", 10, 30, 10, 0.85f),
+                ClueLine("U HİLAL", 40, 60, 10, 0.50f)
+            )
+        )
+        assertEquals("KUYRUKLU HİLAL", split.text)
+        assertTrue(split.joins.contains("KUYRUKL+U"))
+    }
+
+    @Test
+    fun doesNotJoinTwoValidSeparateTurkishWords() {
+        val joiner = ClueTextJoiner(testDb())
+        val res = joiner.joinLines(
+            listOf(
+                ClueLine("YAPILAN", 10, 30, 10, 0.85f),
+                ClueLine("İŞ", 40, 60, 10, 0.30f)
+            )
+        )
+        assertEquals("YAPILAN İŞ", res.text)
+        assertEquals("", res.joins)
+    }
+
+    @Test
+    fun joinsFullLinePossessiveSuffixDespiteNoteCollisionAndFixesSingleChar() {
+        val joiner = ClueTextJoiner(testDb())
+
+        val possessive = joiner.joinLines(
+            listOf(
+                ClueLine("YÖNETİCİ", 10, 30, 10, 0.90f),
+                ClueLine("Sİ", 40, 60, 10, 0.20f)
+            )
+        )
+        assertEquals("YÖNETİCİSİ", possessive.text)
+
+        val singleFixed = joiner.joinLines(
+            listOf(
+                ClueLine("KATIŞIKSI", 10, 30, 10, 0.90f),
+                ClueLine("N", 40, 60, 10, 0.10f)
+            )
+        )
+        assertEquals("KATIŞIKSIZ", singleFixed.text)
+        assertEquals("KATIŞIKSI+N→Z", singleFixed.joins)
+    }
+
+    @Test
+    fun splitsGluedPrefixAndCleansOcrArtifacts() {
+        val joiner = ClueTextJoiner(testDb())
+
+        val glued = joiner.joinLines(
+            listOf(
+                ClueLine("AKTİVİT", 10, 30, 10, 0.90f),
+                ClueLine("EÖLÇÜ", 40, 60, 10, 0.50f)
+            )
+        )
+        assertEquals("AKTİVİTE ÖLÇÜ", glued.text)
+
+        assertEquals("O_DU", ClueTextJoiner.fixZeroAsO("0_DU"))
+        assertEquals("22. HARF", ClueTextJoiner.fixZeroAsO("22. HARF"))
+        assertEquals("İZ", ClueTextJoiner.collapseDoubledOcr("İİZZ", clusters = 2))
+        assertEquals("İİZZ", ClueTextJoiner.collapseDoubledOcr("İİZZ", clusters = 4))
+    }
+
+    @Test
+    fun deduplicatesOverlappingLinesAndDetectsPictureSubClues() {
+        val deduped = ClueTextJoiner.dedupOverlappingLines(
+            listOf(
+                ClueLine("K", top = 10, bottom = 30, left = 10, fill = 0.2f, right = 25),
+                ClueLine("K_LMAK", top = 10, bottom = 32, left = 10, fill = 0.7f, right = 90)
+            )
+        )
+        assertEquals(1, deduped.size)
+        assertEquals("K_LMAK", deduped[0].text)
+
+        assertTrue(ClueTextJoiner.isPicSubText(listOf(ClueLine("-LE", 0, 10, 0, 0.2f)), "-LE", greenBg = true))
+        assertTrue(ClueTextJoiner.isPicSubText(listOf(ClueLine("rak", 0, 10, 0, 0.2f)), "RAK", greenBg = true))
+        assertFalse(ClueTextJoiner.isPicSubText(listOf(ClueLine("DENİZ", 0, 10, 0, 0.5f)), "DENİZ", greenBg = true))
+    }
+}

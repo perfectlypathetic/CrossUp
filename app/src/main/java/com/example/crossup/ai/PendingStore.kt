@@ -60,9 +60,7 @@ class PendingEntry(
 
 class PendingStore private constructor(ctx: Context) {
     private val dir = File(ctx.filesDir, "pending").also { it.mkdirs() }
-    private val file = File(dir, "pending.json")
-    private val tmp = File(dir, "pending.json.tmp")
-    private val bak = File(dir, "pending.json.bak")
+    private val storage = AtomicJsonFile(File(dir, "pending.json"), TAG)
     private val sessions = ArrayList<PendingSession>()
 
     companion object {
@@ -92,13 +90,8 @@ class PendingStore private constructor(ctx: Context) {
     }
 
     init {
-        var ok = false
-        if (file.exists()) {
-            ok = runCatching { load(file.readText()) }.isSuccess
-            if (!ok) runCatching { file.renameTo(File(dir, "pending.corrupt.${System.currentTimeMillis()}.json")) }
-        }
-        if (!ok && bak.exists()) runCatching { load(bak.readText()) }
-        GameLog.i(TAG, "yüklendi: ${sessions.size} bekleyen bulmaca, ${sessions.sumOf { it.items.size }} yuva (ana dosya ok=$ok)")
+        val loaded = storage.read { text -> load(text); true }
+        GameLog.i(TAG, "yüklendi: ${sessions.size} bekleyen bulmaca, ${sessions.sumOf { it.items.size }} yuva (ana dosya ok=${loaded.primaryOk}, yedekten=${loaded.fromBackup})")
     }
 
     // ---------- okuma ----------
@@ -328,11 +321,7 @@ class PendingStore private constructor(ctx: Context) {
     }
 
     private fun save() {
-        runCatching {
-            val json = toJson()
-            tmp.writeText(json)
-            if (file.exists()) runCatching { file.copyTo(bak, overwrite = true) }
-            if (!tmp.renameTo(file)) file.writeText(json)
-        }.onFailure { GameLog.e(TAG, "bekleme listesi kaydedilemedi", it) }
+        runCatching { storage.write(toJson()) }
+            .onFailure { GameLog.e(TAG, "bekleme listesi kaydedilemedi", it) }
     }
 }

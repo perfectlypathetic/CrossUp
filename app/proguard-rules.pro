@@ -5,6 +5,7 @@
 -renamesourcefileattribute SourceFile
 
 # Android bileşenleri (Manifest'te tanımlı)
+-keep public class com.example.crossup.CrossUpApp
 -keep public class com.example.crossup.MainActivity
 -keep public class com.example.crossup.ReviewActivity
 -keep public class com.example.crossup.service.CaptureService

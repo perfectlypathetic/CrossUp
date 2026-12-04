@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.util.Log
 import com.example.crossup.GameLog
 import com.example.crossup.game.Candidate
 import com.example.crossup.game.TR
@@ -30,8 +29,10 @@ import kotlin.coroutines.resume
 class TdkMatcher(ctx: Context) {
     private val db = TdkDb.get(ctx)
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+    private val joiner = ClueTextJoiner(db)
+    private val solver = ClueSolver(db)
 
-    /** Son candidates() çağrısının sonucu (teşhis için): neden çözüldü / neden elendi. */
+    /** Son candidates()/solve() çağrısının sonucu (teşhis için): neden çözüldü / neden elendi. */
     @Volatile var lastReason: String = ""
         private set
 
@@ -41,142 +42,19 @@ class TdkMatcher(ctx: Context) {
 
     companion object {
         private const val TAG = "TdkMatcher"
-
-        /** En iyi adayın puanı bundan düşükse güvenme (null dön). */
-        const val MIN_TOP = 3.0
-        /** 1-2 harflik cevaplarda tanım eşleşmesi daha gürültülü: daha yüksek puan ve dar eşitlik sınırı şart. */
-        const val MIN_TOP_SHORT = 5.0
-        /** En iyi puanın bu oranından düşük adaylar listeye girmez. */
-        const val KEEP_RATIO = 0.35
-        /** En fazla kaç aday döner. */
-        const val MAX_CANDS = 10
-        /** En iyi puana yakın (>= %90) bu kadardan çok aday varsa belirsizdir (null dön). */
-        const val MAX_TIED = 30
-        /** 1-2 harflik cevaplarda eşit aday sınırı. */
-        const val MAX_TIED_SHORT = 10
-
-        /** Çevrimdışı zıt anlamlı bulmaca tablosu ("X DEĞİL" kalıpları için). */
-        internal val ANTONYMS: Map<String, List<String>> = hashMapOf(
-            "oksuz" to listOf("YETİM"), "yetim" to listOf("ÖKSÜZ"),
-            "vegan" to listOf("ETÇİL", "OBUR"),
-            "aci" to listOf("TATLI"), "tatli" to listOf("ACI", "TUZLU", "EKŞİ"),
-            "ak" to listOf("KARA"), "kara" to listOf("AK", "BEYAZ"),
-            "beyaz" to listOf("SİYAH", "KARA"), "siyah" to listOf("BEYAZ", "AK"),
-            "acik" to listOf("KAPALI", "KOYU"), "kapali" to listOf("AÇIK"),
-            "agir" to listOf("HAFİF"), "hafif" to listOf("AĞIR"),
-            "alcak" to listOf("YÜKSEK"), "yuksek" to listOf("ALÇAK"),
-            "alt" to listOf("ÜST"), "ust" to listOf("ALT"),
-            "arti" to listOf("EKSİ"), "eksi" to listOf("ARTI"),
-            "asagi" to listOf("YUKARI"), "yukari" to listOf("AŞAĞI"),
-            "az" to listOf("ÇOK"), "cok" to listOf("AZ"),
-            "baris" to listOf("SAVAŞ", "HARP"), "savas" to listOf("BARIŞ", "SULH"),
-            "bati" to listOf("DOĞU", "ŞARK"), "dogu" to listOf("BATI", "GARP"),
-            "kuzey" to listOf("GÜNEY"), "guney" to listOf("KUZEY"),
-            "bayat" to listOf("TAZE"), "taze" to listOf("BAYAT"),
-            "bekar" to listOf("EVLİ"), "evli" to listOf("BEKAR"),
-            "bos" to listOf("DOLU"), "dolu" to listOf("BOŞ"),
-            "buyuk" to listOf("KÜÇÜK", "UFAK"), "kucuk" to listOf("BÜYÜK", "İRİ"),
-            "canli" to listOf("ÖLÜ", "CANSIZ"), "olu" to listOf("CANLI", "DİRİ", "SAĞ"),
-            "diri" to listOf("ÖLÜ"), "sag" to listOf("SOL", "ÖLÜ"), "sol" to listOf("SAĞ"),
-            "cesur" to listOf("KORKAK"), "korkak" to listOf("CESUR", "YİĞİT"),
-            "cimri" to listOf("CÖMERT"), "comert" to listOf("CİMRİ"),
-            "cirkin" to listOf("GÜZEL"), "guzel" to listOf("ÇİRKİN"),
-            "dar" to listOf("GENİŞ", "BOL"), "genis" to listOf("DAR"),
-            "derin" to listOf("SIĞ"), "sig" to listOf("DERİN"),
-            "dik" to listOf("EĞİK", "YATAY"), "yatay" to listOf("DİKEY", "DİK"), "dikey" to listOf("YATAY"),
-            "dogal" to listOf("YAPAY", "SUNİ"), "yapay" to listOf("DOĞAL", "TABİİ"),
-            "dogru" to listOf("YANLIŞ", "EĞRİ"), "yanlis" to listOf("DOĞRU"),
-            "dost" to listOf("DÜŞMAN"), "dusman" to listOf("DOST"),
-            "duz" to listOf("EĞRİ", "TERS", "KIVIRCIK"), "ters" to listOf("DÜZ"),
-            "erkek" to listOf("KADIN", "DİŞİ"), "kadin" to listOf("ERKEK"), "disi" to listOf("ERKEK"),
-            "erken" to listOf("GEÇ"), "gec" to listOf("ERKEN"),
-            "eski" to listOf("YENİ"), "yeni" to listOf("ESKİ"),
-            "fakir" to listOf("ZENGİN", "VARLIKLI"), "zengin" to listOf("FAKİR", "YOKSUL"),
-            "gece" to listOf("GÜNDÜZ"), "gunduz" to listOf("GECE"),
-            "genc" to listOf("YAŞLI", "İHTİYAR"), "yasli" to listOf("GENÇ"),
-            "gercek" to listOf("SAHTE", "HAYAL", "YAPAY"), "sahte" to listOf("GERÇEK", "ASLI"),
-            "geri" to listOf("İLERİ"), "ileri" to listOf("GERİ"),
-            "giris" to listOf("ÇIKIŞ"), "cikis" to listOf("GİRİŞ", "İNİŞ"),
-            "gizli" to listOf("AÇIK", "ALENİ"),
-            "hizli" to listOf("YAVAŞ"), "yavas" to listOf("HIZLI", "ÇABUK"),
-            "ic" to listOf("DIŞ"), "dis" to listOf("İÇ"),
-            "ilk" to listOf("SON"), "son" to listOf("İLK"),
-            "ilkel" to listOf("MODERN", "ÇAĞDAŞ"), "modern" to listOf("İLKEL", "ESKİ"),
-            "ince" to listOf("KALIN"), "kalin" to listOf("İNCE"),
-            "iyi" to listOf("KÖTÜ", "FENA"), "kotu" to listOf("İYİ"),
-            "kaba" to listOf("NAZİK", "KİBAR"), "nazik" to listOf("KABA"),
-            "karanlik" to listOf("AYDINLIK"), "aydinlik" to listOf("KARANLIK"),
-            "kati" to listOf("SIVI", "YUMUŞAK"), "sivi" to listOf("KATI"),
-            "kisa" to listOf("UZUN"), "uzun" to listOf("KISA"),
-            "kis" to listOf("YAZ"), "yaz" to listOf("KIŞ"),
-            "kuru" to listOf("YAŞ", "ISLAK", "NEMLİ"), "yas" to listOf("KURU"), "islak" to listOf("KURU"),
-            "mat" to listOf("PARLAK"), "parlak" to listOf("MAT"),
-            "mutlu" to listOf("ÜZGÜN", "MUTSUZ"), "uzgun" to listOf("MUTLU", "NEŞELİ"),
-            "negatif" to listOf("POZİTİF"), "pozitif" to listOf("NEGATİF"),
-            "olgun" to listOf("HAM", "TOY"), "ham" to listOf("OLGUN"),
-            "on" to listOf("ARKA"), "arka" to listOf("ÖN"),
-            "ozgur" to listOf("TUTSAK", "ESİR"), "esir" to listOf("ÖZGÜR", "HÜR"),
-            "pahali" to listOf("UCUZ"), "ucuz" to listOf("PAHALI"),
-            "pasif" to listOf("AKTİF", "ETKİN"), "aktif" to listOf("PASİF"),
-            "saglam" to listOf("ÇÜRÜK", "BOZUK"), "curuk" to listOf("SAĞLAM"),
-            "sert" to listOf("YUMUŞAK"), "yumusak" to listOf("SERT"),
-            "sessiz" to listOf("SESLİ", "GÜRÜLTÜLÜ"),
-            "sicak" to listOf("SOĞUK"), "soguk" to listOf("SICAK"),
-            "somut" to listOf("SOYUT"), "soyut" to listOf("SOMUT"),
-            "tek" to listOf("ÇİFT"), "cift" to listOf("TEK"),
-            "tembel" to listOf("ÇALIŞKAN"), "caliskan" to listOf("TEMBEL"),
-            "temiz" to listOf("KİRLİ", "PİS"), "kirli" to listOf("TEMİZ"), "pis" to listOf("TEMİZ"),
-            "tok" to listOf("AÇ"), "ac" to listOf("TOK"),
-            "uzak" to listOf("YAKIN"), "yakin" to listOf("UZAK", "IRAK"),
-            "var" to listOf("YOK"), "yok" to listOf("VAR"),
-            "yerli" to listOf("YABANCI"), "yabanci" to listOf("YERLİ"),
-            "zayif" to listOf("ŞİŞMAN", "GÜÇLÜ", "KUVVETLİ"), "sisman" to listOf("ZAYIF", "SISKA", "İNCE"),
-            "dev" to listOf("CÜCE"), "cuce" to listOf("DEV"),
-            "zor" to listOf("KOLAY"), "kolay" to listOf("ZOR", "GÜÇ"),
-            "koy" to listOf("KENT", "ŞEHİR"), "kent" to listOf("KÖY"), "sehir" to listOf("KÖY")
-        )
-        /** OCR'dan en az bu kadar harf okunmalı, yoksa resimli ipucu sayılır. */
-        const val MIN_LETTERS = 3
         /** OCR öncesi görüntü bu yüksekliğe (piksel) büyütülür (en çok 4 kat). */
         private const val TARGET_H = 360f
         /** enlarge() ile eklenen kenar boşluğu (piksel). */
         private const val PAD = 24
-        /** Bir satırın genişliği kutunun bu oranından büyükse "kutuyu dolduruyor" sayılır. */
-        private const val FULL_LINE = 0.80f
-        /** Tek başına gerçek kelime olan kısa parçalar: bunlar bölünmüş ek sayılmaz. */
-        private val SHORT_WORDS = hashSetOf("ve", "mi", "mu", "de", "da", "ki", "bu", "su", "ya", "ne", "na", "ise", "ile", "is")
-        /** Sözlükte nota/element/harf olarak geçen ama satır sonunda ek parçası olabilen 2 harfliler (ör. "YÖNETİCİ" + "Sİ", "BAHARAT" + "LI"). */
-        private val NOTE_SUFFIX_WORDS = hashSetOf(
-            "si", "la", "fa", "re", "do",
-            "li", "lu", "ci", "cu", "ce", "ca", "le", "ti", "tu", "di", "du", "ni", "nu", "sa", "se", "ma", "me"
-        )
 
-        /** Element adı (aksansız, küçük harf) -> sembol. Semboller bilerek büyük harfle yazıldı. */
-        private val ELEMENTS: List<Pair<String, String>> = listOf(
-            "hidrojen" to "H", "helyum" to "HE", "lityum" to "LI", "berilyum" to "BE", "bor" to "B",
-            "karbon" to "C", "azot" to "N", "oksijen" to "O", "flor" to "F", "neon" to "NE",
-            "sodyum" to "NA", "magnezyum" to "MG", "aluminyum" to "AL", "silisyum" to "SI",
-            "fosfor" to "P", "kukurt" to "S", "klor" to "CL", "argon" to "AR", "potasyum" to "K",
-            "kalsiyum" to "CA", "skandiyum" to "SC", "titanyum" to "TI", "vanadyum" to "V", "krom" to "CR",
-            "mangan" to "MN", "demir" to "FE", "kobalt" to "CO", "nikel" to "NI", "bakir" to "CU",
-            "cinko" to "ZN", "galyum" to "GA", "germanyum" to "GE", "arsenik" to "AS", "selenyum" to "SE",
-            "brom" to "BR", "kripton" to "KR", "rubidyum" to "RB", "stronsiyum" to "SR", "itriyum" to "Y",
-            "zirkonyum" to "ZR", "niobyum" to "NB", "molibden" to "MO", "teknesyum" to "TC", "rutenyum" to "RU",
-            "rodyum" to "RH", "paladyum" to "PD", "gumus" to "AG", "kadmiyum" to "CD", "indiyum" to "IN",
-            "kalay" to "SN", "antimon" to "SB", "tellur" to "TE", "iyot" to "I", "ksenon" to "XE",
-            "sezyum" to "CS", "baryum" to "BA", "lantan" to "LA", "seriyum" to "CE", "praseodim" to "PR",
-            "neodim" to "ND", "prometyum" to "PM", "samaryum" to "SM", "evropiyum" to "EU", "gadolinyum" to "GD",
-            "terbiyum" to "TB", "disprozyum" to "DY", "holmiyum" to "HO", "erbiyum" to "ER", "tulyum" to "TM",
-            "iterbiyum" to "YB", "lutesyum" to "LU", "hafniyum" to "HF", "tantal" to "TA", "volfram" to "W",
-            "tungsten" to "W", "renyum" to "RE", "osmiyum" to "OS", "iridyum" to "IR", "platin" to "PT",
-            "altin" to "AU", "civa" to "HG", "talyum" to "TL", "kursun" to "PB", "bizmut" to "BI",
-            "polonyum" to "PO", "astat" to "AT", "radon" to "RN", "fransiyum" to "FR", "radyum" to "RA",
-            "aktinyum" to "AC", "toryum" to "TH", "protaktinyum" to "PA", "uranyum" to "U", "neptunyum" to "NP",
-            "plutonyum" to "PU", "amerikyum" to "AM", "kuryum" to "CM", "berkelyum" to "BK", "kaliforniyum" to "CF",
-            "aynstaynyum" to "ES", "fermiyum" to "FM", "mendelevyum" to "MD", "nobelyum" to "NO", "lavrensiyum" to "LR",
-            "rutherfordyum" to "RF", "dubniyum" to "DB", "seaborgiyum" to "SG", "bohriyum" to "BH", "hassiyum" to "HS",
-            "meitneryum" to "MT", "kurcatovyum" to "KU"
-        ).sortedByDescending { it.first.length }
+        const val MIN_TOP = ClueSolver.MIN_TOP
+        const val MIN_TOP_SHORT = ClueSolver.MIN_TOP_SHORT
+        const val KEEP_RATIO = ClueSolver.KEEP_RATIO
+        const val MAX_CANDS = ClueSolver.MAX_CANDS
+        const val MAX_TIED = ClueSolver.MAX_TIED
+        const val MAX_TIED_SHORT = ClueSolver.MAX_TIED_SHORT
+        const val MIN_LETTERS = ClueSolver.MIN_LETTERS
+        internal val ANTONYMS: Map<String, List<String>> get() = ClueSolver.ANTONYMS
     }
 
     /** Sözlüğü yükler (ilk seferde ~0,5 sn). Başarılıysa true. */
@@ -193,33 +71,6 @@ class TdkMatcher(ctx: Context) {
     /** Sözlük yüklenemediyse sebebi (teşhis için). */
     val loadError: String get() = db.lastError
 
-    /** OCR'ın okuduğu tek satır: metin, üst/alt/sol/sağ konum ve genişliğin görüntü genişliğine oranı (bilinmiyorsa null). */
-    private class ClueLine(val text: String, val top: Int, val bottom: Int, val left: Int, val fill: Float?, val right: Int = 0)
-
-    /** Aynı metin bölgesini iki kez okuyan örtüşen ML Kit satırlarını eler (ör. "K_LMAK" + üstüne binen "K"). */
-    private fun dedupOverlappingLines(lines: List<ClueLine>): List<ClueLine> {
-        if (lines.size < 2) return lines
-        val ordered = lines.sortedWith(
-            compareByDescending<ClueLine> { it.text.trim().length }
-                .thenByDescending { it.right - it.left }
-        )
-        val kept = ArrayList<ClueLine>(lines.size)
-        for (cand in ordered) {
-            val cw = cand.right - cand.left
-            val ch = cand.bottom - cand.top
-            val dup = cw > 0 && ch > 0 && kept.any { k ->
-                val kw = k.right - k.left
-                val kh = k.bottom - k.top
-                if (kw <= 0 || kh <= 0) return@any false
-                val ovX = minOf(cand.right, k.right) - maxOf(cand.left, k.left)
-                val ovY = minOf(cand.bottom, k.bottom) - maxOf(cand.top, k.top)
-                ovX * 2 >= minOf(cw, kw) && ovY * 2 >= minOf(ch, kh)
-            }
-            if (!dup) kept.add(cand)
-        }
-        return kept
-    }
-
     private suspend fun ocrLines(bmp: Bitmap): List<ClueLine> {
         val big = enlarge(bmp)
         val contentW = (big.width - 2 * PAD).toFloat().coerceAtLeast(1f)
@@ -231,7 +82,7 @@ class TdkMatcher(ctx: Context) {
                         val bb = l.boundingBox
                         out.add(ClueLine(l.text, bb?.top ?: 0, bb?.bottom ?: 0, bb?.left ?: 0, bb?.let { it.width() / contentW }, bb?.right ?: 0))
                     }
-                    if (cont.isActive) cont.resume(dedupOverlappingLines(out))
+                    if (cont.isActive) cont.resume(ClueTextJoiner.dedupOverlappingLines(out))
                 }
                 .addOnFailureListener {
                     GameLog.w(TAG, "OCR (ML Kit) hata verdi: ${it.message}")
@@ -437,15 +288,6 @@ class TdkMatcher(ctx: Context) {
         return clusters
     }
 
-    /** ML Kit her harfi iki kez okuduğunda ("İİZZ" -> "İZ", "UU" -> "U") mürekkep kümesi sayısıyla doğrulanmışsa düzeltir. */
-    private fun collapseDoubledOcr(s: String, clusters: Int): String {
-        if (s.length < 2 || s.length % 2 != 0 || clusters != s.length / 2) return s
-        for (i in 0 until s.length step 2) if (s[i] != s[i + 1]) return s
-        val sb = StringBuilder(s.length / 2)
-        for (i in 0 until s.length step 2) sb.append(s[i])
-        return sb.toString()
-    }
-
     /**
      * ML Kit'in atladığı tek başına ince dikey 'I' veya 'İ' harfini yapısal olarak tanır
      * (ör. "MAKSATL" + alt satırda tek "I").
@@ -492,21 +334,6 @@ class TdkMatcher(ctx: Context) {
         return if (filledRows * 10 >= bh * 8 && ink * 10 >= bw * bh * 5) "I" else null
     }
 
-    /**
-     * Harf veya alt çizgiye bitişik '0' rakamlarını 'O' harfine düzeltir ("0_DU" → "O_DU", "0ZANIN" → "OZANIN").
-     * Sayısal ipuçlarını ("22. HARF", "10. YIL") bozmaz.
-     */
-    private fun fixZeroAsO(s: String): String {
-        if (!s.contains('0')) return s
-        var cur = s
-        val rx = Regex("(?<=[\\p{L}_])0|0(?=[\\p{L}_])")
-        while (true) {
-            val next = rx.replace(cur, "O")
-            if (next == cur) return cur
-            cur = next
-        }
-    }
-
     /** İpucu görüntüsündeki yazıyı okur. Okunamazsa boş metin döner. Ortadan bölünmüş kelimeler birleştirilir. */
     suspend fun readClue(crop: Bitmap): String {
         if (!db.isLoaded) return ""
@@ -525,19 +352,19 @@ class TdkMatcher(ctx: Context) {
                 val y1Tight = (yb + 5).coerceAtMost(crop.height)
                 val leftRaw = if (!hasLeft) "" else sLeft.ifEmpty {
                     val lc = crop.crop(Rect(0, y0Tight, bx0.coerceAtLeast(2), y1Tight))
-                    joinLines(ocrLines(lc)).replace(Regex("\\s+"), "").uppercase(TR)
+                    joiner.joinLines(ocrLines(lc)).text.replace(Regex("\\s+"), "").uppercase(TR)
                         .ifEmpty { detectSingleI(crop, yt, yb, 2, bx0) ?: "" }
                 }
                 val rightRaw = if (!hasRight) "" else sRight.ifEmpty {
                     val rx = (bx1 + 1).coerceAtMost(crop.width - 2)
                     val rc = crop.crop(Rect(rx, y0Tight, crop.width, y1Tight))
-                    joinLines(ocrLines(rc)).replace(Regex("\\s+"), "").uppercase(TR)
+                    joiner.joinLines(ocrLines(rc)).text.replace(Regex("\\s+"), "").uppercase(TR)
                         .ifEmpty { detectSingleI(crop, yt, yb, rx, crop.width - 2) ?: "" }
                 }
-                val leftTxt = if (leftRaw.isEmpty()) "" else collapseDoubledOcr(leftRaw, countInkClusters(crop, yt, yb, 3, bx0))
-                val rightTxt = if (rightRaw.isEmpty()) "" else collapseDoubledOcr(rightRaw, countInkClusters(crop, yt, yb, bx1 + 1, crop.width - 3))
+                val leftTxt = if (leftRaw.isEmpty()) "" else ClueTextJoiner.collapseDoubledOcr(leftRaw, countInkClusters(crop, yt, yb, 3, bx0))
+                val rightTxt = if (rightRaw.isEmpty()) "" else ClueTextJoiner.collapseDoubledOcr(rightRaw, countInkClusters(crop, yt, yb, bx1 + 1, crop.width - 3))
                 if (leftTxt.isNotEmpty() || rightTxt.isNotEmpty()) {
-                    val res = fixZeroAsO("${leftTxt}_${rightTxt}")
+                    val res = ClueTextJoiner.fixZeroAsO("${leftTxt}_${rightTxt}")
                     lastJoins = ""
                     val fixNote = if (leftTxt != leftRaw || rightTxt != rightRaw) " (çiftleme düzeltildi: ${leftRaw}_${rightRaw})" else ""
                     GameLog.d(TAG, "OCR ${crop.width}x${crop.height} (altçizgi x=$bx0..$bx1): \"$res\"$fixNote")
@@ -546,26 +373,8 @@ class TdkMatcher(ctx: Context) {
             }
             val lines = ocrLines(crop).toMutableList()
             val greenBg = isGreenClueBg(crop)
-            fun isPicSubText(ls: List<ClueLine>, joinedUpper: String): Boolean {
-                // Resimli harf çıkarma ipuçları ("-LE", "RAK-", "J-", "kan-" + "J-a") ince/gri çizimlerde yeşil
-                // arka plan oranını düşürmeyebilir; tireli önek/sonek her zaman resimlidir.
-                if (Regex("(?:^|\\s)-\\p{L}|\\p{L}-(?:\\s|$)").containsMatchIn(joinedUpper)) return true
-                // joinLines tireli satırları birleştirmeden önce ham satırlarda küçük harfli tire eki varsa ("kan-", "J-a")
-                // kesinlikle resimli harf çıkarma ipucudur (normal ipuçları BÜYÜK harflidir).
-                if (ls.any { ln -> Regex("(?:^|\\s)-\\p{Ll}|\\p{Ll}-(?:\\s|$)|-\\p{Ll}+$").containsMatchIn(ln.text.trim()) }) return true
-                // ML Kit tireyi düşürse bile CrossUp harf çıkarma ekleri küçük harfle yazılır ("rak", "le", "j").
-                // Normal yazılı ipuçları tamamen BÜYÜK harflidir.
-                val allShortLower = ls.isNotEmpty() && ls.all { ln ->
-                    val t = ln.text.trim()
-                    t.isNotEmpty() && t.length <= 4 && t.all { ch -> ch.isLowerCase() || ch == '-' }
-                }
-                if (!allShortLower) return false
-                if (!greenBg) return true
-                // Yeşil arka planlı hücrede büyük/küçük biçimi farklı en az bir küçük harf varsa kesinlikle resimli ek çıkarmadır.
-                return ls.any { ln -> ln.text.any { ch -> ch.isLowerCase() && ch !in "cosuvwxzçöüş" } }
-            }
-            val initialJoined = joinLines(lines).uppercase(TR)
-            if (isPicSubText(lines, initialJoined)) {
+            val initialJoined = joiner.joinLines(lines).text.uppercase(TR)
+            if (ClueTextJoiner.isPicSubText(lines, initialJoined, greenBg)) {
                 GameLog.d(TAG, "OCR ${crop.width}x${crop.height}: \"$initialJoined\" → resimli harf çıkarma ipucu, metin yok sayıldı")
                 return ""
             }
@@ -603,14 +412,16 @@ class TdkMatcher(ctx: Context) {
                     }
                 }
             }
-            val joined = fixZeroAsO(joinLines(lines).uppercase(TR))
-            if (isPicSubText(lines, joined)) {
+            val joinRes = joiner.joinLines(lines)
+            lastJoins = joinRes.joins
+            val joined = ClueTextJoiner.fixZeroAsO(joinRes.text.uppercase(TR))
+            if (ClueTextJoiner.isPicSubText(lines, joined, greenBg)) {
                 GameLog.d(TAG, "OCR ${crop.width}x${crop.height}: \"$joined\" → resimli harf çıkarma ipucu, metin yok sayıldı")
                 return ""
             }
             GameLog.d(TAG, "OCR ${crop.width}x${crop.height}: ${lines.size} satır: " +
                 lines.joinToString(" | ") { "\"${it.text}\"@${it.top},${it.left},dolgu=${it.fill?.let { f -> GameLog.f(f.toDouble()) } ?: "?"}" } +
-                " → \"$joined\" birleştirmeler=[$lastJoins]")
+                " → \"$joined\" birleştirmeler=[${joinRes.joins}]")
             joined
         } catch (e: CancellationException) {
             throw e
@@ -754,292 +565,17 @@ class TdkMatcher(ctx: Context) {
         }
     }
 
-    /** Aksansız, küçük harfli, sadece a-z harflerinden oluşan hali. */
-    private fun letters(s: String): String = TdkDb.fold(s).filter { it in 'a'..'z' }
-
     /**
-     * Satır sonunda kelime ortadan bölünmüş mü? (ör. "KUYRUKL" + "U HİLAL", "HAYIRSEV" + "ER").
-     * Ipucu kutusuna sığmayan uzun kelimeler alt satıra bölünür; ama bunu doğrudan anlamanın yolu yok,
-     * o yüzden sözlük + satırın genişliği birlikte kullanılır:
-     *  - A+B sözlükte bir kelimeye benziyor ve A tek başına benzemiyorsa -> birleştir.
-     *  - A satırı kutuyu neredeyse dolduruyorsa (kelime sığmadığı için kesilmiştir) ve B çok kısaysa
-     *    (1-3 harf, ek parçası gibi) -> birleştir.
-     * Kesme işareti (ROMA'DA), nokta/virgül ile biten satırlar asla birleştirilmez.
+     * OCR metninden adayları ve teşhis nedenini durumsuz biçimde üretir (eşzamanlı çağrılar için güvenli).
      */
-    private fun shouldJoin(a: String, b: String, aFill: Float?): Boolean {
-        if (a.isEmpty() || b.isEmpty()) return false
-        if (!a.last().isLetter() || !b.first().isLetter()) return false
-        if (a.indexOf('\'') >= 0 || a.indexOf('\u2019') >= 0 || b.indexOf('\'') >= 0 || b.indexOf('\u2019') >= 0) return false
-        val fa = letters(a)
-        val fb = letters(b)
-        if (fa.length < 2 || fb.isEmpty()) return false
-        val wA = db.looksLikeWord(fa)
-        val wJ = db.looksLikeWord(fa + fb)
-        val full = aFill != null && aFill >= FULL_LINE
-        // Dolu satır sonunda bölünmüş iyelik/hal eki ("YÖNETİCİ" + "Sİ"), sözlükteki nota ("si") ile çakışsa da birleşir.
-        if (full && wJ && fb in NOTE_SUFFIX_WORDS) return true
-        // İki parça da kendi başına geçerli Türkçe kelimeyse (ör. "YAPILAN" + "İŞ") birleştirme.
-        if (wA && fb.length >= 2 && db.isWord(fb)) return false
-        val realShort = isRealShortWord(fb) && b.lowercase(TR) != "ış"
-        // 1) Birleşince kelime oluyor, ilk parça kelime değil (satır doluysa kısa kelime ayrımı da aşılır: KAPATILM + IŞ).
-        if (wJ && !wA && (full || !realShort)) return true
-        // 2) Satır dolu + kısa ek parçası + birleşince kelime.
-        if (wJ && full && fa.length >= 6 && fb.length <= 3 && !realShort) return true
-        // 3) Satır dolu (veya ilk parça kelime değil) + ikinci parça kendi başına kelime değil + birleşince kelime (ör. SONUÇLA + NDIRMA).
-        if (wJ && (full || !wA) && !db.looksLikeWord(fb) && !realShort) return true
-        // 4) Satır dolu + ilk parça kelime değil + 1-3 harflik geçersiz parça (ör. VAKTİNDE+N, LAVRENSİ+YUM).
-        if (full && !wA && fa.length >= 6 && fb.length <= 3 && !db.looksLikeWord(fb) && !realShort) return true
-        // 5) Satır dolu + ilk parça eksik kelime + alt satırda tek harf ("KATIŞIKSI" + "Z"):
-        //    İlk parça zaten tam kelimeyse (ör. "ÇENGELLİ" + "C") birleştirme.
-        if (full && !wA && fb.length == 1 && !realShort) return true
-        return false
-    }
-
-    /** Alt satıra düşen tek harfin (ör. KATIŞIKSI + N→Z) sık OCR karışmasını sözlükle düzeltir. */
-    private fun fixWrappedSingleChar(a: String, b: String, aFill: Float?): String {
-        if (b.length != 1 || aFill == null || aFill < FULL_LINE) return b
-        val fa = letters(a)
-        val fb = letters(b)
-        if (fa.length < 4 || fb.length != 1 || db.isWord(fa + fb)) return b
-        val alts = when (b.uppercase(TR)[0]) {
-            'N' -> "Z"
-            'Z' -> "N"
-            'I', 'İ' -> "L"
-            'L' -> "I"
-            'O', 'Ö' -> "D"
-            'D' -> "O"
-            'B' -> "R"
-            'R' -> "B"
-            'U', 'Ü' -> "V"
-            'V' -> "U"
-            else -> ""
-        }
-        for (ch in alts) {
-            val cand = fa + letters(ch.toString())
-            if (db.isWord(cand)) return ch.toString()
-        }
-        return b
-    }
-
-    private fun isRealShortWord(f: String) = f in SHORT_WORDS
-
-    /** Alt satıra düşen 1-3 harflik ek sonraki kelimeye yapışmışsa (ör. "RADYOAKTİVİT" + "EÖLÇÜ") ayırıp ilk kelimeye ekler. */
-    private fun splitGluedPrefix(a: String, b: String): Pair<String, String>? {
-        if (a.length < 2 || b.length < 3) return null
-        if (!a.last().isLetter() || !b.first().isLetter()) return null
-        if (a.indexOf('\'') >= 0 || a.indexOf('\u2019') >= 0 || b.indexOf('\'') >= 0 || b.indexOf('\u2019') >= 0) return null
-        val fa = letters(a)
-        val fb = letters(b)
-        if (fa.length != a.length || fb.length != b.length) return null
-        if (db.looksLikeWord(fa) || db.looksLikeWord(fb)) return null
-        for (k in 1..minOf(3, fb.length - 2)) {
-            if (db.looksLikeWord(fa + fb.substring(0, k)) && db.looksLikeWord(fb.substring(k))) {
-                return (a + b.substring(0, k)) to b.substring(k)
-            }
-        }
-        return null
-    }
-
-    /** OCR satırlarını tek metne çevirir; ortadan bölünmüş kelimeleri birleştirir. */
-    private fun joinLines(raw: List<ClueLine>): String {
-        val lines = if (raw.all { it.top != 0 || it.left != 0 })
-            raw.sortedWith(compareBy({ it.top }, { it.left })) else raw
-        val words = ArrayList<String>()
-        var prev: ClueLine? = null
-        val joins = ArrayList<String>()
-        for (line in lines) {
-            var toks = line.text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-            if (toks.isEmpty()) continue
-            if (prev != null && words.isNotEmpty()) {
-                val a = words.last()
-                val b = toks.first()
-                if (a.length > 1 && a.endsWith("-") && !b.startsWith("-")) {
-                    words[words.size - 1] = a.dropLast(1) + b
-                    toks = toks.drop(1)
-                } else if (shouldJoin(a, b, prev.fill)) {
-                    val fixedB = fixWrappedSingleChar(a, b, prev.fill)
-                    words[words.size - 1] = a + fixedB
-                    joins.add(if (fixedB != b) "$a+$b→$fixedB" else "$a+$b")
-                    toks = toks.drop(1)
-                } else {
-                    splitGluedPrefix(a, b)?.let { (joinedA, restB) ->
-                        words[words.size - 1] = joinedA
-                        joins.add("$a+${b.take(b.length - restB.length)}|$restB")
-                        toks = listOf(restB) + toks.drop(1)
-                    }
-                }
-            }
-            words.addAll(toks)
-            prev = line
-        }
-        lastJoins = joins.joinToString(",")
-        return words.joinToString(" ")
-    }
-
-    /** "OKSİJENİN SİMGESİ" -> O ve "SİMGESİ CR" -> KROM gibi element ipuçlarını çözer. Uymazsa null. */
-    private fun elementSymbol(clueText: String, length: Int, pattern: String): String? {
-        val folded = TdkDb.fold(clueText)
-        val compact = folded.filter { it in 'a'..'z' }
-        if (!compact.contains("simge") && !compact.contains("sembol")) return null
-        for ((name, sym) in ELEMENTS) {
-            if (compact.startsWith(name)) {
-                if (sym.length != length) return null
-                for (i in sym.indices) if (pattern[i] != '?' && pattern[i] != sym[i]) return null
-                return sym
-            }
-        }
-        // Ters yön: "SİMGESİ CR", "SEMBOLÜ FE" -> element adı.
-        val tokens = folded.split(Regex("[^a-z]+")).filter { it.isNotEmpty() }
-        val symTok = tokens.firstOrNull { !it.startsWith("simge") && !it.startsWith("sembol") && it.length in 1..2 }
-            ?.uppercase(java.util.Locale.US) ?: return null
-        for ((name, sym) in ELEMENTS) {
-            if (sym == symTok && name.length == length) {
-                val word = db.canonicalWord(name) ?: name.uppercase(TR)
-                if (word.length != length) continue
-                if (word.indices.all { pattern[it] == '?' || pattern[it] == word[it] }) return word
-            }
-        }
-        return null
-    }
-
-    /** "K'NİN ADI", "M HARFİNİN ADI" gibi ünsüz harf adı ipuçları için 2 harflik okunuşu döner (K -> KE). */
-    private fun letterName(clueText: String, length: Int, pattern: String): String? {
-        if (length != 2) return null
-        val m = Regex("^([BCÇDFGĞHJKLMNPRSŞTVYZ])(?:\\s+HARF[İI]N[İI]N|['’\\s]*N[İI]N)\\s+(?:AD[Iİ]|OKUNUŞU)$")
-            .find(clueText.uppercase(TR).trim()) ?: return null
-        val ans = "${m.groupValues[1]}E"
-        for (i in ans.indices) if (pattern[i] != '?' && pattern[i] != ans[i]) return null
-        return ans
-    }
-
-    /** "BİN (ROMEN)", "ELLİ (ROMEN)", "50 (ROMEN)" gibi Romen rakamı ipuçlarını çözer. */
-    private fun romanNumeral(clueText: String, length: Int, pattern: String): String? {
-        val folded = TdkDb.fold(clueText)
-        if (!folded.contains("romen") && !folded.contains("roma")) return null
-        val tokens = folded.split(Regex("[^a-z0-9]+")).filter {
-            it.isNotEmpty() && !it.startsWith("romen") && !it.startsWith("roma") && !it.startsWith("rakam") && !it.startsWith("sayi")
-        }
-        if (tokens.isEmpty()) return null
-        var num = tokens.firstNotNullOfOrNull { it.toIntOrNull() }
-        if (num == null) {
-            val units = mapOf("bir" to 1, "iki" to 2, "uc" to 3, "dort" to 4, "bes" to 5, "alti" to 6, "yedi" to 7, "sekiz" to 8, "dokuz" to 9)
-            val tens = mapOf("on" to 10, "yirmi" to 20, "otuz" to 30, "kirk" to 40, "elli" to 50, "altmis" to 60, "yetmis" to 70, "seksen" to 80, "doksan" to 90)
-            var total = 0; var cur = 0; var any = false
-            for (t in tokens) {
-                val uVal = units[t]
-                val tVal = tens[t]
-                when {
-                    uVal != null -> { cur += uVal; any = true }
-                    tVal != null -> { cur += tVal; any = true }
-                    t == "yuz" -> { cur = (if (cur == 0) 1 else cur) * 100; any = true }
-                    t == "bin" -> { total += (if (cur == 0) 1 else cur) * 1000; cur = 0; any = true }
-                    else -> return null
-                }
-            }
-            if (!any) return null
-            num = total + cur
-        }
-        if (num !in 1..3999) return null
-        val vals = intArrayOf(1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1)
-        val syms = arrayOf("M", "CM", "D", "CD", "C", "XC", "L", "XL", "X", "IX", "V", "IV", "I")
-        var n = num
-        val sb = StringBuilder()
-        for (i in vals.indices) {
-            while (n >= vals[i]) { sb.append(syms[i]); n -= vals[i] }
-        }
-        val ans = sb.toString()
-        if (ans.length != length) return null
-        for (i in ans.indices) if (pattern[i] != '?' && pattern[i] != ans[i]) return null
-        return ans
-    }
-
-    /** "4. NOTA", "DÖRDÜNCÜ NOTA", "İLK NOTA" gibi sıralı nota ipuçlarını çözer (1=DO..7=Sİ). */
-    private fun ordinalNote(clueText: String, length: Int, pattern: String): String? {
-        val folded = TdkDb.fold(clueText)
-        if (!Regex("\\bnota(?:si)?\\b").containsMatchIn(folded)) return null
-        val notes = arrayOf("DO", "RE", "Mİ", "FA", "SOL", "LA", "Sİ")
-        val idx = Regex("\\b([1-7])\\s*\\.?\\s*nota").find(folded)?.groupValues?.get(1)?.toIntOrNull()
-            ?: when {
-                Regex("\\b(?:birinci|ilk)\\b").containsMatchIn(folded) -> 1
-                Regex("\\bikinci\\b").containsMatchIn(folded) -> 2
-                Regex("\\bucuncu\\b").containsMatchIn(folded) -> 3
-                Regex("\\bdorduncu\\b").containsMatchIn(folded) -> 4
-                Regex("\\bbesinci\\b").containsMatchIn(folded) -> 5
-                Regex("\\baltinci\\b").containsMatchIn(folded) -> 6
-                Regex("\\b(?:yedinci|son)\\b").containsMatchIn(folded) -> 7
-                else -> null
-            } ?: return null
-        val ans = notes[idx - 1]
-        if (ans.length != length) return null
-        for (i in ans.indices) if (pattern[i] != '?' && pattern[i] != ans[i]) return null
-        return ans
-    }
-
-    /** "YEDİNCİ HARF", "7. HARF", "İLK HARF", "SON HARF" gibi Türkçe alfabe sırası ipuçlarını çözer (1=A..29=Z). */
-    private fun ordinalLetter(clueText: String, length: Int, pattern: String): String? {
-        if (length != 1) return null
-        val folded = TdkDb.fold(clueText)
-        if (!Regex("\\bharf(?:i|imiz)?\\b").containsMatchIn(folded)) return null
-        val alpha = "ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ"
-        val ordMap = mapOf(
-            "birinci" to 1, "ilk" to 1, "ikinci" to 2, "ucuncu" to 3, "dorduncu" to 4, "besinci" to 5,
-            "altinci" to 6, "yedinci" to 7, "sekizinci" to 8, "dokuzuncu" to 9, "onuncu" to 10,
-            "onbirinci" to 11, "onikinci" to 12, "onucuncu" to 13, "ondorduncu" to 14, "onbesinci" to 15,
-            "onaltinci" to 16, "onyedinci" to 17, "onsekizinci" to 18, "ondokuzuncu" to 19, "yirminci" to 20,
-            "son" to 29
-        )
-        val idx = Regex("\\b([1-9]|[12][0-9])\\s*\\.?\\s*harf").find(folded)?.groupValues?.get(1)?.toIntOrNull()
-            ?: run {
-                val joined = folded.replace(Regex("\\bon\\s+"), "on").replace(Regex("\\byirmi\\s+"), "yirmi")
-                val tokens = joined.split(Regex("[^a-z]+")).filter { it.isNotEmpty() }
-                val direct = tokens.firstNotNullOfOrNull { ordMap[it] }
-                if (direct != null) direct
-                else {
-                    val y = tokens.firstOrNull { it.startsWith("yirmi") && it.length > 5 }?.removePrefix("yirmi")
-                    y?.let { ordMap[it]?.let { u -> 20 + u } }
-                }
-            } ?: return null
-        if (idx !in 1..alpha.length) return null
-        val ch = alpha[idx - 1]
-        if (pattern.isNotEmpty() && pattern[0] != '?' && pattern[0] != ch) return null
-        return ch.toString()
-    }
-
-    /** "KUZEY (KIS.)" gibi 1 harflik kısaltma ipuçları için ilk sözcüğün baş harfini döner. */
-    private fun abbrevSingleLetter(clueText: String, length: Int, pattern: String): String? {
-        if (length != 1) return null
-        val folded = TdkDb.fold(clueText)
-        if (!folded.contains("(kis") && !folded.contains("kis.") && !folded.contains("kisalt")) return null
-        val upper = clueText.uppercase(TR)
-        val firstWord = upper.split(Regex("[^A-ZÇĞİÖŞÜÂÎÛ]+")).firstOrNull { it.length >= 2 } ?: return null
-        if (TdkDb.fold(firstWord).startsWith("kis")) return null
-        val ch = firstWord[0]
-        if (pattern.isNotEmpty() && pattern[0] != '?' && pattern[0] != ch) return null
-        return ch.toString()
-    }
-
-    /** "SOĞUK DEĞİL", "ÖKSÜZ DEĞİL" gibi olumsuz bulmaca ipuçları için çevrimdışı zıt anlam eşleştirici (<1 ms). */
-    private fun negatedAntonym(
-        tokens: List<String>,
-        length: Int,
-        pattern: String,
-        exactAt: BooleanArray?
-    ): List<Candidate>? {
-        val key = tokens.joinToString(" ")
-        val raw = ANTONYMS[key] ?: (if (tokens.size == 1) ANTONYMS[tokens[0]] else null) ?: return null
-        val matched = raw.filter { w ->
-            if (w.length != length) return@filter false
-            for (i in w.indices) {
-                val p = pattern[i]
-                if (p == '?') continue
-                val ok = if (exactAt != null && i < exactAt.size && exactAt[i]) w[i] == p
-                else com.example.crossup.game.boardLetterFits(p, w[i])
-                if (!ok) return@filter false
-            }
-            true
-        }
-        if (matched.isEmpty()) return null
-        return matched.take(MAX_CANDS).map { Candidate(it, 1.0, fromDb = true) }
+    fun solve(clueText: String, length: Int, pattern: String, exactAt: BooleanArray? = null): MatchResult {
+        val res = solver.solve(clueText, length, pattern, exactAt)
+        lastReason = res.reason
+        val r = res.candidates
+        GameLog.d(TAG, "candidates uzunluk=$length desen=$pattern yazı=\"${clueText.take(80)}\" → " +
+            (if (r == null) "ÇÖZÜLEMEDİ" else r.joinToString(",") { it.word + "(" + GameLog.f(it.weight) + ")" }) +
+            " | neden: ${res.reason}")
+        return res
     }
 
     /**
@@ -1047,134 +583,8 @@ class TdkMatcher(ctx: Context) {
      * null  = güven düşük / yazı yok / TDK'da uygun kelime yok.
      * liste = en olası adaylar (weight: en iyiye göre göreli).
      */
-    fun candidates(clueText: String, length: Int, pattern: String, exactAt: BooleanArray? = null): List<Candidate>? {
-        val r = candidatesCore(clueText, length, pattern, exactAt)
-        GameLog.d(TAG, "candidates uzunluk=$length desen=$pattern yazı=\"${clueText.take(80)}\" → " +
-            (if (r == null) "ÇÖZÜLEMEDİ" else r.joinToString(",") { it.word + "(" + GameLog.f(it.weight) + ")" }) +
-            " | neden: $lastReason")
-        return r
-    }
-
-    private fun blankFill(clueText: String, length: Int, pattern: String, exactAt: BooleanArray? = null): List<Candidate>? {
-        if (!clueText.contains('_')) return null
-        val norm = TdkDb.fold(clueText).filter { it in 'a'..'z' || it == '_' }.replace(Regex("_+"), "_")
-        val u = norm.indexOf('_')
-        if (u < 0 || norm.indexOf('_', u + 1) >= 0) return null
-        if (norm.none { it in 'a'..'z' }) return null
-        val prefix = norm.substring(0, u)
-        val suffix = norm.substring(u + 1)
-        val hits = db.searchBlank(prefix, suffix, length, pattern, exactAt)
-        if (hits.isEmpty()) {
-            lastReason = "boşluk doldurma: eşleşme yok ($prefix _ $suffix)"
-            return null
-        }
-        if (hits.size > MAX_TIED) {
-            lastReason = "boşluk doldurma: belirsiz (${hits.size} aday)"
-            return null
-        }
-        val keep = hits.take(MAX_CANDS)
-        lastReason = "ÇÖZÜLDÜ (boşluk): " + keep.take(3).joinToString(",")
-        return keep.map { Candidate(it, 1.0, fromDb = true) }
-    }
-
-    private fun candidatesCore(clueText: String, length: Int, pattern: String, exactAt: BooleanArray? = null): List<Candidate>? {
-        lastReason = ""
-        if (!db.isLoaded) { lastReason = "sözlük yüklü değil"; return null }
-
-        if (clueText.contains('_')) {
-            return blankFill(clueText, length, pattern, exactAt)
-        }
-        // Alt çizgi ML Kit tarafından başta/sonda '-' olarak okunmuşsa ("-ŞARI" gibi) boşluk doldurmayı dene.
-        val trimmedClue = clueText.trim()
-        if (!trimmedClue.contains(' ') && (trimmedClue.startsWith('-') || trimmedClue.endsWith('-'))) {
-            blankFill(trimmedClue.replace('-', '_'), length, pattern, exactAt)?.let { return it }
-        }
-
-        if (clueText.count { it.isLetter() } < MIN_LETTERS) {
-            lastReason = "yazı okunamadı (resimli?)"; return null
-        }
-
-        elementSymbol(clueText, length, pattern)?.let { sym ->
-            lastReason = "ÇÖZÜLDÜ (element): $sym"
-            return listOf(Candidate(sym, 1.0, fromDb = true))
-        }
-
-        letterName(clueText, length, pattern)?.let { name ->
-            lastReason = "ÇÖZÜLDÜ (harf adı): $name"
-            return listOf(Candidate(name, 1.0, fromDb = true))
-        }
-
-        romanNumeral(clueText, length, pattern)?.let { rom ->
-            lastReason = "ÇÖZÜLDÜ (romen): $rom"
-            return listOf(Candidate(rom, 1.0, fromDb = true))
-        }
-
-        ordinalNote(clueText, length, pattern)?.let { note ->
-            lastReason = "ÇÖZÜLDÜ (nota): $note"
-            return listOf(Candidate(note, 1.0, fromDb = true))
-        }
-
-        ordinalLetter(clueText, length, pattern)?.let { ltr ->
-            lastReason = "ÇÖZÜLDÜ (sıralı harf): $ltr"
-            return listOf(Candidate(ltr, 1.0, fromDb = true))
-        }
-
-        // "ÖKSÜZ DEĞİL", "SOĞUK DEĞİL" gibi olumsuz/zıt anlamlı ipuçlarında önce çevrimdışı
-        // zıt anlam tablosunu dene; eşleşme yoksa TDK tanım aramasının ters cevap üretmesini engelle.
-        val foldedTokens = TdkDb.fold(clueText).split(Regex("[^a-z]+")).filter { it.isNotEmpty() }
-        if (foldedTokens.size in 2..3 && foldedTokens.last() == "degil") {
-            negatedAntonym(foldedTokens.dropLast(1), length, pattern, exactAt)?.let { ants ->
-                lastReason = "ÇÖZÜLDÜ (zıt anlam): " + ants.take(3).joinToString(",") { it.word }
-                return ants
-            }
-            lastReason = "olumsuz ipucu (DEĞİL)"
-            return null
-        }
-
-        val q = TdkDb.stems(clueText)
-        if (q.isEmpty()) { lastReason = "anahtar kelime yok"; return null }
-
-        val hits = db.search(length, pattern, q, exactAt)
-        if (hits.isEmpty()) {
-            abbrevSingleLetter(clueText, length, pattern)?.let { ch ->
-                lastReason = "ÇÖZÜLDÜ (kısaltma): $ch"
-                GameLog.d(TAG, "TDK kısaltma: \"$clueText\" -> $ch")
-                return listOf(Candidate(ch, 1.0, fromDb = true))
-            }
-            GameLog.d(TAG, "TDK arama: kökler=$q uzunluk=$length desen=$pattern → 0 sonuç")
-            lastReason = "sözlükte eşleşme yok"
-            return null
-        }
-        GameLog.d(TAG, "TDK arama: kökler=$q uzunluk=$length desen=$pattern → ${hits.size} sonuç, ilk 5: " + hits.take(5).joinToString(", ") { "${it.word}=${GameLog.f(it.score)}(${it.matched}/${q.size})" })
-
-        val top = hits[0].score
-        if (length <= 2 && q.size >= 2 && hits[0].matched < 2) {
-            lastReason = "kısa kelime: tek kök eşleşmesi (${hits[0].word}=${String.format("%.1f", top)})"
-            GameLog.d(TAG, "TDK tek kök reddi (kısa): \"$clueText\" → ${hits[0].word} (${GameLog.f(top)}, eşleşen=${hits[0].matched}/${q.size})")
-            return null
-        }
-        val minTop = if (length <= 2) MIN_TOP_SHORT else MIN_TOP
-        if (top < minTop) {
-            lastReason = "düşük güven (" + String.format("%.1f", top) + ") en iyi: " + hits.first().word
-            GameLog.d(TAG, "TDK düşük güven: \"$clueText\" → ${hits.first().word} (${GameLog.f(top)} < $minTop)")
-            return null
-        }
-        val tied = hits.count { it.score >= top * 0.9 }
-        val maxTied = if (length <= 2) MAX_TIED_SHORT else MAX_TIED
-        if (tied > maxTied) {
-            lastReason = "belirsiz ($tied eşit aday)"
-            GameLog.d(TAG, "TDK belirsiz ($tied eşit aday): \"$clueText\"")
-            return null
-        }
-
-        val keep = hits.filter { it.score >= top * KEEP_RATIO }.take(MAX_CANDS)
-        lastReason = "ÇÖZÜLDÜ: " + keep.take(3).joinToString(",") { it.word }
-        GameLog.d(TAG, "TDK çözüldü: \"$clueText\" -> " + keep.joinToString { it.word + "(" + GameLog.f(it.score) + ")" })
-        return keep.map {
-            val r = it.score / top
-            Candidate(it.word, (r * r).coerceAtLeast(0.05))
-        }
-    }
+    fun candidates(clueText: String, length: Int, pattern: String, exactAt: BooleanArray? = null): List<Candidate>? =
+        solve(clueText, length, pattern, exactAt).candidates
 
     /** Kontrast germe ile beyaz arka plan üzerinde siyah mürekkep görüntüsü üretir. */
     private fun toBlackOnWhite(c: Bitmap, blackAt: Int, whiteAt: Int): Bitmap {

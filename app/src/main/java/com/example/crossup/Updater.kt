@@ -26,8 +26,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import java.security.MessageDigest
+import java.util.Locale
 
 /**
  * GitHub Releases üzerinden kendini güncelleme.
@@ -79,9 +81,9 @@ object Updater {
     fun postNotif(ctx: Context, id: Int, title: String, text: String, pi: PendingIntent?) {
         try {
             val nm = ctx.getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(NotificationChannel("upd", "Güncelleme", NotificationManager.IMPORTANCE_HIGH))
+            nm.createNotificationChannel(NotificationChannel("upd", ctx.getString(R.string.notif_channel_update), NotificationManager.IMPORTANCE_HIGH))
             val b = Notification.Builder(ctx, "upd").setContentTitle(title).setContentText(text)
-                .setSmallIcon(android.R.drawable.stat_sys_download_done).setAutoCancel(true)
+                .setSmallIcon(R.drawable.ic_notif_crossup).setAutoCancel(true)
             if (pi != null) b.setContentIntent(pi)
             nm.notify(id, b.build())
         } catch (e: Exception) { GameLog.d("Updater", "postNotif hata: ${e.message}") }
@@ -139,6 +141,18 @@ object Updater {
         }
     }
 
+    /** İndirme URL'sinin yalnızca HTTPS üzerinden güvenilir GitHub alan adlarına işaret ettiğini doğrular. */
+    internal fun isTrustedDownloadUrl(url: String): Boolean {
+        if (url.isBlank()) return false
+        val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return false
+        if (!uri.scheme.equals("https", ignoreCase = true)) return false
+        if (uri.userInfo != null || uri.rawAuthority?.contains('@') == true) return false
+        val host = uri.host?.lowercase(Locale.US) ?: return false
+        return host == "github.com" ||
+            host == "api.github.com" ||
+            (host.endsWith(".githubusercontent.com") && host.length > ".githubusercontent.com".length)
+    }
+
     /** `sha256sum` çıktısındaki 64 haneli onaltılık özeti ayrıştırır; geçersizse null döner. */
     internal fun parseSha256(text: String): String? {
         val firstLine = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: return null
@@ -161,6 +175,7 @@ object Updater {
     }
 
     private fun fetchExpectedSha256(shaUrl: String): String {
+        require(isTrustedDownloadUrl(shaUrl)) { "Güvenilmeyen SHA-256 adresi: $shaUrl" }
         val c = open(shaUrl, false)
         try {
             val code = c.responseCode
@@ -172,50 +187,62 @@ object Updater {
         }
     }
 
-    /** APK'yı indirir (varsa SHA-256 özetini doğrular). İlerleme 0-100 olarak bildirilir. */
+    /** APK'yı geçici dosyaya indirir, doğrular (varsa SHA-256) ve atomik olarak taşır. İlerleme 0-100 bildirilir. */
     fun download(ctx: Context, rel: Release, onProgress: (Int) -> Unit): File {
+        require(isTrustedDownloadUrl(rel.apkUrl)) { "Güvenilmeyen indirme adresi: ${rel.apkUrl}" }
+        val part = File(ctx.cacheDir, "update.apk.part")
         val out = File(ctx.cacheDir, "update.apk")
-        if (out.exists()) out.delete()
+        if (part.exists()) part.delete()
         val c = open(rel.apkUrl, false)
         GameLog.i("Updater", "APK indiriliyor: ${rel.apkUrl}")
         try {
-            if (c.responseCode != 200) throw Exception("İndirme hatası: ${c.responseCode}")
-            val total = c.contentLengthLong
-            c.inputStream.use { inp ->
-                out.outputStream().use { o ->
-                    val buf = ByteArray(64 * 1024)
-                    var done = 0L
-                    var last = -1
-                    while (true) {
-                        val n = inp.read(buf)
-                        if (n < 0) break
-                        o.write(buf, 0, n)
-                        done += n
-                        if (total > 0) {
-                            val p = (done * 100 / total).toInt()
-                            if (p != last) { last = p; onProgress(p) }
+            try {
+                if (c.responseCode != 200) throw Exception("İndirme hatası: ${c.responseCode}")
+                val total = c.contentLengthLong
+                c.inputStream.use { inp ->
+                    part.outputStream().use { o ->
+                        val buf = ByteArray(64 * 1024)
+                        var done = 0L
+                        var last = -1
+                        while (true) {
+                            val n = inp.read(buf)
+                            if (n < 0) break
+                            o.write(buf, 0, n)
+                            done += n
+                            if (total > 0) {
+                                val p = (done * 100 / total).toInt()
+                                if (p != last) { last = p; onProgress(p) }
+                            }
                         }
+                        o.flush()
                     }
                 }
+                if (total > 0 && part.length() != total) throw Exception("İndirme yarım kaldı")
+                GameLog.i("Updater", "APK indirildi: ${part.length()} bayt (beklenen $total)")
+            } finally {
+                c.disconnect()
             }
-            if (total > 0 && out.length() != total) throw Exception("İndirme yarım kaldı")
-            GameLog.i("Updater", "APK indirildi: ${out.length()} bayt (beklenen $total)")
-        } finally {
-            c.disconnect()
-        }
-        if (rel.sha256Url.isNotBlank()) {
-            val expected = fetchExpectedSha256(rel.sha256Url)
-            val actual = sha256Hex(out)
-            if (actual != expected) {
-                out.delete()
-                GameLog.e("Updater", "APK SHA-256 uyuşmuyor: beklenen=$expected gerçek=$actual")
-                throw Exception("APK bütünlük doğrulaması başarısız (SHA-256 uyuşmuyor)")
+            if (rel.sha256Url.isNotBlank()) {
+                val expected = fetchExpectedSha256(rel.sha256Url)
+                val actual = sha256Hex(part)
+                if (actual != expected) {
+                    GameLog.e("Updater", "APK SHA-256 uyuşmuyor: beklenen=$expected gerçek=$actual")
+                    throw Exception("APK bütünlük doğrulaması başarısız (SHA-256 uyuşmuyor)")
+                }
+                GameLog.i("Updater", "APK SHA-256 doğrulandı: ${actual.take(12)}…")
+            } else {
+                GameLog.w("Updater", "bu sürümde .sha256 dosyası yok; bütünlük kontrolü atlandı")
             }
-            GameLog.i("Updater", "APK SHA-256 doğrulandı: ${actual.take(12)}…")
-        } else {
-            GameLog.w("Updater", "bu sürümde .sha256 dosyası yok; bütünlük kontrolü atlandı")
+            if (out.exists()) out.delete()
+            if (!part.renameTo(out)) {
+                part.copyTo(out, overwrite = true)
+                part.delete()
+            }
+            return out
+        } catch (t: Throwable) {
+            part.delete()
+            throw t
         }
-        return out
     }
 
     /** İndirilen APK'yı sistem yükleyicisine verir (kullanıcıya "Güncelle" onayı çıkar). */

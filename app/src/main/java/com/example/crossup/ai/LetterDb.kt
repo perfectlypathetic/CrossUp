@@ -282,8 +282,7 @@ object LetterFp {
 class LetterDb private constructor(ctx: Context) {
     private class T(val fp: Fp, val ch: Char)
 
-    private val file = File(ctx.filesDir, "letters.json")
-    private val tmp = File(ctx.filesDir, "letters.json.tmp")
+    private val storage = AtomicJsonFile(File(ctx.filesDir, "letters.json"), "LetterDb")
     private val list = ArrayList<T>()
 
     companion object {
@@ -307,18 +306,19 @@ class LetterDb private constructor(ctx: Context) {
     }
 
     init {
-        runCatching {
-            if (file.exists()) {
-                val a = JSONArray(file.readText())
-                for (i in 0 until a.length()) {
-                    val o = a.getJSONObject(i)
-                    list.add(T(Fp(o.getString("b"), o.getDouble("a").toFloat()), o.getString("c")[0]))
-                }
+        val loaded = storage.read { text ->
+            val a = JSONArray(text)
+            val parsed = ArrayList<T>(a.length())
+            for (i in 0 until a.length()) {
+                val o = a.getJSONObject(i)
+                parsed.add(T(Fp(o.getString("b"), o.getDouble("a").toFloat()), o.getString("c")[0]))
             }
-        }.onFailure { GameLog.e("LetterDb", "letters.json okunamadı", it) }
+            parsed
+        }
+        loaded.value?.let { list.addAll(it) }
         val pruned = pruneConflictingDuplicates()
         if (pruned > 0) save()
-        GameLog.i("LetterDb", "yüklendi: ${list.size} harf şablonu (${counts()})")
+        GameLog.i("LetterDb", "yüklendi: ${list.size} harf şablonu (ana dosya ok=${loaded.primaryOk}, yedekten=${loaded.fromBackup}) (${counts()})")
     }
 
     /** Teşhis: hangi harften kaç şablon var. */
@@ -434,8 +434,7 @@ class LetterDb private constructor(ctx: Context) {
     @Synchronized
     fun clear() {
         list.clear()
-        runCatching { file.delete() }
-        runCatching { tmp.delete() }
+        storage.deleteAll()
         GameLog.i("LetterDb", "harf şablonları sıfırlandı")
     }
 
@@ -508,10 +507,7 @@ class LetterDb private constructor(ctx: Context) {
     }
 
     private fun save() {
-        runCatching {
-            val json = toJsonArray().toString()
-            tmp.writeText(json)
-            if (!tmp.renameTo(file)) file.writeText(json)
-        }.onFailure { GameLog.e("LetterDb", "kaydetme hatası", it) }
+        runCatching { storage.write(toJsonArray().toString()) }
+            .onFailure { GameLog.e("LetterDb", "kaydetme hatası", it) }
     }
 }

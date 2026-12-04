@@ -23,35 +23,36 @@ _Tarih: 2026-12-04 · Kapsam: tüm repo (kod, build, CI/CD, güvenlik, süreç)_
 | Test & doğrulama | 16 test (`TdkDbTest` hata veriyordu); yerelde JDK kurulu değildi | `TdkDbTest` kök fikstürü düzeltildi; `UpdaterChecksumTest`, `GridParserTest`, `LetterFpAndDbTest`, `ScoreTrackerTest`, `BoardNoteManagerTest` eklendi (**31 test**); yerelde JDK 17 ile `testDebugUnitTest`, `assembleDebug`, `lintDebug` doğrulandı |
 | Dokümantasyon | Yok | `README.md` (mimari diyagram, build, release, güvenlik), bu belge |
 
-## 3. Yol haritası (öncelik sırasıyla)
+## 3. İkinci turda yapılanlar (Kurumsal Kalite & İşleyiş İyileştirmeleri)
 
-### P0 — Güvenlik (kullanıcı aksiyonu gerekli)
-- **İmza anahtarını döndür.** Anahtar + parola herkese açık repoda. Adımlar README → "Güvenlik / imzalama". Sonra `crossup.keystore.b64` silinir ve CI'daki geçiş bloğu kaldırılır.
-- **Git geçmişini temizle (isteğe bağlı).** `git filter-repo --path app/build --path .gradle --invert-paths` ile 81 MB → birkaç MB. Geçmişi yeniden yazar; diğer PC'lerde yeniden klonlama gerekir.
+| Alan | Önce | Sonra |
+|---|---|---|
+| CI & Güncelleyici güvenliği | `build.yml` eski `crossup.keystore.b64` + `crossup123` geçiş bloğunu taşıyordu; `Updater` URL alan adını doğrulamıyordu | Geçiş bloğu kaldırıldı (CI gizli anahtarları zorunlu). `Updater.isTrustedDownloadUrl` yalnızca HTTPS + güvenilir GitHub alan adlarına izin verir; APK `.part` dosyasına inip SHA-256 doğrulandıktan sonra atomik taşınır |
+| Veri dayanıklılığı | `ClueDb`, `LetterDb` ve `PendingStore` dosya yazma ve bozuk dosya kurtarmayı ayrı ayrı kopyalıyordu (`LetterDb`'de `.bak` yoktu) | Ortak `AtomicJsonFile` (`.tmp` + `fd.sync()` + `.bak` yedeği + `Files.move(..., ATOMIC_MOVE)` + bozuk dosya karantinası) ile üç depo da çökme dayanıklı hale getirildi |
+| `TdkMatcher` ayrıştırması | 1.276 satırlık `TdkMatcher` içinde OCR, metin birleştirme ve kural/TDK çözümü iç içe, `lastReason`/`lastJoins` paylaşılıyordu | Saf Kotlin, durumsuz `ClueTextJoiner` ve `ClueSolver` ayrıldı (`TdkMatcher` 797 satıra indi); eşzamanlı çağrılar için `MatchResult` ile iş parçacığı güvenli hale geldi |
+| Açılış & analiz hızı | TDK sözlüğü ilk `Analiz` basışında yükleniyordu; `GameController` ipuçlarını tek tek çözüyordu | `CrossUpApp` (`Application`): süreç başlangıcında `GameLog` başlatır, debug'da `StrictMode` açar ve `TdkDb`'yi arka planda ön-ısıtır. `GameController.analyze()` ipucu çözümünü `Semaphore(4)` ile paralel yürütür |
+| Ürün & Overlay UX | `res/` klasörü, uygulama ikonu ve bildirim ikonu yoktu; overlay konumu her açılışta sıfırlanıyordu | Uyarlanabilir + temalı (`monochrome`) uygulama ikonu, bildirim ikonu, `strings.xml`/`themes.xml`; sürüklenen overlay konumu kalıcı (`SharedPreferences`), tek dokunuşla daralt/genişlet (`▾`/`▴`) |
+| Test kapsamı | 31 birim testi (`Planner` ve `TdkMatcher` çözücüleri 0 test) | **49 birim testi**: `PlannerTest` (5), `ClueSolverTest` (4), `ClueTextJoinerTest` (5), `AtomicJsonFileTest` (3) ve `UpdaterChecksumTest` URL testleri eklendi |
 
-### P1 — Mimari
-- **Büyük sınıfları daha da sadeleştir.**
-  - `CaptureService` içindeki ana overlay paneli (`OverlayPanelController`) ve `askLetter` diyaloğu ayrılabilir.
-  - `GameController` içindeki `localCands` / ipucu çözümleme zinciri (`ClueResolver`) ve analiz orkestrasyonu (`TurnLoop` / `sealed interface TurnState`) ayrılabilir.
-- **Singleton → bağımlılık enjeksiyonu.** `ClueDb.get(ctx)`, `LetterDb.get(ctx)`, `TdkDb.get(ctx)`, `PendingStore.get(ctx)` gizli global durum; test edilmesi zor. İlk adım: arayüz + constructor injection (manuel DI, ör. `AppContainer`); büyüyünce Hilt.
-- **UI katmanı.** Arayüz tamamen koddan kuruluyor (`res/` yok). Orta vadede Jetpack Compose + `ViewModel`; kısa vadede metinleri `strings.xml`'e taşıyıp (yerelleştirme), uygulama ikonu ve Material tema eklemek.
+## 4. Yol haritası (kalan stratejik adımlar)
 
-### P1 — Test & kalite
-- `Planner` ve `EndgameSolver` için altın (golden) senaryo testleri; gerçek ekran görüntülerinden regresyon seti (`app/src/test/resources/boards/*.png` + beklenen `ParsedBoard` JSON'u).
-- Statik analiz: `detekt` + `ktlint` Gradle eklentileri, CI'da `verify` işine.
-- Lint baseline oluşturup `abortOnError = true`'ya geçmek.
+### P0 — Süreç & Git Hijyeni
+- **Branch protection & PR akışı:** `main`'e doğrudan push yerine kısa ömürlü dal + PR; `verify` işi geçmeden merge kilidi.
+- **Git geçmişi / kök temizliği (isteğe bağlı):** Eski `crossup.keystore.b64` ve `app/build/` geçmişini `git filter-repo` ile temizlemek; kök dizindeki izlenmeyen `perfectlypathetic-crossup-*.txt` dökümünü kaldırmak.
 
-### P2 — Performans & veri
-- **Sözlük ön-indeksleme.** `assets/tdk.txt` (4 MB, ~57k satır) her soğuk açılışta satır satır ayrıştırılıyor. Build zamanında ikili/sıkıştırılmış trie veya SQLite (FTS) üretmek açılışı ve belleği ciddi düşürür.
-- `ClueDb`/`LetterDb`/`PendingStore` JSON'dan **Room/SQLite**'a: atomik yazma, şema sürümleme, kısmi okuma.
-- `CloudSync` tüm veritabanını her seferinde yeniden yazıyor; artan (delta) eşitleme veya sürüm vektörü.
+### P1 — Mimari & Kalite Kapıları
+- **Büyük sınıfları daha da sadeleştir:** `CaptureService` içindeki ana overlay paneli (`OverlayPanelController`) ve `askLetter` diyaloğu; `GameController` içindeki `applyNotes` / analiz orkestrasyonu.
+- **Singleton → Bağımlılık Enjeksiyonu:** `ClueDb.get(ctx)`, `LetterDb.get(ctx)`, `TdkDb.get(ctx)`, `PendingStore.get(ctx)` yerine arayüz + constructor injection (`AppContainer` veya Hilt).
+- **Statik analiz & Lint kapısı:** `detekt` + `ktlint` Gradle eklentileri; lint baseline oluşturup `abortOnError = true` ile `verify` işini katılaştırmak.
+- **Altın (golden) regresyon seti:** Gerçek ekran görüntülerinden `app/src/test/resources/boards/` regresyon testleri.
 
-### P2 — Ürün / platform
-- `applicationId = com.example.crossup` Play Store'a kabul edilmez. Yayın hedefi varsa `io.github.perfectlypathetic.crossup` gibi bir kimliğe geçilmeli (yeni uygulama sayılır → anahtar döndürmeyle aynı anda yapmak mantıklı).
-- `targetSdk 35`: edge-to-edge zorunlu olduğundan koddan kurulan arayüzde inset düzeltmeleri gerekir; ayrı PR.
-- Çökme raporlama: şu an `GameLog` dosyaya yazıyor. Opt-in Crashlytics/Sentry veya en azından çökme logunu tek dokunuşla paylaşma.
-- ProGuard: `-keep class com.google.mlkit.** { *; }` çok geniş (ML Kit kendi consumer kurallarını taşır); kaldırılırsa APK küçülür — cihazda doğrulanarak.
+### P2 — Performans, Veri & UI Modernizasyonu
+- **Sözlük ön-indeksleme:** `assets/tdk.txt` (4 MB, ~57k satır) yerine build zamanında üretilen ikili trie veya SQLite FTS.
+- **Room / SQLite:** `ClueDb` / `LetterDb` / `PendingStore` için şema sürümleme, kısmi sorgu ve artan (delta) bulut eşitleme.
+- **UI katmanı:** `MainActivity` ve `ReviewActivity` için Jetpack Compose + `ViewModel` + tam yerelleştirme (`strings.xml`).
 
-### P3 — Süreç
-- `main`'e doğrudan push yerine kısa ömürlü dal + PR (verify işi zaten PR'da çalışıyor), branch protection: "verify geçmeden merge yok".
-- Semantik sürüm (`versionName` = `1.N` yerine `MAJOR.MINOR.PATCH` + `versionCode` = run number).
+### P3 — Ürün / Dağıtım
+- **`applicationId` dönüşümü:** Play Store yayın hedefi varsa `com.example.crossup` → `io.github.perfectlypathetic.crossup` geçişi.
+- **`targetSdk 35` uyumu:** Edge-to-edge zorunluluğu ve inset düzeltmeleri.
+- **Telemetri & Topluluk moderasyonu:** Opt-in çökme/performans raporlama veya tek dokunuşla log paylaşımı; `community/submissions/*.json` için `merge-community.yml` tarafında kelime doğrulama/karantina.
+- **Semantik sürümleme:** `versionName` = `MAJOR.MINOR.PATCH` + `versionCode` = CI run number.

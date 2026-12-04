@@ -94,17 +94,8 @@ jobs:
               echo "KEY_PASS=${SECRET_KEY_PASS:-$SECRET_KEYSTORE_PASS}"
               echo "KEY_ALIAS=${SECRET_KEY_ALIAS:-crossup}"
             } >> "$GITHUB_ENV"
-          elif [ -f crossup.keystore.b64 ]; then
-            # TRANSITIONAL: legacy key committed to the repo (public!). See README → "Security / signing".
-            echo "::warning title=Insecure signing::Using legacy keystore from the repository. Add KEYSTORE_B64/KEYSTORE_PASS/KEY_ALIAS/KEY_PASS secrets and delete crossup.keystore.b64."
-            base64 -d crossup.keystore.b64 > app/crossup.jks
-            {
-              echo "KEYSTORE_PASS=crossup123"
-              echo "KEY_PASS=crossup123"
-              echo "KEY_ALIAS=crossup"
-            } >> "$GITHUB_ENV"
           else
-            echo "::error::No signing key available (secrets missing and no legacy keystore)."
+            echo "::error::No signing key available (KEYSTORE_B64 or KEYSTORE_PASS secret missing)."
             exit 1
           fi
 

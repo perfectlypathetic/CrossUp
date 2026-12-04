@@ -1,7 +1,9 @@
 package com.example.crossup
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
@@ -39,5 +41,22 @@ class UpdaterChecksumTest {
             emptyFile.delete()
             helloFile.delete()
         }
+    }
+
+    @Test
+    fun isTrustedDownloadUrlAcceptsOfficialGithubAndRejectsSpoofed() {
+        assertTrue(Updater.isTrustedDownloadUrl("https://github.com/perfectlypathetic/CrossUp/releases/download/v10/CrossUp.apk"))
+        assertTrue(Updater.isTrustedDownloadUrl("https://objects.githubusercontent.com/github-production-release-asset/123/CrossUp.apk"))
+        assertTrue(Updater.isTrustedDownloadUrl("https://release-assets.githubusercontent.com/123/CrossUp.apk.sha256"))
+        assertTrue(Updater.isTrustedDownloadUrl("https://api.github.com/repos/perfectlypathetic/CrossUp/releases/latest"))
+
+        assertFalse(Updater.isTrustedDownloadUrl(""))
+        assertFalse(Updater.isTrustedDownloadUrl("   "))
+        assertFalse(Updater.isTrustedDownloadUrl("not a url"))
+        assertFalse(Updater.isTrustedDownloadUrl("http://github.com/perfectlypathetic/CrossUp/releases/download/v10/CrossUp.apk"))
+        assertFalse(Updater.isTrustedDownloadUrl("https://evil.com/github.com/CrossUp.apk"))
+        assertFalse(Updater.isTrustedDownloadUrl("https://github.com.evil.com/CrossUp.apk"))
+        assertFalse(Updater.isTrustedDownloadUrl("https://githubusercontent.com/CrossUp.apk"))
+        assertFalse(Updater.isTrustedDownloadUrl("https://attacker@github.com/CrossUp.apk"))
     }
 }

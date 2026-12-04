@@ -1,0 +1,179 @@
+package com.example.crossup.game
+
+import com.example.crossup.parser.CellKind
+import com.example.crossup.parser.CellPos
+import com.example.crossup.parser.Dir
+import com.example.crossup.parser.ParsedBoard
+import com.example.crossup.parser.Rect
+import com.example.crossup.parser.WordSlot
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PlannerTest {
+
+    private fun simpleBoard(
+        rows: Int,
+        cols: Int,
+        kinds: List<List<CellKind>>,
+        slots: List<WordSlot>
+    ): ParsedBoard {
+        val rects = List(rows) { r ->
+            List(cols) { c -> Rect(c * 10, r * 10, (c + 1) * 10, (r + 1) * 10) }
+        }
+        return ParsedBoard(rows, cols, kinds, rects, slots)
+    }
+
+    @Test
+    fun completesKnownWordAndEarnsFinishBonus() {
+        val kinds = listOf(listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY))
+        val slot = WordSlot(Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10), listOf(CellPos(0, 1), CellPos(0, 2)))
+        val board = simpleBoard(1, 3, kinds, listOf(slot))
+
+        val st = GameState(board)
+        st.cands[slot] = listOf(Candidate("EV", 1.0, fromDb = true))
+
+        val plan = Planner(st).plan(
+            rack = listOf('E', 'V'),
+            ctx = TurnContext(endgame = false, myMovesLeft = 4, opponentMovesAfterMe = 4, poolSize = 10)
+        )
+
+        assertFalse(plan.pass)
+        assertTrue(plan.swap.isEmpty())
+        assertEquals(mapOf(CellPos(0, 1) to 'E', CellPos(0, 2) to 'V'), plan.placements.associate { it.cell to it.letter })
+        // 2 harf (+2) + kelime bitirme bonusu (+2) >= 4
+        assertTrue(plan.expectedValue >= 4.0)
+    }
+
+    @Test
+    fun dictionaryFilterRejectsInvalidCrossingWord() {
+        // Kesişim hücresi (0,1):
+        //   ACROSS (0,1..0,2) adayları: "EL" (ağırlık 1.0) ve "AL" (0.9)
+        //   DOWN   (0,1..2,1) 3 harfli yuva: (1,1)='A', (2,1)='N'.
+        //   'E'→(0,1) konulursa DOWN="EAN" (sözlük dışı → reddedilmeli), 'A'→(0,1) konulursa DOWN="AAN" (geçerli).
+        val kinds = listOf(
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.FILLED, CellKind.CLUE),
+            listOf(CellKind.CLUE, CellKind.FILLED, CellKind.CLUE)
+        )
+        val across = WordSlot(Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10), listOf(CellPos(0, 1), CellPos(0, 2)))
+        val down = WordSlot(Dir.DOWN, CellPos(0, 0), Rect(0, 0, 10, 10), listOf(CellPos(0, 1), CellPos(1, 1), CellPos(2, 1)))
+        val board = simpleBoard(3, 3, kinds, listOf(across, down))
+
+        val st = GameState(board)
+        st.known[CellPos(1, 1)] = 'A'
+        st.known[CellPos(2, 1)] = 'N'
+        st.cands[across] = listOf(Candidate("EL", 1.0, fromDb = true), Candidate("AL", 0.9, fromDb = true))
+        st.cands[down] = emptyList()
+
+        val valid = setOf("EL", "AL", "AAN")
+        val planner = Planner(
+            st = st,
+            isDictWord = { it in valid },
+            hasDictMatch = { pat -> valid.any { w -> w.length == pat.length && w.indices.all { i -> pat[i] == '?' || pat[i] == w[i] } } }
+        )
+
+        val plan = planner.plan(
+            rack = listOf('E', 'A', 'L'),
+            ctx = TurnContext(endgame = false, myMovesLeft = 4, opponentMovesAfterMe = 4, poolSize = 10)
+        )
+
+        assertFalse(plan.pass)
+        assertEquals('A', plan.placements.firstOrNull { it.cell == CellPos(0, 1) }?.letter)
+        assertEquals('L', plan.placements.firstOrNull { it.cell == CellPos(0, 2) }?.letter)
+    }
+
+    @Test
+    fun swapsOrPassesWhenRackTilesCannotFitBoard() {
+        val kinds = listOf(listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY))
+        val slot = WordSlot(Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10), listOf(CellPos(0, 1), CellPos(0, 2)))
+        val board = simpleBoard(1, 3, kinds, listOf(slot))
+
+        val st = GameState(board)
+        st.cands[slot] = listOf(Candidate("EL", 1.0, fromDb = true))
+
+        val withPool = Planner(st).plan(
+            rack = listOf('Z', 'Z', 'Z'),
+            ctx = TurnContext(endgame = false, myMovesLeft = 4, opponentMovesAfterMe = 4, poolSize = 8)
+        )
+        assertTrue(withPool.placements.isEmpty())
+        assertEquals(listOf('Z', 'Z', 'Z'), withPool.swap)
+        assertFalse(withPool.pass)
+
+        val emptyPool = Planner(st).plan(
+            rack = listOf('Z', 'Z', 'Z'),
+            ctx = TurnContext(endgame = false, myMovesLeft = 4, opponentMovesAfterMe = 4, poolSize = 0)
+        )
+        assertTrue(emptyPool.placements.isEmpty())
+        assertTrue(emptyPool.swap.isEmpty())
+        assertTrue(emptyPool.pass)
+        assertEquals(3, emptyPool.held.size)
+    }
+
+    @Test
+    fun infersSingleUnknownCellFromRackAndDictionary() {
+        // 3 harfli slot: K ? L; aday yok, bilinen K ve L var, rafta 'A' var ve sözlükte sadece "KAL" var.
+        val kinds = listOf(listOf(CellKind.CLUE, CellKind.FILLED, CellKind.EMPTY, CellKind.FILLED))
+        val slot = WordSlot(
+            Dir.ACROSS,
+            CellPos(0, 0),
+            Rect(0, 0, 10, 10),
+            listOf(CellPos(0, 1), CellPos(0, 2), CellPos(0, 3))
+        )
+        val board = simpleBoard(1, 4, kinds, listOf(slot))
+
+        val st = GameState(board)
+        st.known[CellPos(0, 1)] = 'K'
+        st.known[CellPos(0, 3)] = 'L'
+        st.cands[slot] = emptyList()
+
+        val planner = Planner(
+            st = st,
+            isDictWord = { it == "KAL" },
+            hasDictMatch = { pat -> pat.length == 3 && (pat[0] == '?' || pat[0] == 'K') && (pat[1] == '?' || pat[1] == 'A') && (pat[2] == '?' || pat[2] == 'L') }
+        )
+
+        val plan = planner.plan(
+            rack = listOf('A', 'Z'),
+            ctx = TurnContext(endgame = false, myMovesLeft = 4, opponentMovesAfterMe = 4, poolSize = 10)
+        )
+
+        assertFalse(plan.pass)
+        assertEquals(1, plan.placements.size)
+        assertEquals(CellPos(0, 2), plan.placements[0].cell)
+        assertEquals('A', plan.placements[0].letter)
+    }
+
+    @Test
+    fun endgameExactMinimaxHandsOffAndSelectsOptimalPlay() {
+        // 2 boş hücreli kelime "EV", 3 harflik değil tam bilinen 2 harflik son oyun;
+        // 'E' ve 'V' ikisi de elimde -> tek hamlede bitirip +4 net değer almalı.
+        val kinds = listOf(listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY))
+        val slot = WordSlot(Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10), listOf(CellPos(0, 1), CellPos(0, 2)))
+        val board = simpleBoard(1, 3, kinds, listOf(slot))
+
+        val st = GameState(board)
+        st.cands[slot] = listOf(Candidate("EV", 1.0, fromDb = true))
+
+        val plan = Planner(st, isDictWord = { it == "EV" }, hasDictMatch = { true }).plan(
+            rack = listOf('E', 'V'),
+            ctx = TurnContext(
+                endgame = true,
+                myMovesLeft = 2,
+                opponentMovesAfterMe = 1,
+                myScore = 20,
+                oppScore = 18,
+                poolSize = 0,
+                oppRackSize = 0,
+                seq = listOf(true, false),
+                oppHeld = 0
+            )
+        )
+
+        assertFalse(plan.pass)
+        assertTrue(plan.lines.any { it.contains("SON4 KESİN HESAP") })
+        assertEquals(mapOf(CellPos(0, 1) to 'E', CellPos(0, 2) to 'V'), plan.placements.associate { it.cell to it.letter })
+        assertEquals(4.0, plan.expectedValue, 1e-6)
+    }
+}

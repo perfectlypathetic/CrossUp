@@ -1,0 +1,78 @@
+package com.example.crossup.ai
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ClueSolverTest {
+
+    private fun testDb(): TdkDb = TdkDb.fromLinesForTest(
+        listOf(
+            "KROM\tkimya eleme simge cr",
+            "ŞEMS\tgunes",
+            "KÜRE\tgunes siste etraf donen buyuk gok cismi yildiz gezeg uzay",
+            "KALMAK\tbulun yerles durm",
+            "KILMAK\tyapma etmek",
+            "SICAK\tisi yuksek ates",
+            "SOĞUK\tdusuk isi buz"
+        ) + (1..25).map { idx -> "KEL$idx\tdolgu tanim$idx ornek$idx" }
+    )
+
+    @Test
+    fun solvesRuleBasedCluesDeterministically() {
+        val solver = ClueSolver(testDb())
+
+        assertEquals("O", solver.solve("OKSİJENİN SİMGESİ", 1, "?").candidates?.single()?.word)
+        assertEquals("KROM", solver.solve("SİMGESİ CR", 4, "K???").candidates?.single()?.word)
+        assertEquals("KE", solver.solve("K'NİN ADI", 2, "??").candidates?.single()?.word)
+        assertEquals("L", solver.solve("50 (ROMEN)", 1, "?").candidates?.single()?.word)
+        assertEquals("L", solver.solve("ELLİ (ROMEN)", 1, "?").candidates?.single()?.word)
+        assertEquals("M", solver.solve("BİN (ROMEN)", 1, "?").candidates?.single()?.word)
+        assertEquals("FA", solver.solve("4. NOTA", 2, "??").candidates?.single()?.word)
+        assertEquals("DO", solver.solve("İLK NOTA", 2, "??").candidates?.single()?.word)
+        assertEquals("F", solver.solve("7. HARF", 1, "?").candidates?.single()?.word)
+        assertEquals("Z", solver.solve("SON HARF", 1, "?").candidates?.single()?.word)
+        assertEquals("K", solver.solve("KUZEY (KIS.)", 1, "?").candidates?.single()?.word)
+    }
+
+    @Test
+    fun handlesNegatedAntonymsAndRejectsUnknownNegatives() {
+        val solver = ClueSolver(testDb())
+
+        val knownNeg = solver.solve("SOĞUK DEĞİL", 5, "?????")
+        assertEquals(listOf("SICAK"), knownNeg.candidates?.map { it.word })
+
+        val unknownNeg = solver.solve("BİLİNMEYEN DEĞİL", 5, "?????")
+        assertNull(unknownNeg.candidates)
+        assertTrue(unknownNeg.reason.contains("DEĞİL"))
+    }
+
+    @Test
+    fun solvesBlankFillAndBm25CluesStatelessly() {
+        val solver = ClueSolver(testDb())
+
+        // searchBlank(prefix, suffix, length, pattern) kelime içindeki boşluğa gelen harf(ler)i döndürür.
+        val blank = solver.solve("K_LMAK", 1, "?")
+        val blankWords = blank.candidates?.map { it.word }.orEmpty()
+        assertTrue("A" in blankWords)
+        assertTrue("I" in blankWords)
+
+        val hyphenAsBlank = solver.solve("-ALMAK", 1, "?")
+        assertEquals(listOf("K"), hyphenAsBlank.candidates?.map { it.word })
+
+        val bm25 = solver.solve("Güneş", 4, "????")
+        assertNotNull(bm25.candidates)
+        assertEquals("ŞEMS", bm25.candidates!!.first().word)
+        assertEquals(1.0, bm25.candidates!!.first().weight, 1e-6)
+    }
+
+    @Test
+    fun rejectsShortOrUnreadablePictureClues() {
+        val solver = ClueSolver(testDb())
+        val pic = solver.solve("AB", 4, "????")
+        assertNull(pic.candidates)
+        assertTrue(pic.reason.contains("okunamadı"))
+    }
+}
