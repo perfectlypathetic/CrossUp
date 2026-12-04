@@ -16,6 +16,23 @@ import android.widget.TextView
 import com.example.crossup.GameLog
 import com.example.crossup.game.TurnTracker
 
+data class OverlayActions(
+    val statusLogLabel: () -> String,
+    val onAnalyze: () -> Unit,
+    val onNoteMode: () -> Unit,
+    val onLearn: () -> Unit,
+    val onResetGame: () -> Unit,
+    val onOpenReview: () -> Unit,
+    val onToggleConfirm: () -> Unit,
+    val onToggleShowNotes: () -> Boolean,
+    val onToggleUseNotes: () -> Boolean,
+    val onEndgameStart: (meFirst: Boolean) -> Unit,
+    val onEndgameAdvance: () -> Unit,
+    val onEndgameReset: () -> Unit,
+    val onOppSwap: () -> Unit,
+    val onStopService: () -> Unit
+)
+
 /**
  * Yüzen kontrol panelinin (sürükleme, konum kalıcılığı, daraltma, ayar ve Son 4 tur düğmeleri)
  * görünüm ve etkileşim yaşam döngüsünü yönetir.
@@ -24,20 +41,7 @@ import com.example.crossup.game.TurnTracker
 class OverlayPanelController(
     private val context: Context,
     private val wm: WindowManager,
-    private val statusLogLabel: () -> String,
-    private val onAnalyze: () -> Unit,
-    private val onNoteMode: () -> Unit,
-    private val onLearn: () -> Unit,
-    private val onResetGame: () -> Unit,
-    private val onOpenReview: () -> Unit,
-    private val onToggleConfirm: () -> Unit,
-    private val onToggleShowNotes: () -> Boolean,
-    private val onToggleUseNotes: () -> Boolean,
-    private val onEndgameStart: (meFirst: Boolean) -> Unit,
-    private val onEndgameAdvance: () -> Unit,
-    private val onEndgameReset: () -> Unit,
-    private val onOppSwap: () -> Unit,
-    private val onStopService: () -> Unit
+    private val actions: OverlayActions
 ) {
     companion object {
         private const val PREF_OVERLAY = "overlay_ui"
@@ -93,8 +97,8 @@ class OverlayPanelController(
 
         val mainRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(btn("Analiz", 1.4f, onAnalyze))
-            addView(btn("✏ Not", 1.1f, onNoteMode))
+            addView(btn("Analiz", 1.4f, actions.onAnalyze))
+            addView(btn("✏ Not", 1.1f, actions.onNoteMode))
             addView(
                 btn("⚙", 0.55f) {
                     if (panelCollapsed) setCollapsed(false)
@@ -102,7 +106,7 @@ class OverlayPanelController(
                 }
             )
             addView(collapseBtn)
-            addView(btn("✕", 0.55f, onStopService))
+            addView(btn("✕", 0.55f, actions.onStopService))
         }
 
         val lp = createLayoutParams(dm.widthPixels, dm.heightPixels, type)
@@ -141,11 +145,12 @@ class OverlayPanelController(
     }
 
     fun setStatus(text: CharSequence) {
+        GameLog.d("Panel", "panel metni: $text")
         statusView?.text = text
     }
 
     fun postStatus(text: CharSequence) {
-        statusView?.post { statusView?.text = text }
+        statusView?.post { setStatus(text) }
     }
 
     fun setCollapsed(collapsed: Boolean) {
@@ -180,40 +185,40 @@ class OverlayPanelController(
     }
 
     private fun buildExtraPanel(showNotes: Boolean, useNotes: Boolean): LinearLayout {
-        val confirmBtn = btn("Onay") { onToggleConfirm() }
+        val confirmBtn = btn("Onay") { actions.onToggleConfirm() }
         btnConfirm = confirmBtn
 
-        val pendingBtn = btn("Bekleyen") { onOpenReview() }
+        val pendingBtn = btn("Bekleyen") { actions.onOpenReview() }
         btnPending = pendingBtn
 
         val showBtn = btn(if (showNotes) "👁 Notlar: görünür" else "👁 Notlar: gizli") {
-            setShowNotesLabel(onToggleShowNotes())
+            setShowNotesLabel(actions.onToggleShowNotes())
         }
         btnShowNotes = showBtn
 
         val useBtn = btn(if (useNotes) "Analizde: açık" else "Analizde: kapalı") {
-            val active = onToggleUseNotes()
+            val active = actions.onToggleUseNotes()
             btnUseNotes?.text = if (active) "Analizde: açık" else "Analizde: kapalı"
         }
         btnUseNotes = useBtn
 
         val primaryEndBtn = btn("Son4: Ben") {
-            if (btnEndgamePrimary?.text == "Sıra →") onEndgameAdvance() else onEndgameStart(true)
+            if (btnEndgamePrimary?.text == "Sıra →") actions.onEndgameAdvance() else actions.onEndgameStart(true)
         }
         btnEndgamePrimary = primaryEndBtn
 
         val secondaryEndBtn = btn("Son4: Rakip") {
-            if (btnEndgameSecondary?.text == "Son4 kapat") onEndgameReset() else onEndgameStart(false)
+            if (btnEndgameSecondary?.text == "Son4 kapat") actions.onEndgameReset() else actions.onEndgameStart(false)
         }
         btnEndgameSecondary = secondaryEndBtn
 
-        val swapBtn = btn("Rakip değiş") { onOppSwap() }
+        val swapBtn = btn("Rakip değiş") { actions.onOppSwap() }
         btnOppSwap = swapBtn
 
         val row1 = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(btn("Öğren") { onLearn() })
-            addView(btn("Yeni oyun") { onResetGame() })
+            addView(btn("Öğren") { actions.onLearn() })
+            addView(btn("Yeni oyun") { actions.onResetGame() })
             addView(pendingBtn)
         }
         val row2 = LinearLayout(context).apply {
@@ -238,14 +243,10 @@ class OverlayPanelController(
     }
 
     private fun createStatusTextView(initialStatus: String): TextView =
-        object : TextView(context) {
-            override fun setText(text: CharSequence?, type: BufferType?) {
-                GameLog.d("Panel", "panel metni: $text")
-                super.setText(text, type)
-            }
-        }.apply {
+        TextView(context).apply {
             setTextColor(Color.WHITE)
             textSize = 12f
+            GameLog.d("Panel", "panel metni: $initialStatus")
             text = initialStatus
         }
 
@@ -364,7 +365,7 @@ class OverlayPanelController(
             setPadding(8, 0, 8, 0)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, weight)
             setOnClickListener {
-                GameLog.i("UI", "BUTON: '${this.text}' | ${statusLogLabel()}")
+                GameLog.i("UI", "BUTON: '${this.text}' | ${actions.statusLogLabel()}")
                 onClick()
             }
         }

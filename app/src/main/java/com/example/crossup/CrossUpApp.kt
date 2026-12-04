@@ -39,6 +39,9 @@ class CrossUpApp : Application() {
         GameLog.init(this)
         AppScope.launch {
             container.tdkDb.ensureLoaded()
+            container.clueDb
+            container.letterDb
+            container.pendingStore
         }
     }
 }

@@ -45,7 +45,17 @@ _Tarih: 2026-12-04 · Kapsam: tüm repo (kod, build, CI/CD, güvenlik, süreç)_
 | Altın testler & Topluluk moderasyonu | Tahta regresyon seti yok; `merge-community.yml` her kelimeyi kabul ediyordu | `GoldenRegressionTest` (`boards/modern_5x7.json`, `classic_6x6.json` + uçtan uca boru hattı); `scripts/merge_community.py` (TDK, alfabe, uzunluk, oran sınırı, `community/quarantine/`) + Python birim testleri |
 | Statik analiz, Lint & Süreç | `lintDebug` uyarıları engelleyici değil; Detekt/CODEOWNERS/PR şablonu yok | `detekt` (+ ktlint kuralları + `baseline.xml`), `lintDebug` (`abortOnError = true` + `lint-baseline.xml`), `verify` işinde engelleyici kalite kapıları, `CODEOWNERS`, `PULL_REQUEST_TEMPLATE.md` |
 
-## 5. Kalan operasyonel adımlar (GitHub / Cihaz)
+## 5. Dördüncü turda yapılanlar (Ürün Bütünlüğü, Güvenlik & Kurumsal UX)
+
+| Alan | Önce | Sonra |
+|---|---|---|
+| Oyun sonu (`Son 4`) & Overlay | `EndgameSolver` ve `TurnTracker` yalnızca kodda vardı; overlay menüsünden tetiklenemiyordu (`CaptureService` paneli tek sınıftaydı) | `OverlayPanelController` ayrıldı; `⚙` menüsüne `Son4: Ben / Rakip`, `Sıra →`, `Son4 kapat` ve `Rakip değiş` eklendi; `< 12` boş hücrede yönlendirme |
+| Öğrenilen Kelimeler & Bulut | Kaydedilen kelimeler incelenemiyor/düzenlenemiyordu; bağlı bulutta manuel eşitleme/bağlantı kesme yoktu | `DictionaryDialog` (arama, Metin/Görsel filtresi, düzenleme, tekil silme); `MainScreen`'de canlı servis durumu, 3'lü hazırlık rozetleri, bulut eşitle/bağlantı kes |
+| Onay Ekranı (`ReviewScreen`) | TDK önerisi yoktu, bulmacalar arası geçiş yoktu, tam ekran görüntüde pinch-zoom yoktu ve `closeShot` bitmap'i recycle ediyordu | `TdkDb.matchPattern` ile canlı `SuggestionChip` önerileri, çoklu oturum `◀`/`▶` geçişi, tümünü seç/kaldır, pinch-to-zoom + çift dokunma, güvenli bitmap önbelleği |
+| Oda/Veritabanı & İş Parçacığı | `CrossUpDatabase` `.allowMainThreadQueries()` açıktı; `CaptureService`/`ReviewViewModel` başlatmada ana iş parçacığına dokunabiliyordu | `.allowMainThreadQueries()` kaldırıldı; `CrossUpApp` + `CaptureService` + `ReviewViewModel` tamamen arka plan I/O üzerinden yüklenir |
+| Senkronizasyon & Güvenlik | `GitHubSync` Keystore hatasında düz metin token yazıyordu ve yönlendirmelerde `Authorization` açıktı; `CloudSync` çekme-sonrası gereksiz tam yazım yapabiliyor ve bozuk JSON yakalamıyordu; yedekleme kuralları yoktu | `GitHubSync` düz metin geri dönüşünü kaldırdı, alan adı beyaz listesi + token'lı istekte yönlendirme engeli eklendi; `CloudSync` revizyon-öncesi kontrol ve bozuk JSON koruması; `data_extraction_rules.xml` & `backup_rules.xml` |
+
+## 6. Kalan operasyonel adımlar (GitHub / Cihaz)
 
 - **GitHub Branch Protection:** `Settings → Branches → Branch protection rule (main)` ile `verify` işi geçmeden merge kapatılmalı.
 - **Yeni `applicationId` geçişi:** Telefonda eski `com.example.crossup` kuruluysa önce *Veritabanını farklı kaydet* / bulut eşitlemesi yapıp eski uygulamayı kaldırarak yeni paketi kurun.

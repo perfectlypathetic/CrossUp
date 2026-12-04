@@ -2,7 +2,8 @@ package com.example.crossup.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,12 +15,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -30,21 +29,26 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -57,6 +61,10 @@ fun ReviewScreen(
     state: ReviewUiState,
     onTextChange: (String, String) -> Unit,
     onCheckedChange: (String, Boolean) -> Unit,
+    onSuggestionClick: (String, String) -> Unit,
+    onSetAllAutoChecked: (Boolean) -> Unit,
+    onPrevSession: () -> Unit,
+    onNextSession: () -> Unit,
     onOpenShot: () -> Unit,
     onCloseShot: () -> Unit,
     onSave: () -> Unit,
@@ -67,6 +75,7 @@ fun ReviewScreen(
 ) {
     val autoItems = remember(state.items) { state.items.filter { it.item.word.isNotEmpty() } }
     val unknownItems = remember(state.items) { state.items.filter { it.item.word.isEmpty() } }
+    val allAutoChecked = remember(autoItems) { autoItems.isNotEmpty() && autoItems.all { it.checked } }
 
     Scaffold(
         topBar = {
@@ -82,32 +91,22 @@ fun ReviewScreen(
                             )
                         }
                     }
+                },
+                actions = {
+                    if (state.sessionTotal > 1) {
+                        TextButton(onClick = onPrevSession) { Text("◀") }
+                        TextButton(onClick = onNextSession) { Text("▶") }
+                    }
                 }
             )
         },
         bottomBar = {
-            Surface(tonalElevation = 3.dp) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .imePadding()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (state.hasSession) {
-                        Button(onClick = onSave, modifier = Modifier.weight(1f)) {
-                            Text("✔ Kaydet")
-                        }
-                        FilledTonalButton(onClick = onFinish, modifier = Modifier.weight(1f)) {
-                            Text("Bitir")
-                        }
-                    }
-                    OutlinedButton(onClick = onClose, modifier = Modifier.weight(1f)) {
-                        Text("Kapat")
-                    }
-                }
-            }
+            ReviewBottomBar(
+                hasSession = state.hasSession,
+                onSave = onSave,
+                onFinish = onFinish,
+                onClose = onClose
+            )
         }
     ) { innerPadding ->
         LazyColumn(
@@ -118,23 +117,16 @@ fun ReviewScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
-                Spacer(Modifier.height(4.dp))
-                if (state.summary.isNotBlank()) {
-                    Text(state.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (state.hasShot) {
-                    Spacer(Modifier.height(8.dp))
-                    FilledTonalButton(onClick = onOpenShot, modifier = Modifier.fillMaxWidth()) {
-                        Text("🖼 Bulmacanın tam görüntüsünü aç")
-                    }
-                }
+                ReviewHeaderExtras(state.summary, state.hasShot, onOpenShot)
             }
 
             if (autoItems.isNotEmpty()) {
                 item {
                     SectionHeader(
                         title = "ONAY BEKLEYEN KELİMELER",
-                        subtitle = "İşaretli olanlar kaydedilir. Yanlış okunmuşsa kutudaki kelimeyi düzelt veya işareti kaldır."
+                        subtitle = "İşaretli olanlar kaydedilir. Yanlış okunmuşsa kutudaki kelimeyi düzelt veya işareti kaldır.",
+                        actionLabel = if (allAutoChecked) "Seçimi kaldır" else "Tümünü seç",
+                        onAction = { onSetAllAutoChecked(!allAutoChecked) }
                     )
                 }
                 items(autoItems, key = { it.item.id }) { row ->
@@ -142,7 +134,8 @@ fun ReviewScreen(
                         row = row,
                         auto = true,
                         onTextChange = { onTextChange(row.item.id, it) },
-                        onCheckedChange = { onCheckedChange(row.item.id, it) }
+                        onCheckedChange = { onCheckedChange(row.item.id, it) },
+                        onSuggestionClick = {}
                     )
                 }
             }
@@ -159,7 +152,8 @@ fun ReviewScreen(
                         row = row,
                         auto = false,
                         onTextChange = { onTextChange(row.item.id, it) },
-                        onCheckedChange = {}
+                        onCheckedChange = {},
+                        onSuggestionClick = { word -> onSuggestionClick(row.item.id, word) }
                     )
                 }
             }
@@ -188,64 +182,156 @@ fun ReviewScreen(
     }
 
     state.shotBitmap?.let { bmp ->
-        val zooms = floatArrayOf(1f, 1.7f, 2.6f, 4f)
-        var zoomIdx by remember(bmp) { mutableIntStateOf(0) }
-        val screenWidthDp = LocalConfiguration.current.screenWidthDp.dp
-        val imgBmp = remember(bmp) { bmp.asImageBitmap() }
-        val ratio = bmp.height.toFloat() / bmp.width.coerceAtLeast(1).toFloat()
-        val imgWidth = screenWidthDp * zooms[zoomIdx]
-        val imgHeight = imgWidth * ratio
+        ReviewShotDialog(bmp = bmp, onCloseShot = onCloseShot)
+    }
+}
 
-        Dialog(
-            onDismissRequest = onCloseShot,
-            properties = DialogProperties(usePlatformDefaultWidth = false)
+@Composable
+private fun ReviewBottomBar(
+    hasSession: Boolean,
+    onSave: () -> Unit,
+    onFinish: () -> Unit,
+    onClose: () -> Unit
+) {
+    Surface(tonalElevation = 3.dp) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black)
-                    .navigationBarsPadding()
+            if (hasSession) {
+                Button(onClick = onSave, modifier = Modifier.weight(1f)) { Text("✔ Kaydet") }
+                FilledTonalButton(onClick = onFinish, modifier = Modifier.weight(1f)) { Text("Bitir") }
+            }
+            OutlinedButton(onClick = onClose, modifier = Modifier.weight(1f)) { Text("Kapat") }
+        }
+    }
+}
+
+@Composable
+private fun ReviewHeaderExtras(summary: String, hasShot: Boolean, onOpenShot: () -> Unit) {
+    Spacer(Modifier.height(4.dp))
+    if (summary.isNotBlank()) {
+        Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (hasShot) {
+        Spacer(Modifier.height(8.dp))
+        FilledTonalButton(onClick = onOpenShot, modifier = Modifier.fillMaxWidth()) {
+            Text("🖼 Bulmacanın tam görüntüsünü aç")
+        }
+    }
+}
+
+@Composable
+private fun ReviewShotDialog(
+    bmp: android.graphics.Bitmap,
+    onCloseShot: () -> Unit
+) {
+    var scale by remember(bmp) { mutableFloatStateOf(1f) }
+    var offset by remember(bmp) { mutableStateOf(Offset.Zero) }
+    val imgBmp = remember(bmp) { bmp.asImageBitmap() }
+
+    Dialog(
+        onDismissRequest = onCloseShot,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .navigationBarsPadding()
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                FilledTonalButton(
+                    onClick = {
+                        if (scale > 1.1f) {
+                            scale = 1f
+                            offset = Offset.Zero
+                        } else {
+                            scale = 2.5f
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
                 ) {
-                    FilledTonalButton(
-                        onClick = { zoomIdx = (zoomIdx + 1) % zooms.size },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("🔍 Yakınlaştır (${zooms[zoomIdx]}×)")
-                    }
-                    OutlinedButton(onClick = onCloseShot, modifier = Modifier.weight(1f)) {
-                        Text("✕ Kapat", color = Color.White)
-                    }
+                    Text(if (scale > 1.1f) "🔍 Sıfırla (${"%.1f".format(scale)}×)" else "🔍 Yakınlaştır (2.5×)")
                 }
-                Box(
+                OutlinedButton(onClick = onCloseShot, modifier = Modifier.weight(1f)) {
+                    Text("✕ Kapat", color = Color.White)
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clipToBounds()
+                    .pointerInput(bmp) {
+                        detectTapGestures(
+                            onDoubleTap = {
+                                if (scale > 1.1f) {
+                                    scale = 1f
+                                    offset = Offset.Zero
+                                } else {
+                                    scale = 2.5f
+                                }
+                            }
+                        )
+                    }
+                    .pointerInput(bmp) {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            val newScale = (scale * zoom).coerceIn(1f, 5f)
+                            scale = newScale
+                            offset = if (newScale <= 1.01f) Offset.Zero else offset + pan
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    bitmap = imgBmp,
+                    contentDescription = "Bulmaca ekran görüntüsü",
+                    contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .horizontalScroll(rememberScrollState())
-                ) {
-                    Image(
-                        bitmap = imgBmp,
-                        contentDescription = "Bulmaca ekran görüntüsü",
-                        contentScale = ContentScale.FillBounds,
-                        modifier = Modifier
-                            .width(imgWidth)
-                            .height(imgHeight)
-                            .background(Color.White)
-                    )
-                }
+                        .fillMaxSize()
+                        .graphicsLayer(
+                            scaleX = scale,
+                            scaleY = scale,
+                            translationX = offset.x,
+                            translationY = offset.y
+                        )
+                )
             }
         }
     }
 }
 
 @Composable
-private fun SectionHeader(title: String, subtitle: String) {
+private fun SectionHeader(
+    title: String,
+    subtitle: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
+) {
     Column(modifier = Modifier.padding(top = 8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            if (actionLabel != null && onAction != null) {
+                TextButton(onClick = onAction) { Text(actionLabel) }
+            }
+        }
         Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -255,7 +341,8 @@ private fun ReviewRowCard(
     row: ReviewItemUi,
     auto: Boolean,
     onTextChange: (String) -> Unit,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    onSuggestionClick: (String) -> Unit
 ) {
     val item = row.item
     val shownPattern = item.pattern.toCharArray().joinToString(" ")
@@ -296,6 +383,16 @@ private fun ReviewRowCard(
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
+            if (!auto && row.suggestions.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(row.suggestions, key = { it }) { word ->
+                        SuggestionChip(
+                            onClick = { onSuggestionClick(word) },
+                            label = { Text(word) }
+                        )
+                    }
+                }
+            }
         }
     }
 }

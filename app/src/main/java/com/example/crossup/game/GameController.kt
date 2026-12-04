@@ -79,6 +79,7 @@ class GameController(
     // NOT: Aşağıdaki üç önbellek yuva konumuna değil, İPUCU GÖRÜNTÜSÜNÜN parmak izine göre tutulur.
     // Izgara okuması bir an şaşsa / yeni oyun başlasa bile aynı ipucu bir daha sorulmaz / okunmaz.
     private val candCache = ConcurrentHashMap<String, List<Candidate>>()
+
     @Volatile private var candCacheDbVersion: Long = -1L
     /** İpucu görüntüsünden okunan yazı (OCR). Sadece DOLU sonuçlar kalıcı tutulur. */
     private val ocrCache = ConcurrentHashMap<String, String>()

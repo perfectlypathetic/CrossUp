@@ -28,7 +28,6 @@ abstract class CrossUpDatabase : RoomDatabase() {
         fun create(ctx: Context): CrossUpDatabase =
             Room.databaseBuilder(ctx.applicationContext, CrossUpDatabase::class.java, DB_NAME)
                 .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
-                .allowMainThreadQueries()
                 .build()
     }
 }

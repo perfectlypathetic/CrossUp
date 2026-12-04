@@ -8,6 +8,7 @@ import com.example.crossup.BuildConfig
 import com.example.crossup.GameLog
 import org.json.JSONObject
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import java.security.KeyStore
 import java.security.SecureRandom
@@ -63,24 +64,22 @@ object GitHubSync {
 
     fun hasToken(ctx: Context): Boolean = !readToken(ctx).isNullOrBlank()
 
-    fun setToken(ctx: Context, token: String?) {
+    fun setToken(ctx: Context, token: String?): Boolean {
         val clean = token?.trim().orEmpty()
         val ed = prefs(ctx).edit().remove(KEY_TOKEN)
         if (clean.isEmpty()) {
-            ed.remove(KEY_TOKEN_ENC)
+            ed.remove(KEY_TOKEN_ENC).apply()
             GameLog.i(TAG, "GitHub yükleme tokenı silindi")
-        } else {
-            val enc = encryptToken(clean)
-            if (enc != null) {
-                ed.putString(KEY_TOKEN_ENC, enc)
-            } else {
-                // Keystore erişilemezse son çare olarak düz kaydet (logla)
-                GameLog.w(TAG, "Keystore şifreleme başarısız, düz kayıt kullanılıyor")
-                ed.putString(KEY_TOKEN, clean)
-            }
-            GameLog.i(TAG, "GitHub yükleme tokenı kaydedildi")
+            return true
         }
-        ed.apply()
+        val enc = encryptToken(clean)
+        if (enc == null) {
+            GameLog.e(TAG, "Keystore şifreleme başarısız — token güvenlik nedeniyle düz metin kaydedilmedi")
+            return false
+        }
+        ed.putString(KEY_TOKEN_ENC, enc).apply()
+        GameLog.i(TAG, "GitHub yükleme tokenı güvenli olarak kaydedildi")
+        return true
     }
 
     private fun readToken(ctx: Context): String? {
@@ -352,11 +351,21 @@ object GitHubSync {
         }
     }
 
+    internal fun isTrustedHost(url: String): Boolean {
+        val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return false
+        if (!uri.scheme.equals("https", ignoreCase = true)) return false
+        if (uri.userInfo != null || uri.rawAuthority?.contains('@') == true) return false
+        val host = uri.host?.lowercase(Locale.US) ?: return false
+        return host == "raw.githubusercontent.com" || host == "api.github.com"
+    }
+
     private fun open(url: String, token: String? = null, json: Boolean = false): HttpURLConnection {
+        require(isTrustedHost(url)) { "Güvenilmeyen GitHub adresi: $url" }
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 15000
         c.readTimeout = 30000
-        c.instanceFollowRedirects = true
+        // Token taşıyan isteklerde Authorization başlığının başka alana sızmasını önlemek için yönlendirme kapalı.
+        c.instanceFollowRedirects = token.isNullOrBlank()
         c.setRequestProperty("User-Agent", "CrossUp-Sync")
         if (json) c.setRequestProperty("Accept", "application/vnd.github+json")
         if (!token.isNullOrBlank()) c.setRequestProperty("Authorization", "Bearer $token")

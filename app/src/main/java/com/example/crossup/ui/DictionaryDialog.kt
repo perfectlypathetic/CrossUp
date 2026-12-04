@@ -148,69 +148,87 @@ fun DictionaryDialog(
     }
 
     editing?.let { rec ->
-        var text by remember(rec) { mutableStateOf(rec.word) }
-        var error by remember(rec) { mutableStateOf<String?>(null) }
-        AlertDialog(
-            onDismissRequest = { editing = null },
-            title = { Text("Kelimeyi düzenle") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(rec.displayClue, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedTextField(
-                        value = text,
-                        onValueChange = { text = it; error = null },
-                        singleLine = true,
-                        isError = error != null,
-                        supportingText = error?.let { msg -> { Text(msg) } },
-                        label = { Text("Kelime") },
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.Characters,
-                            autoCorrectEnabled = false
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+        DictionaryEditDialog(
+            rec = rec,
+            onSave = { newWord ->
+                onUpdateWord(rec.clueKey, rec.word, newWord)
+                editing = null
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val norm = text.trim().uppercase(TR)
-                        val bad = norm.firstOrNull { it !in TR_ALPHABET }
-                        when {
-                            norm.isEmpty() -> error = "Kelime boş olamaz."
-                            bad != null -> error = "'$bad' geçerli bir Türkçe harf değil."
-                            else -> {
-                                onUpdateWord(rec.clueKey, rec.word, norm)
-                                editing = null
-                            }
-                        }
-                    }
-                ) { Text("Kaydet") }
-            },
-            dismissButton = {
-                TextButton(onClick = { editing = null }) { Text("İptal") }
-            }
+            onDismiss = { editing = null }
         )
     }
 
     deleting?.let { rec ->
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            title = { Text("Kelime silinsin mi?") },
-            text = { Text("\"${rec.word}\" (${rec.displayClue}) kaydı kalıcı olarak silinecek.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDeleteWord(rec.clueKey, rec.word)
-                        deleting = null
-                    }
-                ) { Text("Sil") }
+        DictionaryDeleteDialog(
+            rec = rec,
+            onConfirm = {
+                onDeleteWord(rec.clueKey, rec.word)
+                deleting = null
             },
-            dismissButton = {
-                TextButton(onClick = { deleting = null }) { Text("İptal") }
-            }
+            onDismiss = { deleting = null }
         )
     }
+}
+
+@Composable
+private fun DictionaryEditDialog(
+    rec: ClueRecord,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var text by remember(rec) { mutableStateOf(rec.word) }
+    var error by remember(rec) { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Kelimeyi düzenle") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(rec.displayClue, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it; error = null },
+                    singleLine = true,
+                    isError = error != null,
+                    supportingText = error?.let { msg -> { Text(msg) } },
+                    label = { Text("Kelime") },
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Characters,
+                        autoCorrectEnabled = false
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val norm = text.trim().uppercase(TR)
+                    val bad = norm.firstOrNull { it !in TR_ALPHABET }
+                    when {
+                        norm.isEmpty() -> error = "Kelime boş olamaz."
+                        bad != null -> error = "'$bad' geçerli bir Türkçe harf değil."
+                        else -> onSave(norm)
+                    }
+                }
+            ) { Text("Kaydet") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("İptal") } }
+    )
+}
+
+@Composable
+private fun DictionaryDeleteDialog(
+    rec: ClueRecord,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Kelime silinsin mi?") },
+        text = { Text("\"${rec.word}\" (${rec.displayClue}) kaydı kalıcı olarak silinecek.") },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("Sil") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("İptal") } }
+    )
 }
 
 @Composable

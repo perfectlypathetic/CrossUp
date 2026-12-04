@@ -94,4 +94,17 @@ class EndgameSolverTest {
             assertEquals(m.value, solver.valueOf(m.taken))
         }
     }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsMoreThanFourteenEmptyCellsToPreventBitmaskOverflow() {
+        EndgameSolver(
+            letterOf = CharArray(15) { 'A' },
+            slotMasks = intArrayOf(1),
+            slotLens = intArrayOf(1),
+            seq = booleanArrayOf(true),
+            myTiles = listOf('A'),
+            bonus5 = BONUS_5_LETTERS,
+            bonus6 = BONUS_6_LETTERS
+        )
+    }
 }

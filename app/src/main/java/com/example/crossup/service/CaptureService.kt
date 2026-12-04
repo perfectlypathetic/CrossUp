@@ -184,59 +184,61 @@ class CaptureService : Service() {
         val ctrl = OverlayPanelController(
             context = this,
             wm = wm,
-            statusLogLabel = { "${controller.scoreLabel()} | ${controller.turns.label}" },
-            onAnalyze = ::analyze,
-            onNoteMode = ::enterNoteMode,
-            onLearn = ::learn,
-            onResetGame = {
-                overlay?.setStatus(controller.resetGame())
-                noteOverlay?.clearBoard()
-                markers.board = null
-                markers.clear()
-                refreshNotes()
-                refreshOverlayUi()
-            },
-            onOpenReview = ::openReview,
-            onToggleConfirm = {
-                val on = !PendingStore.confirmEnabled(applicationContext)
-                PendingStore.setConfirmEnabled(applicationContext, on)
-                refreshOverlayUi()
-                GameLog.i("UI", "onay modu değişti → ${if (on) "AÇIK" else "KAPALI"}")
-                overlay?.setStatus(
-                    if (on) "Kelime onayı AÇIK: yeni kelimeler önce sana sorulur, sen onaylayınca kaydedilir."
-                    else "Kelime onayı KAPALI: yeni kelimeler sormadan doğrudan kaydedilir."
-                )
-            },
-            onToggleShowNotes = {
-                markers.showNotes = !markers.showNotes
-                GameLog.i("UI", "not görünürlüğü → ${if (markers.showNotes) "görünür" else "gizli"}")
-                markers.invalidate()
-                markers.showNotes
-            },
-            onToggleUseNotes = {
-                controller.useNotes = !controller.useNotes
-                GameLog.i("UI", "analizde not kullanımı → ${if (controller.useNotes) "açık" else "kapalı"}")
-                controller.useNotes
-            },
-            onEndgameStart = { meFirst ->
-                controller.turns.start(meFirst)
-                refreshOverlayUi()
-                overlay?.setStatus("${controller.turns.label}\nSon 4 kesin hesap aktif. Şimdi 'Analiz'e bas.")
-            },
-            onEndgameAdvance = {
-                controller.turns.advance()
-                refreshOverlayUi()
-                overlay?.setStatus(controller.turns.label)
-            },
-            onEndgameReset = {
-                controller.turns.reset()
-                refreshOverlayUi()
-                overlay?.setStatus("Son 4 tur takibi kapatıldı (normal faz).")
-            },
-            onOppSwap = {
-                overlay?.setStatus(controller.addOppSwap())
-            },
-            onStopService = { stopSelf() }
+            actions = OverlayActions(
+                statusLogLabel = { "${controller.scoreLabel()} | ${controller.turns.label}" },
+                onAnalyze = ::analyze,
+                onNoteMode = ::enterNoteMode,
+                onLearn = ::learn,
+                onResetGame = {
+                    overlay?.setStatus(controller.resetGame())
+                    noteOverlay?.clearBoard()
+                    markers.board = null
+                    markers.clear()
+                    refreshNotes()
+                    refreshOverlayUi()
+                },
+                onOpenReview = ::openReview,
+                onToggleConfirm = {
+                    val on = !PendingStore.confirmEnabled(applicationContext)
+                    PendingStore.setConfirmEnabled(applicationContext, on)
+                    refreshOverlayUi()
+                    GameLog.i("UI", "onay modu değişti → ${if (on) "AÇIK" else "KAPALI"}")
+                    overlay?.setStatus(
+                        if (on) "Kelime onayı AÇIK: yeni kelimeler önce sana sorulur, sen onaylayınca kaydedilir."
+                        else "Kelime onayı KAPALI: yeni kelimeler sormadan doğrudan kaydedilir."
+                    )
+                },
+                onToggleShowNotes = {
+                    markers.showNotes = !markers.showNotes
+                    GameLog.i("UI", "not görünürlüğü → ${if (markers.showNotes) "görünür" else "gizli"}")
+                    markers.invalidate()
+                    markers.showNotes
+                },
+                onToggleUseNotes = {
+                    controller.useNotes = !controller.useNotes
+                    GameLog.i("UI", "analizde not kullanımı → ${if (controller.useNotes) "açık" else "kapalı"}")
+                    controller.useNotes
+                },
+                onEndgameStart = { meFirst ->
+                    controller.turns.start(meFirst)
+                    refreshOverlayUi()
+                    overlay?.setStatus("${controller.turns.label}\nSon 4 kesin hesap aktif. Şimdi 'Analiz'e bas.")
+                },
+                onEndgameAdvance = {
+                    controller.turns.advance()
+                    refreshOverlayUi()
+                    overlay?.setStatus(controller.turns.label)
+                },
+                onEndgameReset = {
+                    controller.turns.reset()
+                    refreshOverlayUi()
+                    overlay?.setStatus("Son 4 tur takibi kapatıldı (normal faz).")
+                },
+                onOppSwap = {
+                    overlay?.setStatus(controller.addOppSwap())
+                },
+                onStopService = { stopSelf() }
+            )
         )
         overlay = ctrl
         ctrl.attach(

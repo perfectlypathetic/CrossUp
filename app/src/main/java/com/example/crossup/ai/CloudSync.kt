@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import com.example.crossup.GameLog
+import org.json.JSONException
 import org.json.JSONObject
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
@@ -123,6 +124,9 @@ object CloudSync {
         return added
     }
 
+    internal fun shouldSkipWrite(remoteNotBlank: Boolean, lastRev: Long, localRevBefore: Long): Boolean =
+        remoteNotBlank && lastRev >= 0L && localRevBefore == lastRev
+
     /** Buluttan oku, birleştir, yerel değişiklik varsa geri yaz. Mesaj döner (hata olsa da fırlatmaz). */
     @Synchronized
     fun sync(ctx: Context): String {
@@ -132,22 +136,31 @@ object CloudSync {
         val letterDb = LetterDb.get(app)
         val p = prefs(app)
         val lastRev = p.getLong(KEY_LAST_REV, -1L)
-        val lastRemoteSha = p.getString(KEY_REMOTE_SHA, null)
+        val localRevBefore = clueDb.localRevision() + letterDb.localRevision()
         GameLog.i("CloudSync", "eşitleme başladı: $uri | yerel: ${clueDb.size()} kelime, ${letterDb.size()} harf şablonu")
         val msg = try {
             val bytes = app.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
             val text = bytes.toString(Charsets.UTF_8)
             val remoteSha = if (bytes.isNotEmpty()) sha256(bytes) else ""
-            val added = if (text.isNotBlank()) mergeText(app, text) else 0
+            val added = try {
+                if (text.isNotBlank()) mergeText(app, text) else 0
+            } catch (e: JSONException) {
+                GameLog.e("CloudSync", "bozuk bulut JSON'u — üzerine yazma atlandı", e)
+                val time = SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date())
+                val errMsg = "Bulut dosyası bozuk (JSON okunamadı) — yerel veriler korundu"
+                p.edit().putString(KEY_MSG, "$time — $errMsg").apply()
+                return errMsg
+            }
             GameLog.i("CloudSync", "buluttan okundu: ${text.length} karakter, yeni kayıt=$added")
 
             val currentRev = clueDb.localRevision() + letterDb.localRevision()
-            val unchangedLocal = lastRev >= 0L && currentRev == lastRev
-            val unchangedRemote = !lastRemoteSha.isNullOrEmpty() && remoteSha == lastRemoteSha
-
-            if (added == 0 && text.isNotBlank() && unchangedLocal && unchangedRemote) {
-                GameLog.i("CloudSync", "değişiklik yok (rev=$currentRev) → bulut yazımı atlandı")
-                "Bulut zaten güncel"
+            if (shouldSkipWrite(text.isNotBlank(), lastRev, localRevBefore)) {
+                p.edit()
+                    .putLong(KEY_LAST_REV, currentRev)
+                    .putString(KEY_REMOTE_SHA, remoteSha)
+                    .apply()
+                GameLog.i("CloudSync", "yerel değişiklik yok (rev=$localRevBefore→$currentRev) → bulut yazımı atlandı")
+                if (added > 0) "Buluttan $added yeni kayıt alındı" else "Bulut zaten güncel"
             } else {
                 val (size, writtenSha) = writeSnapshot(app, uri, currentRev)
                 p.edit()

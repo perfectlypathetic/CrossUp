@@ -33,11 +33,14 @@ data class ReviewItemUi(
     val clueBitmap: Bitmap?,
     val text: String,
     val checked: Boolean,
-    val error: String? = null
+    val error: String? = null,
+    val suggestions: List<String> = emptyList()
 )
 
 data class ReviewUiState(
     val sessionId: String? = null,
+    val sessionIndex: Int = 0,
+    val sessionTotal: Int = 0,
     val header: String = "",
     val summary: String = "",
     val hasSession: Boolean = false,
@@ -49,11 +52,14 @@ data class ReviewUiState(
 
 class ReviewViewModel(app: Application) : AndroidViewModel(app) {
     private val container = CrossUpApp.container(app)
-    private val store = container.pendingStore
-    private val db = container.clueDb
+    private val store by lazy { container.pendingStore }
+    private val db by lazy { container.clueDb }
+    private val tdkDb by lazy { container.tdkDb }
 
     private var wantId: String? = null
     private var curSession: PendingSession? = null
+    private var cachedSessionId: String? = null
+    private val clueBmpCache = HashMap<String, Bitmap>()
 
     private val _uiState = MutableStateFlow(ReviewUiState())
     val uiState: StateFlow<ReviewUiState> = _uiState.asStateFlow()
@@ -84,6 +90,8 @@ class ReviewViewModel(app: Application) : AndroidViewModel(app) {
                 val s = all.firstOrNull { it.id == wantId } ?: all.maxByOrNull { it.updatedAt }
                 curSession = s
                 if (s == null) {
+                    cachedSessionId = null
+                    clueBmpCache.clear()
                     GameLog.i("Review", "onay ekranı açıldı: bekleyen bulmaca yok")
                     ReviewUiState(
                         hasSession = false,
@@ -91,6 +99,10 @@ class ReviewViewModel(app: Application) : AndroidViewModel(app) {
                         summary = "Tüm kelimeler işlendi."
                     )
                 } else {
+                    if (cachedSessionId != s.id) {
+                        cachedSessionId = s.id
+                        clueBmpCache.clear()
+                    }
                     GameLog.i(
                         "Review",
                         "onay ekranı yüklendi: bulmaca=${s.id} öğe=${s.items.size} (kelime=${s.items.count { it.word.isNotEmpty() }}, çözülmemiş=${s.items.count { it.word.isEmpty() }})"
@@ -103,16 +115,22 @@ class ReviewViewModel(app: Application) : AndroidViewModel(app) {
                     val sum = "$autos kelime onay bekliyor · $unknowns çözülmemiş yuva\nBu kayıt telefonda saklanır; servisi kapatsan da kaybolmaz."
                     val prevErrors = _uiState.value.items.associate { it.item.id to it.error }
                     val itemsUi = s.items.map { item ->
+                        val text = if (item.typed.isNotEmpty()) item.typed else item.word
+                        val bmp = clueBmpCache[item.clueFile] ?: store.clueBitmap(item)?.also { clueBmpCache[item.clueFile] = it }
+                        val suggestions = if (item.word.isEmpty()) computeSuggestions(item, text) else emptyList()
                         ReviewItemUi(
                             item = item,
-                            clueBitmap = store.clueBitmap(item),
-                            text = if (item.typed.isNotEmpty()) item.typed else item.word,
+                            clueBitmap = bmp,
+                            text = text,
                             checked = item.checked,
-                            error = prevErrors[item.id]
+                            error = prevErrors[item.id],
+                            suggestions = suggestions
                         )
                     }
                     ReviewUiState(
                         sessionId = s.id,
+                        sessionIndex = idx,
+                        sessionTotal = all.size,
                         header = head,
                         summary = sum,
                         hasSession = true,
@@ -126,14 +144,37 @@ class ReviewViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun computeSuggestions(item: PendingItem, typedText: String): List<String> {
+        if (!tdkDb.isLoaded) return emptyList()
+        val typed = norm(typedText)
+        if (typed.length >= item.length && typed.all { it in TR_ALPHABET }) return emptyList()
+        val pat = CharArray(item.length) { i ->
+            val t = typed.getOrNull(i)
+            when {
+                t != null && t in TR_ALPHABET -> t
+                else -> item.pattern.getOrNull(i) ?: '_'
+            }
+        }
+        return tdkDb.matchPattern(String(pat), 8)
+    }
+
     fun updateText(itemId: String, newText: String) {
         _uiState.update { st ->
             st.copy(
                 items = st.items.map { row ->
-                    if (row.item.id == itemId) row.copy(text = newText.take(row.item.length), error = null) else row
+                    if (row.item.id != itemId) row
+                    else {
+                        val clipped = newText.take(row.item.length)
+                        val sug = if (row.item.word.isEmpty()) computeSuggestions(row.item, clipped) else emptyList()
+                        row.copy(text = clipped, error = null, suggestions = sug)
+                    }
                 }
             )
         }
+    }
+
+    fun selectSuggestion(itemId: String, word: String) {
+        updateText(itemId, word)
     }
 
     fun updateChecked(itemId: String, checked: Boolean) {
@@ -143,6 +184,38 @@ class ReviewViewModel(app: Application) : AndroidViewModel(app) {
                     if (row.item.id == itemId) row.copy(checked = checked) else row
                 }
             )
+        }
+    }
+
+    fun setAllAutoChecked(checked: Boolean) {
+        _uiState.update { st ->
+            st.copy(
+                items = st.items.map { row ->
+                    if (row.item.word.isNotEmpty()) row.copy(checked = checked) else row
+                }
+            )
+        }
+    }
+
+    fun prevSession() = switchSession(-1)
+
+    fun nextSession() = switchSession(1)
+
+    private fun switchSession(delta: Int) {
+        val curId = _uiState.value.sessionId
+        val drafts = _uiState.value.items.map { Triple(it.item.id, it.text, it.checked) }
+        viewModelScope.launch {
+            val targetId = withContext(Dispatchers.IO) {
+                if (curId != null && drafts.isNotEmpty()) store.updateDrafts(curId, drafts)
+                val all = store.snapshot()
+                if (all.size <= 1) return@withContext all.firstOrNull()?.id
+                val idx = all.indexOfFirst { it.id == curId }.let { if (it < 0) 0 else it }
+                val nextIdx = (idx + delta + all.size) % all.size
+                all[nextIdx].id
+            }
+            wantId = targetId
+            _uiState.update { it.copy(shotBitmap = null) }
+            load()
         }
     }
 
@@ -292,8 +365,11 @@ class ReviewViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closeShot() {
-        val old = _uiState.value.shotBitmap
         _uiState.update { it.copy(shotBitmap = null) }
-        runCatching { old?.recycle() }
+    }
+
+    override fun onCleared() {
+        clueBmpCache.clear()
+        super.onCleared()
     }
 }

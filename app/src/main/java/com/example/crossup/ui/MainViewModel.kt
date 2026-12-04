@@ -9,9 +9,12 @@ import com.example.crossup.BuildConfig
 import com.example.crossup.CrossUpApp
 import com.example.crossup.GameLog
 import com.example.crossup.Updater
+import com.example.crossup.ai.ClueDb
+import com.example.crossup.ai.ClueRecord
 import com.example.crossup.ai.CloudSync
 import com.example.crossup.ai.GitHubSync
 import com.example.crossup.ai.PendingStore
+import com.example.crossup.service.CaptureService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +25,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+enum class MainDialog { GITHUB_TOKEN, RESET_DB, CLEAR_LOGS, DISCONNECT_CLOUD }
 
 data class MainUiState(
     val clueCount: Int = 0,
@@ -36,13 +41,18 @@ data class MainUiState(
     val confirmWords: Boolean = true,
     val updateStatus: String = "Sürüm: v${BuildConfig.BUILD_NUMBER} (${BuildConfig.VERSION_NAME})",
     val checkingStartup: Boolean = false,
+    val isServiceRunning: Boolean = false,
+    val hasOverlayPermission: Boolean = true,
+    val activeFilters: List<String> = emptyList(),
+    val tdkLoaded: Boolean = false,
+    val isCloudConnected: Boolean = false,
     val advancedExpanded: Boolean = false,
     val hasGitHubToken: Boolean = false,
     val pendingReminderSessions: Int = 0,
     val updatePrompt: Updater.Release? = null,
-    val showGitHubTokenDialog: Boolean = false,
-    val showResetDbDialog: Boolean = false,
-    val showClearLogsDialog: Boolean = false,
+    val activeDialog: MainDialog? = null,
+    val showDictionaryDialog: Boolean = false,
+    val dictionaryRecords: List<ClueRecord> = emptyList(),
     val filterBlockedMessage: String? = null
 )
 
@@ -60,6 +70,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         private const val CHECK_INTERVAL_MS = 30_000L
+    }
+
+    init {
+        viewModelScope.launch {
+            CaptureService.isRunning.collect { running ->
+                _uiState.update { it.copy(isServiceRunning = running) }
+            }
+        }
+    }
+
+    fun refreshReadiness(hasOverlayPermission: Boolean, activeFilters: List<String>) {
+        _uiState.update {
+            it.copy(
+                hasOverlayPermission = hasOverlayPermission,
+                activeFilters = activeFilters
+            )
+        }
     }
 
     fun initReminderIfFreshLaunch(isFreshLaunch: Boolean) {
@@ -90,7 +117,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val ghRole = if (hasToken) "indirme + yükleme" else "sadece indirme"
                 val ghLast = GitHubSync.lastMessage(ctx)
                 val ghLine = "Ortak GitHub ($ghRole): " + ghLast.ifBlank { "haftalık otomatik" }
-                val cloudLine = if (CloudSync.uri(ctx) == null) "Bulut: bağlı değil"
+                val cloudConnected = CloudSync.uri(ctx) != null
+                val cloudLine = if (!cloudConnected) "Bulut: bağlı değil"
                 else "Bulut: bağlı\n" + CloudSync.lastMessage(ctx)
                 val ps = container.pendingStore
                 MainUiState(
@@ -99,8 +127,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     pendingSessions = ps.sessionCount(),
                     pendingItems = ps.itemCount(),
                     tdkLine = tdkLine,
+                    tdkLoaded = tdkDb.isLoaded,
                     ghLine = ghLine,
                     cloudLine = cloudLine,
+                    isCloudConnected = cloudConnected,
                     logLine = GameLog.statusLine(),
                     logEnabled = GameLog.isEnabled(ctx),
                     confirmWords = PendingStore.confirmEnabled(ctx),
@@ -114,8 +144,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     pendingSessions = snap.pendingSessions,
                     pendingItems = snap.pendingItems,
                     tdkLine = snap.tdkLine,
+                    tdkLoaded = snap.tdkLoaded,
                     ghLine = snap.ghLine,
                     cloudLine = snap.cloudLine,
+                    isCloudConnected = snap.isCloudConnected,
                     logLine = snap.logLine,
                     logEnabled = snap.logEnabled,
                     confirmWords = snap.confirmWords,
@@ -185,6 +217,77 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val msg = withContext(Dispatchers.IO) { GitHubSync.syncNow(ctx) }
             _events.tryEmit(msg)
             refreshInfo()
+        }
+    }
+
+    fun syncCloudNow() {
+        val ctx = getApplication<Application>()
+        GameLog.i("Main", "BUTON: Bulut şimdi eşitle")
+        _events.tryEmit("Bulut ile eşitleniyor…")
+        viewModelScope.launch {
+            val msg = withContext(Dispatchers.IO) { CloudSync.sync(ctx) }
+            _events.tryEmit(msg)
+            refreshInfo()
+        }
+    }
+
+    fun setDialog(dialog: MainDialog?) {
+        _uiState.update { it.copy(activeDialog = dialog) }
+    }
+
+    fun confirmDisconnectCloud() {
+        val ctx = getApplication<Application>()
+        _uiState.update { it.copy(activeDialog = null) }
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { CloudSync.clear(ctx) }
+            refreshInfo()
+            _events.tryEmit("Bulut bağlantısı kesildi (yerel veriler korundu)")
+        }
+    }
+
+    fun openDictionary() {
+        viewModelScope.launch {
+            val list = withContext(Dispatchers.IO) { container.clueDb.listRecords() }
+            _uiState.update { it.copy(showDictionaryDialog = true, dictionaryRecords = list) }
+        }
+    }
+
+    fun dismissDictionary() {
+        _uiState.update { it.copy(showDictionaryDialog = false) }
+    }
+
+    fun updateDictionaryWord(clueKey: String, oldWord: String, newWord: String) {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                container.clueDb.updateWord(clueKey, oldWord, newWord)
+            }
+            if (ok) {
+                val list = withContext(Dispatchers.IO) { container.clueDb.listRecords() }
+                _uiState.update { it.copy(dictionaryRecords = list) }
+                refreshInfo()
+                _events.tryEmit("\"$oldWord\" → \"$newWord\" güncellendi")
+                if (CloudSync.uri(ctx) != null) {
+                    AppScope.launch { CloudSync.sync(ctx) }
+                }
+            } else {
+                _events.tryEmit("Kelime güncellenemedi (yalnızca Türkçe harfler kullanın)")
+            }
+        }
+    }
+
+    fun deleteDictionaryWord(clueKey: String, word: String) {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                container.clueDb.deleteWord(clueKey, word)
+            }
+            if (ok) {
+                val list = withContext(Dispatchers.IO) { container.clueDb.listRecords() }
+                _uiState.update { it.copy(dictionaryRecords = list) }
+                refreshInfo()
+                _events.tryEmit("\"$word\" silindi (${ClueDb.displayClue(clueKey)})")
+            }
         }
     }
 
@@ -259,14 +362,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _uiState.update { it.copy(updatePrompt = null) }
     }
 
-    fun openGitHubTokenDialog() {
-        _uiState.update { it.copy(showGitHubTokenDialog = true) }
-    }
-
-    fun dismissGitHubTokenDialog() {
-        _uiState.update { it.copy(showGitHubTokenDialog = false) }
-    }
-
     fun saveGitHubToken(raw: String) {
         val ctx = getApplication<Application>()
         val t = raw.trim()
@@ -274,32 +369,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _events.tryEmit("Token boş bırakıldı")
             return
         }
-        GitHubSync.setToken(ctx, t)
-        _uiState.update { it.copy(showGitHubTokenDialog = false) }
+        val saved = GitHubSync.setToken(ctx, t)
+        if (!saved) {
+            _events.tryEmit("Güvenlik hatası: Android Keystore erişilemedi, token kaydedilmedi")
+            return
+        }
+        _uiState.update { it.copy(activeDialog = null) }
         refreshInfo()
-        _events.tryEmit("Token kaydedildi (haftalık yükleme aktif)")
+        _events.tryEmit("Token güvenli şekilde kaydedildi (haftalık yükleme aktif)")
     }
 
     fun clearGitHubToken() {
         val ctx = getApplication<Application>()
         GitHubSync.setToken(ctx, null)
-        _uiState.update { it.copy(showGitHubTokenDialog = false) }
+        _uiState.update { it.copy(activeDialog = null) }
         refreshInfo()
         _events.tryEmit("GitHub yükleme tokenı silindi")
-    }
-
-    fun openResetDbDialog() {
-        _uiState.update { it.copy(showResetDbDialog = true) }
-    }
-
-    fun dismissResetDbDialog() {
-        _uiState.update { it.copy(showResetDbDialog = false) }
     }
 
     fun confirmResetDb() {
         val ctx = getApplication<Application>()
         GameLog.i("Main", "BUTON: Veritabanını sıfırla")
-        _uiState.update { it.copy(showResetDbDialog = false) }
+        _uiState.update { it.copy(activeDialog = null) }
         AppScope.launch {
             CloudSync.clear(ctx)
             container.clueDb.clear()
@@ -310,18 +401,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun openClearLogsDialog() {
-        _uiState.update { it.copy(showClearLogsDialog = true) }
-    }
-
-    fun dismissClearLogsDialog() {
-        _uiState.update { it.copy(showClearLogsDialog = false) }
-    }
-
     fun confirmClearLogs() {
         val ctx = getApplication<Application>()
         GameLog.i("Main", "BUTON: Eski logları sil")
-        _uiState.update { it.copy(showClearLogsDialog = false) }
+        _uiState.update { it.copy(activeDialog = null) }
         GameLog.clearOld(ctx) { msg ->
             _events.tryEmit(msg)
             refreshInfo()

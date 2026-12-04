@@ -478,6 +478,24 @@ class TdkDb private constructor(private val ctx: Context?) {
     }
 
     /**
+     * Verilen desene (`?` veya `_` joker) uyan sözlük kelimelerini döner.
+     * Onay ekranındaki çözülmemiş yuvalar için hızlı aday önerisi üretir.
+     */
+    fun matchPattern(pattern: String, limit: Int = 12): List<String> {
+        if (!isLoaded || pattern.length !in 1..MAX_LEN || limit <= 0) return emptyList()
+        val norm = pattern.replace('_', '?').uppercase(TR)
+        val b = buckets[norm.length]
+        val seen = LinkedHashSet<String>(minOf(limit, 16))
+        for (w in b.words) {
+            if (fits(w, norm)) {
+                seen.add(w)
+                if (seen.size >= limit) break
+            }
+        }
+        return seen.toList()
+    }
+
+    /**
      * Metin bir Türkçe kelimeye benziyor mu? Başlık kelime olarak var olması ya da
      * (ekleri atılınca, en az 3 harf kalacak şekilde) bir başlık kelimeye dönüşmesi yeterli.
      * Girdi aksansız, küçük harfli, sadece a-z olmalı (bkz. fold).

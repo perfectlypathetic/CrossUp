@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,7 +50,13 @@ fun MainScreen(
     state: MainUiState,
     onCalibrationBarReady: (CalibrationBarView) -> Unit,
     onStartCapture: () -> Unit,
+    onStopCapture: () -> Unit,
+    onOpenOverlaySettings: () -> Unit,
     onOpenReview: () -> Unit,
+    onOpenDictionary: () -> Unit,
+    onUpdateDictionaryWord: (String, String, String) -> Unit,
+    onDeleteDictionaryWord: (String, String) -> Unit,
+    onDismissDictionary: () -> Unit,
     onConfirmWordsChange: (Boolean) -> Unit,
     onCheckUpdate: () -> Unit,
     onAcceptUpdate: (Updater.Release) -> Unit,
@@ -57,6 +64,10 @@ fun MainScreen(
     onSyncGitHub: () -> Unit,
     onCloudCreate: () -> Unit,
     onCloudPick: () -> Unit,
+    onSyncCloudNow: () -> Unit,
+    onOpenDisconnectCloud: () -> Unit,
+    onConfirmDisconnectCloud: () -> Unit,
+    onDismissDisconnectCloud: () -> Unit,
     onExportDb: () -> Unit,
     onLogEnabledChange: (Boolean) -> Unit,
     onShareLog: () -> Unit,
@@ -102,151 +113,292 @@ fun MainScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Başlat kartı + renk kalibrasyon şeridi (StartupFilterChecker referansı)
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = onStartCapture,
-                        enabled = !state.checkingStartup,
-                        modifier = Modifier.fillMaxWidth().height(50.dp)
-                    ) {
-                        Text(
-                            text = if (state.checkingStartup) "Ekran renkleri kontrol ediliyor…" else "Başlat",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    }
-                    AndroidView(
-                        factory = { ctx -> CalibrationBarView(ctx).also(onCalibrationBarReady) },
-                        modifier = Modifier.fillMaxWidth().height(18.dp)
-                    )
+            StartControlCard(
+                state = state,
+                onCalibrationBarReady = onCalibrationBarReady,
+                onStartCapture = onStartCapture,
+                onStopCapture = onStopCapture,
+                onOpenOverlaySettings = onOpenOverlaySettings,
+                onOpenDisplaySettings = onOpenDisplaySettings
+            )
+            ConfirmWordsCard(
+                state = state,
+                onConfirmWordsChange = onConfirmWordsChange,
+                onOpenReview = onOpenReview
+            )
+            StatusSummaryCard(state = state, onOpenDictionary = onOpenDictionary)
+            SyncUpdateCard(
+                isCloudConnected = state.isCloudConnected,
+                onCheckUpdate = onCheckUpdate,
+                onSyncGitHub = onSyncGitHub,
+                onSyncCloudNow = onSyncCloudNow,
+                onOpenDisconnectCloud = onOpenDisconnectCloud,
+                onCloudCreate = onCloudCreate,
+                onCloudPick = onCloudPick,
+                onExportDb = onExportDb
+            )
+            DiagnosticsCard(
+                logEnabled = state.logEnabled,
+                onLogEnabledChange = onLogEnabledChange,
+                onShareLog = onShareLog,
+                onClearLogsRequest = onClearLogsRequest
+            )
+            AdvancedSettingsCard(
+                expanded = state.advancedExpanded,
+                onToggle = onToggleAdvanced,
+                onOpenGitHubToken = onOpenGitHubToken,
+                onOpenResetDb = onOpenResetDb
+            )
+        }
+    }
+
+    MainDialogs(
+        state = state,
+        onOpenReview = onOpenReview,
+        onDismissPendingReminder = onDismissPendingReminder,
+        onAcceptUpdate = onAcceptUpdate,
+        onDeclineUpdate = onDeclineUpdate,
+        onSaveGitHubToken = onSaveGitHubToken,
+        onClearGitHubToken = onClearGitHubToken,
+        onDismissGitHubToken = onDismissGitHubToken,
+        onConfirmResetDb = onConfirmResetDb,
+        onDismissResetDb = onDismissResetDb,
+        onConfirmClearLogs = onConfirmClearLogs,
+        onDismissClearLogs = onDismissClearLogs,
+        onUpdateDictionaryWord = onUpdateDictionaryWord,
+        onDeleteDictionaryWord = onDeleteDictionaryWord,
+        onDismissDictionary = onDismissDictionary,
+        onConfirmDisconnectCloud = onConfirmDisconnectCloud,
+        onDismissDisconnectCloud = onDismissDisconnectCloud,
+        onOpenDisplaySettings = onOpenDisplaySettings,
+        onDismissFilterBlocked = onDismissFilterBlocked
+    )
+}
+
+@Composable
+private fun StartControlCard(
+    state: MainUiState,
+    onCalibrationBarReady: (CalibrationBarView) -> Unit,
+    onStartCapture: () -> Unit,
+    onStopCapture: () -> Unit,
+    onOpenOverlaySettings: () -> Unit,
+    onOpenDisplaySettings: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (state.isServiceRunning) {
+                FilledTonalButton(
+                    onClick = onStopCapture,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer
+                    ),
+                    modifier = Modifier.fillMaxWidth().height(50.dp)
+                ) {
+                    Text("● Overlay Çalışıyor — Durdur", style = MaterialTheme.typography.titleMedium)
+                }
+            } else {
+                Button(
+                    onClick = onStartCapture,
+                    enabled = !state.checkingStartup,
+                    modifier = Modifier.fillMaxWidth().height(50.dp)
+                ) {
                     Text(
-                        text = "Oynamadan önce gece ışığı, Twilight, ekstra karartma veya okuma modu gibi ekran filtrelerini kapatın; renk değişimi harf/hücre okumayı bozar.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                        text = if (state.checkingStartup) "Ekran renkleri kontrol ediliyor…" else "Başlat",
+                        style = MaterialTheme.typography.titleMedium
                     )
                 }
             }
+            ReadinessRow(
+                hasOverlayPermission = state.hasOverlayPermission,
+                activeFilterCount = state.activeFilters.size,
+                tdkLoaded = state.tdkLoaded,
+                onOpenOverlaySettings = onOpenOverlaySettings,
+                onOpenDisplaySettings = onOpenDisplaySettings
+            )
+            AndroidView(
+                factory = { ctx -> CalibrationBarView(ctx).also(onCalibrationBarReady) },
+                modifier = Modifier.fillMaxWidth().height(18.dp)
+            )
+            Text(
+                text = "Oynamadan önce gece ışığı, Twilight, ekstra karartma veya okuma modu gibi ekran filtrelerini kapatın; renk değişimi harf/hücre okumayı bozar.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+        }
+    }
+}
 
-            // Bekleyen onaylar & onay ayarı
-            Card {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            "Yeni kelimeleri kaydetmeden önce bana onaylat",
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f).padding(end = 12.dp)
-                        )
-                        Switch(checked = state.confirmWords, onCheckedChange = onConfirmWordsChange)
-                    }
-                    if (state.pendingSessions > 0) {
-                        FilledTonalButton(
-                            onClick = onOpenReview,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Bekleyen onaylar (${state.pendingSessions} bulmaca, ${state.pendingItems} yuva)")
-                        }
-                    }
-                }
+@Composable
+private fun ConfirmWordsCard(
+    state: MainUiState,
+    onConfirmWordsChange: (Boolean) -> Unit,
+    onOpenReview: () -> Unit
+) {
+    Card {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    "Yeni kelimeleri kaydetmeden önce bana onaylat",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f).padding(end = 12.dp)
+                )
+                Switch(checked = state.confirmWords, onCheckedChange = onConfirmWordsChange)
             }
-
-            // Durum özeti
-            Card {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Durum", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text("Kayıtlı kelime: ${state.clueCount} · Harf şablonu: ${state.letterCount}", style = MaterialTheme.typography.bodyMedium)
-                    Text(state.tdkLine, style = MaterialTheme.typography.bodySmall)
-                    Text(state.ghLine, style = MaterialTheme.typography.bodySmall)
-                    Text(state.cloudLine, style = MaterialTheme.typography.bodySmall)
-                    Text(state.logLine, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-
-            // Eşitleme & Yedekleme & Güncelleme
-            Card {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Eşitleme ve Güncelleme", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilledTonalButton(onClick = onCheckUpdate, modifier = Modifier.weight(1f)) {
-                            Text("Güncelle")
-                        }
-                        FilledTonalButton(onClick = onSyncGitHub, modifier = Modifier.weight(1f)) {
-                            Text("Ortak GitHub")
-                        }
-                    }
-                    OutlinedButton(onClick = onCloudCreate, modifier = Modifier.fillMaxWidth()) {
-                        Text("Bulut: yeni dosya oluştur (ilk cihaz)")
-                    }
-                    OutlinedButton(onClick = onCloudPick, modifier = Modifier.fillMaxWidth()) {
-                        Text("Bulut: mevcut dosyayı seç (diğer cihaz)")
-                    }
-                    OutlinedButton(onClick = onExportDb, modifier = Modifier.fillMaxWidth()) {
-                        Text("Veritabanını farklı kaydet (yedek)")
-                    }
-                }
-            }
-
-            // Geliştirici logları
-            Card {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Log kaydı (geliştirici teşhisi)", style = MaterialTheme.typography.bodyMedium)
-                        Switch(checked = state.logEnabled, onCheckedChange = onLogEnabledChange)
-                    }
-                    AnimatedVisibility(visible = state.logEnabled) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = onShareLog, modifier = Modifier.weight(1f)) {
-                                Text("Logu paylaş")
-                            }
-                            OutlinedButton(onClick = onClearLogsRequest, modifier = Modifier.weight(1f)) {
-                                Text("Logları sil")
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Gelişmiş ayarlar
-            Card {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().clickable { onToggleAdvanced() }.padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Gelişmiş", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(if (state.advancedExpanded) "▾" else "▸", style = MaterialTheme.typography.titleMedium)
-                    }
-                    AnimatedVisibility(visible = state.advancedExpanded) {
-                        Column(modifier = Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            HorizontalDivider()
-                            Spacer(Modifier.height(2.dp))
-                            OutlinedButton(onClick = onOpenGitHubToken, modifier = Modifier.fillMaxWidth()) {
-                                Text("GitHub yükleme tokenı ayarla")
-                            }
-                            OutlinedButton(
-                                onClick = onOpenResetDb,
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Veritabanını sıfırla")
-                            }
-                        }
-                    }
+            if (state.pendingSessions > 0) {
+                FilledTonalButton(onClick = onOpenReview, modifier = Modifier.fillMaxWidth()) {
+                    Text("Bekleyen onaylar (${state.pendingSessions} bulmaca, ${state.pendingItems} yuva)")
                 }
             }
         }
     }
+}
 
+@Composable
+private fun StatusSummaryCard(state: MainUiState, onOpenDictionary: () -> Unit) {
+    Card {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Durum", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text("Kayıtlı kelime: ${state.clueCount} · Harf şablonu: ${state.letterCount}", style = MaterialTheme.typography.bodyMedium)
+            Text(state.tdkLine, style = MaterialTheme.typography.bodySmall)
+            Text(state.ghLine, style = MaterialTheme.typography.bodySmall)
+            Text(state.cloudLine, style = MaterialTheme.typography.bodySmall)
+            Text(state.logLine, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(2.dp))
+            FilledTonalButton(
+                onClick = onOpenDictionary,
+                enabled = state.clueCount > 0,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("📚 Öğrenilen kelimeleri yönet (${state.clueCount})")
+            }
+        }
+    }
+}
+
+@Composable
+private fun SyncUpdateCard(
+    isCloudConnected: Boolean,
+    onCheckUpdate: () -> Unit,
+    onSyncGitHub: () -> Unit,
+    onSyncCloudNow: () -> Unit,
+    onOpenDisconnectCloud: () -> Unit,
+    onCloudCreate: () -> Unit,
+    onCloudPick: () -> Unit,
+    onExportDb: () -> Unit
+) {
+    Card {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Eşitleme ve Güncelleme", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(onClick = onCheckUpdate, modifier = Modifier.weight(1f)) { Text("Güncelle") }
+                FilledTonalButton(onClick = onSyncGitHub, modifier = Modifier.weight(1f)) { Text("Ortak GitHub") }
+            }
+            if (isCloudConnected) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(onClick = onSyncCloudNow, modifier = Modifier.weight(1f)) { Text("Bulut: şimdi eşitle") }
+                    OutlinedButton(
+                        onClick = onOpenDisconnectCloud,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Bağlantıyı kes") }
+                }
+            }
+            OutlinedButton(onClick = onCloudCreate, modifier = Modifier.fillMaxWidth()) { Text("Bulut: yeni dosya oluştur (ilk cihaz)") }
+            OutlinedButton(onClick = onCloudPick, modifier = Modifier.fillMaxWidth()) { Text("Bulut: mevcut dosyayı seç (diğer cihaz)") }
+            OutlinedButton(onClick = onExportDb, modifier = Modifier.fillMaxWidth()) { Text("Veritabanını farklı kaydet (yedek)") }
+        }
+    }
+}
+
+@Composable
+private fun DiagnosticsCard(
+    logEnabled: Boolean,
+    onLogEnabledChange: (Boolean) -> Unit,
+    onShareLog: () -> Unit,
+    onClearLogsRequest: () -> Unit
+) {
+    Card {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Log kaydı (geliştirici teşhisi)", style = MaterialTheme.typography.bodyMedium)
+                Switch(checked = logEnabled, onCheckedChange = onLogEnabledChange)
+            }
+            AnimatedVisibility(visible = logEnabled) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onShareLog, modifier = Modifier.weight(1f)) { Text("Logu paylaş") }
+                    OutlinedButton(onClick = onClearLogsRequest, modifier = Modifier.weight(1f)) { Text("Logları sil") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdvancedSettingsCard(
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onOpenGitHubToken: () -> Unit,
+    onOpenResetDb: () -> Unit
+) {
+    Card {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable { onToggle() }.padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Gelişmiş", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (expanded) "▾" else "▸", style = MaterialTheme.typography.titleMedium)
+            }
+            AnimatedVisibility(visible = expanded) {
+                Column(modifier = Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HorizontalDivider()
+                    Spacer(Modifier.height(2.dp))
+                    OutlinedButton(onClick = onOpenGitHubToken, modifier = Modifier.fillMaxWidth()) { Text("GitHub yükleme tokenı ayarla") }
+                    OutlinedButton(
+                        onClick = onOpenResetDb,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Veritabanını sıfırla") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MainDialogs(
+    state: MainUiState,
+    onOpenReview: () -> Unit,
+    onDismissPendingReminder: () -> Unit,
+    onAcceptUpdate: (Updater.Release) -> Unit,
+    onDeclineUpdate: (Int) -> Unit,
+    onSaveGitHubToken: (String) -> Unit,
+    onClearGitHubToken: () -> Unit,
+    onDismissGitHubToken: () -> Unit,
+    onConfirmResetDb: () -> Unit,
+    onDismissResetDb: () -> Unit,
+    onConfirmClearLogs: () -> Unit,
+    onDismissClearLogs: () -> Unit,
+    onUpdateDictionaryWord: (String, String, String) -> Unit,
+    onDeleteDictionaryWord: (String, String) -> Unit,
+    onDismissDictionary: () -> Unit,
+    onConfirmDisconnectCloud: () -> Unit,
+    onDismissDisconnectCloud: () -> Unit,
+    onOpenDisplaySettings: () -> Unit,
+    onDismissFilterBlocked: () -> Unit
+) {
     if (state.pendingReminderSessions > 0) {
         AlertDialog(
             onDismissRequest = onDismissPendingReminder,
@@ -263,9 +415,7 @@ fun MainScreen(
                     onOpenReview()
                 }) { Text("Bak") }
             },
-            dismissButton = {
-                TextButton(onClick = onDismissPendingReminder) { Text("Sonra") }
-            }
+            dismissButton = { TextButton(onClick = onDismissPendingReminder) { Text("Sonra") } }
         )
     }
 
@@ -274,54 +424,47 @@ fun MainScreen(
             onDismissRequest = { onDeclineUpdate(rel.build) },
             title = { Text("Yeni sürüm: ${rel.tag}") },
             text = { Text("Şu anki sürüm: v${com.example.crossup.BuildConfig.BUILD_NUMBER}\n\n${rel.notes}\n\nŞimdi güncellensin mi?") },
-            confirmButton = {
-                TextButton(onClick = { onAcceptUpdate(rel) }) { Text("Güncelle") }
-            },
-            dismissButton = {
-                TextButton(onClick = { onDeclineUpdate(rel.build) }) { Text("Sonra") }
-            }
+            confirmButton = { TextButton(onClick = { onAcceptUpdate(rel) }) { Text("Güncelle") } },
+            dismissButton = { TextButton(onClick = { onDeclineUpdate(rel.build) }) { Text("Sonra") } }
         )
     }
 
-    if (state.showGitHubTokenDialog) {
-        var tokenText by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = onDismissGitHubToken,
-            title = { Text("GitHub yükleme tokenı") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Çözdüğün kelimelerin haftada bir GitHub'a otomatik yüklenmesi için " +
-                            "yalnızca bu depoda \"Contents: Read and write\" yetkili Fine-grained PAT gir.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    OutlinedTextField(
-                        value = tokenText,
-                        onValueChange = { tokenText = it },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        label = { Text(if (state.hasGitHubToken) "Yeni token (kayıtlı var)" else "github_pat_...") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { onSaveGitHubToken(tokenText) }) { Text("Kaydet") }
-            },
-            dismissButton = {
-                Row {
-                    if (state.hasGitHubToken) {
-                        TextButton(onClick = onClearGitHubToken) { Text("Tokenı sil") }
-                        Spacer(Modifier.width(4.dp))
+    when (state.activeDialog) {
+        MainDialog.GITHUB_TOKEN -> {
+            var tokenText by remember { mutableStateOf("") }
+            AlertDialog(
+                onDismissRequest = onDismissGitHubToken,
+                title = { Text("GitHub yükleme tokenı") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "Çözdüğün kelimelerin haftada bir GitHub'a otomatik yüklenmesi için " +
+                                "yalnızca bu depoda \"Contents: Read and write\" yetkili Fine-grained PAT gir.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        OutlinedTextField(
+                            value = tokenText,
+                            onValueChange = { tokenText = it },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            label = { Text(if (state.hasGitHubToken) "Yeni token (kayıtlı var)" else "github_pat_...") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
-                    TextButton(onClick = onDismissGitHubToken) { Text("İptal") }
+                },
+                confirmButton = { TextButton(onClick = { onSaveGitHubToken(tokenText) }) { Text("Kaydet") } },
+                dismissButton = {
+                    Row {
+                        if (state.hasGitHubToken) {
+                            TextButton(onClick = onClearGitHubToken) { Text("Tokenı sil") }
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        TextButton(onClick = onDismissGitHubToken) { Text("İptal") }
+                    }
                 }
-            }
-        )
-    }
-
-    if (state.showResetDbDialog) {
-        AlertDialog(
+            )
+        }
+        MainDialog.RESET_DB -> AlertDialog(
             onDismissRequest = onDismissResetDb,
             title = { Text("Veritabanı sıfırlansın mı?") },
             text = {
@@ -333,26 +476,32 @@ fun MainScreen(
                         "• Varsa bağlı eşitleme dosyası bağlantısı"
                 )
             },
-            confirmButton = {
-                TextButton(onClick = onConfirmResetDb) { Text("Evet, sıfırla") }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismissResetDb) { Text("İptal") }
-            }
+            confirmButton = { TextButton(onClick = onConfirmResetDb) { Text("Evet, sıfırla") } },
+            dismissButton = { TextButton(onClick = onDismissResetDb) { Text("İptal") } }
         )
-    }
-
-    if (state.showClearLogsDialog) {
-        AlertDialog(
+        MainDialog.CLEAR_LOGS -> AlertDialog(
             onDismissRequest = onDismissClearLogs,
             title = { Text("Loglar silinsin mi?") },
             text = { Text("Kayıtlı tüm log dosyaları ve ekran görüntüleri kalıcı olarak silinecek.") },
-            confirmButton = {
-                TextButton(onClick = onConfirmClearLogs) { Text("Evet, sil") }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismissClearLogs) { Text("İptal") }
-            }
+            confirmButton = { TextButton(onClick = onConfirmClearLogs) { Text("Evet, sil") } },
+            dismissButton = { TextButton(onClick = onDismissClearLogs) { Text("İptal") } }
+        )
+        MainDialog.DISCONNECT_CLOUD -> AlertDialog(
+            onDismissRequest = onDismissDisconnectCloud,
+            title = { Text("Bulut bağlantısı kesilsin mi?") },
+            text = { Text("Seçili bulut dosyasıyla bağlantı kaldırılacak; telefonunuzdaki kayıtlı veriler silinmez.") },
+            confirmButton = { TextButton(onClick = onConfirmDisconnectCloud) { Text("Bağlantıyı kes") } },
+            dismissButton = { TextButton(onClick = onDismissDisconnectCloud) { Text("İptal") } }
+        )
+        null -> Unit
+    }
+
+    if (state.showDictionaryDialog) {
+        DictionaryDialog(
+            records = state.dictionaryRecords,
+            onUpdateWord = onUpdateDictionaryWord,
+            onDeleteWord = onDeleteDictionaryWord,
+            onDismiss = onDismissDictionary
         )
     }
 
@@ -367,9 +516,60 @@ fun MainScreen(
                     onOpenDisplaySettings()
                 }) { Text("Ekran ayarları") }
             },
-            dismissButton = {
-                TextButton(onClick = onDismissFilterBlocked) { Text("Tamam") }
-            }
+            dismissButton = { TextButton(onClick = onDismissFilterBlocked) { Text("Tamam") } }
+        )
+    }
+}
+
+@Composable
+private fun ReadinessRow(
+    hasOverlayPermission: Boolean,
+    activeFilterCount: Int,
+    tdkLoaded: Boolean,
+    onOpenOverlaySettings: () -> Unit,
+    onOpenDisplaySettings: () -> Unit
+) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        ReadinessBadge(
+            text = if (hasOverlayPermission) "✔ İzin" else "⚠ İzin ver",
+            ok = hasOverlayPermission,
+            onClick = if (hasOverlayPermission) null else onOpenOverlaySettings,
+            modifier = Modifier.weight(1f)
+        )
+        ReadinessBadge(
+            text = if (activeFilterCount == 0) "✔ Ekran" else "⚠ $activeFilterCount filtre",
+            ok = activeFilterCount == 0,
+            onClick = if (activeFilterCount == 0) null else onOpenDisplaySettings,
+            modifier = Modifier.weight(1f)
+        )
+        ReadinessBadge(
+            text = if (tdkLoaded) "✔ TDK" else "⏳ TDK",
+            ok = tdkLoaded,
+            onClick = null,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun ReadinessBadge(
+    text: String,
+    ok: Boolean,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    val bg = if (ok) MaterialTheme.colorScheme.surface.copy(alpha = 0.72f) else MaterialTheme.colorScheme.errorContainer
+    val fg = if (ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onErrorContainer
+    Surface(
+        color = bg,
+        shape = MaterialTheme.shapes.small,
+        modifier = if (onClick != null) modifier.clickable(onClick = onClick) else modifier
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = fg,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
         )
     }
 }

@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import com.example.crossup.ai.CloudSync
 import com.example.crossup.service.CaptureService
 import com.example.crossup.ui.CalibrationBarView
+import com.example.crossup.ui.MainDialog
 import com.example.crossup.ui.MainScreen
 import com.example.crossup.ui.MainViewModel
 import com.example.crossup.ui.theme.CrossUpTheme
@@ -115,7 +116,18 @@ class MainActivity : ComponentActivity() {
                             startCaptureRequest()
                         }
                     },
+                    onStopCapture = {
+                        GameLog.i("Main", "BUTON: Overlay durdur")
+                        stopService(Intent(this@MainActivity, CaptureService::class.java))
+                    },
+                    onOpenOverlaySettings = {
+                        startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                    },
                     onOpenReview = { startActivity(Intent(this, ReviewActivity::class.java)) },
+                    onOpenDictionary = vm::openDictionary,
+                    onUpdateDictionaryWord = vm::updateDictionaryWord,
+                    onDeleteDictionaryWord = vm::deleteDictionaryWord,
+                    onDismissDictionary = vm::dismissDictionary,
                     onConfirmWordsChange = vm::setConfirmWords,
                     onCheckUpdate = {
                         GameLog.i("Main", "BUTON: Güncelle")
@@ -156,6 +168,10 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     },
+                    onSyncCloudNow = vm::syncCloudNow,
+                    onOpenDisconnectCloud = { vm.setDialog(MainDialog.DISCONNECT_CLOUD) },
+                    onConfirmDisconnectCloud = vm::confirmDisconnectCloud,
+                    onDismissDisconnectCloud = { vm.setDialog(null) },
                     onExportDb = {
                         GameLog.i("Main", "BUTON: Veritabanını farklı kaydet")
                         exportDbLauncher.launch(CloudSync.defaultExportName())
@@ -168,17 +184,17 @@ class MainActivity : ComponentActivity() {
                             vm.refreshInfo()
                         }
                     },
-                    onClearLogsRequest = vm::openClearLogsDialog,
+                    onClearLogsRequest = { vm.setDialog(MainDialog.CLEAR_LOGS) },
                     onConfirmClearLogs = vm::confirmClearLogs,
-                    onDismissClearLogs = vm::dismissClearLogsDialog,
+                    onDismissClearLogs = { vm.setDialog(null) },
                     onToggleAdvanced = vm::toggleAdvanced,
-                    onOpenGitHubToken = vm::openGitHubTokenDialog,
+                    onOpenGitHubToken = { vm.setDialog(MainDialog.GITHUB_TOKEN) },
                     onSaveGitHubToken = vm::saveGitHubToken,
                     onClearGitHubToken = vm::clearGitHubToken,
-                    onDismissGitHubToken = vm::dismissGitHubTokenDialog,
-                    onOpenResetDb = vm::openResetDbDialog,
+                    onDismissGitHubToken = { vm.setDialog(null) },
+                    onOpenResetDb = { vm.setDialog(MainDialog.RESET_DB) },
                     onConfirmResetDb = vm::confirmResetDb,
-                    onDismissResetDb = vm::dismissResetDbDialog,
+                    onDismissResetDb = { vm.setDialog(null) },
                     onDismissPendingReminder = vm::dismissPendingReminder,
                     onOpenDisplaySettings = { openSettings(Settings.ACTION_DISPLAY_SETTINGS) },
                     onDismissFilterBlocked = vm::dismissFilterBlocked
@@ -201,6 +217,7 @@ class MainActivity : ComponentActivity() {
         } else if (!vm.uiState.value.checkingStartup) {
             vm.checkUpdate(manual = false)
         }
+        vm.refreshReadiness(Settings.canDrawOverlays(this), activeScreenFilters())
         vm.onResumeTasks()
     }
 

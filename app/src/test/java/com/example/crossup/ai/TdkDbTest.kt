@@ -119,4 +119,22 @@ class TdkDbTest {
         assertEquals(tHits.map { it.word }, bHits.map { it.word })
         assertEquals(tHits.first().score, bHits.first().score, 1e-9)
     }
+
+    @Test
+    fun matchPatternSupportsWildcardsTurkishFoldingAndLimit() {
+        val db = TdkDb.fromLinesForTest(
+            listOf(
+                "ŞEMS\tgunes",
+                "SEMT\tyore bolge",
+                "SENA\tovgu",
+                "SEDA\tses yank"
+            )
+        )
+        // '_' ve '?' jokerleri aynı şekilde çalışmalı; 'S' hem 'S' hem 'Ş' ile (boardLetterFits) eşleşmeli
+        val matches = db.matchPattern("S_M_", limit = 10)
+        assertEquals(listOf("ŞEMS", "SEMT"), matches)
+        val capped = db.matchPattern("S???", limit = 2)
+        assertEquals(2, capped.size)
+        assertTrue(db.matchPattern("", limit = 5).isEmpty())
+    }
 }
