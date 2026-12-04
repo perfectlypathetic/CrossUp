@@ -23,6 +23,9 @@ interface ClueDao {
     @Query("DELETE FROM clues WHERE clueKey = :clueKey")
     fun deleteByKey(clueKey: String)
 
+    @Query("DELETE FROM clues WHERE clueKey = :clueKey AND word = :word")
+    fun deleteEntry(clueKey: String, word: String)
+
     @Query("DELETE FROM clues")
     fun deleteAll()
 

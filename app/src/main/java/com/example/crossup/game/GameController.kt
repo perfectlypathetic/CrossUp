@@ -79,7 +79,7 @@ class GameController(
     // NOT: Aşağıdaki üç önbellek yuva konumuna değil, İPUCU GÖRÜNTÜSÜNÜN parmak izine göre tutulur.
     // Izgara okuması bir an şaşsa / yeni oyun başlasa bile aynı ipucu bir daha sorulmaz / okunmaz.
     private val candCache = ConcurrentHashMap<String, List<Candidate>>()
-    @Volatile private var candCacheDbSize = -1
+    @Volatile private var candCacheDbVersion: Long = -1L
     /** İpucu görüntüsünden okunan yazı (OCR). Sadece DOLU sonuçlar kalıcı tutulur. */
     private val ocrCache = ConcurrentHashMap<String, String>()
     /** OCR'ın yazı bulamadığı (resimli) ipuçları; sadece bu oyun için, yeni oyunda sıfırlanır. */
@@ -690,10 +690,10 @@ class GameController(
         GameLog.i("Game", "çözülecek yuva: ${todo.size}/${board.slots.size} (tamamen dolu: ${board.slots.size - todo.size})")
 
         // Bellek + telefondaki veritabanı + TDK.
-        val dbSizeNow = db.size()
-        if (dbSizeNow != candCacheDbSize) {
+        val dbVerNow = db.size().toLong() * 31L + db.localRevision()
+        if (dbVerNow != candCacheDbVersion) {
             candCache.clear()
-            candCacheDbSize = dbSizeNow
+            candCacheDbVersion = dbVerNow
         }
         val clueInputs = todo.map { s ->
             val pattern = s.cells.map { st.known[it] ?: '?' }.joinToString("")
@@ -766,7 +766,7 @@ class GameController(
                 scoreTracker.myScore, scoreTracker.oppScore, pool, 6, turns.seqFromMyNext, oppHeld)
         else
             TurnContext(false, 99, oppMovesAfter, scoreTracker.myScore, scoreTracker.oppScore, pool, 6, emptyList(), oppHeld)
-            GameLog.i("Game", "TurnContext: endgame=${ctx.endgame} benimKalanHamle=${ctx.myMovesLeft} sonrasıRakipHamle=${ctx.opponentMovesAfterMe} skor=${ctx.myScore}-${ctx.oppScore} torba=${ctx.poolSize} rakipElinde=${ctx.oppHeld} sıra=${ctx.seq.joinToString("") { if (it) "B" else "R" }}")
+        GameLog.i("Game", "TurnContext: endgame=${ctx.endgame} benimKalanHamle=${ctx.myMovesLeft} sonrasıRakipHamle=${ctx.opponentMovesAfterMe} skor=${ctx.myScore}-${ctx.oppScore} torba=${ctx.poolSize} rakipElinde=${ctx.oppHeld} sıra=${ctx.seq.joinToString("") { if (it) "B" else "R" }}")
 
         val tPlan = System.currentTimeMillis()
         val plan = Planner(
@@ -795,6 +795,9 @@ class GameController(
                 append(" · rakip eli bilinmiyor (ilk analiz; bir sonraki turdan itibaren takip edilir)")
             }
             if (turns.endgame) append("\n").append(turns.label)
+            else if (emptyCount < ENDGAME_EMPTY_LIMIT) {
+                append("\n⚡ Son 4 tur (<$ENDGAME_EMPTY_LIMIT boş): ⚙ menüsünden Son4 (Ben/Rakip) seçerek kesin hesap aç.")
+            }
             if (newlyWrong.isNotEmpty()) {
                 append("\nYanlış çıkan harf elendi: ")
                 append(newlyWrong.joinToString(" ") { "${it.second}@(${it.first.r + 1},${it.first.c + 1})" })

@@ -11,7 +11,7 @@ package com.example.crossup.game
 class EndgameSolver(
     private val letterOf: CharArray,
     private val slotMasks: IntArray,
-    private val slotLens: IntArray,
+    @Suppress("UNUSED_PARAMETER") slotLens: IntArray,
     private val seq: BooleanArray,
     myTiles: List<Char>,
     private val bonus5: Int,
@@ -38,6 +38,7 @@ class EndgameSolver(
     val rootMoves = ArrayList<RootMove>()
 
     init {
+        require(nc <= 14) { "EndgameSolver supports at most 14 empty cells, got $nc" }
         val total = IntArray(nl)
         for (i in 0 until nc) total[lidx[i]]++
         for (t in myTiles) {

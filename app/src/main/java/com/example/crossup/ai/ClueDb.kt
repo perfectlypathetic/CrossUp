@@ -6,6 +6,7 @@ import com.example.crossup.GameLog
 import com.example.crossup.data.ClueEntity
 import com.example.crossup.data.CrossUpDatabase
 import com.example.crossup.di.AppContainer
+import com.example.crossup.game.TR
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -15,6 +16,14 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
+
+/** Sözlük yönetimi ekranında gösterilen tek bir öğrenilmiş ipucu-kelime kaydı. */
+data class ClueRecord(
+    val clueKey: String,
+    val word: String,
+    val isText: Boolean,
+    val displayClue: String
+)
 
 /**
  * İpucu görüntüsü parmak izi -> cevap kelimeler. Telefonda kalıcı saklanır.
@@ -149,6 +158,13 @@ class ClueDb private constructor(
             k.startsWith("TXT:") -> "txt:" + k.removePrefix("TXT:").take(24)
             !isValid(k) -> k
             else -> Integer.toHexString(k.hashCode()) + "@" + (aspectOf(k) ?: 0)
+        }
+
+        /** Kullanıcı arayüzünde gösterilecek okunaklı ipucu etiketi. */
+        fun displayClue(k: String): String = when {
+            isText(k) -> k.removePrefix("TXT:")
+            isVisual(k) -> "Görsel ipucu (#${shortId(k)})"
+            else -> shortId(k)
         }
 
         /** Yazılı ipucu metninden normalize edilmiş veritabanı anahtarı üretir; anlamlı yazı (<3 harf) veya resimli ek çıkarma (b- / -ak) yoksa null. */
@@ -631,6 +647,53 @@ class ClueDb private constructor(
     /** Toplam kayıtlı kelime sayısı. */
     @Synchronized
     fun size(): Int = map.values.sumOf { it.size }
+
+    /** Kayıtlı tüm (ipucu, kelime) çiftlerini kelimeye göre sıralı döner. */
+    @Synchronized
+    fun listRecords(): List<ClueRecord> {
+        val out = ArrayList<ClueRecord>(size())
+        for ((k, words) in map) {
+            val text = isText(k)
+            val label = displayClue(k)
+            for (w in words) out.add(ClueRecord(k, w, text, label))
+        }
+        out.sortWith(compareBy<ClueRecord> { it.word }.thenBy { it.displayClue })
+        return out
+    }
+
+    /** Tek bir (ipucu, kelime) kaydını siler. */
+    @Synchronized
+    fun deleteWord(clueKey: String, word: String): Boolean {
+        val set = map[clueKey] ?: return false
+        if (!set.remove(word)) return false
+        if (set.isEmpty()) map.remove(clueKey)
+        runCatching {
+            dao.deleteEntry(clueKey, word)
+            metaDao.bumpRevision("clues")
+        }.onFailure { GameLog.e(TAG, "Room tekil silme hatası", it) }
+        GameLog.i(TAG, "kelime silindi: \"$word\" (${shortId(clueKey)})")
+        return true
+    }
+
+    /** Kayıtlı bir kelimenin yazımını günceller (yalnızca geçerli Türkçe harfler). */
+    @Synchronized
+    fun updateWord(clueKey: String, oldWord: String, newWord: String): Boolean {
+        val clean = newWord.trim().uppercase(TR)
+        if (clean.isEmpty() || clean.any { it !in TR_ALPHABET }) return false
+        val set = map[clueKey] ?: return false
+        if (oldWord !in set) return false
+        if (clean == oldWord) return true
+        set.remove(oldWord)
+        set.add(clean)
+        val now = System.currentTimeMillis()
+        runCatching {
+            dao.deleteEntry(clueKey, oldWord)
+            dao.insertAll(listOf(ClueEntity(clueKey, clean, now)))
+            metaDao.bumpRevision("clues", now)
+        }.onFailure { GameLog.e(TAG, "Room kelime güncelleme hatası", it) }
+        GameLog.i(TAG, "kelime güncellendi: \"$oldWord\" → \"$clean\" (${shortId(clueKey)})")
+        return true
+    }
 
     /** Yerel değişiklik sürüm sayacını döner (artımlı senkronizasyon için). */
     @Synchronized
