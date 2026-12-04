@@ -4,9 +4,15 @@ import android.content.Context
 import android.util.Log
 import com.example.crossup.GameLog
 import com.example.crossup.game.TR
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.ByteArrayInputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import kotlin.math.ln
 
 /** Bir sözlük kelimesi, tanımına göre aldığı puan ve eşleşen sorgu kökü sayısı. */
@@ -41,6 +47,7 @@ class TdkDb private constructor(private val ctx: Context?) {
     companion object {
         private const val TAG = "TdkDb"
         const val ASSET = "tdk.txt"
+        const val BINARY_ASSET = "tdk.bin"
         const val MAX_LEN = 12
         const val STEM_LEN = 5
         /** BM25 tanım uzunluğu normalizasyon katsayısı (0 = kapalı, 1 = tam uzunluk cezası). */
@@ -110,6 +117,10 @@ class TdkDb private constructor(private val ctx: Context?) {
         /** Birim testleri için bellek-içi satırlardan TdkDb oluşturur (Android Context gerekmez). */
         internal fun fromLinesForTest(lines: List<String>): TdkDb =
             TdkDb(null).apply { loadLines(lines.asSequence()) }
+
+        /** Birim testleri için TDK1 ikili indeks baytlarından TdkDb yükler (Android Context gerekmez). */
+        internal fun fromBinaryForTest(bytes: ByteArray): TdkDb =
+            TdkDb(null).apply { loadBinaryIndex(ByteArrayInputStream(bytes)) }
 
         // Python betiğindeki (tdk_hazirla.py) liste ile birebir aynı olmalı.
         private val STOP = hashSetOf(
@@ -228,18 +239,36 @@ class TdkDb private constructor(private val ctx: Context?) {
         }
     }
 
-    /** Sözlüğü yükler (ilk çağrıda). Dosya okuduğu için arka plan iş parçacığında çağır. */
+    /** Sözlüğü yükler (ilk çağrıda). Önce kullanıcı kopyası, yoksa ön-derlenmiş ikili indeks, yoksa ham metin okunur. */
     @Synchronized
     fun ensureLoaded(): Boolean {
         if (isLoaded) return true
         val t0 = System.currentTimeMillis()
         GameLog.i(TAG, "sözlük yükleniyor…")
         try {
+            val local = localFile()
+            val hasLocal = local.exists() && local.length() > 0
+            if (!hasLocal) {
+                val binLoaded = runCatching {
+                    requireCtx().assets.open(BINARY_ASSET).use { inp ->
+                        loadBinaryIndex(BufferedInputStream(inp, 64 * 1024))
+                    }
+                }
+                val stemCount = binLoaded.getOrNull()
+                if (stemCount != null) {
+                    Log.i(TAG, "TDK ikili indeksten yüklendi: $wordCount kelime, $stemCount kök")
+                    GameLog.i(TAG, "TDK yüklendi: $wordCount kelime, $stemCount kök, ${System.currentTimeMillis() - t0} ms, kaynak=assets(ikili indeks)")
+                    return true
+                }
+                binLoaded.exceptionOrNull()?.let { ex ->
+                    GameLog.d(TAG, "ikili indeks atlandı (${ex.message}), metin sözlüğe düşülüyor")
+                }
+            }
             val stemCount = openAsset().bufferedReader(Charsets.UTF_8).useLines { lines ->
                 loadLines(lines)
             }
             Log.i(TAG, "TDK yüklendi: $wordCount kelime, $stemCount kök")
-            GameLog.i(TAG, "TDK yüklendi: $wordCount kelime, $stemCount kök, ${System.currentTimeMillis() - t0} ms, kaynak=${if (localFile().exists() && localFile().length() > 0) "telefona yüklenmiş kopya" else "assets"}")
+            GameLog.i(TAG, "TDK yüklendi: $wordCount kelime, $stemCount kök, ${System.currentTimeMillis() - t0} ms, kaynak=${if (hasLocal) "telefona yüklenmiş kopya" else "assets"}")
             return true
         } catch (e: Throwable) {   // OutOfMemoryError dahil
             lastError = (e.message ?: e.javaClass.simpleName).take(120)
@@ -247,6 +276,105 @@ class TdkDb private constructor(private val ctx: Context?) {
             GameLog.e(TAG, "TDK YÜKLENEMEDİ: $lastError", e)
             return false
         }
+    }
+
+    /** Yüklü sözlüğü TDK1 ikili indeks biçiminde yazar (testler ve doğrulama için). */
+    internal fun writeBinaryIndex(out: OutputStream) {
+        check(isLoaded) { "TDK yüklü değil" }
+        val d = DataOutputStream(BufferedOutputStream(out, 64 * 1024))
+        d.writeByte('T'.code)
+        d.writeByte('D'.code)
+        d.writeByte('K'.code)
+        d.writeByte('1'.code)
+        d.writeInt(wordCount)
+        d.writeInt(idf.size)
+        val orderedStems = Array(idf.size) { "" }
+        for ((s, id) in stemId) orderedStems[id] = s
+        for (id in orderedStems.indices) {
+            d.writeUTF(orderedStems[id])
+            d.writeDouble(idf[id])
+        }
+        d.writeInt(canonicalMap.size)
+        for ((folded, canonical) in canonicalMap) {
+            d.writeUTF(folded)
+            d.writeUTF(canonical)
+        }
+        for (len in 1..MAX_LEN) {
+            val b = buckets[len]
+            d.writeInt(b.words.size)
+            if (b.words.isEmpty()) continue
+            d.writeDouble(b.avgDocLen)
+            for (i in b.words.indices) {
+                d.writeUTF(b.words[i])
+                val st = b.stems[i]
+                d.writeInt(st.size)
+                for (id in st) d.writeInt(id)
+            }
+            d.writeInt(b.postings.size)
+            for ((id, arr) in b.postings) {
+                d.writeInt(id)
+                d.writeInt(arr.size)
+                for (idx in arr) d.writeInt(idx)
+            }
+        }
+        d.flush()
+    }
+
+    private fun loadBinaryIndex(inp: InputStream): Int {
+        val d = DataInputStream(inp)
+        if (d.readByte().toInt() != 'T'.code ||
+            d.readByte().toInt() != 'D'.code ||
+            d.readByte().toInt() != 'K'.code ||
+            d.readByte().toInt() != '1'.code
+        ) {
+            throw IOException("Geçersiz TDK ikili indeks başlığı")
+        }
+        val n = d.readInt()
+        val sc = d.readInt()
+        val ids = HashMap<String, Int>(sc * 2)
+        val idfArr = DoubleArray(sc)
+        for (id in 0 until sc) {
+            ids[d.readUTF()] = id
+            idfArr[id] = d.readDouble()
+        }
+        val cmSize = d.readInt()
+        val cm = HashMap<String, String>(cmSize * 2)
+        for (i in 0 until cmSize) {
+            val f = d.readUTF()
+            cm[f] = d.readUTF()
+        }
+        val bk = Array(MAX_LEN + 1) { Bucket() }
+        for (len in 1..MAX_LEN) {
+            val wc = d.readInt()
+            if (wc == 0) continue
+            val b = bk[len]
+            b.words.ensureCapacity(wc)
+            b.stems.ensureCapacity(wc)
+            b.avgDocLen = d.readDouble()
+            for (i in 0 until wc) {
+                b.words.add(d.readUTF())
+                val sl = d.readInt()
+                val st = IntArray(sl)
+                for (j in 0 until sl) st[j] = d.readInt()
+                b.stems.add(st)
+            }
+            val pc = d.readInt()
+            for (i in 0 until pc) {
+                val id = d.readInt()
+                val al = d.readInt()
+                val arr = IntArray(al)
+                for (j in 0 until al) arr[j] = d.readInt()
+                b.postings[id] = arr
+            }
+        }
+        canonicalMap = cm
+        idf = idfArr
+        buckets = bk
+        stemId = ids
+        wordCount = n
+        isLoaded = true
+        lastError = ""
+        return sc
     }
 
     /** Satır dizisinden sözlüğü, BM25 uzunluk istatistiklerini ve ters indeksi oluşturur. */

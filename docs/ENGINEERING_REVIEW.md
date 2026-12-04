@@ -34,25 +34,19 @@ _Tarih: 2026-12-04 · Kapsam: tüm repo (kod, build, CI/CD, güvenlik, süreç)_
 | Ürün & Overlay UX | `res/` klasörü, uygulama ikonu ve bildirim ikonu yoktu; overlay konumu her açılışta sıfırlanıyordu | Uyarlanabilir + temalı (`monochrome`) uygulama ikonu, bildirim ikonu, `strings.xml`/`themes.xml`; sürüklenen overlay konumu kalıcı (`SharedPreferences`), tek dokunuşla daralt/genişlet (`▾`/`▴`) |
 | Test kapsamı | 31 birim testi (`Planner` ve `TdkMatcher` çözücüleri 0 test) | **49 birim testi**: `PlannerTest` (5), `ClueSolverTest` (4), `ClueTextJoinerTest` (5), `AtomicJsonFileTest` (3) ve `UpdaterChecksumTest` URL testleri eklendi |
 
-## 4. Yol haritası (kalan stratejik adımlar)
+## 4. Üçüncü turda yapılanlar (Tam Kurumsal Modernizasyon — Tüm 5 Sütun)
 
-### P0 — Süreç & Git Hijyeni
-- **Branch protection & PR akışı:** `main`'e doğrudan push yerine kısa ömürlü dal + PR; `verify` işi geçmeden merge kilidi.
-- **Git geçmişi / kök temizliği (isteğe bağlı):** Eski `crossup.keystore.b64` ve `app/build/` geçmişini `git filter-repo` ile temizlemek; kök dizindeki izlenmeyen `perfectlypathetic-crossup-*.txt` dökümünü kaldırmak.
+| Alan | Önce | Sonra |
+|---|---|---|
+| Paket kimliği, SemVer & `targetSdk 35` | `com.example.crossup`, `1.N`, `targetSdk 34` | `io.github.perfectlypathetic.crossup`, SemVer `2.0.<buildNumber>`, `targetSdk 35` (`enableEdgeToEdge()`) |
+| Sözlük ön-indeksleme | `tdk.txt` (3.8 MB, 57k satır) soğuk açılışta ayrıştırılıyordu | Gradle `GenerateTdkIndexTask` derleme sırasında ikili `tdk.bin` üretir; `TdkDb` doğrudan ikili indeksten yükler, kullanıcı dosyasında metne düşer |
+| Kalıcılık & Senkronizasyon | JSON dosyaları; `CloudSync` her seferinde tüm dosyayı yeniden yazıyordu | **Room/SQLite** (`CrossUpDatabase` + WAL + `app/schemas/`), tek seferlik JSON→Room göçü (`*.json.migrated`), `sync_meta` sürüm sayacı + SHA-256 delta-farkındalıklı `CloudSync` |
+| DI & Compose + ViewModel UI | Doğrudan `Activity` içinde koddan kurulmuş View hiyerarşisi + `Db.get(ctx)` | `AppContainer` + `GameController` constructor DI; `MainActivity` ve `ReviewActivity` **Jetpack Compose + Material 3 + `StateFlow` `ViewModel`** + `ActivityResultContracts` |
+| Altın testler & Topluluk moderasyonu | Tahta regresyon seti yok; `merge-community.yml` her kelimeyi kabul ediyordu | `GoldenRegressionTest` (`boards/modern_5x7.json`, `classic_6x6.json` + uçtan uca boru hattı); `scripts/merge_community.py` (TDK, alfabe, uzunluk, oran sınırı, `community/quarantine/`) + Python birim testleri |
+| Statik analiz, Lint & Süreç | `lintDebug` uyarıları engelleyici değil; Detekt/CODEOWNERS/PR şablonu yok | `detekt` (+ ktlint kuralları + `baseline.xml`), `lintDebug` (`abortOnError = true` + `lint-baseline.xml`), `verify` işinde engelleyici kalite kapıları, `CODEOWNERS`, `PULL_REQUEST_TEMPLATE.md` |
 
-### P1 — Mimari & Kalite Kapıları
-- **Büyük sınıfları daha da sadeleştir:** `CaptureService` içindeki ana overlay paneli (`OverlayPanelController`) ve `askLetter` diyaloğu; `GameController` içindeki `applyNotes` / analiz orkestrasyonu.
-- **Singleton → Bağımlılık Enjeksiyonu:** `ClueDb.get(ctx)`, `LetterDb.get(ctx)`, `TdkDb.get(ctx)`, `PendingStore.get(ctx)` yerine arayüz + constructor injection (`AppContainer` veya Hilt).
-- **Statik analiz & Lint kapısı:** `detekt` + `ktlint` Gradle eklentileri; lint baseline oluşturup `abortOnError = true` ile `verify` işini katılaştırmak.
-- **Altın (golden) regresyon seti:** Gerçek ekran görüntülerinden `app/src/test/resources/boards/` regresyon testleri.
+## 5. Kalan operasyonel adımlar (GitHub / Cihaz)
 
-### P2 — Performans, Veri & UI Modernizasyonu
-- **Sözlük ön-indeksleme:** `assets/tdk.txt` (4 MB, ~57k satır) yerine build zamanında üretilen ikili trie veya SQLite FTS.
-- **Room / SQLite:** `ClueDb` / `LetterDb` / `PendingStore` için şema sürümleme, kısmi sorgu ve artan (delta) bulut eşitleme.
-- **UI katmanı:** `MainActivity` ve `ReviewActivity` için Jetpack Compose + `ViewModel` + tam yerelleştirme (`strings.xml`).
-
-### P3 — Ürün / Dağıtım
-- **`applicationId` dönüşümü:** Play Store yayın hedefi varsa `com.example.crossup` → `io.github.perfectlypathetic.crossup` geçişi.
-- **`targetSdk 35` uyumu:** Edge-to-edge zorunluluğu ve inset düzeltmeleri.
-- **Telemetri & Topluluk moderasyonu:** Opt-in çökme/performans raporlama veya tek dokunuşla log paylaşımı; `community/submissions/*.json` için `merge-community.yml` tarafında kelime doğrulama/karantina.
-- **Semantik sürümleme:** `versionName` = `MAJOR.MINOR.PATCH` + `versionCode` = CI run number.
+- **GitHub Branch Protection:** `Settings → Branches → Branch protection rule (main)` ile `verify` işi geçmeden merge kapatılmalı.
+- **Yeni `applicationId` geçişi:** Telefonda eski `com.example.crossup` kuruluysa önce *Veritabanını farklı kaydet* / bulut eşitlemesi yapıp eski uygulamayı kaldırarak yeni paketi kurun.
+- **İleriye dönük iyileştirmeler (opsiyonel):** `CaptureService` içindeki overlay panelini ayrı `OverlayPanelController`'a bölmek ve opt-in çökme/performans telemetrisi eklemek.

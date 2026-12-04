@@ -3,6 +3,9 @@ package com.example.crossup.ai
 import android.content.Context
 import android.graphics.Bitmap
 import com.example.crossup.GameLog
+import com.example.crossup.data.CrossUpDatabase
+import com.example.crossup.data.LetterEntity
+import com.example.crossup.di.AppContainer
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -279,10 +282,16 @@ object LetterFp {
  * Harf şablonları: parmak izi -> harf. Telefonda kalıcı saklanır.
  * Aynı harf için birden fazla şablon tutulabilir (raf ve tahta boyutları farklı olabilir).
  */
-class LetterDb private constructor(ctx: Context) {
+class LetterDb private constructor(
+    ctx: Context,
+    database: CrossUpDatabase
+) {
     private class T(val fp: Fp, val ch: Char)
 
-    private val storage = AtomicJsonFile(File(ctx.filesDir, "letters.json"), "LetterDb")
+    private val dir = ctx.filesDir
+    private val dao = database.letterDao()
+    private val metaDao = database.syncMetaDao()
+    private val storage = AtomicJsonFile(File(dir, "letters.json"), "LetterDb")
     private val list = ArrayList<T>()
 
     companion object {
@@ -291,11 +300,10 @@ class LetterDb private constructor(ctx: Context) {
         /** En iyi harf ile ikinci en iyi FARKLI harf arasında en az bu fark olmalı. */
         const val MARGIN = 8
 
-        @Volatile private var inst: LetterDb? = null
-        fun get(ctx: Context): LetterDb =
-            inst ?: synchronized(this) {
-                inst ?: LetterDb(ctx.applicationContext).also { inst = it }
-            }
+        internal fun create(ctx: Context, database: CrossUpDatabase): LetterDb =
+            LetterDb(ctx.applicationContext, database)
+
+        fun get(ctx: Context): LetterDb = AppContainer.from(ctx).letterDb
 
         fun dist(a: Fp, b: Fp): Int {
             var d = 0
@@ -306,19 +314,38 @@ class LetterDb private constructor(ctx: Context) {
     }
 
     init {
-        val loaded = storage.read { text ->
-            val a = JSONArray(text)
-            val parsed = ArrayList<T>(a.length())
-            for (i in 0 until a.length()) {
-                val o = a.getJSONObject(i)
-                parsed.add(T(Fp(o.getString("b"), o.getDouble("a").toFloat()), o.getString("c")[0]))
+        val rows = runCatching { dao.getAll() }.getOrDefault(emptyList())
+        if (rows.isNotEmpty()) {
+            for (r in rows) {
+                if (r.letter.isNotEmpty()) list.add(T(Fp(r.bits, r.aspect), r.letter[0]))
             }
-            parsed
+            val pruned = pruneConflictingDuplicates()
+            if (pruned > 0) save()
+            GameLog.i("LetterDb", "yüklendi (Room): ${list.size} harf şablonu (${counts()})")
+        } else {
+            val loaded = storage.read { text ->
+                val a = JSONArray(text)
+                val parsed = ArrayList<T>(a.length())
+                for (i in 0 until a.length()) {
+                    val o = a.getJSONObject(i)
+                    parsed.add(T(Fp(o.getString("b"), o.getDouble("a").toFloat()), o.getString("c")[0]))
+                }
+                parsed
+            }
+            loaded.value?.let { list.addAll(it) }
+            val pruned = pruneConflictingDuplicates()
+            if (list.isNotEmpty()) {
+                save()
+                runCatching {
+                    if (storage.file.exists()) {
+                        storage.file.renameTo(File(dir, "letters.json.migrated"))
+                    }
+                }
+            } else if (pruned > 0) {
+                save()
+            }
+            GameLog.i("LetterDb", "yüklendi (JSON→Room): ${list.size} harf şablonu (ana dosya ok=${loaded.primaryOk}, yedekten=${loaded.fromBackup}) (${counts()})")
         }
-        loaded.value?.let { list.addAll(it) }
-        val pruned = pruneConflictingDuplicates()
-        if (pruned > 0) save()
-        GameLog.i("LetterDb", "yüklendi: ${list.size} harf şablonu (ana dosya ok=${loaded.primaryOk}, yedekten=${loaded.fromBackup}) (${counts()})")
     }
 
     /** Teşhis: hangi harften kaç şablon var. */
@@ -430,10 +457,18 @@ class LetterDb private constructor(ctx: Context) {
     @Synchronized
     fun size(): Int = list.size
 
+    /** Yerel değişiklik sürüm sayacını döner (artımlı senkronizasyon için). */
+    @Synchronized
+    fun localRevision(): Long = runCatching { metaDao.get("letters")?.revision ?: 0L }.getOrDefault(0L)
+
     /** Kayıtlı tüm harf şablonlarını hem bellekten hem diskten siler. */
     @Synchronized
     fun clear() {
         list.clear()
+        runCatching {
+            dao.deleteAll()
+            metaDao.bumpRevision("letters")
+        }.onFailure { GameLog.e("LetterDb", "Room sıfırlama hatası", it) }
         storage.deleteAll()
         GameLog.i("LetterDb", "harf şablonları sıfırlandı")
     }
@@ -507,7 +542,18 @@ class LetterDb private constructor(ctx: Context) {
     }
 
     private fun save() {
-        runCatching { storage.write(toJsonArray().toString()) }
-            .onFailure { GameLog.e("LetterDb", "kaydetme hatası", it) }
+        runCatching {
+            val now = System.currentTimeMillis()
+            val entities = list.map { t ->
+                LetterEntity(
+                    bits = t.fp.bits,
+                    aspect = t.fp.aspect,
+                    letter = t.ch.toString(),
+                    updatedAt = now
+                )
+            }
+            dao.replaceAll(entities)
+            metaDao.bumpRevision("letters", now)
+        }.onFailure { GameLog.e("LetterDb", "Room kaydetme hatası", it) }
     }
 }

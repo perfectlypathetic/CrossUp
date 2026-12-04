@@ -1,0 +1,37 @@
+{
+  "name": "modern_5x7",
+  "palette": {
+    "bg": "0xEEF5EF",
+    "border": "0xADC4B2",
+    "clue": "0xDBEDDE",
+    "empty": "0xFEFEFE",
+    "filled": "0xDFD9CE",
+    "arrow": "0x6C9A78"
+  },
+  "rows": 5,
+  "cols": 7,
+  "srcWidth": 700,
+  "srcHeight": 1200,
+  "cellSize": 90,
+  "left": 35,
+  "top": 200,
+  "grid": [
+    "CCCCCCC",
+    "CF.....",
+    "CC.....",
+    "C......",
+    "C......"
+  ],
+  "arrows": [
+    { "dir": "ACROSS", "r": 1, "c": 0 },
+    { "dir": "DOWN", "r": 0, "c": 1 },
+    { "dir": "DOWN", "r": 0, "c": 2 },
+    { "dir": "ACROSS", "r": 2, "c": 1 }
+  ],
+  "expectedSlots": [
+    { "dir": "DOWN", "r": 0, "c": 1, "len": 1 },
+    { "dir": "DOWN", "r": 0, "c": 2, "len": 4 },
+    { "dir": "ACROSS", "r": 1, "c": 0, "len": 6 },
+    { "dir": "ACROSS", "r": 2, "c": 1, "len": 5 }
+  ]
+}

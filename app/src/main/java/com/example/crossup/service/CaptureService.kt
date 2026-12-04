@@ -7,6 +7,7 @@ import android.os.*
 import android.view.*
 import android.widget.*
 import com.example.crossup.AppScope
+import com.example.crossup.CrossUpApp
 import com.example.crossup.GameLog
 import com.example.crossup.R
 import com.example.crossup.ReviewActivity
@@ -118,7 +119,7 @@ class CaptureService : Service() {
     }
 
     private fun finishStartupOk() {
-        controller = GameController(applicationContext)
+        controller = CrossUpApp.container(applicationContext).createGameController()
         GameLog.i("Service", "GameController hazır")
         setupOverlay()
         noteOverlay = NoteOverlayController(

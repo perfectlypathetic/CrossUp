@@ -4,6 +4,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.example.crossup.GameLog
+import com.example.crossup.data.CrossUpDatabase
+import com.example.crossup.data.PendingItemEntity
+import com.example.crossup.data.PendingSessionEntity
+import com.example.crossup.di.AppContainer
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -58,8 +62,12 @@ class PendingEntry(
     val col: Int
 )
 
-class PendingStore private constructor(ctx: Context) {
+class PendingStore private constructor(
+    ctx: Context,
+    database: CrossUpDatabase
+) {
     private val dir = File(ctx.filesDir, "pending").also { it.mkdirs() }
+    private val dao = database.pendingDao()
     private val storage = AtomicJsonFile(File(dir, "pending.json"), TAG)
     private val sessions = ArrayList<PendingSession>()
 
@@ -70,11 +78,10 @@ class PendingStore private constructor(ctx: Context) {
         /** İki bulmacanın aynı sayılması için yuva düzeninin en az bu kadarı örtüşmeli. */
         private const val MATCH_RATIO = 0.8
 
-        @Volatile private var inst: PendingStore? = null
-        fun get(ctx: Context): PendingStore =
-            inst ?: synchronized(this) {
-                inst ?: PendingStore(ctx.applicationContext).also { inst = it }
-            }
+        internal fun create(ctx: Context, database: CrossUpDatabase): PendingStore =
+            PendingStore(ctx.applicationContext, database)
+
+        fun get(ctx: Context): PendingStore = AppContainer.from(ctx).pendingStore
 
         /** Ayar: yeni kelimeler kaydedilmeden önce onay istensin mi? (varsayılan: evet) */
         fun confirmEnabled(ctx: Context): Boolean =
@@ -90,8 +97,22 @@ class PendingStore private constructor(ctx: Context) {
     }
 
     init {
-        val loaded = storage.read { text -> load(text); true }
-        GameLog.i(TAG, "yüklendi: ${sessions.size} bekleyen bulmaca, ${sessions.sumOf { it.items.size }} yuva (ana dosya ok=${loaded.primaryOk}, yedekten=${loaded.fromBackup})")
+        val dbSessions = runCatching { dao.getAllSessions() }.getOrDefault(emptyList())
+        if (dbSessions.isNotEmpty()) {
+            loadFromRoom(dbSessions, runCatching { dao.getAllItems() }.getOrDefault(emptyList()))
+            GameLog.i(TAG, "yüklendi (Room): ${sessions.size} bekleyen bulmaca, ${sessions.sumOf { it.items.size }} yuva")
+        } else {
+            val loaded = storage.read { text -> load(text); true }
+            if (sessions.isNotEmpty()) {
+                persistAllToRoom()
+                runCatching {
+                    if (storage.file.exists()) {
+                        storage.file.renameTo(File(dir, "pending.json.migrated"))
+                    }
+                }
+            }
+            GameLog.i(TAG, "yüklendi (JSON→Room): ${sessions.size} bekleyen bulmaca, ${sessions.sumOf { it.items.size }} yuva (ana dosya ok=${loaded.primaryOk}, yedekten=${loaded.fromBackup})")
+        }
     }
 
     // ---------- okuma ----------
@@ -162,7 +183,7 @@ class PendingStore private constructor(ctx: Context) {
             s.shotFile = "shot_${s.id}.jpg"
             writeShot(s.shotFile, shot)
         }
-        save()
+        saveSessionToRoom(s)
         GameLog.i(TAG, "kayıt güncellendi: bulmaca=${s.id} yuva=${fresh.size} (kelime=${fresh.count { it.word.isNotEmpty() }}, çözülmemiş=${fresh.count { it.word.isEmpty() }})")
         return fresh.size
     }
@@ -176,7 +197,7 @@ class PendingStore private constructor(ctx: Context) {
         s.items.remove(it)
         if (dismiss) s.dismissed.add(itemId)
         GameLog.d(TAG, "öğe çıkarıldı: bulmaca=$sessionId yuva=$itemId atıldı=$dismiss kalan=${s.items.size}")
-        if (s.items.isEmpty()) removeSession(s) else save()
+        if (s.items.isEmpty()) removeSession(s) else saveSessionToRoom(s)
     }
 
     /** Bulmacanın kaydını, ekran görüntüsünü ve ipucu resimlerini tamamen siler. */
@@ -195,7 +216,7 @@ class PendingStore private constructor(ctx: Context) {
             val it = s.items.firstOrNull { x -> x.id == id } ?: continue
             it.typed = typed; it.checked = checked
         }
-        save()
+        saveSessionToRoom(s)
     }
 
     // ---------- iç işler ----------
@@ -246,7 +267,8 @@ class PendingStore private constructor(ctx: Context) {
         for (it in s.items) File(dir, it.clueFile).delete()
         if (s.shotFile.isNotEmpty()) File(dir, s.shotFile).delete()
         sessions.remove(s)
-        save()
+        runCatching { dao.deleteSession(s.id) }
+            .onFailure { GameLog.e(TAG, "oturum Room'dan silinemedi", it) }
         GameLog.i(TAG, "bulmaca kaydı silindi: ${s.id} (ekran görüntüsü ve ipucu resimleri de silindi)")
     }
 
@@ -254,6 +276,8 @@ class PendingStore private constructor(ctx: Context) {
     @Synchronized
     fun clear() {
         sessions.clear()
+        runCatching { dao.deleteAllSessions() }
+            .onFailure { GameLog.e(TAG, "bekleyen onaylar Room'dan silinemedi", it) }
         runCatching { dir.listFiles()?.forEach { it.delete() } }
         GameLog.i(TAG, "bekleyen onaylar sıfırlandı")
     }
@@ -299,29 +323,71 @@ class PendingStore private constructor(ctx: Context) {
         sessions.clear(); sessions.addAll(loaded)
     }
 
-    private fun toJson(): String {
-        val arr = JSONArray()
-        for (s in sessions) {
-            val o = JSONObject()
-            o.put("id", s.id).put("created", s.createdAt).put("updated", s.updatedAt).put("shot", s.shotFile)
-            o.put("slotIds", JSONArray(s.slotIds))
-            o.put("dismissed", JSONArray(s.dismissed.toList()))
-            if (s.clueKeys.isNotEmpty()) o.put("clueKeys", JSONObject(s.clueKeys as Map<*, *>))
-            val items = JSONArray()
-            for (it in s.items) {
-                items.put(JSONObject()
-                    .put("id", it.id).put("key", it.key).put("len", it.length).put("pattern", it.pattern)
-                    .put("word", it.word).put("arrow", it.arrow).put("row", it.row).put("col", it.col)
-                    .put("clue", it.clueFile).put("typed", it.typed).put("checked", it.checked))
-            }
-            o.put("items", items)
-            arr.put(o)
+    private fun toSessionEntity(s: PendingSession) = PendingSessionEntity(
+        id = s.id,
+        createdAt = s.createdAt,
+        updatedAt = s.updatedAt,
+        slotIdsJson = JSONArray(s.slotIds).toString(),
+        shotFile = s.shotFile,
+        dismissedJson = JSONArray(s.dismissed.toList()).toString(),
+        clueKeysJson = JSONObject(s.clueKeys as Map<*, *>).toString()
+    )
+
+    private fun toItemEntities(s: PendingSession): List<PendingItemEntity> =
+        s.items.map { it ->
+            PendingItemEntity(
+                sessionId = s.id,
+                id = it.id,
+                clueKey = it.key,
+                length = it.length,
+                pattern = it.pattern,
+                word = it.word,
+                arrow = it.arrow,
+                row = it.row,
+                col = it.col,
+                clueFile = it.clueFile,
+                typed = it.typed,
+                checked = it.checked
+            )
         }
-        return JSONObject().put("v", 1).put("sessions", arr).toString()
+
+    private fun loadFromRoom(sessionRows: List<PendingSessionEntity>, itemRows: List<PendingItemEntity>) {
+        val itemsBySession = itemRows.groupBy { it.sessionId }
+        val loaded = ArrayList<PendingSession>(sessionRows.size)
+        for (sr in sessionRows) {
+            val slotArr = runCatching { JSONArray(sr.slotIdsJson) }.getOrNull() ?: JSONArray()
+            val slotIds = (0 until slotArr.length()).map { slotArr.getString(it) }
+            val s = PendingSession(sr.id, sr.createdAt, sr.updatedAt, slotIds, sr.shotFile)
+            val disArr = runCatching { JSONArray(sr.dismissedJson) }.getOrNull() ?: JSONArray()
+            for (i in 0 until disArr.length()) s.dismissed.add(disArr.getString(i))
+            val ckObj = runCatching { JSONObject(sr.clueKeysJson) }.getOrNull()
+            if (ckObj != null) {
+                for (k in ckObj.keys()) s.clueKeys[k] = ckObj.getString(k)
+            }
+            for (ir in itemsBySession[sr.id].orEmpty()) {
+                s.items.add(
+                    PendingItem(
+                        ir.id, ir.clueKey, ir.length, ir.pattern, ir.word,
+                        ir.arrow, ir.row, ir.col, ir.clueFile, ir.typed, ir.checked
+                    )
+                )
+            }
+            loaded.add(s)
+        }
+        sessions.clear()
+        sessions.addAll(loaded)
     }
 
-    private fun save() {
-        runCatching { storage.write(toJson()) }
-            .onFailure { GameLog.e(TAG, "bekleme listesi kaydedilemedi", it) }
+    private fun saveSessionToRoom(s: PendingSession) {
+        runCatching { dao.saveSession(toSessionEntity(s), toItemEntities(s)) }
+            .onFailure { GameLog.e(TAG, "bekleme oturumu Room'a yazılamadı", it) }
+    }
+
+    private fun persistAllToRoom() {
+        runCatching {
+            val sRows = sessions.map { toSessionEntity(it) }
+            val iRows = sessions.flatMap { toItemEntities(it) }
+            dao.replaceAll(sRows, iRows)
+        }.onFailure { GameLog.e(TAG, "bekleme listesi Room'a aktarılamadı", it) }
     }
 }

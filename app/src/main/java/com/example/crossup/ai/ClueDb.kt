@@ -3,6 +3,9 @@ package com.example.crossup.ai
 import android.content.Context
 import android.graphics.Bitmap
 import com.example.crossup.GameLog
+import com.example.crossup.data.ClueEntity
+import com.example.crossup.data.CrossUpDatabase
+import com.example.crossup.di.AppContainer
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -34,8 +37,13 @@ import kotlin.math.roundToInt
  * Eski kayıtlar (eki olmayan) bozulmaz; eski yöntemle eşleşmeye devam eder ve aynı ipucu tekrar öğrenilince
  * yeni parmak iziyle yükseltilir.
  */
-class ClueDb private constructor(ctx: Context) {
+class ClueDb private constructor(
+    ctx: Context,
+    database: CrossUpDatabase
+) {
     private val dir = ctx.filesDir
+    private val dao = database.clueDao()
+    private val metaDao = database.syncMetaDao()
     private val storage = AtomicJsonFile(File(dir, "clues3.json"), TAG)
     private val map = HashMap<String, MutableSet<String>>()
 
@@ -93,11 +101,10 @@ class ClueDb private constructor(ctx: Context) {
         /** En yakın iki farklı kayıt arasında oran farkı en az bu kadar olmalı, yoksa (ve cevapları farklıysa) belirsizdir. */
         const val AMBIGUOUS_RATIO = 0.2
 
-        @Volatile private var inst: ClueDb? = null
-        fun get(ctx: Context): ClueDb =
-            inst ?: synchronized(this) {
-                inst ?: ClueDb(ctx.applicationContext).also { inst = it }
-            }
+        internal fun create(ctx: Context, database: CrossUpDatabase): ClueDb =
+            ClueDb(ctx.applicationContext, database)
+
+        fun get(ctx: Context): ClueDb = AppContainer.from(ctx).clueDb
 
         private fun isText(k: String) = k.startsWith("TXT:") && k.length > 4
         private fun isVisual(k: String) = k.length > BITS + 1 && k[BITS] == '@'
@@ -169,9 +176,25 @@ class ClueDb private constructor(ctx: Context) {
             File(dir, "clues.json.bak").let { if (it.exists()) it.delete() }
         }
 
-        val loaded = storage.read { parse(it) }
-        loaded.value?.let { map.putAll(it) }
-        GameLog.i(TAG, "yüklendi: ${map.size} ipucu kaydı, ${map.values.sumOf { it.size }} kelime (ana dosya ok=${loaded.primaryOk}, yedekten=${loaded.fromBackup}, atlanan eski kayıt=$lastSkipped)")
+        val rows = runCatching { dao.getAll() }.getOrDefault(emptyList())
+        if (rows.isNotEmpty()) {
+            for (row in rows) map.getOrPut(row.clueKey) { HashSet() }.add(row.word)
+            GameLog.i(TAG, "yüklendi (Room): ${map.size} ipucu kaydı, ${map.values.sumOf { it.size }} kelime")
+        } else {
+            val loaded = storage.read { parse(it) }
+            loaded.value?.let { imported ->
+                map.putAll(imported)
+                if (map.isNotEmpty()) {
+                    persistAllToRoom(System.currentTimeMillis())
+                    runCatching {
+                        if (storage.file.exists()) {
+                            storage.file.renameTo(File(dir, "clues3.json.migrated"))
+                        }
+                    }
+                }
+            }
+            GameLog.i(TAG, "yüklendi (JSON→Room): ${map.size} ipucu kaydı, ${map.values.sumOf { it.size }} kelime (ana dosya ok=${loaded.primaryOk}, yedekten=${loaded.fromBackup}, atlanan eski kayıt=$lastSkipped)")
+        }
     }
 
     private fun parse(text: String): HashMap<String, MutableSet<String>> = parseObj(JSONObject(text))
@@ -560,31 +583,45 @@ class ClueDb private constructor(ctx: Context) {
 
     @Synchronized
     fun put(key: String, word: String) {
-        if (putInternal(key, word)) save()
+        val dirty = HashSet<String>()
+        val removed = HashSet<String>()
+        if (putInternal(key, word, dirty, removed)) saveDirty(dirty, removed)
     }
 
-    /** Birden fazla (ipucuAnahtarı, kelime) çiftini tek disk yazımıyla kaydeder. */
+    /** Birden fazla (ipucuAnahtarı, kelime) çiftini tek SQLite işlemiyle kaydeder. */
     @Synchronized
     fun putAll(entries: Iterable<Pair<String, String>>): Int {
         var changed = 0
+        val dirty = HashSet<String>()
+        val removed = HashSet<String>()
         for ((key, word) in entries) {
-            if (putInternal(key, word)) changed++
+            if (putInternal(key, word, dirty, removed)) changed++
         }
-        if (changed > 0) save()
+        if (changed > 0 || dirty.isNotEmpty() || removed.isNotEmpty()) saveDirty(dirty, removed)
         return changed
     }
 
-    private fun putInternal(key: String, word: String): Boolean {
+    private fun putInternal(
+        key: String,
+        word: String,
+        dirtyKeys: MutableSet<String>? = null,
+        removedKeys: MutableSet<String>? = null
+    ): Boolean {
         if (!isValid(key) || word.isEmpty()) return false
         val near = nearestKey(key, MERGE_RATIO)
         var k = near ?: key
         var upgraded = false
         if (near != null) {
             val up = upgrade(near, key)
-            if (up != near) { k = up; upgraded = true }
+            if (up != near) {
+                removedKeys?.add(near)
+                k = up
+                upgraded = true
+            }
         }
         val added = map.getOrPut(k) { HashSet() }.add(word)
         if (added || upgraded) {
+            dirtyKeys?.add(k)
             GameLog.d(TAG, "put ${shortId(key)} → \"$word\": ${if (near == null) "YENİ ipucu kaydı" else "mevcut kayıt ${shortId(near)} ile birleşti${if (upgraded) " (yeni parmak iziyle yükseltildi)" else ""}"}, ${if (added) "kelime EKLENDİ" else "kelime zaten vardı"} (toplam kelime=${map.values.sumOf { it.size }})")
             return true
         }
@@ -595,11 +632,30 @@ class ClueDb private constructor(ctx: Context) {
     @Synchronized
     fun size(): Int = map.values.sumOf { it.size }
 
+    /** Yerel değişiklik sürüm sayacını döner (artımlı senkronizasyon için). */
+    @Synchronized
+    fun localRevision(): Long = runCatching { metaDao.get("clues")?.revision ?: 0L }.getOrDefault(0L)
+
+    /** Verilen zaman damgasından sonra eklenen/güncellenen kayıtları JSON olarak döner. */
+    @Synchronized
+    fun deltaSnapshotSince(sinceMs: Long): JSONObject {
+        val o = JSONObject()
+        val rows = runCatching { dao.getUpdatedSince(sinceMs) }.getOrDefault(emptyList())
+        val grouped = HashMap<String, MutableList<String>>()
+        for (r in rows) grouped.getOrPut(r.clueKey) { ArrayList() }.add(r.word)
+        for ((k, v) in grouped) o.put(k, JSONArray(v))
+        return o
+    }
+
     /** Kayıtlı tüm ipucu ve kelimeleri hem bellekten hem diskten siler. */
     @Synchronized
     fun clear() {
         map.clear()
         lastSkipped = 0
+        runCatching {
+            dao.deleteAll()
+            metaDao.bumpRevision("clues")
+        }.onFailure { GameLog.e(TAG, "Room sıfırlama hatası", it) }
         storage.deleteAll()
         GameLog.i(TAG, "veritabanı sıfırlandı")
     }
@@ -614,17 +670,25 @@ class ClueDb private constructor(ctx: Context) {
         val imported = parseObj(o)
         var added = 0
         var changed = false
+        val dirty = HashSet<String>()
+        val removed = HashSet<String>()
         for ((k, words) in imported) {
             val near = nearestKey(k, MERGE_RATIO)
             var target = near ?: k
             if (near != null) {
                 val up = upgrade(near, k)
-                if (up != near) { target = up; changed = true }
+                if (up != near) {
+                    removed.add(near)
+                    target = up
+                    changed = true
+                }
             }
             val set = map.getOrPut(target) { HashSet() }
-            for (w in words) if (set.add(w)) added++
+            var keyChanged = false
+            for (w in words) if (set.add(w)) { added++; keyChanged = true }
+            if (keyChanged || (near != null && target != near)) dirty.add(target)
         }
-        if (added > 0 || changed) save()
+        if (added > 0 || changed) saveDirty(dirty, removed)
         GameLog.i(TAG, "buluttan birleştirme: +$added kelime (toplam ${map.values.sumOf { it.size }}, atlanan eski kayıt=$lastSkipped)")
         return added
     }
@@ -647,8 +711,30 @@ class ClueDb private constructor(ctx: Context) {
         return o.toString()
     }
 
-    private fun save() {
-        runCatching { storage.write(toJson()) }
-            .onFailure { GameLog.e(TAG, "kaydetme hatası", it) }
+    private fun saveDirty(dirtyKeys: Set<String>, removedKeys: Set<String>) {
+        runCatching {
+            val now = System.currentTimeMillis()
+            for (oldKey in removedKeys) {
+                if (oldKey !in dirtyKeys) dao.deleteByKey(oldKey)
+            }
+            val batch = ArrayList<ClueEntity>()
+            for (k in dirtyKeys) {
+                val words = map[k] ?: continue
+                for (w in words) batch.add(ClueEntity(k, w, now))
+            }
+            if (batch.isNotEmpty()) dao.insertAll(batch)
+            metaDao.bumpRevision("clues", now)
+        }.onFailure { GameLog.e(TAG, "Room kaydetme hatası", it) }
+    }
+
+    private fun persistAllToRoom(now: Long) {
+        runCatching {
+            val batch = ArrayList<ClueEntity>()
+            for ((k, words) in map) {
+                for (w in words) batch.add(ClueEntity(k, w, now))
+            }
+            dao.replaceAll(batch)
+            metaDao.bumpRevision("clues", now)
+        }.onFailure { GameLog.e(TAG, "Room toplu yazma hatası", it) }
     }
 }

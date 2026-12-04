@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayOutputStream
 
 class TdkDbTest {
 
@@ -90,5 +91,32 @@ class TdkDbTest {
         val hits = db.search(5, "?????", TdkDb.stems("Deniz kuşu"))
         assertEquals("MARTI", hits.first().word)
         assertTrue(hits[0].score > hits[1].score)
+    }
+
+    @Test
+    fun binaryIndexRoundTripMatchesTextIndex() {
+        val textDb = TdkDb.fromLinesForTest(
+            listOf(
+                "ŞEMS\tgunes",
+                "MARTI\tdeniz kusu beyaz kanat",
+                "TERAZİ\tolcme aleti agirl tarti",
+                "KALMAK\tbulun yerles durm"
+            )
+        )
+        val baos = ByteArrayOutputStream()
+        textDb.writeBinaryIndex(baos)
+        val binDb = TdkDb.fromBinaryForTest(baos.toByteArray())
+
+        assertTrue(binDb.isLoaded)
+        assertEquals(textDb.wordCount, binDb.wordCount)
+        assertEquals(textDb.isWord("sems"), binDb.isWord("sems"))
+        assertEquals(textDb.canonicalWord("terazi"), binDb.canonicalWord("terazi"))
+        assertEquals(textDb.looksLikeWord("martilar"), binDb.looksLikeWord("martilar"))
+        assertEquals(textDb.searchBlank("k", "lmak", 1, "?"), binDb.searchBlank("k", "lmak", 1, "?"))
+
+        val tHits = textDb.search(5, "?????", TdkDb.stems("Deniz kuşu"))
+        val bHits = binDb.search(5, "?????", TdkDb.stems("Deniz kuşu"))
+        assertEquals(tHits.map { it.word }, bHits.map { it.word })
+        assertEquals(tHits.first().score, bHits.first().score, 1e-9)
     }
 }

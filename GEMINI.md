@@ -10,10 +10,14 @@
 
 ## Project File Map (`app/src/main/java/com/example/crossup/`)
 Folder == Kotlin package (e.g. `game/Planner.kt` → `com.example.crossup.game`). Keep it that way for new files.
-- root: `CrossUpApp.kt` (process init, debug StrictMode & TDK pre-warm), `MainActivity.kt`, `ReviewActivity.kt` (UI & pending-word review), `AppScope.kt` (shared IO coroutine scope), `GameLog.kt` (`GameLog`), `Updater.kt` (`Updater`, `UpdateService`, receivers, URL allowlist & SHA-256 verification).
+- root: `CrossUpApp.kt` (`AppContainer` DI, debug StrictMode & TDK pre-warm), `MainActivity.kt` (Compose host & `ActivityResultContracts`), `ReviewActivity.kt` (Compose host), `AppScope.kt` (shared IO coroutine scope), `GameLog.kt` (`GameLog`), `Updater.kt` (`Updater`, `UpdateService`, receivers, URL allowlist & SHA-256 verification).
+- `di/`: `AppContainer.kt` (manual DI container for Room DB, stores, and controllers).
+- `data/`: `CrossUpDatabase.kt`, `CrossUpEntities.kt`, `CrossUpDaos.kt` (Room SQLite + WAL + `app/schemas/`).
+- `ui/`: `MainViewModel.kt`, `MainScreen.kt`, `ReviewViewModel.kt`, `ReviewScreen.kt`, `CalibrationBarView.kt`, `theme/CrossUpTheme.kt` (Jetpack Compose + Material 3 + edge-to-edge).
 - `service/`: `CaptureService.kt` (foreground overlay & lifecycle), `ScreenCapturer.kt` (MediaProjection/VirtualDisplay), `StartupFilterChecker.kt` (screen filter check), `NoteOverlayController.kt` (note-mode QWERTY overlay), `MarkerView.kt`.
-- `game/`: `GameController.kt` (turn orchestration), `ScoreTracker.kt` (score & opponent rack tracking), `BoardNoteManager.kt` (notes, dismissed & wrong placements), `GameModels.kt` (`NoteBook`, `TurnTracker`, `Analysis`), `Planner.kt`, `EndgameSolver.kt`, `PlanModels.kt`, `Inference.kt`, `GameState.kt`.
+- `game/`: `GameController.kt` (turn orchestration, constructor DI), `ScoreTracker.kt` (score & opponent rack tracking), `BoardNoteManager.kt` (notes, dismissed & wrong placements), `GameModels.kt` (`NoteBook`, `TurnTracker`, `Analysis`), `Planner.kt`, `EndgameSolver.kt`, `PlanModels.kt`, `Inference.kt`, `GameState.kt`.
 - `parser/`: `GridParser.kt` (`GridParser`, `ParsedBoard`, `WordSlot`, `PixelSource`), `BitmapPixelSource.kt`.
-- `ai/`: `AtomicJsonFile.kt` (crash-safe `.tmp`+`fsync`+`.bak` store), `LetterReader.kt`, `LetterDb.kt` (OCR & fingerprints), `ClueDb.kt`, `PendingStore.kt`, `CloudSync.kt`, `GitHubSync.kt`, `TdkDb.kt`, `TdkMatcher.kt` (OCR & Bitmap), `ClueTextJoiner.kt` (pure OCR line joining), `ClueSolver.kt` (pure offline clue solver) (`assets/tdk.txt`).
-- Unit tests: `app/src/test/java/com/example/crossup/<package>/` (run in CI before every release).
+- `ai/`: `AtomicJsonFile.kt`, `LetterReader.kt`, `LetterDb.kt` (Room + legacy JSON migration), `ClueDb.kt` (Room + legacy JSON migration), `PendingStore.kt` (Room + legacy JSON migration), `CloudSync.kt` (revision + SHA-256 delta-aware SAF sync), `GitHubSync.kt`, `TdkDb.kt` (`tdk.bin` binary index + `assets/tdk.txt` fallback), `TdkMatcher.kt` (OCR & Bitmap), `ClueTextJoiner.kt` (pure OCR line joining), `ClueSolver.kt` (pure offline clue solver).
+- Unit & golden tests: `app/src/test/java/com/example/crossup/` (`GoldenRegressionTest.kt`, `app/src/test/resources/boards/*.json`), plus `scripts/merge_community.py` & `scripts/test_merge_community.py`.
+- Quality gates: `config/detekt/detekt.yml`, `config/detekt/baseline.xml`, `app/lint-baseline.xml`.
 - Docs: `README.md` (architecture, build, release, security), `docs/` (engineering notes).

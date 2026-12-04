@@ -1,0 +1,40 @@
+{
+  "name": "classic_6x6",
+  "palette": {
+    "bg": "0xE8ECE8",
+    "border": "0x5A665E",
+    "clue": "0xD7F1CA",
+    "empty": "0xFFFFFF",
+    "filled": "0xDFD9CE",
+    "arrow": "0x151515"
+  },
+  "rows": 6,
+  "cols": 6,
+  "srcWidth": 672,
+  "srcHeight": 1200,
+  "cellSize": 96,
+  "left": 48,
+  "top": 220,
+  "grid": [
+    "CCCCCC",
+    "CF....",
+    "C.....",
+    "C..C..",
+    "C.....",
+    "C....."
+  ],
+  "arrows": [
+    { "dir": "ACROSS", "r": 1, "c": 0 },
+    { "dir": "DOWN", "r": 0, "c": 1 },
+    { "dir": "DOWN", "r": 0, "c": 3 },
+    { "dir": "ACROSS", "r": 3, "c": 3 },
+    { "dir": "DOWN", "r": 3, "c": 3 }
+  ],
+  "expectedSlots": [
+    { "dir": "DOWN", "r": 0, "c": 1, "len": 5 },
+    { "dir": "DOWN", "r": 0, "c": 3, "len": 2 },
+    { "dir": "ACROSS", "r": 1, "c": 0, "len": 5 },
+    { "dir": "ACROSS", "r": 3, "c": 3, "len": 2 },
+    { "dir": "DOWN", "r": 3, "c": 3, "len": 2 }
+  ]
+}

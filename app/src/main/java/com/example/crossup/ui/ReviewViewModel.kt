@@ -1,0 +1,299 @@
+package com.example.crossup.ui
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.crossup.AppScope
+import com.example.crossup.CrossUpApp
+import com.example.crossup.GameLog
+import com.example.crossup.ai.CloudSync
+import com.example.crossup.ai.PendingItem
+import com.example.crossup.ai.PendingSession
+import com.example.crossup.ai.TR_ALPHABET
+import com.example.crossup.game.TR
+import com.example.crossup.game.boardLetterFits
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+data class ReviewItemUi(
+    val item: PendingItem,
+    val clueBitmap: Bitmap?,
+    val text: String,
+    val checked: Boolean,
+    val error: String? = null
+)
+
+data class ReviewUiState(
+    val sessionId: String? = null,
+    val header: String = "",
+    val summary: String = "",
+    val hasSession: Boolean = false,
+    val hasShot: Boolean = false,
+    val items: List<ReviewItemUi> = emptyList(),
+    val confirmDiscardCount: Int? = null,
+    val shotBitmap: Bitmap? = null
+)
+
+class ReviewViewModel(app: Application) : AndroidViewModel(app) {
+    private val container = CrossUpApp.container(app)
+    private val store = container.pendingStore
+    private val db = container.clueDb
+
+    private var wantId: String? = null
+    private var curSession: PendingSession? = null
+
+    private val _uiState = MutableStateFlow(ReviewUiState())
+    val uiState: StateFlow<ReviewUiState> = _uiState.asStateFlow()
+
+    private val _toasts = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val toasts: SharedFlow<String> = _toasts.asSharedFlow()
+
+    fun setSessionId(sid: String?) {
+        wantId = sid
+        load()
+    }
+
+    fun reloadIfChanged() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val all = store.snapshot()
+            val s = all.firstOrNull { it.id == wantId } ?: all.maxByOrNull { it.updatedAt }
+            val cur = curSession
+            if (s?.id != cur?.id || s?.updatedAt != cur?.updatedAt || s?.items?.size != cur?.items?.size) {
+                load()
+            }
+        }
+    }
+
+    fun load() {
+        viewModelScope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                val all = store.snapshot()
+                val s = all.firstOrNull { it.id == wantId } ?: all.maxByOrNull { it.updatedAt }
+                curSession = s
+                if (s == null) {
+                    GameLog.i("Review", "onay ekranı açıldı: bekleyen bulmaca yok")
+                    ReviewUiState(
+                        hasSession = false,
+                        header = "Onay bekleyen bir şey yok ✔",
+                        summary = "Tüm kelimeler işlendi."
+                    )
+                } else {
+                    GameLog.i(
+                        "Review",
+                        "onay ekranı yüklendi: bulmaca=${s.id} öğe=${s.items.size} (kelime=${s.items.count { it.word.isNotEmpty() }}, çözülmemiş=${s.items.count { it.word.isEmpty() }})"
+                    )
+                    val idx = all.indexOfFirst { it.id == s.id } + 1
+                    val whenTxt = SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date(s.updatedAt))
+                    val autos = s.items.count { it.word.isNotEmpty() }
+                    val unknowns = s.items.count { it.word.isEmpty() }
+                    val head = "Bulmaca $whenTxt" + if (all.size > 1) " ($idx/${all.size})" else ""
+                    val sum = "$autos kelime onay bekliyor · $unknowns çözülmemiş yuva\nBu kayıt telefonda saklanır; servisi kapatsan da kaybolmaz."
+                    val prevErrors = _uiState.value.items.associate { it.item.id to it.error }
+                    val itemsUi = s.items.map { item ->
+                        ReviewItemUi(
+                            item = item,
+                            clueBitmap = store.clueBitmap(item),
+                            text = if (item.typed.isNotEmpty()) item.typed else item.word,
+                            checked = item.checked,
+                            error = prevErrors[item.id]
+                        )
+                    }
+                    ReviewUiState(
+                        sessionId = s.id,
+                        header = head,
+                        summary = sum,
+                        hasSession = true,
+                        hasShot = s.shotFile.isNotEmpty() && store.shotFile(s).exists(),
+                        items = itemsUi,
+                        shotBitmap = _uiState.value.shotBitmap
+                    )
+                }
+            }
+            _uiState.value = loaded
+        }
+    }
+
+    fun updateText(itemId: String, newText: String) {
+        _uiState.update { st ->
+            st.copy(
+                items = st.items.map { row ->
+                    if (row.item.id == itemId) row.copy(text = newText.take(row.item.length), error = null) else row
+                }
+            )
+        }
+    }
+
+    fun updateChecked(itemId: String, checked: Boolean) {
+        _uiState.update { st ->
+            st.copy(
+                items = st.items.map { row ->
+                    if (row.item.id == itemId) row.copy(checked = checked) else row
+                }
+            )
+        }
+    }
+
+    fun persistDrafts() {
+        val sid = _uiState.value.sessionId ?: return
+        val rows = _uiState.value.items
+        if (rows.isEmpty()) return
+        val drafts = rows.map { Triple(it.item.id, it.text, it.checked) }
+        AppScope.launch { store.updateDrafts(sid, drafts) }
+    }
+
+    private fun norm(t: String) = t.trim().uppercase(TR)
+
+    private fun validate(w: String, item: PendingItem, auto: Boolean): String? {
+        if (w.length != item.length) return "Bu yuva ${item.length} harfli, sen ${w.length} harf yazdın."
+        for ((i, ch) in w.withIndex()) {
+            if (ch !in TR_ALPHABET) return "'$ch' geçerli bir harf değil."
+            if (!auto) {
+                val p = item.pattern.getOrNull(i) ?: '_'
+                if (p != '_' && !boardLetterFits(p, ch)) {
+                    return "${i + 1}. harf tahtada '$p' görünüyor, sen '$ch' yazdın. (Tahtadaki yanlış okunmuş olabilir; emin değilsen boş bırak.)"
+                }
+            }
+        }
+        return null
+    }
+
+    private fun applyEntriesOnIo(): Triple<Int, Int, Map<String, String>> {
+        val sid = _uiState.value.sessionId ?: return Triple(0, 0, emptyMap())
+        val rows = _uiState.value.items
+        val errors = HashMap<String, String>()
+        var saved = 0
+        var bad = 0
+        val toSave = ArrayList<Pair<String, String>>()
+        for (r in rows) {
+            val auto = r.item.word.isNotEmpty()
+            if (auto && !r.checked) continue
+            val w = norm(r.text)
+            if (w.isEmpty()) continue
+            val e = validate(w, r.item, auto)
+            if (e != null) {
+                errors[r.item.id] = e
+                bad++
+                continue
+            }
+            toSave.add(r.item.key to w)
+            GameLog.i("Review", "ONAYLANDI: \"$w\" (${r.item.arrow} ${r.item.row},${r.item.col} ${if (auto) "okunan" else "elle girilen"})")
+            store.removeItem(sid, r.item.id, false)
+            saved++
+        }
+        if (toSave.isNotEmpty()) db.putAll(toSave)
+        val app = getApplication<Application>()
+        if (saved > 0 && CloudSync.uri(app) != null) {
+            AppScope.launch { CloudSync.sync(app) }
+        }
+        return Triple(saved, bad, errors)
+    }
+
+    fun saveClicked() {
+        viewModelScope.launch {
+            val (saved, bad, errors) = withContext(Dispatchers.IO) {
+                val res = applyEntriesOnIo()
+                val sid = _uiState.value.sessionId
+                if (sid != null) {
+                    store.updateDrafts(sid, _uiState.value.items.map { Triple(it.item.id, it.text, it.checked) })
+                }
+                res
+            }
+            GameLog.i(
+                "Review",
+                "kaydet tıklandı: kaydedilen=$saved hatalı=$bad" +
+                    if (errors.isNotEmpty()) " | hatalar=${errors.entries.joinToString("; ") { "${it.key}:${it.value}" }}" else ""
+            )
+            _uiState.update { st ->
+                st.copy(items = st.items.map { it.copy(error = errors[it.item.id]) })
+            }
+            val msg = buildString {
+                append("$saved kelime kaydedildi.")
+                if (bad > 0) append(" $bad satırda hata var (kırmızı yazıya bak).")
+            }
+            _toasts.tryEmit(msg)
+            load()
+        }
+    }
+
+    fun finishClicked() {
+        val sid = _uiState.value.sessionId ?: return
+        viewModelScope.launch {
+            val (saved, bad, errors, remaining) = withContext(Dispatchers.IO) {
+                val (sv, bd, errs) = applyEntriesOnIo()
+                store.updateDrafts(sid, _uiState.value.items.map { Triple(it.item.id, it.text, it.checked) })
+                val rem = store.snapshot().firstOrNull { it.id == sid }?.items?.size ?: 0
+                List4(sv, bd, errs, rem)
+            }
+            _uiState.update { st ->
+                st.copy(items = st.items.map { it.copy(error = errors[it.item.id]) })
+            }
+            if (bad > 0) {
+                _toasts.tryEmit("$bad satırda hata var. Düzelt (veya sil) sonra tekrar Bitir'e bas.")
+                load()
+                return@launch
+            }
+            if (remaining == 0) {
+                _toasts.tryEmit("$saved kelime kaydedildi. Bulmaca tamamlandı, görüntü silindi.")
+                wantId = null
+                load()
+                return@launch
+            }
+            _uiState.update { it.copy(confirmDiscardCount = remaining) }
+        }
+    }
+
+    private data class List4(val saved: Int, val bad: Int, val errors: Map<String, String>, val remaining: Int)
+
+    fun dismissConfirmDiscard() {
+        _uiState.update { it.copy(confirmDiscardCount = null) }
+        load()
+    }
+
+    fun confirmDiscardAndFinish() {
+        val sid = _uiState.value.sessionId ?: return
+        val rem = _uiState.value.confirmDiscardCount ?: 0
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                GameLog.i("Review", "bulmaca bitirildi: kalan $rem yuva atıldı")
+                store.finishSession(sid)
+            }
+            wantId = null
+            _uiState.update { it.copy(confirmDiscardCount = null) }
+            load()
+        }
+    }
+
+    fun openShot() {
+        val s = curSession ?: return
+        viewModelScope.launch {
+            val bmp = withContext(Dispatchers.IO) {
+                val f = store.shotFile(s)
+                if (!f.exists()) null else runCatching { BitmapFactory.decodeFile(f.absolutePath) }.getOrNull()
+            }
+            if (bmp == null) {
+                _toasts.tryEmit("Ekran görüntüsü açılamadı.")
+            } else {
+                _uiState.update { it.copy(shotBitmap = bmp) }
+            }
+        }
+    }
+
+    fun closeShot() {
+        val old = _uiState.value.shotBitmap
+        _uiState.update { it.copy(shotBitmap = null) }
+        runCatching { old?.recycle() }
+    }
+}

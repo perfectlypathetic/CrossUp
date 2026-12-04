@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.CrossUp" parent="android:Theme.DeviceDefault.Light.DarkActionBar">
+    <style name="Theme.CrossUp" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:colorPrimary">#164E43</item>
         <item name="android:colorPrimaryDark">#0F3830</item>
         <item name="android:colorAccent">#2E8B6E</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 </resources>

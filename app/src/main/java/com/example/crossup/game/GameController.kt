@@ -2,6 +2,7 @@ package com.example.crossup.game
 
 import android.content.Context
 import android.graphics.Bitmap
+import com.example.crossup.CrossUpApp
 import com.example.crossup.GameLog
 import com.example.crossup.ai.AskLetter
 import com.example.crossup.ai.ClueDb
@@ -19,7 +20,13 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.ConcurrentHashMap
 
-class GameController(ctx: Context) {
+class GameController(
+    ctx: Context,
+    private val db: ClueDb = CrossUpApp.container(ctx).clueDb,
+    private val letterDb: LetterDb = CrossUpApp.container(ctx).letterDb,
+    private val pendingStore: PendingStore = CrossUpApp.container(ctx).pendingStore,
+    private val tdk: TdkMatcher = CrossUpApp.container(ctx).createTdkMatcher()
+) {
     companion object {
         /**
          * TDK teşhisi. true = analiz notunda her ipucu için OCR'ın okuduğu yazı ve
@@ -33,10 +40,7 @@ class GameController(ctx: Context) {
 
     private val parser = GridParser()
     private val letters = LetterReader(ctx)
-    private val db = ClueDb.get(ctx)
-    private val tdk = TdkMatcher(ctx)
     private val appCtx: Context = ctx.applicationContext
-    private val pendingStore = PendingStore.get(ctx)
     val turns = TurnTracker()
     private val scoreTracker = ScoreTracker()
     private val noteManager = BoardNoteManager()
@@ -60,7 +64,7 @@ class GameController(ctx: Context) {
     fun letterAt(p: CellPos): Char? = letterCache[p]
 
     init {
-        GameLog.i("Game", "GameController oluşturuldu: DEBUG_TDK=$DEBUG_TDK | kayıtlı kelime=${db.size()} | harf şablonu=${LetterDb.get(ctx).size()} | TDK yüklü=${tdk.ready}")
+        GameLog.i("Game", "GameController oluşturuldu: DEBUG_TDK=$DEBUG_TDK | kayıtlı kelime=${db.size()} | harf şablonu=${letterDb.size()} | TDK yüklü=${tdk.ready}")
     }
 
     private var signature = ""
@@ -545,7 +549,7 @@ class GameController(ctx: Context) {
         // Otomatik kayıtta sıkı eşleşme; onay modunda (kullanıcı tek tek doğrulayacağı için)
         // Maç Özeti gibi daha küçük karelerdeki harfler için gevşek eşleşmeye izin verilir.
         // 29 harfin tamamı kayıtlıysa harf tanıma (sorma/ML Kit) asla yapılmaz.
-        val effectiveAsk = if (LetterDb.get(appCtx).isComplete()) null else ask
+        val effectiveAsk = if (letterDb.isComplete()) null else ask
         val reading = letters.read(bmp, board, need, effectiveAsk, includeRack = false, relaxBoard = confirmMode)
         for (p in need) reading.letters[p]?.let { letterCache[p] = it }
 
@@ -609,7 +613,7 @@ class GameController(ctx: Context) {
         val filled = board.cellsOf(CellKind.FILLED)
         val cachedHit = filled.filter { it in letterCache }
         val need = filled.filter { it !in letterCache }
-        val effectiveAsk = if (LetterDb.get(appCtx).isComplete()) null else ask
+        val effectiveAsk = if (letterDb.isComplete()) null else ask
         val reading = letters.read(bmp, board, need, effectiveAsk, includeRack = true, relaxBoard = true)
         for (p in need) reading.letters[p]?.let { letterCache[p] = it }
         relaxedCells.addAll(letters.lastRelaxed)

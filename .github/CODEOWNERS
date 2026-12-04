@@ -1,0 +1,5 @@
+# CrossUp CODEOWNERS
+* @perfectlypathetic
+/.github/workflows/ @perfectlypathetic
+/app/build.gradle.kts @perfectlypathetic
+/gradle/libs.versions.toml @perfectlypathetic
