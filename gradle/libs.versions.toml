@@ -2,10 +2,10 @@
 # Bump versions here only; Dependabot (.github/dependabot.yml) opens PRs automatically.
 
 [versions]
-agp = "8.7.3"
-kotlin = "2.0.21"
+agp = "9.5.3"
+kotlin = "2.4.21"
 ksp = "2.0.21-1.0.28"
-coroutines = "1.8.1"
+coroutines = "1.11.0"
 mlkit-text = "16.0.1"
 room = "2.6.1"
 compose-bom = "2024.10.01"
