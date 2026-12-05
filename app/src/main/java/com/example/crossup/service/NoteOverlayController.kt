@@ -46,7 +46,6 @@ class NoteOverlayController(
 ) {
     companion object {
         private const val PREF_OVERLAY = "overlay_ui"
-        private const val KEY_KB_X = "kb_x"
         private const val KEY_KB_Y = "kb_y"
         private const val KEY_KB_SIZE = "kb_size"
         private const val PASSIVE_KEY_WEIGHT = 0.72f
@@ -377,9 +376,7 @@ class NoteOverlayController(
         val dm = context.resources.displayMetrics
         val d = dm.density
         val bounds = wm.currentWindowMetrics.bounds
-        val screenW = bounds.width().coerceAtLeast(dm.widthPixels)
         val screenH = bounds.height().coerceAtLeast(dm.heightPixels)
-        val kbWidth = minOf(screenW, (680 * d).toInt())
         val prefs = context.getSharedPreferences(PREF_OVERLAY, Context.MODE_PRIVATE)
         val kbSize = KbSize.fromPref(prefs.getInt(KEY_KB_SIZE, KbSize.LARGE.prefValue))
         val keyRadius = 7f * d
@@ -387,24 +384,27 @@ class NoteOverlayController(
         val insetV = (2f * d).toInt().coerceAtLeast(1)
         val bubblePx = (52 * d).toInt()
 
-        val hasSavedX = prefs.contains(KEY_KB_X)
         val hasSavedY = prefs.contains(KEY_KB_Y)
-        val defaultX = ((screenW - kbWidth) / 2).coerceAtLeast(0)
         val defaultY = (screenH - 340 * d).toInt().coerceAtLeast(0)
 
         val lp = WindowManager.LayoutParams(
-            kbWidth, WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = prefs.getInt(KEY_KB_X, defaultX).coerceIn(0, (screenW - kbWidth).coerceAtLeast(0))
+            x = 0
             y = prefs.getInt(KEY_KB_Y, defaultY).coerceIn(0, (screenH - (60 * d).toInt()).coerceAtLeast(0))
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            fitInsetsTypes = 0
         }
         kbLp = lp
 
-        val box = createDraggableKeyboardBox(lp, kbWidth, screenW, screenH, d, prefs)
+        val box = createDraggableKeyboardBox(lp, screenH, d, prefs)
         val previewBubble = createPreviewBubble(bubblePx, d)
         var activePreviewKey: View? = null
 
@@ -455,16 +455,20 @@ class NoteOverlayController(
             text = "⠿ herhangi bir yerden sürükleyip taşı ⠿"; setTextColor(0xFFAAAAAA.toInt()); textSize = 11f
             gravity = Gravity.CENTER; setPadding(0, (6 * d).toInt(), 0, (4 * d).toInt())
         }
+        fun fullRowLp() = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xF014161A.toInt())
             setPadding(0, 0, 0, (6 * d).toInt())
-            addView(handle)
-            addView(buildInfoRow(kbSize, d))
+            addView(handle, fullRowLp())
+            addView(buildInfoRow(kbSize, d), fullRowLp())
             for (rowView in buildLetterRows(kbSize, ::key)) {
-                addView(rowView)
+                addView(rowView, fullRowLp())
             }
-            addView(buildKeyboardControlRow(::key, ::keyBg, kbSize.ctlHeightDp, kbSize.ctlSp))
+            addView(buildKeyboardControlRow(::key, ::keyBg, kbSize.ctlHeightDp, kbSize.ctlSp), fullRowLp())
         }
         box.addView(
             content,
@@ -482,9 +486,8 @@ class NoteOverlayController(
         kb = box
         box.post {
             if (kb === box && box.height > 0) {
-                val maxX = (screenW - box.width).coerceAtLeast(0)
                 val maxY = (screenH - box.height - (16 * d).toInt()).coerceAtLeast(0)
-                lp.x = if (!hasSavedX) ((screenW - box.width) / 2).coerceAtLeast(0) else lp.x.coerceIn(0, maxX)
+                lp.x = 0
                 lp.y = if (!hasSavedY) maxY else lp.y.coerceIn(0, maxY)
                 runCatching { wm.updateViewLayout(box, lp) }
             }
@@ -691,8 +694,6 @@ class NoteOverlayController(
 
     private fun createDraggableKeyboardBox(
         lp: WindowManager.LayoutParams,
-        kbWidth: Int,
-        screenW: Int,
         screenH: Int,
         d: Float,
         prefs: android.content.SharedPreferences
@@ -700,17 +701,14 @@ class NoteOverlayController(
         val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
         val dragSlop = maxOf(touchSlop * 2, (16 * d).toInt())
         return object : FrameLayout(context) {
-            private var sx = 0
             private var sy = 0
             private var ox = 0f
             private var oy = 0f
             private var dragging = false
 
-            private fun updatePos(rawX: Float, rawY: Float) {
-                val curW = if (width > 0) width else kbWidth
-                val maxX = (screenW - curW).coerceAtLeast(0)
+            private fun updatePos(rawY: Float) {
                 val maxY = (screenH - (60 * d).toInt()).coerceAtLeast(0)
-                lp.x = (sx + (rawX - ox).toInt()).coerceIn(0, maxX)
+                lp.x = 0
                 lp.y = (sy + (rawY - oy).toInt()).coerceIn(0, maxY)
                 runCatching { wm.updateViewLayout(this, lp) }
             }
@@ -723,7 +721,7 @@ class NoteOverlayController(
             override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
                 when (ev.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
-                        sx = lp.x; sy = lp.y
+                        sy = lp.y
                         ox = ev.rawX; oy = ev.rawY
                         dragging = false
                     }
@@ -732,7 +730,7 @@ class NoteOverlayController(
                         val dy = ev.rawY - oy
                         if (dx * dx + dy * dy > dragSlop * dragSlop) {
                             dragging = true
-                            sx = lp.x; sy = lp.y
+                            sy = lp.y
                             ox = ev.rawX; oy = ev.rawY
                             return true
                         }
@@ -745,19 +743,18 @@ class NoteOverlayController(
             override fun onTouchEvent(ev: MotionEvent): Boolean {
                 when (ev.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
-                        sx = lp.x; sy = lp.y
+                        sy = lp.y
                         ox = ev.rawX; oy = ev.rawY
                         dragging = true
                         return true
                     }
                     MotionEvent.ACTION_MOVE -> {
-                        if (dragging) updatePos(ev.rawX, ev.rawY)
+                        if (dragging) updatePos(ev.rawY)
                         return true
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                         if (dragging) {
                             prefs.edit()
-                                .putInt(KEY_KB_X, lp.x)
                                 .putInt(KEY_KB_Y, lp.y)
                                 .apply()
                         } else {
