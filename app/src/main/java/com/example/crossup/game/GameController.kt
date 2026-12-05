@@ -85,6 +85,9 @@ class GameController(
     private val ocrCache = ConcurrentHashMap<String, String>()
     /** OCR'ın yazı bulamadığı (resimli) ipuçları; sadece bu oyun için, yeni oyunda sıfırlanır. */
     private val ocrEmpty: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** Resimli harf çıkarma ipuçlarından çıkarılan ek desenleri (`imgKey -> "MA_Tİ"`). */
+    private val picAffixCache = ConcurrentHashMap<String, String>()
     /** Bu analizde TDK ile çözülen ipucu sayısı. */
     private var tdkHits = 0
     /** Teşhis satırları (DEBUG_TDK açıkken). */
@@ -115,7 +118,7 @@ class GameController(
         signature = ""
         lastSlotKeys = emptySet()
         canonicalBoard = null
-        letterCache.clear(); relaxedCells.clear(); ocrEmpty.clear()
+        letterCache.clear(); relaxedCells.clear(); ocrEmpty.clear(); picAffixCache.clear()
         return "Sıfırlandı. " + scoreLabel()
     }
 
@@ -209,7 +212,7 @@ class GameController(
             // Harfler konuma bağlı olduğu için yeni düzende sıfırlanır. İpucu önbellekleri
             // (görüntüye bağlı) silinmez; sadece "yazı yok" listesi temizlenir.
             signature = sig; lastSlotKeys = keys; canonicalBoard = board
-            letterCache.clear(); relaxedCells.clear(); ocrEmpty.clear()
+            letterCache.clear(); relaxedCells.clear(); ocrEmpty.clear(); picAffixCache.clear()
             if (newGame) {
                 turns.reset()
                 scoreTracker.reset()
@@ -264,9 +267,14 @@ class GameController(
     private suspend fun readClueText(imgKey: String, crop: Bitmap): String {
         ocrCache[imgKey]?.let { return it }
         if (imgKey in ocrEmpty) return ""
-        val text = tdk.readClue(crop)
-        if (text.isEmpty()) ocrEmpty.add(imgKey) else ocrCache[imgKey] = text
-        return text
+        val res = tdk.readClueDetailed(crop)
+        if (res.text.isEmpty()) {
+            ocrEmpty.add(imgKey)
+            if (res.picAffix.isNotEmpty()) picAffixCache[imgKey] = res.picAffix
+        } else {
+            ocrCache[imgKey] = res.text
+        }
+        return res.text
     }
 
     /** Yazılı ipuçları için normalize edilmiş metin anahtarı, resimli ipuçları için görsel parmak izi döner. */
@@ -602,14 +610,17 @@ class GameController(
         GameLog.section("ANALİZ #$runNo (GameController)")
         GameLog.i("Game", "analiz başlıyor | ${scoreLabel()} | tur: ${turns.label} | rakipSonOynadığı=${scoreTracker.oppLastPlayed} rakipDeğiştirdi(uygulanan)=${scoreTracker.oppSwapApplied} bekleyen=${scoreTracker.oppSwapPending} | önbellek: harf=${letterCache.size} aday=${candCache.size} ocr=${ocrCache.size} | ${GameLog.mem()}")
         val bmp = prep(rawBmp)
+        val tGridStart = System.currentTimeMillis()
         progress("Izgara aranıyor…")
         val board = syncSignature(bmp, parseBoard(bmp))
+        val gridMs = System.currentTimeMillis() - tGridStart
         progress("Harfler okunuyor…")
 
         captureClues(bmp, board)
         tdkHits = 0
         tdkDebug.clear()
 
+        val tLetterStart = System.currentTimeMillis()
         val st = GameState(board)
         val filled = board.cellsOf(CellKind.FILLED)
         val cachedHit = filled.filter { it in letterCache }
@@ -630,13 +641,16 @@ class GameController(
             error("Rafta harf bulunamadı (sıra rakipte olabilir — sıran gelince tekrar dene).")
         }
         val rackUnread = letters.lastUnresolvedRack
+        val letterMs = System.currentTimeMillis() - tLetterStart
         GameLog.i("Game", "raf: ${reading.rack.joinToString("")} (okunamayan raf karosu=$rackUnread) | tahtada dolu=${filled.size} harfi bilinen=${filled.count { it in st.known }} gevşek okunan=${relaxedCells.size}")
 
         // Skor takibi: önceki analizden bu yana tahtaya eklenenler (üst bardaki gerçek skorlarla da desteklenir).
+        val tScoreStart = System.currentTimeMillis()
         val prevPlanBeforeTrack = scoreTracker.prevPlan
         val (scrMy, scrOpp) = tdk.readScreenScores(bmp, board)
         val scoreMsg = scoreTracker.track(board, st, reading.rack, rackUnread, scrMy, scrOpp)
         scoreTracker.applyPendingOppSwap()
+        val scoreMs = System.currentTimeMillis() - tScoreStart
 
         // Önceki planda önerilen harflerden tahtaya yerleşmeyip hâlâ boş kalanlar yanlış çıkmıştır;
         // aynı harflerin aynı hücrelere bir daha önerilmesini engelle.
@@ -701,6 +715,7 @@ class GameController(
             val (ckey, crop) = clueFor(bmp, s)      // oyun başında yakalanan orijinal ipucu (silikleşmeden)
             Triple(s, pattern, Triple(clueId(ckey, s.length), ckey, crop))
         }
+        val tClueStart = System.currentTimeMillis()
         val sem = Semaphore(4)
         val localResults = coroutineScope {
             clueInputs.map { (s, pattern, keyAndCrop) ->
@@ -731,6 +746,7 @@ class GameController(
         if (tdkHits > 0) progress("TDK ile $tdkHits ipucu çözüldü, ${unsolved.size} ipucu çözülemedi")
         for ((s, c) in results) st.cands[s] = c
         val (noteInfo, noteWarn) = applyNotes(st, board)
+        val clueMs = System.currentTimeMillis() - tClueStart
         GameLog.i("Game", "yuva adayları (nihai):\n" + board.slots.joinToString("\n") { s ->
             "  ${slotName(s)} desen=${s.cells.map { st.known[it] ?: '?' }.joinToString("")} boş=${st.emptyIn(s)} → " + (if (st.emptyIn(s) == 0) "(dolu)" else candsText(st.cands[s]))
         })
@@ -762,11 +778,18 @@ class GameController(
         }
 
         val oppMovesAfter = if ((histKnown || myTiles < 6) && oppHeld == 0 && pool == 0) 0 else 1
-        val ctx = if (turns.endgame)
+        val autoEndgameEligible = !turns.endgame && emptyCount in 1..12 && pool == 0 && (histKnown || myTiles < 6)
+        val ctx = if (turns.endgame) {
             TurnContext(true, turns.myTurnsLeft.coerceAtLeast(1), turns.oppAfterNextMine,
                 scoreTracker.myScore, scoreTracker.oppScore, pool, 6, turns.seqFromMyNext, oppHeld)
-        else
+        } else if (autoEndgameEligible) {
+            val autoSeq = if (oppHeld == 0) listOf(true) else listOf(true, false, true, false)
+            GameLog.i("Game", "otomatik Son4 aktif: torba=0 boş=$emptyCount rakipEl=$oppHeld sıra=${autoSeq.joinToString("") { if (it) "B" else "R" }}")
+            TurnContext(true, autoSeq.count { it }, autoSeq.count { !it },
+                scoreTracker.myScore, scoreTracker.oppScore, 0, 6, autoSeq, oppHeld)
+        } else {
             TurnContext(false, 99, oppMovesAfter, scoreTracker.myScore, scoreTracker.oppScore, pool, 6, emptyList(), oppHeld)
+        }
         GameLog.i("Game", "TurnContext: endgame=${ctx.endgame} benimKalanHamle=${ctx.myMovesLeft} sonrasıRakipHamle=${ctx.opponentMovesAfterMe} skor=${ctx.myScore}-${ctx.oppScore} torba=${ctx.poolSize} rakipElinde=${ctx.oppHeld} sıra=${ctx.seq.joinToString("") { if (it) "B" else "R" }}")
 
         val tPlan = System.currentTimeMillis()
@@ -775,7 +798,9 @@ class GameController(
             isDictWord = if (tdk.ready) tdk::isWord else null,
             hasDictMatch = if (tdk.ready) tdk::hasMatch else null
         ).plan(reading.rack, ctx)
-        GameLog.i("Game", "PLAN (${System.currentTimeMillis() - tPlan}ms): $plan\nsatırlar:\n" + plan.lines.joinToString("\n"))
+        val planMs = System.currentTimeMillis() - tPlan
+        val autoEndgameUsed = autoEndgameEligible && plan.lines.any { it.startsWith("SON4 KESİN HESAP") }
+        GameLog.i("Game", "PLAN (${planMs}ms): $plan\nsatırlar:\n" + plan.lines.joinToString("\n"))
         scoreTracker.recordPlan(plan)
 
         noteManager.applyPlanGuesses(board, plan.guesses)
@@ -796,6 +821,7 @@ class GameController(
                 append(" · rakip eli bilinmiyor (ilk analiz; bir sonraki turdan itibaren takip edilir)")
             }
             if (turns.endgame) append("\n").append(turns.label)
+            else if (autoEndgameUsed) append("\n⚡ Otomatik Son 4 kesin hesap (torba boş)")
             else if (emptyCount < ENDGAME_EMPTY_LIMIT) {
                 append("\n⚡ Son 4 tur (<$ENDGAME_EMPTY_LIMIT boş): ⚙ menüsünden Son4 (Ben/Rakip) seçerek kesin hesap aç.")
             }
@@ -818,7 +844,9 @@ class GameController(
                 if (tdkDebug.size > 8) append("\n… +${tdkDebug.size - 8} ipucu daha")
             }
         }
-        GameLog.i("Game", "ANALİZ tamam: ${System.currentTimeMillis() - tAll}ms | çözülen yuva=$solved/${board.slots.size} | ${GameLog.mem()}\nekranda gösterilecek not:\n$note")
+        val totalMs = System.currentTimeMillis() - tAll
+        GameLog.i("Perf", "analiz süreleri: ızgara=${gridMs}ms harf=${letterMs}ms skor=${scoreMs}ms ipucu=${clueMs}ms plan=${planMs}ms toplam=${totalMs}ms")
+        GameLog.i("Game", "ANALİZ tamam: ${totalMs}ms | çözülen yuva=$solved/${board.slots.size} | ${GameLog.mem()}\nekranda gösterilecek not:\n$note")
         return Analysis(board, reading.rack, plan, note, solved, board.slots.size, noteWarn)
     }
 
@@ -902,12 +930,23 @@ class GameController(
         }
 
         // 3) TDK sözlüğü: ipucu yazısı bir kez okunur (OCR), her seferinde güncel desenle aranır.
-        //    Güven düşükse / resimli ipucuysa null döner.
+        //    Güven düşükse / resimli ipucuysa null döner (resimli harf çıkarmada ek deseni denenir).
         if (tdk.ready) {
-            val res = tdk.solve(text, s.length, pattern)
+            val affix = if (text.isEmpty()) picAffixCache[ckey] else null
+            val res = if (!affix.isNullOrEmpty()) {
+                tdk.solvePicAffix(affix, s.length, pattern)
+            } else {
+                tdk.solve(text, s.length, pattern)
+            }
             val t = res.candidates
-            GameLog.i("Clue", "${slotName(s)} desen=$pattern ipucu=${ClueDb.shortId(ckey)} OCR=\"${text.take(60)}\" → ${if (t == null) "TDK ÇÖZEMEDİ (${res.reason})" else "TDK çözdü: " + t.take(5).joinToString(",") { it.word }}")
-            val dbg = if (DEBUG_TDK) "${s.length}h \"${text.take(40)}\" → ${res.reason}" else null
+            val clueDesc = if (!affix.isNullOrEmpty()) "<resim-ek:$affix>" else text.take(60)
+            val statusTxt = if (t == null) {
+                "TDK ÇÖZEMEDİ (${res.reason})"
+            } else {
+                "TDK çözdü: " + t.take(5).joinToString(",") { it.word }
+            }
+            GameLog.i("Clue", "${slotName(s)} desen=$pattern ipucu=${ClueDb.shortId(ckey)} OCR=\"$clueDesc\" → $statusTxt")
+            val dbg = if (DEBUG_TDK) "${s.length}h \"$clueDesc\" → ${res.reason}" else null
             if (t != null) {
                 return SlotLocalResult(s, t, tdkHit = true, debugLine = dbg)
             }

@@ -15,6 +15,7 @@ import com.example.crossup.ai.TR_ALPHABET
 import com.example.crossup.game.TR
 import com.example.crossup.game.boardLetterFits
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -59,6 +60,7 @@ class ReviewViewModel(app: Application) : AndroidViewModel(app) {
     private var wantId: String? = null
     private var curSession: PendingSession? = null
     private var cachedSessionId: String? = null
+    private var loadJob: Job? = null
     private val clueBmpCache = HashMap<String, Bitmap>()
 
     private val _uiState = MutableStateFlow(ReviewUiState())
@@ -73,6 +75,7 @@ class ReviewViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun reloadIfChanged() {
+        if (loadJob?.isActive == true) return
         viewModelScope.launch(Dispatchers.IO) {
             val all = store.snapshot()
             val s = all.firstOrNull { it.id == wantId } ?: all.maxByOrNull { it.updatedAt }
@@ -84,7 +87,8 @@ class ReviewViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun load() {
-        viewModelScope.launch {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             val loaded = withContext(Dispatchers.IO) {
                 val all = store.snapshot()
                 val s = all.firstOrNull { it.id == wantId } ?: all.maxByOrNull { it.updatedAt }

@@ -59,4 +59,32 @@ class UpdaterChecksumTest {
         assertFalse(Updater.isTrustedDownloadUrl("https://githubusercontent.com/CrossUp.apk"))
         assertFalse(Updater.isTrustedDownloadUrl("https://attacker@github.com/CrossUp.apk"))
     }
+
+    @Test
+    fun findCachedApkInDirReusesVerifiedFileAndInvalidatesMismatch() {
+        val dir = java.nio.file.Files.createTempDirectory("crossup_apk_cache").toFile()
+        try {
+            val url = "https://github.com/perfectlypathetic/CrossUp/releases/download/v300/CrossUp.apk"
+            val rel = Updater.Release(build = 300, tag = "v300", apkUrl = url, notes = "")
+            val apk = Updater.apkFile(dir, 300)
+            apk.writeText("fake-apk-bytes-v300", Charsets.UTF_8)
+            val sha = Updater.sha256Hex(apk)
+            val size = apk.length()
+
+            // Geçerli önbellek eşleşmesi → yeniden indirmeden aynı dosyayı döner.
+            val hit = Updater.findCachedApkInDir(dir, rel, 300, url, sha, size)
+            assertEquals(apk, hit)
+
+            // Farklı build veya farklı URL → önbellek atlanır.
+            assertNull(Updater.findCachedApkInDir(dir, rel, 299, url, sha, size))
+            assertNull(Updater.findCachedApkInDir(dir, rel, 300, "$url?alt=1", sha, size))
+
+            // Bozulmuş / değiştirilmiş APK baytları → önbellekten reddedilir ve dosya silinir.
+            apk.writeText("tampered-apk-bytes!", Charsets.UTF_8)
+            assertNull(Updater.findCachedApkInDir(dir, rel, 300, url, sha, apk.length()))
+            assertFalse(apk.exists())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

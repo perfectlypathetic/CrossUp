@@ -15,9 +15,13 @@ class ClueSolverTest {
             "KÜRE\tgunes siste etraf donen buyuk gok cismi yildiz gezeg uzay",
             "KALMAK\tbulun yerles durm",
             "KILMAK\tyapma etmek",
+            "MARTI\tdeniz kus",
+            "SAYGI\thurmet deger",
+            "SAYI\tadet rakam",
+            "AR\tutanm haya siki",
             "SICAK\tisi yuksek ates",
             "SOĞUK\tdusuk isi buz"
-        ) + (1..25).map { idx -> "KEL$idx\tdolgu tanim$idx ornek$idx" }
+        ) + (1..120).map { idx -> "KEL$idx\tdolgu tanim$idx ornek$idx" }
     )
 
     @Test
@@ -74,5 +78,24 @@ class ClueSolverTest {
         val pic = solver.solve("AB", 4, "????")
         assertNull(pic.candidates)
         assertTrue(pic.reason.contains("okunamadı"))
+    }
+
+    @Test
+    fun solvesTabletMissesMonthSequenceCurrencyDroppedUnderscoreAndPicAffix() {
+        val solver = ClueSolver(testDb())
+
+        assertEquals("NİSAN", solver.solve("MARTTAN SONRAKİ", 5, "?????").candidates?.single()?.word)
+        assertEquals("ARALIK", solver.solve("OCAKTAN ÖNCEKİ", 6, "??????").candidates?.single()?.word)
+        assertEquals("KR", solver.solve("100'Ü 1LİRA", 2, "??").candidates?.single()?.word)
+        assertEquals("KR", solver.solve("KURUŞ (KIS.)", 2, "??").candidates?.single()?.word)
+        assertEquals("AR", solver.solve("UTANMA", 2, "??").candidates?.single()?.word)
+
+        val droppedLeadingAyg = solver.solve("AYGI", 1, "?").candidates?.map { it.word }.orEmpty()
+        assertTrue("S" in droppedLeadingAyg)
+        val droppedLeadingAyi = solver.solve("AYI", 1, "?").candidates?.map { it.word }.orEmpty()
+        assertTrue("S" in droppedLeadingAyi)
+
+        val picAffix = solver.solvePicAffix("MA_Tİ", 1, "?")
+        assertEquals(listOf("R"), picAffix.candidates?.map { it.word })
     }
 }

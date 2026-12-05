@@ -176,4 +176,38 @@ class PlannerTest {
         assertEquals(mapOf(CellPos(0, 1) to 'E', CellPos(0, 2) to 'V'), plan.placements.associate { it.cell to it.letter })
         assertEquals(4.0, plan.expectedValue, 1e-6)
     }
+
+    @Test
+    fun autoEndgameActivatesWithEmptyPoolAndRemainingOpponentTiles() {
+        // 3 boş hücre: (0,1)=E, (0,2)=V ve ayrı (1,1)=A; elimde E, A var, rakipte V var (torba=0).
+        val kinds = listOf(
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.CLUE)
+        )
+        val across = WordSlot(Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10), listOf(CellPos(0, 1), CellPos(0, 2)))
+        val single = WordSlot(Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20), listOf(CellPos(1, 1)))
+        val board = simpleBoard(2, 3, kinds, listOf(across, single))
+
+        val st = GameState(board)
+        st.cands[across] = listOf(Candidate("EV", 1.0, fromDb = true))
+        st.cands[single] = listOf(Candidate("A", 1.0, fromDb = true))
+
+        val plan = Planner(st, isDictWord = { it in setOf("EV", "A") }, hasDictMatch = { true }).plan(
+            rack = listOf('E', 'A'),
+            ctx = TurnContext(
+                endgame = true,
+                myMovesLeft = 2,
+                opponentMovesAfterMe = 2,
+                myScore = 30,
+                oppScore = 30,
+                poolSize = 0,
+                oppRackSize = 6,
+                seq = listOf(true, false, true, false),
+                oppHeld = 1
+            )
+        )
+
+        assertTrue(plan.lines.any { it.startsWith("SON4 KESİN HESAP") })
+        assertFalse(plan.pass)
+    }
 }

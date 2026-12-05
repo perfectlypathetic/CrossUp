@@ -177,6 +177,14 @@ class ClueSolver(private val db: TdkDb) {
             return MatchResult(listOf(Candidate(ltr, 1.0, fromDb = true)), "ÇÖZÜLDÜ (sıralı harf): $ltr")
         }
 
+        monthSequence(clueText, length, pattern)?.let { mon ->
+            return MatchResult(listOf(Candidate(mon, 1.0, fromDb = true)), "ÇÖZÜLDÜ (ay sırası): $mon")
+        }
+
+        specialCrossUpClue(clueText, length, pattern)?.let { sp ->
+            return MatchResult(listOf(Candidate(sp, 1.0, fromDb = true)), "ÇÖZÜLDÜ (özel kural): $sp")
+        }
+
         val foldedTokens = TdkDb.fold(clueText).split(Regex("[^a-z]+")).filter { it.isNotEmpty() }
         if (foldedTokens.size in 2..3 && foldedTokens.last() == "degil") {
             negatedAntonym(foldedTokens.dropLast(1), length, pattern, exactAt)?.let { ants ->
@@ -193,6 +201,9 @@ class ClueSolver(private val db: TdkDb) {
             abbrevSingleLetter(clueText, length, pattern)?.let { ch ->
                 return MatchResult(listOf(Candidate(ch, 1.0, fromDb = true)), "ÇÖZÜLDÜ (kısaltma): $ch")
             }
+            implicitBlankFill(clueText, length, pattern, exactAt)?.let { bf ->
+                return bf
+            }
             return MatchResult(null, "sözlükte eşleşme yok")
         }
 
@@ -200,8 +211,15 @@ class ClueSolver(private val db: TdkDb) {
         if (length <= 2 && q.size >= 2 && hits[0].matched < 2) {
             return MatchResult(null, "kısa kelime: tek kök eşleşmesi (${hits[0].word}=${String.format(Locale.US, "%.1f", top)})")
         }
-        val minTop = if (length <= 2) MIN_TOP_SHORT else MIN_TOP
+        val minTop = when {
+            length == 2 && q.size == 1 && (hits.size == 1 || top >= hits[1].score * 1.45) -> 4.2
+            length <= 2 -> MIN_TOP_SHORT
+            else -> MIN_TOP
+        }
         if (top < minTop) {
+            implicitBlankFill(clueText, length, pattern, exactAt)?.let { bf ->
+                return bf
+            }
             return MatchResult(null, "düşük güven (" + String.format(Locale.US, "%.1f", top) + ") en iyi: " + hits.first().word)
         }
         val tied = hits.count { it.score >= top * 0.9 }
@@ -216,6 +234,99 @@ class ClueSolver(private val db: TdkDb) {
             Candidate(it.word, (r * r).coerceAtLeast(0.05))
         }
         return MatchResult(cands, "ÇÖZÜLDÜ: " + keep.take(3).joinToString(",") { it.word })
+    }
+
+    /** Resimli harf çıkarma ipuçlarından üretilen ek desenini (`"MA_Tİ"`, `"_RAL"`) TDK ile çözer. */
+    fun solvePicAffix(affixPattern: String, length: Int, pattern: String, exactAt: BooleanArray? = null): MatchResult {
+        val norm = TdkDb.fold(affixPattern).filter { it in 'a'..'z' || it == '_' }.replace(Regex("_+"), "_")
+        val u = norm.indexOf('_')
+        if (u < 0 || norm.indexOf('_', u + 1) >= 0) return MatchResult(null, "resimli ek: geçersiz biçim")
+        val prefix = norm.substring(0, u)
+        val suffix = norm.substring(u + 1)
+        if (prefix.length + suffix.length < 2) return MatchResult(null, "resimli ek: çok kısa")
+        val hits = db.searchBlank(prefix, suffix, length, pattern, exactAt)
+        if (hits.isEmpty()) return MatchResult(null, "resimli ek: eşleşme yok ($prefix _ $suffix)")
+        if (hits.size > MAX_TIED_SHORT) return MatchResult(null, "resimli ek: belirsiz (${hits.size} aday)")
+        val keep = hits.take(MAX_CANDS)
+        return MatchResult(
+            keep.map { Candidate(it, 0.80, fromDb = false) },
+            "ÇÖZÜLDÜ (resimli ek): " + keep.take(3).joinToString(",")
+        )
+    }
+
+    /** OCR `_` alt çizgisini düşürdüyse (`_AYGI` → `"AYGI"`, `_AYI` → `"AYI"`) 1-2 harflik boşluk araması dener. */
+    private fun implicitBlankFill(clueText: String, length: Int, pattern: String, exactAt: BooleanArray?): MatchResult? {
+        if (length !in 1..2) return null
+        val trimmed = clueText.trim()
+        if (trimmed.contains(' ')) return null
+        val folded = TdkDb.fold(trimmed)
+        if (folded.length !in 3..10 || folded.any { it !in 'a'..'z' }) return null
+        val merged = (db.searchBlank("", folded, length, pattern, exactAt) +
+            db.searchBlank(folded, "", length, pattern, exactAt)).distinct()
+        if (merged.isEmpty() || merged.size > MAX_TIED_SHORT) return null
+        val keep = merged.take(MAX_CANDS)
+        return MatchResult(
+            keep.map { Candidate(it, 0.75, fromDb = false) },
+            "ÇÖZÜLDÜ (örtük boşluk): " + keep.take(3).joinToString(",")
+        )
+    }
+
+    /** "MARTTAN SONRAKİ" → "NİSAN", "OCAKTAN ÖNCEKİ" → "ARALIK", "3. AY" → "MART" gibi ay sırası ipuçlarını çözer. */
+    private fun monthSequence(clueText: String, length: Int, pattern: String): String? {
+        val months = arrayOf(
+            "OCAK", "ŞUBAT", "MART", "NİSAN", "MAYIS", "HAZİRAN",
+            "TEMMUZ", "AĞUSTOS", "EYLÜL", "EKİM", "KASIM", "ARALIK"
+        )
+        val foldedMonths = months.map { TdkDb.fold(it) }
+        val folded = TdkDb.fold(clueText)
+        var targetIdx: Int? = null
+
+        val seqMatch = Regex("\\b([a-z]+)(?:dan|den|tan|ten)\\s+(sonraki|onceki)\\b").find(folded)
+        if (seqMatch != null) {
+            val baseIdx = foldedMonths.indexOf(seqMatch.groupValues[1])
+            if (baseIdx >= 0) {
+                targetIdx = if (seqMatch.groupValues[2] == "sonraki") (baseIdx + 1) % 12 else (baseIdx + 11) % 12
+            }
+        }
+        if (targetIdx == null) {
+            val numMatch = Regex("\\b([1-9]|1[0-2])\\s*\\.?\\s*ay(?:i|imiz)?\\b").find(folded)
+            if (numMatch != null) {
+                targetIdx = numMatch.groupValues[1].toInt() - 1
+            } else if (Regex("\\bilk\\s+ay(?:i|imiz)?\\b").containsMatchIn(folded)) {
+                targetIdx = 0
+            } else if (Regex("\\bson\\s+ay(?:i|imiz)?\\b").containsMatchIn(folded)) {
+                targetIdx = 11
+            }
+        }
+
+        val idx = targetIdx ?: return null
+        val ans = months[idx]
+        if (ans.length != length) return null
+        for (i in ans.indices) if (pattern[i] != '?' && pattern[i] != ans[i]) return null
+        return ans
+    }
+
+    /** "100'Ü 1 LİRA" → "KR", "KURUŞ (KIS.)" → "KR" gibi kalıplaşmış CrossUp birim/para ipuçlarını çözer. */
+    private fun specialCrossUpClue(clueText: String, length: Int, pattern: String): String? {
+        if (length != 2) return null
+        val folded = TdkDb.fold(clueText)
+        val compact = folded.filter { it in 'a'..'z' || it in '0'..'9' }
+        val candidate = when {
+            compact.contains("100u1lira") || compact.contains("yuzde1lira") || compact.contains("yuzdebirilira") -> "KR"
+            folded.contains("(kis") || folded.contains("kis.") || folded.contains("kisalt") -> {
+                val abbrs = listOf(
+                    "kurus" to "KR", "turk lirasi" to "TL", "lira" to "TL",
+                    "kilometre" to "KM", "santimetre" to "CM", "milimetre" to "MM",
+                    "kilogram" to "KG", "miligram" to "MG",
+                    "dakika" to "DK", "saniye" to "SN", "saat" to "SA",
+                    "mililitre" to "ML", "litre" to "LT", "hektar" to "HA"
+                )
+                abbrs.firstOrNull { (k, _) -> folded.contains(k) }?.second
+            }
+            else -> null
+        } ?: return null
+        for (i in candidate.indices) if (pattern[i] != '?' && pattern[i] != candidate[i]) return null
+        return candidate
     }
 
     private fun blankFill(clueText: String, length: Int, pattern: String, exactAt: BooleanArray?): MatchResult {

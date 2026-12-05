@@ -1,5 +1,6 @@
 package com.example.crossup.service
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -10,6 +11,7 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.Space
@@ -24,23 +26,34 @@ import com.example.crossup.parser.WordSlot
 
 /**
  * Not (kalem) modu arayüzünü yönetir:
- * - Ekranın altında sürüklenebilir Türkçe Q klavye overlay'i
- * - Tahta dokunuşlarıyla hücre/yön seçimi, harf yazma ve silme
+ * - Herhangi bir yerinden sürüklenebilir Türkçe Q klavye overlay'i (konumu kalıcı)
+ * - Yalnızca tahta ızgarasını örten şeffaf dokunuş katmanı (raftaki taşlar ve "Onayla" tuşu her zaman basılabilir)
+ * - İsteğe bağlı tahta dokunuş geçişi ("✏ Tahta" / "🎮 Oyun")
  */
+@SuppressLint("ClickableViewAccessibility")
 class NoteOverlayController(
     private val context: Context,
     private val wm: WindowManager,
     private val markers: MarkerView,
     private val controller: GameController,
-    private val setMarkersTouchable: (Boolean) -> Unit,
     private val setOverlayVisible: (Boolean) -> Unit,
     private val refreshNotes: () -> Unit,
     private val onStatus: (String) -> Unit,
     private val onShowNotesEnabled: () -> Unit
 ) {
+    private companion object {
+        const val PREF_OVERLAY = "overlay_ui"
+        const val KEY_KB_X = "kb_x"
+        const val KEY_KB_Y = "kb_y"
+    }
+
     private var kb: LinearLayout? = null
     private var kbLp: WindowManager.LayoutParams? = null
     private var kbInfo: TextView? = null
+    private var passBtn: TextView? = null
+    private var boardTouchView: View? = null
+    private var boardTouchLp: WindowManager.LayoutParams? = null
+    private var boardPassThrough = false
     private var noteDir = Dir.ACROSS
     private var noteSel: CellPos? = null
     private var lastClearTap = 0L
@@ -55,7 +68,9 @@ class NoteOverlayController(
     }
 
     fun setVisible(visible: Boolean) {
-        kb?.visibility = if (visible) View.VISIBLE else View.INVISIBLE
+        val vis = if (visible) View.VISIBLE else View.INVISIBLE
+        kb?.visibility = vis
+        boardTouchView?.visibility = vis
     }
 
     fun enter(b: ParsedBoard) {
@@ -72,8 +87,9 @@ class NoteOverlayController(
             b.cellsOf(CellKind.EMPTY).firstOrNull()
         }
         isActive = true
+        boardPassThrough = false
+        showBoardTouchCatcher(b)
         showKeyboard()
-        setMarkersTouchable(true)
         setOverlayVisible(true)
         ensureDirValid()
         refreshNoteUi()
@@ -82,10 +98,10 @@ class NoteOverlayController(
 
     fun exit() {
         isActive = false
+        boardPassThrough = false
         noteSel = null
         markers.selected = null
         markers.wordCells = emptyList()
-        setMarkersTouchable(false)
         destroy()
         refreshNotes()
         setOverlayVisible(true)
@@ -101,6 +117,75 @@ class NoteOverlayController(
         kb = null
         kbLp = null
         kbInfo = null
+        passBtn = null
+        boardTouchView?.let { v -> runCatching { wm.removeView(v) } }
+        boardTouchView = null
+        boardTouchLp = null
+    }
+
+    private fun showBoardTouchCatcher(b: ParsedBoard) {
+        boardTouchView?.let { v -> runCatching { wm.removeView(v) } }
+        boardTouchView = null
+        boardTouchLp = null
+        if (b.rows <= 0 || b.cols <= 0) return
+
+        val left = b.cellRects[0][0].x0
+        val top = b.cellRects[0][0].y0
+        val right = b.cellRects[b.rows - 1][b.cols - 1].x1
+        val bottom = b.cellRects[b.rows - 1][b.cols - 1].y1
+        val bw = (right - left).coerceAtLeast(1)
+        val bh = (bottom - top).coerceAtLeast(1)
+
+        val catcher = object : View(context) {
+            override fun onTouchEvent(e: MotionEvent): Boolean {
+                if (e.action == MotionEvent.ACTION_DOWN) {
+                    onBoardTap(e.x + left, e.y + top)
+                }
+                return true
+            }
+        }
+        val lp = WindowManager.LayoutParams(
+            bw,
+            bh,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = left
+            y = top
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        }
+        wm.addView(catcher, lp)
+        boardTouchView = catcher
+        boardTouchLp = lp
+    }
+
+    private fun toggleBoardPassThrough() {
+        boardPassThrough = !boardPassThrough
+        val lp = boardTouchLp
+        val view = boardTouchView
+        if (lp != null && view != null) {
+            lp.flags = if (boardPassThrough) {
+                lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            } else {
+                lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+            }
+            runCatching { wm.updateViewLayout(view, lp) }
+        }
+        updatePassThroughPill()
+    }
+
+    private fun updatePassThroughPill() {
+        val btn = passBtn ?: return
+        val d = context.resources.displayMetrics.density
+        btn.text = if (boardPassThrough) "🎮 Oyun" else "✏ Tahta"
+        btn.background = GradientDrawable().apply {
+            setColor(if (boardPassThrough) 0xFF2E7D32.toInt() else 0xFF343A46.toInt())
+            cornerRadius = 6f * d
+        }
     }
 
     fun onBoardTap(x: Float, y: Float) {
@@ -239,7 +324,10 @@ class NoteOverlayController(
         kb?.let { v -> runCatching { wm.removeView(v) } }
         val dm = context.resources.displayMetrics
         val d = dm.density
-        val screenH = wm.currentWindowMetrics.bounds.height()
+        val bounds = wm.currentWindowMetrics.bounds
+        val screenW = bounds.width().coerceAtLeast(dm.widthPixels)
+        val screenH = bounds.height().coerceAtLeast(dm.heightPixels)
+        val kbWidth = minOf(screenW, (620 * d).toInt())
         val keyRadius = 6f * d
         val mH = (1.5f * d).toInt().coerceAtLeast(1)
         val mV = (3 * d).toInt()
@@ -288,21 +376,70 @@ class NoteOverlayController(
 
         val info = TextView(context).apply {
             setTextColor(0xFFE0E0E0.toInt()); textSize = 12f
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             setPadding((6 * d).toInt(), 0, (6 * d).toInt(), (4 * d).toInt())
         }
         kbInfo = info
 
+        val passToggle = TextView(context).apply {
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = false
+            setPadding((10 * d).toInt(), (4 * d).toInt(), (10 * d).toInt(), (4 * d).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                rightMargin = (4 * d).toInt()
+                bottomMargin = (4 * d).toInt()
+            }
+            setOnClickListener {
+                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                toggleBoardPassThrough()
+            }
+        }
+        passBtn = passToggle
+        updatePassThroughPill()
+
+        val infoRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(info)
+            addView(passToggle)
+        }
+
         val handle = TextView(context).apply {
-            text = "⠿ sürükle (klavyeyi taşı) ⠿"; setTextColor(0xFFAAAAAA.toInt()); textSize = 11f
+            text = "⠿ herhangi bir yerden sürükleyip taşı ⠿"; setTextColor(0xFFAAAAAA.toInt()); textSize = 11f
             gravity = Gravity.CENTER; setPadding(0, (6 * d).toInt(), 0, (4 * d).toInt())
         }
 
-        val box = LinearLayout(context).apply {
+        val prefs = context.getSharedPreferences(PREF_OVERLAY, Context.MODE_PRIVATE)
+        val hasSavedX = prefs.contains(KEY_KB_X)
+        val hasSavedY = prefs.contains(KEY_KB_Y)
+        val defaultX = ((screenW - kbWidth) / 2).coerceAtLeast(0)
+        val defaultY = (screenH - 320 * d).toInt().coerceAtLeast(0)
+
+        val lp = WindowManager.LayoutParams(
+            kbWidth, WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = prefs.getInt(KEY_KB_X, defaultX).coerceIn(0, (screenW - kbWidth).coerceAtLeast(0))
+            y = prefs.getInt(KEY_KB_Y, defaultY).coerceIn(0, (screenH - (60 * d).toInt()).coerceAtLeast(0))
+        }
+        kbLp = lp
+
+        val box = createDraggableKeyboardBox(lp, kbWidth, screenW, screenH, d, prefs).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xF014161A.toInt())
             val padH = (2 * d).toInt()
             setPadding(padH, 0, padH, (6 * d).toInt())
-            addView(handle); addView(info)
+            addView(handle); addView(infoRow)
 
             // Standart Türkçe Q klavye düzeni (özel harfler kendi yerlerinde)
             val qwertyRows = listOf("QWERTYUIOPĞÜ", "ASDFGHJKLŞİ", "ZXCVBNMÖÇ")
@@ -327,78 +464,148 @@ class NoteOverlayController(
                 addView(r)
             }
 
-            val ctl = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-            ctl.addView(key("→ / ↓", w = 1.0f, heightDp = 42, sp = 13f, bg = 0xFF343A46.toInt()) {
-                val b = board
-                val sel = noteSel
-                if (b != null && sel != null) {
-                    val other = if (noteDir == Dir.ACROSS) Dir.DOWN else Dir.ACROSS
-                    if (b.slots.any { it.dir == other && sel in it.cells }) noteDir = other
-                }
-                refreshNoteUi()
-            })
-            ctl.addView(key("Kelime sil", w = 1.2f, heightDp = 42, sp = 13f, bg = 0xFF343A46.toInt()) {
-                clearWordNotes()
-            })
-            val clearBtn = key(
-                "Hepsini sil", w = 1.3f, heightDp = 42, sp = 13f,
-                bg = 0xFF4A2E2E.toInt(), pressedBg = 0xFF7A3E3E.toInt()
-            ) {}
-            clearBtn.setOnClickListener {
-                clearBtn.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                val now = System.currentTimeMillis()
-                if (now - lastClearTap < 3000) {
-                    controller.clearAllNotes(); lastClearTap = 0L
-                    clearBtn.text = "Hepsini sil"
-                    clearBtn.background = keyBg(0xFF4A2E2E.toInt(), 0xFF7A3E3E.toInt())
-                    refreshNoteUi()
-                } else {
-                    lastClearTap = now
-                    clearBtn.text = "Emin misin?"
-                    clearBtn.background = keyBg(0xFFB71C1C.toInt(), 0xFFD32F2F.toInt())
-                    clearBtn.postDelayed({
-                        clearBtn.text = "Hepsini sil"
-                        clearBtn.background = keyBg(0xFF4A2E2E.toInt(), 0xFF7A3E3E.toInt())
-                    }, 3000)
-                }
-            }
-            ctl.addView(clearBtn)
-            ctl.addView(key(
-                "Bitti", w = 1.1f, heightDp = 42, sp = 14f,
-                bg = 0xFF2E7D32.toInt(), pressedBg = 0xFF43A047.toInt()
-            ) { exit() })
-            addView(ctl)
+            addView(buildKeyboardControlRow(::key, ::keyBg))
         }
 
-        val lp = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = 0; y = (screenH - 320 * d).toInt().coerceAtLeast(0)
-        }
-        kbLp = lp
-
-        var sy = 0; var oy = 0f
-        handle.setOnTouchListener { _, e ->
-            when (e.action) {
-                MotionEvent.ACTION_DOWN -> { sy = lp.y; oy = e.rawY }
-                MotionEvent.ACTION_MOVE -> {
-                    lp.y = (sy + (e.rawY - oy).toInt()).coerceIn(0, screenH - (60 * d).toInt())
-                    runCatching { wm.updateViewLayout(box, lp) }
-                }
-            }
-            true
-        }
         wm.addView(box, lp)
         kb = box
         box.post {
             if (kb === box && box.height > 0) {
-                lp.y = (screenH - box.height - (16 * d).toInt()).coerceAtLeast(0)
+                val maxX = (screenW - box.width).coerceAtLeast(0)
+                val maxY = (screenH - box.height - (16 * d).toInt()).coerceAtLeast(0)
+                lp.x = if (!hasSavedX) ((screenW - box.width) / 2).coerceAtLeast(0) else lp.x.coerceIn(0, maxX)
+                lp.y = if (!hasSavedY) maxY else lp.y.coerceIn(0, (screenH - (60 * d).toInt()).coerceAtLeast(0))
                 runCatching { wm.updateViewLayout(box, lp) }
             }
         }
+    }
+
+    private fun createDraggableKeyboardBox(
+        lp: WindowManager.LayoutParams,
+        kbWidth: Int,
+        screenW: Int,
+        screenH: Int,
+        d: Float,
+        prefs: android.content.SharedPreferences
+    ): LinearLayout {
+        val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+        return object : LinearLayout(context) {
+            private var sx = 0
+            private var sy = 0
+            private var ox = 0f
+            private var oy = 0f
+            private var dragging = false
+
+            private fun updatePos(rawX: Float, rawY: Float) {
+                val curW = if (width > 0) width else kbWidth
+                val maxX = (screenW - curW).coerceAtLeast(0)
+                val maxY = (screenH - (60 * d).toInt()).coerceAtLeast(0)
+                lp.x = (sx + (rawX - ox).toInt()).coerceIn(0, maxX)
+                lp.y = (sy + (rawY - oy).toInt()).coerceIn(0, maxY)
+                runCatching { wm.updateViewLayout(this, lp) }
+            }
+
+            override fun performClick(): Boolean {
+                super.performClick()
+                return true
+            }
+
+            override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        sx = lp.x; sy = lp.y
+                        ox = ev.rawX; oy = ev.rawY
+                        dragging = false
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = ev.rawX - ox
+                        val dy = ev.rawY - oy
+                        if (dx * dx + dy * dy > touchSlop * touchSlop) {
+                            dragging = true
+                            sx = lp.x; sy = lp.y
+                            ox = ev.rawX; oy = ev.rawY
+                            return true
+                        }
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> dragging = false
+                }
+                return false
+            }
+
+            override fun onTouchEvent(ev: MotionEvent): Boolean {
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        sx = lp.x; sy = lp.y
+                        ox = ev.rawX; oy = ev.rawY
+                        dragging = true
+                        return true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        if (dragging) updatePos(ev.rawX, ev.rawY)
+                        return true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        if (dragging) {
+                            prefs.edit()
+                                .putInt(KEY_KB_X, lp.x)
+                                .putInt(KEY_KB_Y, lp.y)
+                                .apply()
+                        } else {
+                            performClick()
+                        }
+                        dragging = false
+                        return true
+                    }
+                }
+                return super.onTouchEvent(ev)
+            }
+        }
+    }
+
+    private fun buildKeyboardControlRow(
+        keyFactory: (String, Float, Int, Float, Int, Int, Int, () -> Unit) -> TextView,
+        bgFactory: (Int, Int) -> StateListDrawable
+    ): LinearLayout {
+        val ctl = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        ctl.addView(keyFactory("→ / ↓", 1.0f, 42, 13f, 0xFF343A46.toInt(), 0xFF5C85D6.toInt(), Color.WHITE) {
+            val b = board
+            val sel = noteSel
+            if (b != null && sel != null) {
+                val other = if (noteDir == Dir.ACROSS) Dir.DOWN else Dir.ACROSS
+                if (b.slots.any { it.dir == other && sel in it.cells }) noteDir = other
+            }
+            refreshNoteUi()
+        })
+        ctl.addView(keyFactory("Kelime sil", 1.2f, 42, 13f, 0xFF343A46.toInt(), 0xFF5C85D6.toInt(), Color.WHITE) {
+            clearWordNotes()
+        })
+        val clearBtn = keyFactory(
+            "Hepsini sil", 1.3f, 42, 13f,
+            0xFF4A2E2E.toInt(), 0xFF7A3E3E.toInt(), Color.WHITE
+        ) {}
+        clearBtn.setOnClickListener {
+            clearBtn.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            val now = System.currentTimeMillis()
+            if (now - lastClearTap < 3000) {
+                controller.clearAllNotes(); lastClearTap = 0L
+                clearBtn.text = "Hepsini sil"
+                clearBtn.background = bgFactory(0xFF4A2E2E.toInt(), 0xFF7A3E3E.toInt())
+                refreshNoteUi()
+            } else {
+                lastClearTap = now
+                clearBtn.text = "Emin misin?"
+                clearBtn.background = bgFactory(0xFFB71C1C.toInt(), 0xFFD32F2F.toInt())
+                clearBtn.postDelayed({
+                    clearBtn.text = "Hepsini sil"
+                    clearBtn.background = bgFactory(0xFF4A2E2E.toInt(), 0xFF7A3E3E.toInt())
+                }, 3000)
+            }
+        }
+        ctl.addView(clearBtn)
+        ctl.addView(keyFactory(
+            "Bitti", 1.1f, 42, 14f,
+            0xFF2E7D32.toInt(), 0xFF43A047.toInt(), Color.WHITE
+        ) { exit() })
+        return ctl
     }
 }

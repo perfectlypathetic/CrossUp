@@ -145,4 +145,58 @@ class GridParserTest {
         assertTrue(dump.contains(" A "))
         assertTrue(board.describeSlots().contains("uzunluk=6"))
     }
+
+    @Test
+    fun recoversFullWidthWhenOrangeDraftTilesOccludeRightColumn() {
+        val w = 1440
+        val h = 2304
+        val src = ArrayPixelSource(w, h, 0xDCE8DC)
+        val border = 0xADC4B2
+        val clueGreen = 0xDBEDDE
+        val emptyWhite = 0xFEFEFE
+        val orangeTile = 0xE6AD55
+
+        val left = 230
+        val top = 427
+        val cell = 140
+        val rows = 9
+        val cols = 7
+        val right = left + cols * cell   // 1210
+        val bottom = top + rows * cell   // 1687
+
+        fun cellRect(r: Int, c: Int) = Rect(
+            left + c * cell, top + r * cell,
+            left + (c + 1) * cell, top + (r + 1) * cell
+        )
+
+        for (r in 0 until rows) {
+            for (c in 0 until cols) {
+                val rc = cellRect(r, c)
+                val color = if (r == 0 || c == 0) clueGreen else emptyWhite
+                src.fillRect(rc.x0, rc.y0, rc.x1, rc.y1, color)
+            }
+        }
+        for (r in 0..rows) {
+            val y = if (r == 0) top - 1 else top + r * cell
+            src.fillRect(left - 1, y, right + 1, y + 1, border)
+        }
+        for (c in 0..cols) {
+            val x = if (c == 0) left - 1 else if (c == cols) right else left + c * cell
+            src.fillRect(x, top - 1, x + 1, bottom + 1, border)
+        }
+
+        // Son sütundaki 4 hücrede turuncu taslak karolar yatay çizgilerin sağ ucunu örtsün (5+ yatay çizgi 6. sütunda kesilir).
+        for (r in listOf(1, 2, 4, 8)) {
+            val rc = cellRect(r, 6)
+            src.fillRect(rc.x0 - 2, rc.y0 - 2, rc.x1 + 2, rc.y1 + 2, orangeTile)
+        }
+        src.drawGreenRightArrow(cellRect(1, 0))
+        src.drawGreenDownArrow(cellRect(0, 1))
+
+        val board = GridParser().parse(src)
+        assertNotNull(board)
+        assertEquals(rows, board!!.rows)
+        assertEquals(cols, board.cols)
+        assertTrue(board.cellRects[0][6].x1 >= right - 4)
+    }
 }

@@ -148,6 +148,36 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             val rs = sub.map { it[it.size / 2].right }.sorted()
             var left = ls[ls.size / 2]
             var right = rs[rs.size / 2] + 1
+            val outerLeft = ls.first()
+            val outerRight = rs.last() + 1
+            val symTol = maxOf(16, (w * 0.025).roundToInt())
+            val medAsym = abs((left + right) - w)
+            if (outerRight > right + 4 && abs((left + outerRight) - w) < medAsym && abs((left + outerRight) - w) <= symTol) {
+                right = outerRight
+            }
+            if (outerLeft < left - 4 && abs((outerLeft + right) - w) < abs((left + right) - w) && abs((outerLeft + right) - w) <= symTol) {
+                left = outerLeft
+            }
+            if (abs((left + right) - w) > symTol && abs((outerLeft + outerRight) - w) <= symTol) {
+                left = outerLeft
+                right = outerRight
+            }
+            if (abs((left + right) - w) > symTol) {
+                val expectedRight = w - left
+                if (expectedRight in (right + 4) until w &&
+                    hasVerticalBorder(src, expectedRight, top, bottom, w, ::isGridBorder)
+                ) {
+                    right = expectedRight
+                }
+            }
+            if (abs((left + right) - w) > symTol) {
+                val expectedLeft = w - right
+                if (expectedLeft in 0 until (left - 4) &&
+                    hasVerticalBorder(src, expectedLeft, top, bottom, w, ::isGridBorder)
+                ) {
+                    left = expectedLeft
+                }
+            }
 
             // Dış çerçevenin iç kenarına otur (çift çizgi/gölge varsa 1..6px içeri kay).
             val midY = (top + bottom) / 2
@@ -808,6 +838,31 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
         abs(((p shr 16) and 0xFF) - ((ref shr 16) and 0xFF)) +
         abs(((p shr 8) and 0xFF) - ((ref shr 8) and 0xFF)) +
         abs((p and 0xFF) - (ref and 0xFF)) < tol
+}
+
+private fun hasVerticalBorder(
+    src: PixelSource,
+    xEdge: Int,
+    top: Int,
+    bottom: Int,
+    w: Int,
+    isBorder: (Int) -> Boolean
+): Boolean {
+    val x0 = (xEdge - 3).coerceAtLeast(0)
+    val x1 = (xEdge + 2).coerceAtMost(w - 1)
+    var hits = 0
+    var tot = 0
+    var y = top + 4
+    while (y < bottom - 4) {
+        tot++
+        var hit = false
+        for (x in x0..x1) {
+            if (isBorder(src.rgb(x, y))) { hit = true; break }
+        }
+        if (hit) hits++
+        y += 4
+    }
+    return tot > 0 && hits * 100 >= tot * 15
 }
 
 /**

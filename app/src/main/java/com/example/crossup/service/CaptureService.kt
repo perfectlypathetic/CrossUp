@@ -124,13 +124,11 @@ class CaptureService : Service() {
             wm = wm,
             markers = markers,
             controller = controller,
-            setMarkersTouchable = ::setMarkersTouchable,
             setOverlayVisible = ::setOverlayVisible,
             refreshNotes = ::refreshNotes,
             onStatus = { overlay?.setStatus(it) },
             onShowNotesEnabled = { overlay?.setShowNotesLabel(true) }
         )
-        markers.onTap = { x, y -> noteOverlay?.onBoardTap(x, y) }
         GameLog.i("Service", "yakalama + overlay kuruldu | ${GameLog.mem()}")
         notifyStartup(STARTUP_OK)
     }
@@ -456,12 +454,6 @@ class CaptureService : Service() {
         markers.notes = controller.notes.snapshot()
         markers.solved = controller.solvedNotes.snapshot()
         markers.invalidate()
-    }
-
-    private fun setMarkersTouchable(t: Boolean) {
-        markersLp.flags = if (t) markersLp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-        else markersLp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-        runCatching { wm.updateViewLayout(markers, markersLp) }
     }
 
     private fun enterNoteMode() {

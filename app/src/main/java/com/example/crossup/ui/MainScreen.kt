@@ -420,12 +420,11 @@ private fun MainDialogs(
     }
 
     state.updatePrompt?.let { rel ->
-        AlertDialog(
-            onDismissRequest = { onDeclineUpdate(rel.build) },
-            title = { Text("Yeni sürüm: ${rel.tag}") },
-            text = { Text("Şu anki sürüm: v${com.example.crossup.BuildConfig.BUILD_NUMBER}\n\n${rel.notes}\n\nŞimdi güncellensin mi?") },
-            confirmButton = { TextButton(onClick = { onAcceptUpdate(rel) }) { Text("Güncelle") } },
-            dismissButton = { TextButton(onClick = { onDeclineUpdate(rel.build) }) { Text("Sonra") } }
+        UpdatePromptDialog(
+            rel = rel,
+            cached = state.updatePromptCached,
+            onAccept = { onAcceptUpdate(rel) },
+            onDecline = { onDeclineUpdate(rel.build) }
         )
     }
 
@@ -572,4 +571,30 @@ private fun ReadinessBadge(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
         )
     }
+}
+
+@Composable
+private fun UpdatePromptDialog(
+    rel: Updater.Release,
+    cached: Boolean,
+    onAccept: () -> Unit,
+    onDecline: () -> Unit
+) {
+    val cachedNote = if (cached) "\n\n(Paket zaten indirildi — yeniden indirilmeyecek.)" else ""
+    AlertDialog(
+        onDismissRequest = onDecline,
+        title = { Text("Yeni sürüm: ${rel.tag}") },
+        text = {
+            Text(
+                "Şu anki sürüm: v${com.example.crossup.BuildConfig.BUILD_NUMBER}\n\n" +
+                    "${rel.notes}\n\nŞimdi güncellensin mi?$cachedNote"
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onAccept) {
+                Text(if (cached) "Kur (hazır)" else "Güncelle")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDecline) { Text("Sonra") } }
+    )
 }

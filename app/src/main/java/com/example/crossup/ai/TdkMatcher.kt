@@ -19,6 +19,9 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 
+/** [TdkMatcher.readClueDetailed] sonucu: düz yazı (resimli ipucunda boş) + varsa resimli ek deseni (`"MA_Tİ"`). */
+data class ClueOcrResult(val text: String, val picAffix: String = "")
+
 /**
  * TDK ile çevrimdışı ipucu çözücü.
  *  0) "... SİMGESİ" ipuçları: element tablosundan (OKSİJEN -> O, AZOT -> N ...).
@@ -335,99 +338,119 @@ class TdkMatcher(ctx: Context) {
     }
 
     /** İpucu görüntüsündeki yazıyı okur. Okunamazsa boş metin döner. Ortadan bölünmüş kelimeler birleştirilir. */
-    suspend fun readClue(crop: Bitmap): String {
-        if (!db.isLoaded) return ""
+    suspend fun readClue(crop: Bitmap): String = readClueDetailed(crop).text
+
+    /** İpucu görüntüsündeki yazıyı ve varsa resimli harf çıkarma ek desenini (`"MA_Tİ"`) okur. */
+    suspend fun readClueDetailed(crop: Bitmap): ClueOcrResult {
+        if (!db.isLoaded) return ClueOcrResult("")
         return try {
-            val under = findUnderscore(crop)
-            if (under != null) {
-                val hasLeft = under[0] == 1; val hasRight = under[1] == 1
-                val bx0 = under[2]; val bx1 = under[3]
-                val yt = under[4]; val yb = under[5]
-                // Alt çizgiyi arka plan rengiyle boyayıp tam kutuda oku (dar tek-harf kırpma halüsinasyonunu önler).
-                val cleaned = crop.copy(Bitmap.Config.ARGB_8888, true)
-                val bgPx = (0xFF shl 24) or (crop.getPixel(minOf(1, crop.width - 1), minOf(1, crop.height - 1)) and 0xFFFFFF)
-                for (py in yt..yb) for (px in bx0..bx1) cleaned.setPixel(px, py, bgPx)
-                val (sLeft, sRight) = ocrSplitAtX(cleaned, (bx0 + bx1) * 0.5f)
-                val y0Tight = (yt - 4).coerceAtLeast(0)
-                val y1Tight = (yb + 5).coerceAtMost(crop.height)
-                val leftRaw = if (!hasLeft) "" else sLeft.ifEmpty {
-                    val lc = crop.crop(Rect(0, y0Tight, bx0.coerceAtLeast(2), y1Tight))
-                    joiner.joinLines(ocrLines(lc)).text.replace(Regex("\\s+"), "").uppercase(TR)
-                        .ifEmpty { detectSingleI(crop, yt, yb, 2, bx0) ?: "" }
-                }
-                val rightRaw = if (!hasRight) "" else sRight.ifEmpty {
-                    val rx = (bx1 + 1).coerceAtMost(crop.width - 2)
-                    val rc = crop.crop(Rect(rx, y0Tight, crop.width, y1Tight))
-                    joiner.joinLines(ocrLines(rc)).text.replace(Regex("\\s+"), "").uppercase(TR)
-                        .ifEmpty { detectSingleI(crop, yt, yb, rx, crop.width - 2) ?: "" }
-                }
-                val leftTxt = if (leftRaw.isEmpty()) "" else ClueTextJoiner.collapseDoubledOcr(leftRaw, countInkClusters(crop, yt, yb, 3, bx0))
-                val rightTxt = if (rightRaw.isEmpty()) "" else ClueTextJoiner.collapseDoubledOcr(rightRaw, countInkClusters(crop, yt, yb, bx1 + 1, crop.width - 3))
-                if (leftTxt.isNotEmpty() || rightTxt.isNotEmpty()) {
-                    val res = ClueTextJoiner.fixZeroAsO("${leftTxt}_${rightTxt}")
-                    lastJoins = ""
-                    val fixNote = if (leftTxt != leftRaw || rightTxt != rightRaw) " (çiftleme düzeltildi: ${leftRaw}_${rightRaw})" else ""
-                    GameLog.d(TAG, "OCR ${crop.width}x${crop.height} (altçizgi x=$bx0..$bx1): \"$res\"$fixNote")
-                    return res
-                }
-            }
+            readUnderscoreClue(crop)?.let { return ClueOcrResult(it) }
             val lines = ocrLines(crop).toMutableList()
             val greenBg = isGreenClueBg(crop)
             val initialJoined = joiner.joinLines(lines).text.uppercase(TR)
             if (ClueTextJoiner.isPicSubText(lines, initialJoined, greenBg)) {
-                GameLog.d(TAG, "OCR ${crop.width}x${crop.height}: \"$initialJoined\" → resimli harf çıkarma ipucu, metin yok sayıldı")
-                return ""
+                return picSubClueResult(crop, lines, initialJoined)
             }
             if (lines.isNotEmpty() && greenBg) {
-                val scale = (TARGET_H / crop.height.toFloat()).coerceIn(1f, 4f)
-                val lastBotBig = lines.maxOf { it.bottom }
-                val lastBotCrop = ((lastBotBig - PAD) / scale).toInt().coerceIn(0, crop.height)
-                if (crop.height - lastBotCrop >= 14) {
-                    var yMin = crop.height; var yMax = -1; var inkTot = 0
-                    for (py in (lastBotCrop + 3) until (crop.height - 3)) {
-                        var rowInk = 0
-                        for (px in 4 until (crop.width - 6)) {
-                            val p = crop.getPixel(px, py)
-                            if (maxOf((p shr 16) and 0xFF, (p shr 8) and 0xFF, p and 0xFF) < 130) rowInk++
-                        }
-                        if (rowInk >= 2) {
-                            inkTot += rowInk
-                            if (py < yMin) yMin = py
-                            yMax = py
-                        }
-                    }
-                    if (inkTot >= 25 && yMax - yMin >= 6) {
-                        val sub = crop.crop(Rect(0, (yMin - 4).coerceAtLeast(0), crop.width, (yMax + 5).coerceAtMost(crop.height)))
-                        val hc = toBlackOnWhite(sub, 115, 200)
-                        val extra = ocrLines(hc).toMutableList()
-                        if (extra.isEmpty()) {
-                            detectSingleI(crop, yMin, yMax)?.let { ch ->
-                                extra.add(ClueLine(ch, 0, 0, 0, 0.1f))
-                            }
-                        }
-                        GameLog.d(TAG, "ek alt satır OCR (y=$yMin..$yMax, mürekkep=$inkTot): ${extra.size} satır [${extra.joinToString(",") { it.text }}]")
-                        for ((idx, el) in extra.withIndex()) {
-                            lines.add(ClueLine(el.text, lastBotBig + 10 + idx * 40, lastBotBig + 40 + idx * 40, el.left, el.fill))
-                        }
-                    }
-                }
+                appendExtraBottomLine(crop, lines)
             }
             val joinRes = joiner.joinLines(lines)
             lastJoins = joinRes.joins
             val joined = ClueTextJoiner.fixZeroAsO(joinRes.text.uppercase(TR))
             if (ClueTextJoiner.isPicSubText(lines, joined, greenBg)) {
-                GameLog.d(TAG, "OCR ${crop.width}x${crop.height}: \"$joined\" → resimli harf çıkarma ipucu, metin yok sayıldı")
-                return ""
+                return picSubClueResult(crop, lines, joined)
             }
-            GameLog.d(TAG, "OCR ${crop.width}x${crop.height}: ${lines.size} satır: " +
-                lines.joinToString(" | ") { "\"${it.text}\"@${it.top},${it.left},dolgu=${it.fill?.let { f -> GameLog.f(f.toDouble()) } ?: "?"}" } +
-                " → \"$joined\" birleştirmeler=[${joinRes.joins}]")
-            joined
+            GameLog.d(
+                TAG,
+                "OCR ${crop.width}x${crop.height}: ${lines.size} satır: " +
+                    lines.joinToString(" | ") {
+                        "\"${it.text}\"@${it.top},${it.left},dolgu=${it.fill?.let { f -> GameLog.f(f.toDouble()) } ?: "?"}"
+                    } + " → \"$joined\" birleştirmeler=[${joinRes.joins}]"
+            )
+            ClueOcrResult(joined)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             GameLog.e(TAG, "OCR istisna", e)
-            ""
+            ClueOcrResult("")
+        }
+    }
+
+    private fun picSubClueResult(crop: Bitmap, lines: List<ClueLine>, joined: String): ClueOcrResult {
+        val affix = ClueTextJoiner.extractPicAffixPattern(lines, joined) ?: ""
+        val affixNote = if (affix.isNotEmpty()) " (ek deseni=\"$affix\")" else ""
+        GameLog.d(TAG, "OCR ${crop.width}x${crop.height}: \"$joined\" → resimli harf çıkarma ipucu, metin yok sayıldı$affixNote")
+        return ClueOcrResult("", affix)
+    }
+
+    private suspend fun readUnderscoreClue(crop: Bitmap): String? {
+        val under = findUnderscore(crop) ?: return null
+        val hasLeft = under[0] == 1
+        val hasRight = under[1] == 1
+        val bx0 = under[2]
+        val bx1 = under[3]
+        val yt = under[4]
+        val yb = under[5]
+        // Alt çizgiyi arka plan rengiyle boyayıp tam kutuda oku (dar tek-harf kırpma halüsinasyonunu önler).
+        val cleaned = crop.copy(Bitmap.Config.ARGB_8888, true)
+        val bgPx = (0xFF shl 24) or (crop.getPixel(minOf(1, crop.width - 1), minOf(1, crop.height - 1)) and 0xFFFFFF)
+        for (py in yt..yb) for (px in bx0..bx1) cleaned.setPixel(px, py, bgPx)
+        val (sLeft, sRight) = ocrSplitAtX(cleaned, (bx0 + bx1) * 0.5f)
+        val y0Tight = (yt - 4).coerceAtLeast(0)
+        val y1Tight = (yb + 5).coerceAtMost(crop.height)
+        val leftRaw = if (!hasLeft) "" else sLeft.ifEmpty {
+            val lc = crop.crop(Rect(0, y0Tight, bx0.coerceAtLeast(2), y1Tight))
+            joiner.joinLines(ocrLines(lc)).text.replace(Regex("\\s+"), "").uppercase(TR)
+                .ifEmpty { detectSingleI(crop, yt, yb, 2, bx0) ?: "" }
+        }
+        val rightRaw = if (!hasRight) "" else sRight.ifEmpty {
+            val rx = (bx1 + 1).coerceAtMost(crop.width - 2)
+            val rc = crop.crop(Rect(rx, y0Tight, crop.width, y1Tight))
+            joiner.joinLines(ocrLines(rc)).text.replace(Regex("\\s+"), "").uppercase(TR)
+                .ifEmpty { detectSingleI(crop, yt, yb, rx, crop.width - 2) ?: "" }
+        }
+        val leftTxt = if (leftRaw.isEmpty()) "" else ClueTextJoiner.collapseDoubledOcr(leftRaw, countInkClusters(crop, yt, yb, 3, bx0))
+        val rightTxt = if (rightRaw.isEmpty()) "" else ClueTextJoiner.collapseDoubledOcr(rightRaw, countInkClusters(crop, yt, yb, bx1 + 1, crop.width - 3))
+        if (leftTxt.isEmpty() && rightTxt.isEmpty()) return null
+        val res = ClueTextJoiner.fixZeroAsO("${leftTxt}_$rightTxt")
+        lastJoins = ""
+        val fixNote = if (leftTxt != leftRaw || rightTxt != rightRaw) " (çiftleme düzeltildi: ${leftRaw}_$rightRaw)" else ""
+        GameLog.d(TAG, "OCR ${crop.width}x${crop.height} (altçizgi x=$bx0..$bx1): \"$res\"$fixNote")
+        return res
+    }
+
+    private suspend fun appendExtraBottomLine(crop: Bitmap, lines: MutableList<ClueLine>) {
+        val scale = (TARGET_H / crop.height.toFloat()).coerceIn(1f, 4f)
+        val lastBotBig = lines.maxOf { it.bottom }
+        val lastBotCrop = ((lastBotBig - PAD) / scale).toInt().coerceIn(0, crop.height)
+        if (crop.height - lastBotCrop < 14) return
+        var yMin = crop.height
+        var yMax = -1
+        var inkTot = 0
+        for (py in (lastBotCrop + 3) until (crop.height - 3)) {
+            var rowInk = 0
+            for (px in 4 until (crop.width - 6)) {
+                val p = crop.getPixel(px, py)
+                if (maxOf((p shr 16) and 0xFF, (p shr 8) and 0xFF, p and 0xFF) < 130) rowInk++
+            }
+            if (rowInk >= 2) {
+                inkTot += rowInk
+                if (py < yMin) yMin = py
+                yMax = py
+            }
+        }
+        if (inkTot < 25 || yMax - yMin < 6) return
+        val sub = crop.crop(Rect(0, (yMin - 4).coerceAtLeast(0), crop.width, (yMax + 5).coerceAtMost(crop.height)))
+        val hc = toBlackOnWhite(sub, 115, 200)
+        val extra = ocrLines(hc).toMutableList()
+        if (extra.isEmpty()) {
+            detectSingleI(crop, yMin, yMax)?.let { ch ->
+                extra.add(ClueLine(ch, 0, 0, 0, 0.1f))
+            }
+        }
+        GameLog.d(TAG, "ek alt satır OCR (y=$yMin..$yMax, mürekkep=$inkTot): ${extra.size} satır [${extra.joinToString(",") { it.text }}]")
+        for ((idx, el) in extra.withIndex()) {
+            lines.add(ClueLine(el.text, lastBotBig + 10 + idx * 40, lastBotBig + 40 + idx * 40, el.left, el.fill))
         }
     }
 
@@ -573,6 +596,17 @@ class TdkMatcher(ctx: Context) {
         lastReason = res.reason
         val r = res.candidates
         GameLog.d(TAG, "candidates uzunluk=$length desen=$pattern yazı=\"${clueText.take(80)}\" → " +
+            (if (r == null) "ÇÖZÜLEMEDİ" else r.joinToString(",") { it.word + "(" + GameLog.f(it.weight) + ")" }) +
+            " | neden: ${res.reason}")
+        return res
+    }
+
+    /** Resimli harf çıkarma ipuçlarından çıkarılan ek desenini (`"MA_Tİ"`) TDK ile çözer. */
+    fun solvePicAffix(affixPattern: String, length: Int, pattern: String, exactAt: BooleanArray? = null): MatchResult {
+        val res = solver.solvePicAffix(affixPattern, length, pattern, exactAt)
+        lastReason = res.reason
+        val r = res.candidates
+        GameLog.d(TAG, "candidates (resimli ek) uzunluk=$length desen=$pattern ek=\"$affixPattern\" → " +
             (if (r == null) "ÇÖZÜLEMEDİ" else r.joinToString(",") { it.word + "(" + GameLog.f(it.weight) + ")" }) +
             " | neden: ${res.reason}")
         return res

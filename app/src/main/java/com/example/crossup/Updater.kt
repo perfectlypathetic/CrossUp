@@ -66,6 +66,101 @@ object Updater {
 
     private const val PREFS = "updater"
     private const val KEY_RELAUNCH = "relaunch"
+    private const val CACHE_PREF = "updater_cache"
+    private const val KEY_CACHE_BUILD = "build"
+    private const val KEY_CACHE_URL = "url"
+    private const val KEY_CACHE_SHA = "sha256"
+    private const val KEY_CACHE_SIZE = "size"
+    private val CACHE_APK_RX = Regex("^update_v(\\d+)\\.apk(?:\\.part)?$")
+
+    internal fun apkFile(cacheDir: File, build: Int): File = File(cacheDir, "update_v$build.apk")
+
+    /**
+     * Önbellekte doğrulamadan geçmiş ve [rel] ile eşleşen bir APK varsa döner; bozuk/uyumsuzsa temizler.
+     * Ana iş parçacığından ÇAĞIRMA (SHA-256 hesaplar).
+     */
+    internal fun findCachedApkInDir(
+        cacheDir: File,
+        rel: Release,
+        savedBuild: Int,
+        savedUrl: String,
+        savedSha: String,
+        savedSize: Long
+    ): File? {
+        if (savedBuild != rel.build || savedUrl != rel.apkUrl || savedSha.isBlank() || savedSize <= 0L) {
+            return null
+        }
+        val file = apkFile(cacheDir, rel.build)
+        if (!file.isFile) return null
+        if (file.length() != savedSize || sha256Hex(file) != savedSha) {
+            GameLog.w("Updater", "önbellekteki APK doğrulamayı geçemedi, siliniyor: ${file.name}")
+            file.delete()
+            return null
+        }
+        return file
+    }
+
+    /** Önbellekte bu sürüme ait doğrulanmış APK varsa tam SHA-256 kontrolüyle döner, yoksa null. */
+    fun findCachedApk(ctx: Context, rel: Release): File? {
+        val prefs = ctx.getSharedPreferences(CACHE_PREF, Context.MODE_PRIVATE)
+        val savedBuild = prefs.getInt(KEY_CACHE_BUILD, 0)
+        val savedUrl = prefs.getString(KEY_CACHE_URL, "") ?: ""
+        val savedSha = prefs.getString(KEY_CACHE_SHA, "") ?: ""
+        val savedSize = prefs.getLong(KEY_CACHE_SIZE, 0L)
+        val hit = findCachedApkInDir(ctx.cacheDir, rel, savedBuild, savedUrl, savedSha, savedSize)
+        if (hit == null && savedBuild == rel.build) {
+            prefs.edit().clear().apply()
+        }
+        return hit
+    }
+
+    /** UI için hızlı ön kontrol (SHA-256 hesaplamadan boyut ve meta veri eşleşmesine bakar). */
+    fun hasCachedApk(ctx: Context, rel: Release): Boolean {
+        val prefs = ctx.getSharedPreferences(CACHE_PREF, Context.MODE_PRIVATE)
+        if (prefs.getInt(KEY_CACHE_BUILD, 0) != rel.build) return false
+        if ((prefs.getString(KEY_CACHE_URL, "") ?: "") != rel.apkUrl) return false
+        val savedSha = prefs.getString(KEY_CACHE_SHA, "") ?: ""
+        val savedSize = prefs.getLong(KEY_CACHE_SIZE, 0L)
+        if (savedSha.isBlank() || savedSize <= 0L) return false
+        val file = apkFile(ctx.cacheDir, rel.build)
+        return file.isFile && file.length() == savedSize
+    }
+
+    /** Eski veya geçici güncelleme dosyalarını temizler (`keepBuild` dışındakileri). */
+    fun clearCachedApks(ctx: Context, keepBuild: Int? = null) {
+        val cacheDir = ctx.cacheDir
+        File(cacheDir, "update.apk").delete()
+        File(cacheDir, "update.apk.part").delete()
+        cacheDir.listFiles()?.forEach { f ->
+            val m = CACHE_APK_RX.matchEntire(f.name) ?: return@forEach
+            val b = m.groupValues[1].toIntOrNull()
+            if (keepBuild == null || b != keepBuild || f.name.endsWith(".part")) {
+                f.delete()
+            }
+        }
+        if (keepBuild == null) {
+            ctx.getSharedPreferences(CACHE_PREF, Context.MODE_PRIVATE).edit().clear().apply()
+        }
+    }
+
+    /** Mevcut veya daha eski sürüm numaralı artık APK önbelleklerini temizler. */
+    fun pruneOldCachedApks(ctx: Context) {
+        val cacheDir = ctx.cacheDir
+        File(cacheDir, "update.apk").delete()
+        File(cacheDir, "update.apk.part").delete()
+        cacheDir.listFiles()?.forEach { f ->
+            val m = CACHE_APK_RX.matchEntire(f.name) ?: return@forEach
+            val b = m.groupValues[1].toIntOrNull() ?: return@forEach
+            if (b <= BuildConfig.BUILD_NUMBER || f.name.endsWith(".part")) {
+                f.delete()
+            }
+        }
+        val prefs = ctx.getSharedPreferences(CACHE_PREF, Context.MODE_PRIVATE)
+        val savedBuild = prefs.getInt(KEY_CACHE_BUILD, 0)
+        if (savedBuild in 1..BuildConfig.BUILD_NUMBER) {
+            prefs.edit().clear().apply()
+        }
+    }
     fun setRelaunch(ctx: Context, on: Boolean) {
         try { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_RELAUNCH, on).apply() }
         catch (e: Exception) { GameLog.d("Updater", "setRelaunch hata: ${e.message}") }
@@ -190,8 +285,14 @@ object Updater {
     /** APK'yı geçici dosyaya indirir, doğrular (varsa SHA-256) ve atomik olarak taşır. İlerleme 0-100 bildirilir. */
     fun download(ctx: Context, rel: Release, onProgress: (Int) -> Unit): File {
         require(isTrustedDownloadUrl(rel.apkUrl)) { "Güvenilmeyen indirme adresi: ${rel.apkUrl}" }
-        val part = File(ctx.cacheDir, "update.apk.part")
-        val out = File(ctx.cacheDir, "update.apk")
+        findCachedApk(ctx, rel)?.let { cached ->
+            GameLog.i("Updater", "önbellekteki doğrulanmış APK kullanılıyor: ${cached.name} (${cached.length()} bayt)")
+            onProgress(100)
+            return cached
+        }
+        clearCachedApks(ctx, keepBuild = rel.build)
+        val part = File(ctx.cacheDir, "update_v${rel.build}.apk.part")
+        val out = apkFile(ctx.cacheDir, rel.build)
         if (part.exists()) part.delete()
         val c = open(rel.apkUrl, false)
         GameLog.i("Updater", "APK indiriliyor: ${rel.apkUrl}")
@@ -222,14 +323,14 @@ object Updater {
             } finally {
                 c.disconnect()
             }
+            val actualSha = sha256Hex(part)
             if (rel.sha256Url.isNotBlank()) {
                 val expected = fetchExpectedSha256(rel.sha256Url)
-                val actual = sha256Hex(part)
-                if (actual != expected) {
-                    GameLog.e("Updater", "APK SHA-256 uyuşmuyor: beklenen=$expected gerçek=$actual")
+                if (actualSha != expected) {
+                    GameLog.e("Updater", "APK SHA-256 uyuşmuyor: beklenen=$expected gerçek=$actualSha")
                     throw Exception("APK bütünlük doğrulaması başarısız (SHA-256 uyuşmuyor)")
                 }
-                GameLog.i("Updater", "APK SHA-256 doğrulandı: ${actual.take(12)}…")
+                GameLog.i("Updater", "APK SHA-256 doğrulandı: ${actualSha.take(12)}…")
             } else {
                 GameLog.w("Updater", "bu sürümde .sha256 dosyası yok; bütünlük kontrolü atlandı")
             }
@@ -238,6 +339,12 @@ object Updater {
                 part.copyTo(out, overwrite = true)
                 part.delete()
             }
+            ctx.getSharedPreferences(CACHE_PREF, Context.MODE_PRIVATE).edit()
+                .putInt(KEY_CACHE_BUILD, rel.build)
+                .putString(KEY_CACHE_URL, rel.apkUrl)
+                .putString(KEY_CACHE_SHA, actualSha)
+                .putLong(KEY_CACHE_SIZE, out.length())
+                .apply()
             return out
         } catch (t: Throwable) {
             part.delete()
@@ -302,6 +409,7 @@ class InstallReceiver : BroadcastReceiver() {
             }
             PackageInstaller.STATUS_SUCCESS -> {
                 Updater.cancelNotif(ctx, 2)
+                Updater.clearCachedApks(ctx)
                 Updater.finish("Güncellendi.")
                 stopSvc()
             }
@@ -311,7 +419,8 @@ class InstallReceiver : BroadcastReceiver() {
                 val st = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -1)
                 val m = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""
                 val text = when {
-                    st == PackageInstaller.STATUS_FAILURE_ABORTED -> "Güncelleme iptal edildi."
+                    st == PackageInstaller.STATUS_FAILURE_ABORTED ->
+                        "Güncelleme iptal edildi (paket önbellekte saklandı)."
                     m.contains("INCOMPATIBLE", ignoreCase = true) || m.contains("signature", ignoreCase = true) ->
                         "Güncelleme kurulamadı: imza uyuşmuyor. Eski uygulamayı silip son APK'yı elle kur."
                     else -> "Güncelleme kurulamadı: $m"
@@ -349,9 +458,17 @@ class UpdateService : Service() {
         job = serviceScope.launch {
             try {
                 val rel = Updater.Release(build, tag, url, "", shaUrl)
-                val apk = Updater.download(applicationContext, rel) { p ->
-                    Updater.setStatus("İndiriliyor… %$p")
-                    update("İndiriliyor… %$p", p)
+                val cached = Updater.findCachedApk(applicationContext, rel)
+                val apk = if (cached != null) {
+                    GameLog.i("Update", "önbellekteki paket doğrudan kuruluyor: ${cached.name}")
+                    Updater.setStatus("Önbellekteki paket kuruluyor…")
+                    update("Önbellekteki paket kuruluyor…", -1)
+                    cached
+                } else {
+                    Updater.download(applicationContext, rel) { p ->
+                        Updater.setStatus("İndiriliyor… %$p")
+                        update("İndiriliyor… %$p", p)
+                    }
                 }
                 Updater.setStatus("Kurulum başlatılıyor…")
                 update("Kurulum başlatılıyor…", -1)
@@ -405,6 +522,7 @@ class UpdateService : Service() {
 class AppUpdatedReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        Updater.pruneOldCachedApks(ctx)
         if (!Updater.consumeRelaunch(ctx)) return
         val launch = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName) ?: return
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

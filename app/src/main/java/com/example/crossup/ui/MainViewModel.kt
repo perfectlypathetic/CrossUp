@@ -50,6 +50,7 @@ data class MainUiState(
     val hasGitHubToken: Boolean = false,
     val pendingReminderSessions: Int = 0,
     val updatePrompt: Updater.Release? = null,
+    val updatePromptCached: Boolean = false,
     val activeDialog: MainDialog? = null,
     val showDictionaryDialog: Boolean = false,
     val dictionaryRecords: List<ClueRecord> = emptyList(),
@@ -338,10 +339,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } else {
                 GameLog.i("Update", "kontrol: son=${rel.tag} şu an=v${BuildConfig.BUILD_NUMBER} yeni=${rel.isNewer}")
                 if (rel.isNewer) {
+                    val cached = withContext(Dispatchers.IO) { Updater.hasCachedApk(getApplication(), rel) }
                     _uiState.update {
                         it.copy(
-                            updateStatus = "Yeni sürüm var: ${rel.tag} (şu an: v${BuildConfig.BUILD_NUMBER})",
-                            updatePrompt = if ((manual || rel.build != declinedBuild) && Updater.busyBuild == 0) rel else null
+                            updateStatus = "Yeni sürüm var: ${rel.tag} (şu an: v${BuildConfig.BUILD_NUMBER})" +
+                                if (cached) " · Paket hazır" else "",
+                            updatePrompt = if ((manual || rel.build != declinedBuild) && Updater.busyBuild == 0) rel else null,
+                            updatePromptCached = cached
                         )
                     }
                 } else {

@@ -99,6 +99,33 @@ class ClueTextJoiner(private val db: TdkDb) {
             if (!greenBg) return true
             return ls.any { ln -> ln.text.any { ch -> ch.isLowerCase() && ch !in "cosuvwxzçöüş" } }
         }
+
+        /**
+         * Resimli harf çıkarma ipuçlarından (`"MA- -Tİ"`, `"P- -STA"`, `"-RAL"`, `"DEV-"`) boşluklu
+         * arama deseni (`"MA_Tİ"`, `"P_STA"`, `"_RAL"`, `"DEV_"`) üretir. Yeterli ek yoksa null döner.
+         */
+        fun extractPicAffixPattern(ls: List<ClueLine>, joinedUpper: String): String? {
+            val tokens = ArrayList<String>()
+            for (ln in ls) {
+                for (tok in ln.text.trim().split(Regex("\\s+"))) {
+                    if (tok.isNotEmpty()) tokens.add(fixZeroAsO(tok.uppercase(TR)))
+                }
+            }
+            for (tok in joinedUpper.trim().split(Regex("\\s+"))) {
+                val clean = fixZeroAsO(tok.uppercase(TR))
+                if (clean.isNotEmpty() && clean !in tokens) tokens.add(clean)
+            }
+            val prefRx = Regex("^(\\p{L}+)-$")
+            val noisyPrefRx = Regex("^(\\p{L}{2,})-\\p{L}$")
+            val sufRx = Regex("^-(\\p{L}+)$")
+            val prefix = tokens.firstNotNullOfOrNull { prefRx.matchEntire(it)?.groupValues?.get(1) }
+                ?: tokens.firstNotNullOfOrNull { noisyPrefRx.matchEntire(it)?.groupValues?.get(1) }
+                ?: ""
+            val suffix = tokens.lastOrNull { sufRx.matches(it) }?.let { sufRx.matchEntire(it)?.groupValues?.get(1) } ?: ""
+            if (prefix.isEmpty() && suffix.isEmpty()) return null
+            if (prefix.length + suffix.length < 2) return null
+            return "${prefix}_$suffix"
+        }
     }
 
     private fun letters(s: String): String = TdkDb.fold(s).filter { it in 'a'..'z' }

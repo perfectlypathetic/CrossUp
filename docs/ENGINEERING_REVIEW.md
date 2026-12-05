@@ -55,8 +55,21 @@ _Tarih: 2026-12-04 · Kapsam: tüm repo (kod, build, CI/CD, güvenlik, süreç)_
 | Oda/Veritabanı & İş Parçacığı | `CrossUpDatabase` `.allowMainThreadQueries()` açıktı; `CaptureService`/`ReviewViewModel` başlatmada ana iş parçacığına dokunabiliyordu | `.allowMainThreadQueries()` kaldırıldı; `CrossUpApp` + `CaptureService` + `ReviewViewModel` tamamen arka plan I/O üzerinden yüklenir |
 | Senkronizasyon & Güvenlik | `GitHubSync` Keystore hatasında düz metin token yazıyordu ve yönlendirmelerde `Authorization` açıktı; `CloudSync` çekme-sonrası gereksiz tam yazım yapabiliyor ve bozuk JSON yakalamıyordu; yedekleme kuralları yoktu | `GitHubSync` düz metin geri dönüşünü kaldırdı, alan adı beyaz listesi + token'lı istekte yönlendirme engeli eklendi; `CloudSync` revizyon-öncesi kontrol ve bozuk JSON koruması; `data_extraction_rules.xml` & `backup_rules.xml` |
 
-## 6. Kalan operasyonel adımlar (GitHub / Cihaz)
+## 6. Beşinci turda yapılanlar (Tablet Telemetrisi, Çözücü Zekâsı & Overlay UX)
 
-- **GitHub Branch Protection:** `Settings → Branches → Branch protection rule (main)` ile `verify` işi geçmeden merge kapatılmalı.
-- **Yeni `applicationId` geçişi:** Telefonda eski `com.example.crossup` kuruluysa önce *Veritabanını farklı kaydet* / bulut eşitlemesi yapıp eski uygulamayı kaldırarak yeni paketi kurun.
-- **İleriye dönük iyileştirmeler (opsiyonel):** `CaptureService` içindeki overlay panelini ayrı `OverlayPanelController`'a bölmek ve opt-in çökme/performans telemetrisi eklemek.
+| Alan | Önce | Sonra |
+|---|---|---|
+| `GridParser` kenar sütun kapanması | Sağ/sol kenar sütunu turuncu taslak karolarla kapandığında medyan `rs` 1 sütun içeri kayıp 9×7 tahtayı `11x7, 4 yuva` diye çökertiyordu (`34_analiz.jpg`) | `findGridBoundsByBorders` ekran simetrisini (`symTol`) ve dış dikey kenarlık doğrulamasını (`hasVerticalBorder`) kullanarak tam 7 sütun genişliğini korur |
+| `GameLog` çift dosya | MediaStore `crossup_log (1..5).txt` adları üretince her açılışta yeni kopya açılıyordu | `RELATIVE_PATH` filtresi + `findOwnLogEntry()` ile mevcut `crossup_log` / `crossup_log (N).txt` dosyasının sonuna eklenmeye devam edilir |
+| `ReviewViewModel` çifte yükleme | `onCreate()` ve `onResume()` art arda `load()` tetikliyordu | `loadJob` iptali + `loadJob?.isActive` koruması ile eşzamanlı çift yükleme engellendi |
+| İpucu çözücü & Resimli Ekler | `"MARTTAN SONRAKİ"`, `"100'Ü 1 LİRA"`, `"UTANMA"` (4.7), düşen `_` (`AYGI`/`AYI`) ve resimli ekler (`ma-[martı]-tı`) çözülemiyordu | Ay sırası, para/birim kısaltması, 2 harfli tek-kök net fark eşiği (`4.2`), örtük boşluk doldurma ve `ClueDb` anahtarını bozmayan `picAffix` çözücüsü eklendi |
+| Otomatik `Son 4` & Telemetri | `EndgameSolver` yalnızca `⚙` menüsünden açılıyordu; aşama süreleri ölçülmüyordu | `pool == 0 && emptyCount <= 12` olduğunda otomatik Son 4 minimax devralır; `Perf` etiketiyle `ızgara/harf/skor/ipucu/plan/toplam` ms süreleri loglanır |
+| Güncelleyici APK önbelleği | Kurulum iptal edilip tekrar güncelle denince aynı APK sıfırdan indiriliyordu | `update_v<build>.apk` + SHA-256 önbelleği: iptalde korunur, tekrarda SHA-256 doğrulamalı olarak doğrudan kurulur (`"Kur (hazır)"`), kurulum sonrası / açılışta eski önbellekler temizlenir |
+| Not klavyesi & `Onayla` | Klavye yalnızca üst şeritten ve dikey sürükleniyordu; tam ekran `MarkerView` oyundaki `Onayla` ve rafı kilitliyordu | `MarkerView` kalıcı `FLAG_NOT_TOUCHABLE`; dokunuş yakalayıcı (`boardTouchView`) yalnızca tahta sınırını kapsar, `"✏ Tahta"` / `"🎮 Oyun"` geçişi ve tüm gövdeden serbest sürükleme + kalıcı `(kb_x, kb_y)` eklendi |
+
+## 7. İleriye dönük kurumsal yol haritası
+
+- **Gerçek tablet ekran görüntülerinden otomatik altın test seti:** `tests/boards/` setine tablet loglarındaki zor vakaların (`34_analiz.jpg`, `35_analiz.jpg` rakip balonu, resimli ipuçları) eklenmesi.
+- **Tahta sabitlenene kadar kare kararsızlık koruması:** Skor okuma / zamanlayıcı animasyonu veya rakip balonu altındaki harf okumalarında çoklu-kare veya geometrik çapraz doğrulama.
+- **On-device ML/CLIP veya hafif ikon sınıflandırıcı:** Resimli ipuçlarında (`karpuz`, `halat`, `dişli` vb.) metin dışı ikonların öğrenilmeden önce de tahmin edilmesi.
+- **Opt-in performans/çökme telemetrisi ve otomatik Play Integrity / R8 mapping yükleme.**

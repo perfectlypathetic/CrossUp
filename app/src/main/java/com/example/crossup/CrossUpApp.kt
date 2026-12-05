@@ -38,6 +38,7 @@ class CrossUpApp : Application() {
         }
         GameLog.init(this)
         AppScope.launch {
+            Updater.pruneOldCachedApks(this@CrossUpApp)
             container.tdkDb.ensureLoaded()
             container.clueDb
             container.letterDb

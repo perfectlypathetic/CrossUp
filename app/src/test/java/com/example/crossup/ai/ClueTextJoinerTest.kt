@@ -110,5 +110,41 @@ class ClueTextJoinerTest {
         assertTrue(ClueTextJoiner.isPicSubText(listOf(ClueLine("-LE", 0, 10, 0, 0.2f)), "-LE", greenBg = true))
         assertTrue(ClueTextJoiner.isPicSubText(listOf(ClueLine("rak", 0, 10, 0, 0.2f)), "RAK", greenBg = true))
         assertFalse(ClueTextJoiner.isPicSubText(listOf(ClueLine("DENİZ", 0, 10, 0, 0.5f)), "DENİZ", greenBg = true))
+
+        assertEquals(
+            "MA_Tİ",
+            ClueTextJoiner.extractPicAffixPattern(
+                listOf(ClueLine("ma-", 0, 10, 0, 0.2f), ClueLine("-tı", 20, 30, 0, 0.2f)),
+                "MA- -Tİ"
+            )
+        )
+        assertEquals(
+            "P_STA",
+            ClueTextJoiner.extractPicAffixPattern(
+                listOf(ClueLine("p-", 0, 10, 0, 0.2f), ClueLine("-sta", 20, 30, 0, 0.2f)),
+                "P- -STA"
+            )
+        )
+        assertEquals(
+            "LA_",
+            ClueTextJoiner.extractPicAffixPattern(
+                listOf(ClueLine("LA-C", 0, 10, 0, 0.2f), ClueLine("A", 20, 30, 0, 0.2f)),
+                "LA-C A"
+            )
+        )
+        assertEquals(
+            "_RAL",
+            ClueTextJoiner.extractPicAffixPattern(
+                listOf(ClueLine("-ral", 0, 10, 0, 0.2f)),
+                "-RAL"
+            )
+        )
+        assertEquals(
+            "DEV_",
+            ClueTextJoiner.extractPicAffixPattern(
+                listOf(ClueLine("dev-", 0, 10, 0, 0.2f)),
+                "DEV-"
+            )
+        )
     }
 }

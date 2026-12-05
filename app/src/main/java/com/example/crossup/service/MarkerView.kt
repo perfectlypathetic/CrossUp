@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.view.MotionEvent
 import android.view.View
 import com.example.crossup.game.Analysis
 import com.example.crossup.parser.CellKind
@@ -15,7 +14,7 @@ import com.example.crossup.parser.ParsedBoard
  * Hücrelerin üstüne çizer (ekran görüntüsü koordinatı = ekran koordinatı).
  * Planın önerdiği hamleler: kırmızı daire içinde koyulacak harf. Bilgisi olmayan hücreler: sarı nokta.
  * Kullanıcı notları: hücrede mavi (kalem) harf. Not modunda seçili kelime sarı, seçili hücre turuncu çerçeve.
- * Dokunulabilirlik pencere bayrağıyla (FLAG_NOT_TOUCHABLE) servis tarafından açılıp kapanır.
+ * Her zaman dokunulmazdır (`FLAG_NOT_TOUCHABLE`); tahta dokunuşlarını [NoteOverlayController] yakalar.
  */
 class MarkerView(ctx: Context) : View(ctx) {
     private var a: Analysis? = null
@@ -26,7 +25,6 @@ class MarkerView(ctx: Context) : View(ctx) {
     var showNotes = true
     var selected: CellPos? = null
     var wordCells: List<CellPos> = emptyList()
-    var onTap: ((Float, Float) -> Unit)? = null
 
     private val bg = Paint().apply { color = 0xCCE53935.toInt(); style = Paint.Style.FILL }
     private val tx = Paint().apply { color = Color.WHITE; textAlign = Paint.Align.CENTER; isFakeBoldText = true; isAntiAlias = true }
@@ -42,11 +40,6 @@ class MarkerView(ctx: Context) : View(ctx) {
 
     fun set(x: Analysis) { a = x; board = x.board; invalidate() }
     fun clear() { a = null; invalidate() }
-
-    override fun onTouchEvent(e: MotionEvent): Boolean {
-        if (e.action == MotionEvent.ACTION_DOWN) onTap?.invoke(e.x, e.y)
-        return true
-    }
 
     override fun onDraw(c: Canvas) {
         val b = board

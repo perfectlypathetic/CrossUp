@@ -376,7 +376,7 @@ object GameLog {
 
             // 2) İndirilenler/CrossUp kopyası (varsa sonuna eklenir)
             try {
-                val existing = queryOwn(a, sessionName).firstOrNull()
+                val existing = findOwnLogEntry(a)
                 val u: Uri? = if (existing != null)
                     ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, existing.first)
                 else insertDownload(a, sessionName, "text/plain")
@@ -435,19 +435,30 @@ object GameLog {
     private fun queryOwn(a: Context, nameEq: String?): List<Pair<Long, String>> {
         val out = ArrayList<Pair<Long, String>>()
         val proj = arrayOf(BaseColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME)
+        val dirPrefix = Environment.DIRECTORY_DOWNLOADS + "/" + DIR + "%"
         val sel: String
         val args: Array<String>
         if (nameEq != null) {
-            sel = MediaStore.MediaColumns.DISPLAY_NAME + "=?"
-            args = arrayOf(nameEq)
+            sel = MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ? AND " + MediaStore.MediaColumns.DISPLAY_NAME + "=?"
+            args = arrayOf(dirPrefix, nameEq)
         } else {
             sel = MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ?"
-            args = arrayOf(Environment.DIRECTORY_DOWNLOADS + "/" + DIR + "%")
+            args = arrayOf(dirPrefix)
         }
         a.contentResolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, proj, sel, args, null)?.use { c ->
             while (c.moveToNext()) out.add(Pair(c.getLong(0), c.getString(1) ?: ""))
         }
         return out
+    }
+
+    /**
+     * İndirilenler/CrossUp içinde mevcut log dosyasını bulur.
+     * MediaStore daha önce `crossup_log (1).txt` gibi bir ad ürettiyse ona eklemeye devam eder; yeni kopya açmaz.
+     */
+    private fun findOwnLogEntry(a: Context): Pair<Long, String>? {
+        queryOwn(a, sessionName).maxByOrNull { it.first }?.let { return it }
+        val pat = Regex("^crossup_log(?: \\(\\d+\\))?\\.txt$")
+        return queryOwn(a, null).filter { pat.matches(it.second) }.maxByOrNull { it.first }
     }
 
     /** Paylaşılacak log dosyasının adresini bulur (yoksa İndirilenler'e kopyalar). Yazıcı iş parçacığında çalışır. */
@@ -470,7 +481,7 @@ object GameLog {
         if (target == internalFile && dlUri != null && dlOut != null) {
             return Pair(dlUri, "Log paylaşılıyor: $name ($kb KB)")
         }
-        val found = queryOwn(a, name).firstOrNull()
+        val found = if (name == sessionName) findOwnLogEntry(a) else queryOwn(a, name).firstOrNull()
         if (found != null) {
             val u = ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, found.first)
             return Pair(u, "Log paylaşılıyor: $name ($kb KB)")
