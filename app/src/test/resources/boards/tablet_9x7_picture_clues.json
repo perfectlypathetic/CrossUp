@@ -1,0 +1,46 @@
+{
+  "name": "tablet_9x7_picture_clues",
+  "palette": {
+    "bg": "0xDCE8DC",
+    "border": "0xADC4B2",
+    "clue": "0xDBEDDE",
+    "empty": "0xFEFEFE",
+    "filled": "0xDFD9CE",
+    "arrow": "0x6C9A78"
+  },
+  "rows": 9,
+  "cols": 7,
+  "srcWidth": 1440,
+  "srcHeight": 2304,
+  "cellSize": 140,
+  "left": 230,
+  "top": 427,
+  "grid": [
+    "CCCCCCC",
+    "CFF....",
+    "C.F....",
+    "C..C...",
+    "C......",
+    "C......",
+    "C......",
+    "C......",
+    "C......"
+  ],
+  "pictureClues": [
+    { "r": 0, "c": 1, "colors": ["0xE74C3C", "0x27AE60", "0x2C3E50"] },
+    { "r": 1, "c": 0, "colors": ["0x7F8C8D", "0x2C3E50"] },
+    { "r": 3, "c": 3, "colors": ["0xD4A359", "0x8D5524"] }
+  ],
+  "arrows": [
+    { "dir": "ACROSS", "r": 1, "c": 0 },
+    { "dir": "DOWN", "r": 0, "c": 1 },
+    { "dir": "ACROSS", "r": 3, "c": 3 },
+    { "dir": "DOWN", "r": 3, "c": 3 }
+  ],
+  "expectedSlots": [
+    { "dir": "DOWN", "r": 0, "c": 1, "len": 8 },
+    { "dir": "ACROSS", "r": 1, "c": 0, "len": 6 },
+    { "dir": "ACROSS", "r": 3, "c": 3, "len": 3 },
+    { "dir": "DOWN", "r": 3, "c": 3, "len": 5 }
+  ]
+}

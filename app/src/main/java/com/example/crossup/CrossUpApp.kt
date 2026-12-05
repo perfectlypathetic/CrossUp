@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import android.os.StrictMode
 import com.example.crossup.di.AppContainer
+import com.example.crossup.logging.TelemetryStore
+import com.example.crossup.security.AppIntegrityChecker
 import kotlinx.coroutines.launch
 
 /**
@@ -37,7 +39,10 @@ class CrossUpApp : Application() {
             )
         }
         GameLog.init(this)
+        TelemetryStore.init(this)
         AppScope.launch {
+            val integrity = AppIntegrityChecker.check(this@CrossUpApp)
+            GameLog.i("Integrity", integrity.summaryLabel())
             Updater.pruneOldCachedApks(this@CrossUpApp)
             container.tdkDb.ensureLoaded()
             container.clueDb

@@ -1,0 +1,134 @@
+package com.example.crossup.logging
+
+import android.app.Activity
+import android.content.ClipData
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import com.example.crossup.BuildConfig
+import com.example.crossup.GameLog
+import com.example.crossup.security.AppIntegrityChecker
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/**
+ * Tek tıkla paylaşılabilen sıkıştırılmış teşhis paketi (.zip) oluşturur:
+ * - crossup_log.txt + varsa crossup_log.prev.txt (veya bellek tamponu)
+ * - varsa last_crash.txt
+ * - telemetry.json (opt-in performans/çökme metrikleri)
+ * - integrity.json (imza ve Play Integrity hazırlık raporu)
+ * - summary.txt (cihaz, sürüm ve veritabanı özeti)
+ */
+object DiagnosticBundle {
+    private const val DIR = "CrossUp"
+    private val exec = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "DiagBundle").apply { isDaemon = true }
+    }
+
+    internal fun buildZipBytes(entries: Map<String, ByteArray>): ByteArray {
+        val baos = ByteArrayOutputStream(8192)
+        ZipOutputStream(baos).use { zos ->
+            for ((name, bytes) in entries) {
+                zos.putNextEntry(ZipEntry(name))
+                zos.write(bytes)
+                zos.closeEntry()
+            }
+        }
+        return baos.toByteArray()
+    }
+
+    fun shareBundle(act: Activity, extraSummary: String, onMsg: (String) -> Unit) {
+        val ctx = act.applicationContext
+        exec.execute {
+            val result = runCatching { createAndInsertZip(ctx, extraSummary) }
+            Handler(Looper.getMainLooper()).post {
+                val pair = result.getOrNull()
+                if (pair == null) {
+                    val err = result.exceptionOrNull()?.message ?: "bilinmeyen hata"
+                    onMsg("Teşhis paketi oluşturulamadı: $err")
+                    return@post
+                }
+                val (uri, fileName, kb) = pair
+                runCatching {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/zip"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        clipData = ClipData.newRawUri("diag", uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    val chooser = Intent.createChooser(send, "Teşhis paketini paylaş")
+                    chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    act.startActivity(chooser)
+                    onMsg("Teşhis paketi paylaşıldı: $fileName ($kb KB)")
+                }.onFailure { ex ->
+                    onMsg("Paket İndirilenler/$DIR/$fileName konumuna kaydedildi ($kb KB), paylaşım açılamadı: ${ex.message}")
+                }
+            }
+        }
+    }
+
+    private fun createAndInsertZip(ctx: Context, extraSummary: String): Triple<android.net.Uri, String, Long> {
+        GameLog.flush()
+        val entries = LinkedHashMap<String, ByteArray>()
+        val logsDir = File(ctx.filesDir, "logs")
+        val mainLog = File(logsDir, "crossup_log.txt")
+        if (mainLog.exists() && mainLog.length() > 0L) {
+            entries["crossup_log.txt"] = mainLog.readBytes()
+        } else {
+            val tail = GameLog.recentFormatted(300).joinToString("\n")
+            entries["crossup_log.txt"] = tail.toByteArray(Charsets.UTF_8)
+        }
+        val prevLog = File(logsDir, "crossup_log.prev.txt")
+        if (prevLog.exists() && prevLog.length() > 0L) {
+            entries["crossup_log.prev.txt"] = prevLog.readBytes()
+        }
+        val crashFile = File(logsDir, "last_crash.txt")
+        if (crashFile.exists() && crashFile.length() > 0L) {
+            entries["last_crash.txt"] = crashFile.readBytes()
+        }
+        entries["telemetry.json"] = TelemetryStore.exportJson(ctx).toByteArray(Charsets.UTF_8)
+        entries["integrity.json"] = AppIntegrityChecker.check(ctx).toJson().toByteArray(Charsets.UTF_8)
+        entries["summary.txt"] = buildSummary(ctx, extraSummary).toByteArray(Charsets.UTF_8)
+
+        val zipBytes = buildZipBytes(entries)
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val name = "crossup_diag_$stamp.zip"
+        val cv = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, "application/zip")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$DIR")
+        }
+        val uri = ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv)
+            ?: error("MediaStore URI alınamadı")
+        ctx.contentResolver.openOutputStream(uri)?.use { out ->
+            out.write(zipBytes)
+            out.flush()
+        } ?: error("MediaStore çıkış akışı açılamadı")
+        return Triple(uri, name, (zipBytes.size / 1024L).coerceAtLeast(1L))
+    }
+
+    private fun buildSummary(ctx: Context, extraSummary: String): String = buildString {
+        appendLine("CrossUp Teşhis Paketi")
+        appendLine("Sürüm: v${BuildConfig.BUILD_NUMBER} (${BuildConfig.VERSION_NAME})")
+        appendLine("Cihaz: ${Build.MANUFACTURER} ${Build.MODEL} | Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+        appendLine("Log durumu: ${GameLog.statusLine()}")
+        appendLine("Log seviyesi: ${GameLog.getMinLevel(ctx).labelTr}")
+        appendLine("Telemetri: ${TelemetryStore.summaryLine(ctx)}")
+        appendLine(AppIntegrityChecker.check(ctx).summaryLabel())
+        if (extraSummary.isNotBlank()) {
+            appendLine("---")
+            appendLine(extraSummary.trim())
+        }
+    }
+}

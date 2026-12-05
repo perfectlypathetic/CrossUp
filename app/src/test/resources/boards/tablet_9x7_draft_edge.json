@@ -1,0 +1,56 @@
+{
+  "name": "tablet_9x7_draft_edge",
+  "palette": {
+    "bg": "0xDCE8DC",
+    "border": "0xADC4B2",
+    "clue": "0xDBEDDE",
+    "empty": "0xFEFEFE",
+    "filled": "0xDFD9CE",
+    "arrow": "0x6C9A78",
+    "orange": "0xF5C69B"
+  },
+  "rows": 9,
+  "cols": 7,
+  "srcWidth": 1440,
+  "srcHeight": 2304,
+  "cellSize": 140,
+  "left": 230,
+  "top": 427,
+  "grid": [
+    "CCCCCCC",
+    "CF.....",
+    "C.F....",
+    "C..C...",
+    "C......",
+    "C...C..",
+    "C......",
+    "C......",
+    "C......"
+  ],
+  "orangeDrafts": [
+    { "r": 1, "c": 6 },
+    { "r": 2, "c": 6 },
+    { "r": 4, "c": 6 },
+    { "r": 8, "c": 6 }
+  ],
+  "expectedOrangeSkipped": 4,
+  "expectedMinRight": 1206,
+  "arrows": [
+    { "dir": "ACROSS", "r": 1, "c": 0 },
+    { "dir": "ACROSS", "r": 2, "c": 0 },
+    { "dir": "DOWN", "r": 0, "c": 1 },
+    { "dir": "DOWN", "r": 0, "c": 2 },
+    { "dir": "DOWN", "r": 0, "c": 6 },
+    { "dir": "ACROSS", "r": 3, "c": 3 },
+    { "dir": "DOWN", "r": 3, "c": 3 }
+  ],
+  "expectedSlots": [
+    { "dir": "DOWN", "r": 0, "c": 1, "len": 8 },
+    { "dir": "DOWN", "r": 0, "c": 2, "len": 8 },
+    { "dir": "DOWN", "r": 0, "c": 6, "len": 8 },
+    { "dir": "ACROSS", "r": 1, "c": 0, "len": 6 },
+    { "dir": "ACROSS", "r": 2, "c": 0, "len": 6 },
+    { "dir": "ACROSS", "r": 3, "c": 3, "len": 3 },
+    { "dir": "DOWN", "r": 3, "c": 3, "len": 5 }
+  ]
+}

@@ -14,6 +14,10 @@ import com.example.crossup.ai.ClueRecord
 import com.example.crossup.ai.CloudSync
 import com.example.crossup.ai.GitHubSync
 import com.example.crossup.ai.PendingStore
+import com.example.crossup.logging.LogEntry
+import com.example.crossup.logging.LogLevel
+import com.example.crossup.logging.TelemetryStore
+import com.example.crossup.security.AppIntegrityChecker
 import com.example.crossup.service.CaptureService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -38,6 +42,10 @@ data class MainUiState(
     val cloudLine: String = "",
     val logLine: String = "",
     val logEnabled: Boolean = false,
+    val logMinLevel: LogLevel = LogLevel.DEBUG,
+    val telemetryEnabled: Boolean = false,
+    val telemetrySummary: String = "",
+    val integrityLine: String = "",
     val confirmWords: Boolean = true,
     val updateStatus: String = "Sürüm: v${BuildConfig.BUILD_NUMBER} (${BuildConfig.VERSION_NAME})",
     val checkingStartup: Boolean = false,
@@ -54,6 +62,8 @@ data class MainUiState(
     val activeDialog: MainDialog? = null,
     val showDictionaryDialog: Boolean = false,
     val dictionaryRecords: List<ClueRecord> = emptyList(),
+    val showLogViewerDialog: Boolean = false,
+    val logEntries: List<LogEntry> = emptyList(),
     val filterBlockedMessage: String? = null
 )
 
@@ -134,6 +144,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     isCloudConnected = cloudConnected,
                     logLine = GameLog.statusLine(),
                     logEnabled = GameLog.isEnabled(ctx),
+                    logMinLevel = GameLog.getMinLevel(ctx),
+                    telemetryEnabled = TelemetryStore.isEnabled(ctx),
+                    telemetrySummary = TelemetryStore.summaryLine(ctx),
+                    integrityLine = AppIntegrityChecker.check(ctx).summaryLabel(),
                     confirmWords = PendingStore.confirmEnabled(ctx),
                     hasGitHubToken = hasToken
                 )
@@ -151,6 +165,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     isCloudConnected = snap.isCloudConnected,
                     logLine = snap.logLine,
                     logEnabled = snap.logEnabled,
+                    logMinLevel = snap.logMinLevel,
+                    telemetryEnabled = snap.telemetryEnabled,
+                    telemetrySummary = snap.telemetrySummary,
+                    integrityLine = snap.integrityLine,
                     confirmWords = snap.confirmWords,
                     hasGitHubToken = snap.hasGitHubToken
                 )
@@ -192,6 +210,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _uiState.update { it.copy(logEnabled = on) }
         refreshInfo()
         _events.tryEmit(if (on) "Log kaydı AÇIK (kapatana kadar açık kalır)" else "Log kaydı kapatıldı")
+    }
+
+    fun setLogMinLevel(level: LogLevel) {
+        val ctx = getApplication<Application>()
+        GameLog.setMinLevel(ctx, level)
+        _uiState.update { it.copy(logMinLevel = level) }
+        refreshInfo()
+    }
+
+    fun setTelemetryEnabled(on: Boolean) {
+        val ctx = getApplication<Application>()
+        TelemetryStore.setEnabled(ctx, on)
+        _uiState.update { it.copy(telemetryEnabled = on) }
+        refreshInfo()
+        _events.tryEmit(if (on) "Opt-in telemetri AÇIK (cihaz içinde tutulur)" else "Telemetri kapatıldı")
+    }
+
+    fun openLogViewer() {
+        _uiState.update {
+            it.copy(showLogViewerDialog = true, logEntries = GameLog.recentEntries(250))
+        }
+    }
+
+    fun refreshLogViewer() {
+        _uiState.update { it.copy(logEntries = GameLog.recentEntries(250)) }
+    }
+
+    fun dismissLogViewer() {
+        _uiState.update { it.copy(showLogViewerDialog = false) }
     }
 
     fun toggleAdvanced() {
@@ -410,6 +457,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         GameLog.i("Main", "BUTON: Eski logları sil")
         _uiState.update { it.copy(activeDialog = null) }
         GameLog.clearOld(ctx) { msg ->
+            TelemetryStore.clear(ctx)
             _events.tryEmit(msg)
             refreshInfo()
         }

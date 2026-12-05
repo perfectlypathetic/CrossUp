@@ -22,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.example.crossup.ai.CloudSync
+import com.example.crossup.logging.DiagnosticBundle
 import com.example.crossup.service.CaptureService
 import com.example.crossup.ui.CalibrationBarView
 import com.example.crossup.ui.MainDialog
@@ -177,6 +178,12 @@ class MainActivity : ComponentActivity() {
                         exportDbLauncher.launch(CloudSync.defaultExportName())
                     },
                     onLogEnabledChange = vm::setLogEnabled,
+                    onLogMinLevelChange = vm::setLogMinLevel,
+                    onTelemetryEnabledChange = vm::setTelemetryEnabled,
+                    onOpenLogViewer = vm::openLogViewer,
+                    onDismissLogViewer = vm::dismissLogViewer,
+                    onRefreshLogViewer = vm::refreshLogViewer,
+                    onShareDiagBundle = ::shareDiagBundle,
                     onShareLog = {
                         GameLog.i("Main", "BUTON: Logu paylaş")
                         GameLog.share(this) { msg ->
@@ -200,6 +207,14 @@ class MainActivity : ComponentActivity() {
                     onDismissFilterBlocked = vm::dismissFilterBlocked
                 )
             }
+        }
+    }
+
+    private fun shareDiagBundle() {
+        val s = vm.uiState.value
+        val summary = "Kayıtlı kelime=${s.clueCount}, Harf=${s.letterCount}, TDK=${s.tdkLoaded}"
+        DiagnosticBundle.shareBundle(this, summary) { msg ->
+            Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
         }
     }
 

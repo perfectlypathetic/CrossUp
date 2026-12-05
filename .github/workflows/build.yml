@@ -106,13 +106,38 @@ jobs:
           fi
 
       - name: Build release APK
+        env:
+          PLAY_INTEGRITY_PROJECT_NUMBER: ${{ secrets.PLAY_INTEGRITY_PROJECT_NUMBER }}
         run: ./gradlew assembleRelease -PbuildNumber=${{ github.run_number }} -PghRepo=${{ github.repository }}
 
-      - name: Collect artifact
+      - name: Collect artifact & R8 mapping
         run: |
           cp "$(ls app/build/outputs/apk/release/*.apk | head -n 1)" CrossUp.apk
           sha256sum CrossUp.apk | tee CrossUp.apk.sha256
+          MAPPING_SRC="app/build/outputs/mapping/release/mapping.txt"
+          test -s "$MAPPING_SRC"
+          cp "$MAPPING_SRC" "CrossUp-v${{ github.run_number }}-mapping.txt"
+          sha256sum "CrossUp-v${{ github.run_number }}-mapping.txt" | tee "CrossUp-v${{ github.run_number }}-mapping.txt.sha256"
           rm -f app/crossup.jks
+
+      - name: Archive R8 mapping (private artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: r8-mapping-v${{ github.run_number }}
+          path: |
+            CrossUp-v${{ github.run_number }}-mapping.txt
+            CrossUp-v${{ github.run_number }}-mapping.txt.sha256
+          retention-days: 90
+
+      - name: Upload R8 mapping to Google Play (if configured)
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          python3 scripts/upload_play_mapping.py \
+            --package io.github.perfectlypathetic.crossup \
+            --version-code "${{ github.run_number }}" \
+            --mapping "CrossUp-v${{ github.run_number }}-mapping.txt" \
+            --allow-skip-unconfigured
 
       - name: Publish GitHub release
         env:

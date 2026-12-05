@@ -1,0 +1,126 @@
+package com.example.crossup.logging
+
+/**
+ * Yapılandırılmış log seviyesi.
+ */
+enum class LogLevel(val code: String, val priority: Int, val labelTr: String) {
+    DEBUG("D", 0, "Detaylı"),
+    INFO("I", 1, "Bilgi"),
+    WARN("W", 2, "Uyarı"),
+    ERROR("E", 3, "Hata");
+
+    companion object {
+        fun fromCode(code: String?): LogLevel =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: DEBUG
+    }
+}
+
+/**
+ * Tek bir bellek içi log satırı.
+ */
+data class LogEntry(
+    val timestampMs: Long,
+    val thread: String,
+    val level: LogLevel,
+    val tag: String,
+    val traceId: String,
+    val message: String
+) {
+    fun formatLine(formattedTime: String): String {
+        val tracePrefix = if (traceId.isNotEmpty()) "[$traceId] " else ""
+        val body = message.replace("\n", "\n        ")
+        return "$formattedTime ${level.code} [$thread] $tag: $tracePrefix$body"
+    }
+}
+
+/**
+ * Log ve teşhis paketlerindeki hassas kimlik/belirteç dizgelerini maskeler.
+ */
+object LogRedactor {
+    private val patterns = listOf(
+        Regex("ghp_[A-Za-z0-9_]+"),
+        Regex("github_pat_[A-Za-z0-9_]+"),
+        Regex("gho_[A-Za-z0-9_]+"),
+        Regex("(?i)Bearer\\s+[A-Za-z0-9._\\-]+"),
+        Regex("(?i)(Authorization\\s*:\\s*)\\S+"),
+        Regex("(?i)(token=)[^&\\s]+")
+    )
+
+    fun redact(input: String): String {
+        var out = input
+        out = patterns[0].replace(out, "<REDACTED_TOKEN>")
+        out = patterns[1].replace(out, "<REDACTED_TOKEN>")
+        out = patterns[2].replace(out, "<REDACTED_TOKEN>")
+        out = patterns[3].replace(out, "Bearer <REDACTED>")
+        out = patterns[4].replace(out, "$1<REDACTED>")
+        out = patterns[5].replace(out, "$1<REDACTED>")
+        return out
+    }
+}
+
+/**
+ * Sabit kapasiteli, iş parçacığı güvenli dairesel bellek içi log tamponu.
+ * Dosya loglama kapalıyken bile son hatalar ve çökme ekmek kırıntıları için tutulur.
+ */
+class LogRingBuffer(private val capacity: Int = 300) {
+    private val entries = ArrayDeque<LogEntry>(capacity.coerceAtLeast(16))
+
+    @Synchronized
+    fun add(entry: LogEntry) {
+        if (capacity <= 0) return
+        while (entries.size >= capacity) {
+            entries.removeFirst()
+        }
+        entries.addLast(entry)
+    }
+
+    @Synchronized
+    fun size(): Int = entries.size
+
+    @Synchronized
+    fun clear() {
+        entries.clear()
+    }
+
+    @Synchronized
+    fun snapshot(
+        minLevel: LogLevel = LogLevel.DEBUG,
+        query: String = "",
+        limit: Int = capacity
+    ): List<LogEntry> {
+        val needle = query.trim().lowercase()
+        val filtered = entries.filter { e ->
+            e.level.priority >= minLevel.priority &&
+                (needle.isEmpty() ||
+                    e.tag.lowercase().contains(needle) ||
+                    e.message.lowercase().contains(needle) ||
+                    e.traceId.lowercase().contains(needle))
+        }
+        return if (filtered.size <= limit) filtered else filtered.takeLast(limit.coerceAtLeast(0))
+    }
+
+    @Synchronized
+    fun tailFormatted(limit: Int = 100, timeFormatter: (Long) -> String): List<String> {
+        val tail = if (entries.size <= limit) entries.toList() else entries.takeLast(limit.coerceAtLeast(0))
+        return tail.map { it.formatLine(timeFormatter(it.timestampMs)) }
+    }
+}
+
+/**
+ * Her analiz turuna korelasyon kimliği ("A#<runNo>") atar.
+ */
+object AnalysisTrace {
+    @Volatile
+    var currentId: String = ""
+        private set
+
+    fun nextRun(runNo: Int): String {
+        val id = "A#$runNo"
+        currentId = id
+        return id
+    }
+
+    fun clear() {
+        currentId = ""
+    }
+}

@@ -67,9 +67,17 @@ _Tarih: 2026-12-04 · Kapsam: tüm repo (kod, build, CI/CD, güvenlik, süreç)_
 | Güncelleyici APK önbelleği | Kurulum iptal edilip tekrar güncelle denince aynı APK sıfırdan indiriliyordu | `update_v<build>.apk` + SHA-256 önbelleği: iptalde korunur, tekrarda SHA-256 doğrulamalı olarak doğrudan kurulur (`"Kur (hazır)"`), kurulum sonrası / açılışta eski önbellekler temizlenir |
 | Not klavyesi & `Onayla` | Klavye yalnızca üst şeritten ve dikey sürükleniyordu; tam ekran `MarkerView` oyundaki `Onayla` ve rafı kilitliyordu | `MarkerView` kalıcı `FLAG_NOT_TOUCHABLE`; dokunuş yakalayıcı (`boardTouchView`) yalnızca tahta sınırını kapsar, `"✏ Tahta"` / `"🎮 Oyun"` geçişi ve tüm gövdeden serbest sürükleme + kalıcı `(kb_x, kb_y)` eklendi |
 
-## 7. İleriye dönük kurumsal yol haritası
+## 7. Altıncı turda yapılanlar (Yol Haritası + Gelişmiş Log & Telemetri Altyapısı)
 
-- **Gerçek tablet ekran görüntülerinden otomatik altın test seti:** `tests/boards/` setine tablet loglarındaki zor vakaların (`34_analiz.jpg`, `35_analiz.jpg` rakip balonu, resimli ipuçları) eklenmesi.
-- **Tahta sabitlenene kadar kare kararsızlık koruması:** Skor okuma / zamanlayıcı animasyonu veya rakip balonu altındaki harf okumalarında çoklu-kare veya geometrik çapraz doğrulama.
-- **On-device ML/CLIP veya hafif ikon sınıflandırıcı:** Resimli ipuçlarında (`karpuz`, `halat`, `dişli` vb.) metin dışı ikonların öğrenilmeden önce de tahmin edilmesi.
-- **Opt-in performans/çökme telemetrisi ve otomatik Play Integrity / R8 mapping yükleme.**
+| Alan | Önce | Sonra |
+|---|---|---|
+| Tablet altın test seti | Yalnızca sentetik `modern_5x7` ve `classic_6x6` fikstürleri | `tablet_9x7_draft_edge.json` (`34_analiz` kenar taslak taşları), `tablet_9x7_opp_balloon.json` (`35_analiz` rakip balonu + rozet), `tablet_9x7_picture_clues.json` + log/ekran görüntüsünden fikstür çıkaran `scripts/extract_golden_board.py` eklendi |
+| Kare kararsızlık & örtme koruması | Tek ekran karesi üzerinden okuma; animasyon veya rakip balonu kalıcı hataya yol açabiliyordu | `FrameStabilizer` + `ScreenCapturer.captureStable` (çoklu-kare fark kontrolü), `reconcileScores` çift-kare skor uzlaşması, `LetterFp.balloonOcclusionMask` ve geçici örtülü hücrelerin kalıcı `letterCache`'e alınmaması |
+| Resimli ipucu sınıflandırıcı | Öğrenilmemiş resimli ipuçlarında sıfır tahmin | Cihaz içi 48-boyutlu görsel öznitelik çıkarıcı (`IconFeatureExtractor`), 49 Türkçe prototipli `assets/icon_prototypes.json`, `IconClassifier` (few-shot + prototip + harici gömücü kancası) ve `GameController` entegrasyonu |
+| Loglama sistemi & Teşhis paketi | Ham tek seviye metin logu, 60 MB'ta durma, sadece dosya paylaşımı | `LogRedactor` (token/header maskeleme), 300 olaylık dairesel bellek tamponu (`LogRingBuffer`), `AnalysisTrace` (`A#N`), 15 MB'ta otomatik log döndürme (`crossup_log.prev.txt`), her durumda çökme ekmek kırıntısı (`last_crash.txt`), seviye filtresi (`Detaylı`/`Bilgi`/`Uyarı`), Compose `LogViewerDialog` ve tek tıkla `.zip` `DiagnosticBundle` |
+| Opt-in telemetri, Bütünlük & R8 | Yerel P50/P95/çökme metriği ve R8 mapping arşivi yoktu | Varsayılan kapalı opt-in `TelemetryStore` (P50/P95/max + çökme özeti), `AppIntegrityChecker` (imza SHA-256 + yükleyici + `PLAY_INTEGRITY_PROJECT_NUMBER` kancası), CI'da 90 günlük özel R8 mapping artefaktı + `scripts/upload_play_mapping.py` |
+
+## 8. İleriye dönük kurumsal yol haritası
+
+- **Gerçek tablet görsellerinden otomatik görsel etiketleme:** Toplanan gerçek tablet `crossup_shot_*.jpg` karelerinden yarı-otomatik kırpma ile `icon_prototypes.json` kapsamının genişletilmesi ve isteğe bağlı MobileCLIP/TFLite modelinin `ExternalIconEmbedder` üzerinden bağlanması.
+- **Play Integrity sunucu doğrulaması:** İleride bulut eşitleme veya ortak sözlük API'sine geçilirse `AppIntegrityChecker` çıktısının sunucu taraflı token doğrulamasıyla eşleştirilmesi.

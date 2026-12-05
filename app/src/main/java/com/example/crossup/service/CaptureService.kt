@@ -16,6 +16,7 @@ import com.example.crossup.ai.PendingStore
 import com.example.crossup.ai.TR_ALPHABET
 import com.example.crossup.game.Analysis
 import com.example.crossup.game.GameController
+import com.example.crossup.logging.AnalysisTrace
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -347,11 +348,20 @@ class CaptureService : Service() {
         scope.launch {
             val tStart = System.currentTimeMillis()
             GameLog.section("ANALİZ (Analiz tuşu)")
+            var frame: ScreenCapturer.CapturedFrame? = null
             try {
-                val bmp = capture("analiz")
+                val cap = capturer ?: error("ScreenCapturer başlatılmamış")
+                val captured = cap.captureStable("analiz", setOverlayVisible = ::setOverlayVisible)
+                frame = captured
+                val secondary = if (!captured.stable || captured.scoreDiff > 0.01) captured.previous else null
+                controller.setNextFrameContext(
+                    secondaryBmp = secondary,
+                    stabilityRetries = (captured.attempts - 1).coerceAtLeast(0),
+                    frameStable = captured.stable
+                )
                 val a = withTimeoutOrNull(300_000) {
                     withContext(Dispatchers.Default) {
-                        controller.analyze(bmp, { c, g, n -> askLetter(c, g, n) }) { msg ->
+                        controller.analyze(captured.primary, { c, g, n -> askLetter(c, g, n) }) { msg ->
                             if (progressGen == gen) overlay?.postStatus(msg)
                         }
                     }
@@ -367,7 +377,16 @@ class CaptureService : Service() {
                 android.util.Log.e("CrossUp", "analyze", e)
                 GameLog.e("Analyze", "ANALİZ HATASI", e)
                 overlay?.setStatus("Hata: ${e.message ?: e.javaClass.simpleName}")
-            } finally { busy = false; cloudPush(); refreshOverlayUi() }
+            } finally {
+                AnalysisTrace.clear()
+                controller.setNextFrameContext(null, 0, true)
+                frame?.previous?.let { prev ->
+                    if (prev !== frame.primary) runCatching { prev.recycle() }
+                }
+                busy = false
+                cloudPush()
+                refreshOverlayUi()
+            }
         }
     }
 

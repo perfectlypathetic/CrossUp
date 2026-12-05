@@ -1,0 +1,82 @@
+package com.example.crossup.parser
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class FrameStabilizerTest {
+
+    private class ArrayPx(
+        override val width: Int,
+        override val height: Int,
+        bg: Int = 0xFEFEFE
+    ) : PixelSource {
+        private val data = IntArray(width * height) { bg }
+
+        override fun rgb(x: Int, y: Int): Int =
+            if (x in 0 until width && y in 0 until height) data[y * width + x] else 0
+
+        fun fillRect(x0: Int, y0: Int, x1: Int, y1: Int, color: Int) {
+            for (y in maxOf(0, y0) until minOf(height, y1)) {
+                for (x in maxOf(0, x0) until minOf(width, x1)) {
+                    data[y * width + x] = color
+                }
+            }
+        }
+    }
+
+    @Test
+    fun identicalFramesAreStableAndAnimatedBoardIsUnstable() {
+        val a = ArrayPx(400, 600, 0xDCE8DC)
+        val b = ArrayPx(400, 600, 0xDCE8DC)
+        val diffSame = FrameStabilizer.computeDiff(a, b, stride = 4)
+        assertTrue(FrameStabilizer.isStable(diffSame))
+        assertEquals(0.0, diffSame.boardDiffRatio, 1e-6)
+
+        // Tahta bölgesinde büyük bir animasyon / kare kayması simüle et
+        b.fillRect(60, 180, 340, 420, 0xE6AD55)
+        val diffAnim = FrameStabilizer.computeDiff(a, b, stride = 4)
+        assertFalse(FrameStabilizer.isStable(diffAnim))
+        assertTrue(diffAnim.boardDiffRatio > 0.1)
+    }
+
+    @Test
+    fun reconcileScoresAcceptsConsensusAndRejectsFlicker() {
+        val ok = FrameStabilizer.reconcileScores(18 to 14, 18 to 14, prevMy = 12, prevOpp = 14)
+        assertTrue(ok.stable)
+        assertEquals(18, ok.myScore)
+        assertEquals(14, ok.oppScore)
+
+        val flicker = FrameStabilizer.reconcileScores(188 to 14, 18 to 14, prevMy = 12, prevOpp = 14)
+        assertFalse(flicker.stable)
+        assertNull(flicker.myScore)
+        assertEquals(14, flicker.oppScore)
+
+        val progressing = FrameStabilizer.reconcileScores(22 to 14, 12 to 14, prevMy = 12, prevOpp = 14)
+        assertFalse(progressing.stable)
+        assertEquals(22, progressing.myScore)
+    }
+
+    @Test
+    fun detectsGreenBadgeAndOpponentBalloonOcclusion() {
+        val px = ArrayPx(200, 200, 0xDFD9CE)
+        val cleanRect = Rect(10, 10, 90, 90)
+        assertFalse(FrameStabilizer.detectTransientOcclusion(px, cleanRect).occluded)
+
+        // Yeşil +1 rozeti
+        val badgeRect = Rect(100, 10, 180, 90)
+        px.fillRect(150, 12, 178, 38, 0x2EAD5B)
+        val badgeOcc = FrameStabilizer.detectTransientOcclusion(px, badgeRect)
+        assertTrue(badgeOcc.occluded)
+        assertEquals("rozet", badgeOcc.kind)
+
+        // Rakip konuşma / avatar balonu (mavi)
+        val balloonRect = Rect(10, 100, 90, 180)
+        px.fillRect(30, 105, 85, 145, 0x2E86DE)
+        val balloonOcc = FrameStabilizer.detectTransientOcclusion(px, balloonRect)
+        assertTrue(balloonOcc.occluded)
+        assertEquals("rakip_balonu", balloonOcc.kind)
+    }
+}

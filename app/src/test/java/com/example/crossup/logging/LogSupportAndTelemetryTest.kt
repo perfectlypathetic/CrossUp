@@ -1,0 +1,119 @@
+package com.example.crossup.logging
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.util.zip.ZipInputStream
+
+class LogSupportAndTelemetryTest {
+
+    @Test
+    fun redactorMasksGitHubTokensAndBearerHeaders() {
+        val raw = "Authorization: Bearer secret_jwt.123 | ghp_AbCdEf123456 | github_pat_xyz987 | token=mysecret&x=1"
+        val clean = LogRedactor.redact(raw)
+        assertFalse(clean.contains("secret_jwt"))
+        assertFalse(clean.contains("ghp_AbCdEf"))
+        assertFalse(clean.contains("github_pat_xyz"))
+        assertFalse(clean.contains("mysecret"))
+        assertTrue(clean.contains("<REDACTED>"))
+        assertTrue(clean.contains("<REDACTED_TOKEN>"))
+    }
+
+    @Test
+    fun ringBufferWrapsAndFiltersByLevelAndQuery() {
+        val ring = LogRingBuffer(capacity = 3)
+        ring.add(LogEntry(1L, "main", LogLevel.DEBUG, "Grid", "A#1", "dbg 1"))
+        ring.add(LogEntry(2L, "main", LogLevel.INFO, "Clue", "A#1", "solved word"))
+        ring.add(LogEntry(3L, "main", LogLevel.WARN, "Score", "A#2", "jump ignored"))
+        ring.add(LogEntry(4L, "main", LogLevel.ERROR, "Crash", "A#2", "boom"))
+
+        assertEquals(3, ring.size())
+        val warns = ring.snapshot(minLevel = LogLevel.WARN)
+        assertEquals(2, warns.size)
+        assertEquals(LogLevel.WARN, warns[0].level)
+        assertEquals(LogLevel.ERROR, warns[1].level)
+
+        val traceMatches = ring.snapshot(minLevel = LogLevel.DEBUG, query = "A#2")
+        assertEquals(2, traceMatches.size)
+    }
+
+    @Test
+    fun telemetryEngineComputesPercentilesAndRoundTripsJson() {
+        val engine = TelemetryEngine(maxSamples = 50, maxCrashes = 10)
+        val totals = listOf(120L, 250L, 180L, 900L, 210L)
+        for (ms in totals) {
+            engine.recordAnalysis(
+                PerfSample(
+                    timestampMs = 1000L + ms,
+                    gridMs = 30L,
+                    letterMs = 40L,
+                    scoreMs = 20L,
+                    clueMs = 50L,
+                    planMs = 15L,
+                    totalMs = ms,
+                    stabilityRetries = if (ms == 900L) 2 else 0,
+                    stable = ms != 900L,
+                    solvedSlots = 8,
+                    totalSlots = 10,
+                    dbHits = 3,
+                    tdkHits = 4,
+                    iconHits = 1,
+                    endgameUsed = ms == 900L
+                )
+            )
+        }
+        engine.recordCrash(
+            CrashRecord(
+                timestampMs = 5000L,
+                versionName = "2.0.1",
+                buildNumber = 1,
+                apiLevel = 34,
+                thread = "DefaultDispatcher",
+                exceptionClass = "java.lang.IllegalStateException",
+                topFrame = "GameController.analyze:615"
+            )
+        )
+
+        val snap = engine.snapshot(enabled = true)
+        assertEquals(5, snap.totalAnalyses)
+        assertEquals(1, snap.unstableCaptures)
+        assertEquals(2, snap.totalStabilityRetries)
+        assertEquals(5, snap.iconHits)
+        assertEquals(1, snap.endgameActivations)
+        assertEquals(210L, snap.totalLatency.p50Ms)
+        assertEquals(900L, snap.totalLatency.p95Ms)
+        assertEquals(900L, snap.totalLatency.maxMs)
+        assertEquals(1, snap.recentCrashes.size)
+
+        val json = engine.toJson(enabled = true)
+        val restored = TelemetryEngine()
+        restored.loadFromJson(json)
+        val snap2 = restored.snapshot(enabled = true)
+        assertEquals(snap.totalAnalyses, snap2.totalAnalyses)
+        assertEquals(snap.unstableCaptures, snap2.unstableCaptures)
+        assertEquals(snap.totalLatency.p95Ms, snap2.totalLatency.p95Ms)
+        assertEquals("java.lang.IllegalStateException", snap2.recentCrashes.first().exceptionClass)
+    }
+
+    @Test
+    fun diagnosticBundleBuildsValidZipArchive() {
+        val bytes = DiagnosticBundle.buildZipBytes(
+            mapOf(
+                "crossup_log.txt" to "line1\nline2\n".toByteArray(),
+                "telemetry.json" to "{\"enabled\":true}".toByteArray(),
+                "summary.txt" to "CrossUp".toByteArray()
+            )
+        )
+        val names = ArrayList<String>()
+        ZipInputStream(ByteArrayInputStream(bytes)).use { zis ->
+            while (true) {
+                val entry = zis.nextEntry ?: break
+                names.add(entry.name)
+                zis.closeEntry()
+            }
+        }
+        assertEquals(listOf("crossup_log.txt", "telemetry.json", "summary.txt"), names)
+    }
+}

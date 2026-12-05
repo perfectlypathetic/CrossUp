@@ -1,0 +1,51 @@
+{
+  "name": "tablet_9x7_opp_balloon",
+  "palette": {
+    "bg": "0xDCE8DC",
+    "border": "0xADC4B2",
+    "clue": "0xDBEDDE",
+    "empty": "0xFEFEFE",
+    "filled": "0xDFD9CE",
+    "arrow": "0x6C9A78"
+  },
+  "rows": 9,
+  "cols": 7,
+  "srcWidth": 1440,
+  "srcHeight": 2304,
+  "cellSize": 140,
+  "left": 230,
+  "top": 427,
+  "grid": [
+    "CCCCCCC",
+    "CFFF...",
+    "C.F....",
+    "C..C...",
+    "C......",
+    "C......",
+    "C......",
+    "C......",
+    "C......"
+  ],
+  "badges": [
+    { "r": 1, "c": 3, "color": "0x2EAD5B" }
+  ],
+  "opponentBalloons": [
+    { "r": 1, "c": 2, "color": "0x2E86DE" }
+  ],
+  "arrows": [
+    { "dir": "ACROSS", "r": 1, "c": 0 },
+    { "dir": "DOWN", "r": 0, "c": 1 },
+    { "dir": "DOWN", "r": 0, "c": 2 },
+    { "dir": "DOWN", "r": 0, "c": 3 },
+    { "dir": "ACROSS", "r": 3, "c": 3 },
+    { "dir": "DOWN", "r": 3, "c": 3 }
+  ],
+  "expectedSlots": [
+    { "dir": "DOWN", "r": 0, "c": 1, "len": 8 },
+    { "dir": "DOWN", "r": 0, "c": 2, "len": 8 },
+    { "dir": "DOWN", "r": 0, "c": 3, "len": 2 },
+    { "dir": "ACROSS", "r": 1, "c": 0, "len": 6 },
+    { "dir": "ACROSS", "r": 3, "c": 3, "len": 3 },
+    { "dir": "DOWN", "r": 3, "c": 3, "len": 5 }
+  ]
+}

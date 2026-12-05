@@ -3,6 +3,7 @@ package com.example.crossup.di
 import android.content.Context
 import com.example.crossup.CrossUpApp
 import com.example.crossup.ai.ClueDb
+import com.example.crossup.ai.IconClassifier
 import com.example.crossup.ai.LetterDb
 import com.example.crossup.ai.PendingStore
 import com.example.crossup.ai.TdkDb
@@ -22,6 +23,7 @@ class AppContainer(ctx: Context) {
     val letterDb: LetterDb by lazy { LetterDb.create(appContext, database) }
     val pendingStore: PendingStore by lazy { PendingStore.create(appContext, database) }
     val tdkDb: TdkDb by lazy { TdkDb.get(appContext) }
+    val iconClassifier: IconClassifier by lazy { IconClassifier.fromAssets(appContext) }
 
     fun createTdkMatcher(): TdkMatcher = TdkMatcher(appContext)
 
@@ -31,7 +33,8 @@ class AppContainer(ctx: Context) {
             db = clueDb,
             letterDb = letterDb,
             pendingStore = pendingStore,
-            tdk = createTdkMatcher()
+            tdk = createTdkMatcher(),
+            iconClassifier = iconClassifier
         )
 
     companion object {

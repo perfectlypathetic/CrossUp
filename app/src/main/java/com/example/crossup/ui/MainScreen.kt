@@ -20,6 +20,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -43,6 +44,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.crossup.Updater
+import com.example.crossup.logging.LogLevel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,6 +72,12 @@ fun MainScreen(
     onDismissDisconnectCloud: () -> Unit,
     onExportDb: () -> Unit,
     onLogEnabledChange: (Boolean) -> Unit,
+    onLogMinLevelChange: (LogLevel) -> Unit,
+    onTelemetryEnabledChange: (Boolean) -> Unit,
+    onOpenLogViewer: () -> Unit,
+    onDismissLogViewer: () -> Unit,
+    onRefreshLogViewer: () -> Unit,
+    onShareDiagBundle: () -> Unit,
     onShareLog: () -> Unit,
     onClearLogsRequest: () -> Unit,
     onConfirmClearLogs: () -> Unit,
@@ -139,7 +147,16 @@ fun MainScreen(
             )
             DiagnosticsCard(
                 logEnabled = state.logEnabled,
+                logMinLevel = state.logMinLevel,
+                logLine = state.logLine,
+                telemetryEnabled = state.telemetryEnabled,
+                telemetrySummary = state.telemetrySummary,
+                integrityLine = state.integrityLine,
                 onLogEnabledChange = onLogEnabledChange,
+                onLogMinLevelChange = onLogMinLevelChange,
+                onTelemetryEnabledChange = onTelemetryEnabledChange,
+                onOpenLogViewer = onOpenLogViewer,
+                onShareDiagBundle = onShareDiagBundle,
                 onShareLog = onShareLog,
                 onClearLogsRequest = onClearLogsRequest
             )
@@ -173,6 +190,13 @@ fun MainScreen(
         onOpenDisplaySettings = onOpenDisplaySettings,
         onDismissFilterBlocked = onDismissFilterBlocked
     )
+    if (state.showLogViewerDialog) {
+        LogViewerDialog(
+            entries = state.logEntries,
+            onRefresh = onRefreshLogViewer,
+            onDismiss = onDismissLogViewer
+        )
+    }
 }
 
 @Composable
@@ -320,7 +344,16 @@ private fun SyncUpdateCard(
 @Composable
 private fun DiagnosticsCard(
     logEnabled: Boolean,
+    logMinLevel: LogLevel,
+    logLine: String,
+    telemetryEnabled: Boolean,
+    telemetrySummary: String,
+    integrityLine: String,
     onLogEnabledChange: (Boolean) -> Unit,
+    onLogMinLevelChange: (LogLevel) -> Unit,
+    onTelemetryEnabledChange: (Boolean) -> Unit,
+    onOpenLogViewer: () -> Unit,
+    onShareDiagBundle: () -> Unit,
     onShareLog: () -> Unit,
     onClearLogsRequest: () -> Unit
 ) {
@@ -333,6 +366,58 @@ private fun DiagnosticsCard(
             ) {
                 Text("Log kaydı (geliştirici teşhisi)", style = MaterialTheme.typography.bodyMedium)
                 Switch(checked = logEnabled, onCheckedChange = onLogEnabledChange)
+            }
+            if (logLine.isNotEmpty()) {
+                Text(
+                    logLine,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            AnimatedVisibility(visible = logEnabled) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    for (lvl in listOf(LogLevel.DEBUG, LogLevel.INFO, LogLevel.WARN)) {
+                        FilterChip(
+                            selected = logMinLevel == lvl,
+                            onClick = { onLogMinLevelChange(lvl) },
+                            label = { Text(lvl.labelTr, style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+            }
+            HorizontalDivider()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Performans / çökme telemetrisi (opt-in)", style = MaterialTheme.typography.bodyMedium)
+                Switch(checked = telemetryEnabled, onCheckedChange = onTelemetryEnabledChange)
+            }
+            if (telemetrySummary.isNotEmpty()) {
+                Text(
+                    telemetrySummary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (integrityLine.isNotEmpty()) {
+                Text(
+                    integrityLine,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onOpenLogViewer, modifier = Modifier.weight(1f)) {
+                    Text("Logları incele")
+                }
+                OutlinedButton(onClick = onShareDiagBundle, modifier = Modifier.weight(1f)) {
+                    Text("Teşhis (.zip)")
+                }
             }
             AnimatedVisibility(visible = logEnabled) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

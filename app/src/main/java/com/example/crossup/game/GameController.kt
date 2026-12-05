@@ -6,11 +6,13 @@ import com.example.crossup.CrossUpApp
 import com.example.crossup.GameLog
 import com.example.crossup.ai.AskLetter
 import com.example.crossup.ai.ClueDb
+import com.example.crossup.ai.IconClassifier
 import com.example.crossup.ai.LetterReader
 import com.example.crossup.ai.LetterDb
 import com.example.crossup.ai.PendingEntry
 import com.example.crossup.ai.PendingStore
 import com.example.crossup.ai.TdkMatcher
+import com.example.crossup.logging.AnalysisTrace
 import com.example.crossup.parser.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -25,7 +27,8 @@ class GameController(
     private val db: ClueDb = CrossUpApp.container(ctx).clueDb,
     private val letterDb: LetterDb = CrossUpApp.container(ctx).letterDb,
     private val pendingStore: PendingStore = CrossUpApp.container(ctx).pendingStore,
-    private val tdk: TdkMatcher = CrossUpApp.container(ctx).createTdkMatcher()
+    private val tdk: TdkMatcher = CrossUpApp.container(ctx).createTdkMatcher(),
+    private val iconClassifier: IconClassifier = CrossUpApp.container(ctx).iconClassifier
 ) {
     companion object {
         /**
@@ -90,11 +93,24 @@ class GameController(
     private val picAffixCache = ConcurrentHashMap<String, String>()
     /** Bu analizde TDK ile çözülen ipucu sayısı. */
     private var tdkHits = 0
+    private var dbHits = 0
+    private var iconHits = 0
     /** Teşhis satırları (DEBUG_TDK açıkken). */
     private val tdkDebug = ArrayList<String>()
     private var lastSlotKeys: Set<String> = emptySet()
     private var canonicalBoard: ParsedBoard? = null
     private var runNo = 0
+
+    @Volatile
+    private var pendingFrameCtx: CaptureFrameContext? = null
+
+    fun setNextFrameContext(secondaryBmp: Bitmap?, stabilityRetries: Int, frameStable: Boolean) {
+        pendingFrameCtx = if (secondaryBmp == null && stabilityRetries == 0 && frameStable) {
+            null
+        } else {
+            CaptureFrameContext(secondaryBmp, stabilityRetries, frameStable)
+        }
+    }
 
     fun addOppSwap(): String = scoreTracker.addOppSwap()
 
@@ -606,6 +622,9 @@ class GameController(
      */
     suspend fun analyze(rawBmp: Bitmap, ask: AskLetter? = null, progress: (String) -> Unit = {}): Analysis {
         runNo++
+        AnalysisTrace.nextRun(runNo)
+        val frameCtx = pendingFrameCtx
+        pendingFrameCtx = null
         val tAll = System.currentTimeMillis()
         GameLog.section("ANALİZ #$runNo (GameController)")
         GameLog.i("Game", "analiz başlıyor | ${scoreLabel()} | tur: ${turns.label} | rakipSonOynadığı=${scoreTracker.oppLastPlayed} rakipDeğiştirdi(uygulanan)=${scoreTracker.oppSwapApplied} bekleyen=${scoreTracker.oppSwapPending} | önbellek: harf=${letterCache.size} aday=${candCache.size} ocr=${ocrCache.size} | ${GameLog.mem()}")
@@ -618,6 +637,8 @@ class GameController(
 
         captureClues(bmp, board)
         tdkHits = 0
+        dbHits = 0
+        iconHits = 0
         tdkDebug.clear()
 
         val tLetterStart = System.currentTimeMillis()
@@ -627,9 +648,9 @@ class GameController(
         val need = filled.filter { it !in letterCache }
         val effectiveAsk = if (letterDb.isComplete()) null else ask
         val reading = letters.read(bmp, board, need, effectiveAsk, includeRack = true, relaxBoard = true)
-        for (p in need) reading.letters[p]?.let { letterCache[p] = it }
-        relaxedCells.addAll(letters.lastRelaxed)
-        for (p in filled) letterCache[p]?.let { st.known[p] = it }
+        AnalysisFrameHelper.applyOcclusionGuard(
+            bmp, board, need, reading.letters, letters.lastRelaxed, letterCache, relaxedCells, filled, st
+        )
         val newlyReadTxt = if (need.isEmpty()) "yok" else need.joinToString(" ") { "(${it.r + 1},${it.c + 1})=${reading.letters[it] ?: '?'}" }
         val relaxedTxt = if (relaxedCells.isEmpty()) "yok" else relaxedCells.sortedWith(compareBy({ it.r }, { it.c })).joinToString(" ") { "(${it.r + 1},${it.c + 1})=${st.known[it] ?: '?'}" }
         GameLog.i("Game", "harf kaynağı: önbellekten=${cachedHit.size} yeniOkunan=${need.size} [$newlyReadTxt] | gevşek=$relaxedTxt")
@@ -647,7 +668,9 @@ class GameController(
         // Skor takibi: önceki analizden bu yana tahtaya eklenenler (üst bardaki gerçek skorlarla da desteklenir).
         val tScoreStart = System.currentTimeMillis()
         val prevPlanBeforeTrack = scoreTracker.prevPlan
-        val (scrMy, scrOpp) = tdk.readScreenScores(bmp, board)
+        val (scrMy, scrOpp) = AnalysisFrameHelper.readReconciledScores(
+            tdk, bmp, frameCtx?.secondaryBmp?.let { prep(it) }, board, scoreTracker
+        )
         val scoreMsg = scoreTracker.track(board, st, reading.rack, rackUnread, scrMy, scrOpp)
         scoreTracker.applyPendingOppSwap()
         val scoreMs = System.currentTimeMillis() - tScoreStart
@@ -688,6 +711,9 @@ class GameController(
                     }
                     val (ck, clue) = clueFor(bmp, s)
                     val resolved = resolveClueKey(ck, clue)
+                    if (ClueDb.textKey(ocrCache[ck] ?: "") == null) {
+                        iconClassifier.registerLearnedExample(BitmapPixelSource(clue), word)
+                    }
                     GameLog.d("AutoLearn", "yuva ${slotName(s)} tamamen dolu → kontrol/kayıt: \"$word\" ipucu=${ClueDb.shortId(resolved)}")
                     autoBatch.add(resolved to word)
                 }
@@ -731,6 +757,8 @@ class GameController(
         val unsolved = ArrayList<WordSlot>()
         for (res in localResults) {
             if (res.tdkHit) tdkHits++
+            if (res.dbHit) dbHits++
+            if (res.iconHit) iconHits++
             res.debugLine?.let { tdkDebug.add(it) }
             if (res.cands != null) {
                 results[res.slot] = res.cands
@@ -805,7 +833,7 @@ class GameController(
 
         noteManager.applyPlanGuesses(board, plan.guesses)
         GameLog.i("Game", "planlı tahta görünümü (*=hamle, n=kullanıcı notu, ~=yeşil tahmin, !=bilgisiz):\n" +
-            dumpPlanBoard(board, st.known, plan, notes.snapshot(), solvedNotes.snapshot()))
+            AnalysisFrameHelper.dumpPlanBoard(board, st.known, plan, notes.snapshot(), solvedNotes.snapshot()))
 
         val solved = board.slots.count { st.emptyIn(it) == 0 || !st.cands[it].isNullOrEmpty() }
 
@@ -845,47 +873,27 @@ class GameController(
             }
         }
         val totalMs = System.currentTimeMillis() - tAll
-        GameLog.i("Perf", "analiz süreleri: ızgara=${gridMs}ms harf=${letterMs}ms skor=${scoreMs}ms ipucu=${clueMs}ms plan=${planMs}ms toplam=${totalMs}ms")
+        AnalysisFrameHelper.recordTelemetry(
+            AnalysisTimings(gridMs, letterMs, scoreMs, clueMs, planMs, totalMs),
+            frameCtx,
+            AnalysisOutcome(solved, board.slots.size, dbHits, tdkHits, iconHits, turns.endgame || autoEndgameUsed)
+        )
+        GameLog.i(
+            "Perf",
+            "analiz süreleri: ızgara=${gridMs}ms harf=${letterMs}ms skor=${scoreMs}ms " +
+                "ipucu=${clueMs}ms plan=${planMs}ms toplam=${totalMs}ms ikon=$iconHits"
+        )
         GameLog.i("Game", "ANALİZ tamam: ${totalMs}ms | çözülen yuva=$solved/${board.slots.size} | ${GameLog.mem()}\nekranda gösterilecek not:\n$note")
+        AnalysisTrace.clear()
         return Analysis(board, reading.rack, plan, note, solved, board.slots.size, noteWarn)
-    }
-
-    private fun dumpPlanBoard(
-        board: ParsedBoard,
-        known: Map<CellPos, Char>,
-        plan: Plan,
-        userNotes: Map<CellPos, Char>,
-        solved: Map<CellPos, Char>
-    ): String {
-        val planned = plan.placements.associate { it.cell to it.letter }
-        val unk = plan.unknownCells.toSet()
-        val sb = StringBuilder()
-        sb.append("    ")
-        for (c in 0 until board.cols) sb.append(" ").append(c + 1).append(" ")
-        for (r in 0 until board.rows) {
-            sb.append("\n").append("r${r + 1}".padEnd(4))
-            for (c in 0 until board.cols) {
-                val p = CellPos(r, c)
-                when (board.kinds[r][c]) {
-                    CellKind.CLUE -> sb.append("[#]")
-                    CellKind.FILLED -> sb.append(" ").append(known[p] ?: '?').append(" ")
-                    CellKind.EMPTY -> when {
-                        p in planned -> sb.append("*").append(planned[p]).append(" ")
-                        p in userNotes -> sb.append("n").append(userNotes[p]).append(" ")
-                        p in solved -> sb.append("~").append(solved[p]).append(" ")
-                        p in unk -> sb.append(" ! ")
-                        else -> sb.append(" . ")
-                    }
-                }
-            }
-        }
-        return sb.toString()
     }
 
     private data class SlotLocalResult(
         val slot: WordSlot,
         val cands: List<Candidate>?,
         val tdkHit: Boolean = false,
+        val dbHit: Boolean = false,
+        val iconHit: Boolean = false,
         val debugLine: String? = null
     )
 
@@ -926,7 +934,7 @@ class GameController(
                 dbCands + extra
             } else dbCands
             candCache[key] = merged
-            return SlotLocalResult(s, merged, debugLine = dbg)
+            return SlotLocalResult(s, merged, dbHit = true, debugLine = dbg)
         }
 
         // 3) TDK sözlüğü: ipucu yazısı bir kez okunur (OCR), her seferinde güncel desenle aranır.
@@ -950,9 +958,19 @@ class GameController(
             if (t != null) {
                 return SlotLocalResult(s, t, tdkHit = true, debugLine = dbg)
             }
+            if (text.isEmpty() && affix.isNullOrEmpty()) {
+                AnalysisFrameHelper.classifyPictureIcon(
+                    iconClassifier, tdk, s, ckey, pattern, crop, DEBUG_TDK
+                )?.let { return SlotLocalResult(s, it.first, iconHit = true, debugLine = it.second) }
+            }
             return SlotLocalResult(s, null, debugLine = dbg)
         }
 
+        if (text.isEmpty()) {
+            AnalysisFrameHelper.classifyPictureIcon(
+                iconClassifier, tdk, s, ckey, pattern, crop, DEBUG_TDK
+            )?.let { return SlotLocalResult(s, it.first, iconHit = true, debugLine = it.second) }
+        }
         val dbg = if (DEBUG_TDK) "${s.length}h → sözlük yüklü değil" else null
         return SlotLocalResult(s, null, debugLine = dbg)
     }

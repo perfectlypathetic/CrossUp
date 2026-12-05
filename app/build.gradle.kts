@@ -163,6 +163,10 @@ abstract class GenerateTdkIndexTask : DefaultTask() {
 // ---------------------------------------------------------------------------------------------
 val buildNumber: Int = providers.gradleProperty("buildNumber").orNull?.toIntOrNull() ?: 1
 val ghRepo: String = providers.gradleProperty("ghRepo").orNull?.ifBlank { null } ?: "perfectlypathetic/CrossUp"
+val playIntegrityProjectNumber: Long =
+    (System.getenv("PLAY_INTEGRITY_PROJECT_NUMBER")?.ifBlank { null }
+        ?: providers.gradleProperty("playIntegrityProjectNumber").orNull?.ifBlank { null })
+        ?.toLongOrNull() ?: 0L
 val isCi: Boolean = System.getenv("CI").equals("true", ignoreCase = true)
 val versionMajor = 2
 val versionMinor = 0
@@ -202,6 +206,7 @@ android {
 
         buildConfigField("int", "BUILD_NUMBER", buildNumber.toString())
         buildConfigField("String", "GH_REPO", "\"$ghRepo\"")
+        buildConfigField("long", "INTEGRITY_CLOUD_PROJECT_NUMBER", "${playIntegrityProjectNumber}L")
 
         // Only arm64 devices are supported: ML Kit otherwise ships one native lib per ABI (4x size).
         ndk { abiFilters += "arm64-v8a" }

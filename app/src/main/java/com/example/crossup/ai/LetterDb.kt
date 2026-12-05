@@ -6,6 +6,7 @@ import com.example.crossup.GameLog
 import com.example.crossup.data.CrossUpDatabase
 import com.example.crossup.data.LetterEntity
 import com.example.crossup.di.AppContainer
+import com.example.crossup.parser.FrameStabilizer
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -61,59 +62,84 @@ object LetterFp {
      * harfin 16x16 parmak izi ızgarasında rozetin kapattığı bitleri işaretleyen maskeyi döner.
      * Rozet yoksa null.
      */
-    fun badgeOcclusionMask(bmp: Bitmap): BooleanArray? {
+    fun badgeOcclusionMask(bmp: Bitmap): BooleanArray? =
+        buildOcclusionMask(bmp, minCount = 15) { r, g, b -> g > 70 && g > r + 25 && g > b + 20 }
+
+    /**
+     * Kırpmada rakip balonu / durum balonu (doygun mavi/mor/mercan kaplama) varsa,
+     * harfin 16x16 parmak izi ızgarasında örtülen bitleri işaretleyen maskeyi döner.
+     */
+    fun balloonOcclusionMask(bmp: Bitmap): BooleanArray? =
+        buildOcclusionMask(bmp, minCount = 20) { r, g, b -> FrameStabilizer.isBalloonOverlayColor(r, g, b) }
+
+    private fun buildOcclusionMask(
+        bmp: Bitmap,
+        minCount: Int,
+        matcher: (r: Int, g: Int, b: Int) -> Boolean
+    ): BooleanArray? {
         val w = bmp.width; val h = bmp.height
         if (w < 8 || h < 8) return null
+        val occBox = findMatchedBox(bmp, w, h, minCount, matcher) ?: return null
+        val ink = inkMask(bmp) ?: return null
+        val inkBox = findInkBox(ink, w, h) ?: return null
+        val bw = inkBox[2] - inkBox[0] + 1
+        val bh = inkBox[3] - inkBox[1] + 1
+        val mask = BooleanArray(N * N)
+        var occ = 0
+        for (j in 0 until N) for (i in 0 until N) {
+            val sx0 = inkBox[0] + i * bw / N
+            val sx1 = maxOf(sx0 + 1, inkBox[0] + (i + 1) * bw / N)
+            val sy0 = inkBox[1] + j * bh / N
+            val sy1 = maxOf(sy0 + 1, inkBox[1] + (j + 1) * bh / N)
+            if (sx1 > occBox[0] && sx0 <= occBox[2] && sy1 > occBox[1] && sy0 <= occBox[3]) {
+                mask[j * N + i] = true
+                occ++
+            }
+        }
+        return if (occ > 0) mask else null
+    }
+
+    private fun findMatchedBox(
+        bmp: Bitmap,
+        w: Int,
+        h: Int,
+        minCount: Int,
+        matcher: (r: Int, g: Int, b: Int) -> Boolean
+    ): IntArray? {
         val px = IntArray(w * h)
         bmp.getPixels(px, 0, w, 0, 0, w, h)
-        var gx0 = w; var gy0 = h; var gx1 = -1; var gy1 = -1; var gCnt = 0
+        var gx0 = w; var gy0 = h; var gx1 = -1; var gy1 = -1; var hitCnt = 0
         for (y in 0 until h) for (x in 0 until w) {
             val p = px[y * w + x]
-            val r = (p shr 16) and 0xFF
-            val g = (p shr 8) and 0xFF
-            val b = p and 0xFF
-            if (g > 70 && g > r + 25 && g > b + 20) {
-                gCnt++
+            if (matcher((p shr 16) and 0xFF, (p shr 8) and 0xFF, p and 0xFF)) {
+                hitCnt++
                 if (x < gx0) gx0 = x
                 if (x > gx1) gx1 = x
                 if (y < gy0) gy0 = y
                 if (y > gy1) gy1 = y
             }
         }
-        if (gCnt < 15) return null
-        // Rozet kutusunu kenar yumuşatma ve içindeki beyaz "+1" metni için biraz genişlet
+        if (hitCnt < minCount) return null
         val pad = maxOf(2, minOf(w, h) / 30)
-        val bx0 = (gx0 - pad).coerceAtLeast(0)
-        val by0 = (gy0 - pad).coerceAtLeast(0)
-        val bx1 = (gx1 + pad).coerceAtMost(w - 1)
-        val by1 = (gy1 + pad).coerceAtMost(h - 1)
+        return intArrayOf(
+            (gx0 - pad).coerceAtLeast(0),
+            (gy0 - pad).coerceAtLeast(0),
+            (gx1 + pad).coerceAtMost(w - 1),
+            (gy1 + pad).coerceAtMost(h - 1)
+        )
+    }
 
-        val ink = inkMask(bmp) ?: return null
+    private fun findInkBox(ink: BooleanArray, w: Int, h: Int): IntArray? {
         var x0 = w; var y0 = h; var x1 = -1; var y1 = -1; var cnt = 0
         for (y in 0 until h) for (x in 0 until w) {
-            if (ink[y * w + x]) {
-                cnt++
-                if (x < x0) x0 = x
-                if (x > x1) x1 = x
-                if (y < y0) y0 = y
-                if (y > y1) y1 = y
-            }
+            if (!ink[y * w + x]) continue
+            cnt++
+            if (x < x0) x0 = x
+            if (x > x1) x1 = x
+            if (y < y0) y0 = y
+            if (y > y1) y1 = y
         }
-        if (cnt < 30 || x1 - x0 < 5 || y1 - y0 < 6) return null
-        val bw = x1 - x0 + 1; val bh = y1 - y0 + 1
-        val mask = BooleanArray(N * N)
-        var occ = 0
-        for (j in 0 until N) for (i in 0 until N) {
-            val sx0 = x0 + i * bw / N
-            val sx1 = maxOf(sx0 + 1, x0 + (i + 1) * bw / N)
-            val sy0 = y0 + j * bh / N
-            val sy1 = maxOf(sy0 + 1, y0 + (j + 1) * bh / N)
-            if (sx1 > bx0 && sx0 <= bx1 && sy1 > by0 && sy0 <= by1) {
-                mask[j * N + i] = true
-                occ++
-            }
-        }
-        return if (occ > 0) mask else null
+        return if (cnt >= 30 && x1 - x0 >= 5 && y1 - y0 >= 6) intArrayOf(x0, y0, x1, y1) else null
     }
 
     /**

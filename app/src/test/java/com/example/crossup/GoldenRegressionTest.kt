@@ -10,6 +10,7 @@ import com.example.crossup.game.TurnContext
 import com.example.crossup.parser.CellKind
 import com.example.crossup.parser.CellPos
 import com.example.crossup.parser.Dir
+import com.example.crossup.parser.FrameStabilizer
 import com.example.crossup.parser.GridParser
 import com.example.crossup.parser.ParserConfig
 import com.example.crossup.parser.PixelSource
@@ -205,11 +206,25 @@ class GoldenRegressionTest {
             if (a["dir"] == "ACROSS") px.drawRightArrow(rc, arrowColor) else px.drawDownArrow(rc, arrowColor)
         }
 
+        val balloons = paintGoldenOverlays(px, obj, pal, cell, ::cellRect)
+
         val board = GridParser(ParserConfig(cols = cols)).parse(px)
         assertNotNull("Golden board $resourcePath failed to parse", board)
         board!!
         assertEquals(rows, board.rows)
         assertEquals(cols, board.cols)
+        (obj["expectedOrangeSkipped"] as? Int)?.let { expOrange ->
+            assertEquals("Orange draft count mismatch in $resourcePath", expOrange, board.orangeSkipped)
+        }
+        (obj["expectedMinRight"] as? Int)?.let { minRight ->
+            assertTrue("Edge column collapsed in $resourcePath", board.cellRects[0][cols - 1].x1 >= minRight)
+        }
+        for (bl in balloons) {
+            val r = bl["r"] as Int
+            val c = bl["c"] as Int
+            val occ = FrameStabilizer.detectTransientOcclusion(px, board.cellRects[r][c])
+            assertTrue("Opponent balloon should be flagged as transient occlusion at ($r,$c)", occ.occluded)
+        }
         for (r in 0 until rows) {
             for (c in 0 until cols) {
                 val expectedKind = when (gridRows[r][c]) {
@@ -228,10 +243,54 @@ class GoldenRegressionTest {
         assertEquals("Slot mismatch in $resourcePath", expectedSlots, actualSlots)
     }
 
+    @Suppress("UNCHECKED_CAST")
+    private fun paintGoldenOverlays(
+        px: MemoryPixels,
+        obj: Map<String, Any?>,
+        pal: Map<String, Any?>,
+        cell: Int,
+        cellRect: (Int, Int) -> Rect
+    ): List<Map<String, Any?>> {
+        val drafts = obj["orangeDrafts"] as? List<Map<String, Any?>> ?: emptyList()
+        val orangeColor = (pal["orange"] as? String)?.removePrefix("0x")?.toInt(16) ?: 0xE6AD55
+        for (d in drafts) {
+            val rc = cellRect(d["r"] as Int, d["c"] as Int)
+            px.fillRect(rc.x0 - 2, rc.y0 - 2, rc.x1 + 2, rc.y1 + 2, orangeColor)
+        }
+        for (b in obj["badges"] as? List<Map<String, Any?>> ?: emptyList()) {
+            val rc = cellRect(b["r"] as Int, b["c"] as Int)
+            val col = (b["color"] as? String)?.removePrefix("0x")?.toInt(16) ?: 0x2EAD5B
+            px.fillRect(rc.x1 - cell / 3, rc.y0 + 4, rc.x1 - 4, rc.y0 + cell / 3, col)
+        }
+        val balloons = obj["opponentBalloons"] as? List<Map<String, Any?>> ?: emptyList()
+        for (bl in balloons) {
+            val rc = cellRect(bl["r"] as Int, bl["c"] as Int)
+            val col = (bl["color"] as? String)?.removePrefix("0x")?.toInt(16) ?: 0x2E86DE
+            px.fillRect(rc.x0 + cell / 4, rc.y0 + 6, rc.x1 - 4, rc.y0 + cell / 2, col)
+        }
+        for (pc in obj["pictureClues"] as? List<Map<String, Any?>> ?: emptyList()) {
+            val rc = cellRect(pc["r"] as Int, pc["c"] as Int)
+            val colsList = (pc["colors"] as? List<String>).orEmpty()
+            val inset = (cell * 0.24).toInt()
+            val bw = ((rc.x1 - rc.x0) - 2 * inset).coerceAtLeast(8)
+            val bh = ((rc.y1 - rc.y0) - 2 * inset).coerceAtLeast(8)
+            colsList.forEachIndexed { idx, cStr ->
+                val col = cStr.removePrefix("0x").toInt(16)
+                val bandY0 = rc.y0 + inset + (idx * bh) / maxOf(1, colsList.size)
+                val bandY1 = rc.y0 + inset + ((idx + 1) * bh) / maxOf(1, colsList.size)
+                px.fillRect(rc.x0 + inset, bandY0, rc.x0 + inset + bw, bandY1, col)
+            }
+        }
+        return balloons
+    }
+
     @Test
     fun goldenBoardFixturesMatchParserSnapshots() {
         verifyGoldenBoard("boards/modern_5x7.json")
         verifyGoldenBoard("boards/classic_6x6.json")
+        verifyGoldenBoard("boards/tablet_9x7_draft_edge.json")
+        verifyGoldenBoard("boards/tablet_9x7_opp_balloon.json")
+        verifyGoldenBoard("boards/tablet_9x7_picture_clues.json")
     }
 
     @Test

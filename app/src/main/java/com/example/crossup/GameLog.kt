@@ -14,6 +14,12 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.BaseColumns
 import android.provider.MediaStore
+import com.example.crossup.logging.AnalysisTrace
+import com.example.crossup.logging.LogEntry
+import com.example.crossup.logging.LogLevel
+import com.example.crossup.logging.LogRedactor
+import com.example.crossup.logging.LogRingBuffer
+import com.example.crossup.logging.TelemetryStore
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
@@ -48,8 +54,10 @@ import java.util.concurrent.atomic.AtomicInteger
 object GameLog {
     private const val SUB = "CrossUp"
     private const val DIR = "CrossUp"
-    private const val MAX_BYTES = 60L * 1024 * 1024
+    private const val ROTATE_BYTES = 15L * 1024 * 1024
     private const val LOG_NAME = "crossup_log.txt"   // tek ve sabit log dosyası
+    private const val PREV_LOG_NAME = "crossup_log.prev.txt"
+    private const val CRASH_FILE = "last_crash.txt"
     private const val MAX_SHOTS = 200
 
     private val exec = Executors.newSingleThreadExecutor { r ->
@@ -79,16 +87,44 @@ object GameLog {
     @Volatile private var crashHooked = false
     private val shotSeq = AtomicInteger(0)
 
-    /** Log kaydı açık mı? Varsayılan KAPALI. Ayar telefonda saklanır. */
     @Volatile var enabled = false
         private set
+
+    @Volatile var minLevel = LogLevel.DEBUG
+        private set
+    private val ring = LogRingBuffer(300)
     private const val PREFS = "crossup_log"
     private const val KEY_ON = "enabled"
+    private const val KEY_LEVEL = "min_level"
 
     /** Kayıtlı ayarı okur (uygulama açılırken). */
     private fun loadSetting(a: Context) {
-        enabled = try { a.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ON, false) } catch (ex: Throwable) { false }
+        val prefs = runCatching { a.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }.getOrNull()
+        enabled = prefs?.getBoolean(KEY_ON, false) ?: false
+        minLevel = LogLevel.fromCode(prefs?.getString(KEY_LEVEL, LogLevel.DEBUG.code))
     }
+
+    fun getMinLevel(ctx: Context): LogLevel {
+        loadSetting(ctx.applicationContext)
+        return minLevel
+    }
+
+    fun setMinLevel(ctx: Context, level: LogLevel) {
+        minLevel = level
+        runCatching {
+            ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putString(KEY_LEVEL, level.code).apply()
+        }
+    }
+
+    fun recentEntries(
+        limit: Int = 250,
+        minLevel: LogLevel = LogLevel.DEBUG,
+        query: String = ""
+    ): List<LogEntry> = ring.snapshot(minLevel, query, limit)
+
+    fun recentFormatted(limit: Int = 100): List<String> =
+        ring.tailFormatted(limit) { ts -> synchronized(fmt) { fmt.format(Date(ts)) } }
 
     fun isEnabled(ctx: Context): Boolean {
         loadSetting(ctx.applicationContext)
@@ -143,22 +179,23 @@ object GameLog {
 
     /** Log dosyasını açar (varsa sonuna ekler). Zaten açıksa dokunmaz. forceNew artık kullanılmıyor, uyumluluk için duruyor. */
     fun init(ctx: Context, forceNew: Boolean = false) {
-        try {
+        runCatching {
             val a = ctx.applicationContext
             app = a
             loadSetting(a)
-            if (!enabled) return          // kapalıyken dosya açılmaz
             hookCrash()
+            if (!enabled) return          // kapalıyken dosya açılmaz
             exec.execute { startSession(a) }
-        } catch (ex: Throwable) {
         }
     }
 
     /** Ekranda göstermek için kısa durum satırı. */
     fun statusLine(): String {
-        if (!enabled) return "Log kaydı: kapalı"
-        if (currentName.isEmpty()) return "Log: henüz başlamadı"
-        return "Log: $currentName (${currentBytes / 1024} KB)\nKonum: İndirilenler/$DIR (ekran görüntüleri de orada)"
+        val hasCrash = app?.let { File(File(it.filesDir, "logs"), CRASH_FILE).exists() } == true
+        val crashNote = if (hasCrash) " · son çökme raporu mevcut" else ""
+        if (!enabled) return "Log kaydı: kapalı (son ${ring.size()} olay bellekte$crashNote)"
+        if (currentName.isEmpty()) return "Log: henüz başlamadı (seviye: ${minLevel.labelTr}$crashNote)"
+        return "Log: $currentName (${currentBytes / 1024} KB · ${minLevel.labelTr}$crashNote)\nKonum: İndirilenler/$DIR"
     }
 
     /** Bekleyen satırların yazılmasını ve akışların diske boşaltılmasını (en fazla 1,5 sn) bekler. */
@@ -283,51 +320,53 @@ object GameLog {
     // ------------------------------------------------------------------ iç işler
 
     private fun log(level: String, tag: String, msg: String, t: Throwable?) {
-        if (!enabled) return
-        try {
+        val lvl = LogLevel.fromCode(level)
+        runCatching {
             val ts = System.currentTimeMillis()
             val th = Thread.currentThread().name
-            val text = if (t == null) msg else msg + "\n" + android.util.Log.getStackTraceString(t)
-            try {
+            val rawText = if (t == null) msg else msg + "\n" + android.util.Log.getStackTraceString(t)
+            val text = LogRedactor.redact(rawText)
+            val trace = AnalysisTrace.currentId
+            if (enabled || lvl.priority >= LogLevel.INFO.priority) {
+                ring.add(LogEntry(ts, th, lvl, tag, trace, text))
+            }
+            if (!enabled) return
+            runCatching {
                 when (level) {
                     "E" -> android.util.Log.e("$SUB/$tag", text)
                     "W" -> android.util.Log.w("$SUB/$tag", text)
                     else -> android.util.Log.d("$SUB/$tag", text)
                 }
-            } catch (ex: Throwable) {
             }
-            exec.execute { write(ts, th, level, tag, text) }
-        } catch (ex: Throwable) {
+            if (lvl.priority < minLevel.priority) return
+            val formatted = if (trace.isNotEmpty()) "[$trace] $text" else text
+            exec.execute { write(ts, th, level, tag, formatted) }
         }
     }
 
     /** Yazıcı iş parçacığının kendi içinden doğrudan satır yazar. */
     private fun direct(level: String, tag: String, text: String) {
-        write(System.currentTimeMillis(), "GameLogWriter", level, tag, text)
+        write(System.currentTimeMillis(), "GameLogWriter", level, tag, LogRedactor.redact(text))
     }
 
     private fun write(ts: Long, th: String, level: String, tag: String, text: String) {
-        try {
-            val line = fmt.format(Date(ts)) + " " + level + " [" + th + "] " + tag + ": " +
-                text.replace("\n", "\n        ") + "\n"
+        runCatching {
+            val tsStr = synchronized(fmt) { fmt.format(Date(ts)) }
+            val line = "$tsStr $level [$th] $tag: ${text.replace("\n", "\n        ")}\n"
             if (!ready) {
                 if (enabled && pre.size < 3000) pre.add(line)
                 return
             }
             val urgent = level == "E" || level == "W" || tag == "===="
             append(line, urgent)
-        } catch (ex: Throwable) {
         }
     }
 
     private fun append(line: String, urgent: Boolean = false) {
         if (capped) return
         val b = line.toByteArray(Charsets.UTF_8)
-        if (bytes + b.size > MAX_BYTES) {
-            capped = true
-            raw("!!! LOG SINIRI (60 MB) AŞILDI, yazma durduruldu. \"Eski logları sil\" tuşuna bas !!!\n".toByteArray(Charsets.UTF_8))
-            flushStreams()
-            return
+        if (bytes + b.size > ROTATE_BYTES) {
+            rotateInternalLog()
         }
         bytes += b.size
         currentBytes = bytes
@@ -337,6 +376,24 @@ object GameLog {
             flushStreams()
             unflushedLines = 0
         }
+    }
+
+    private fun rotateInternalLog() {
+        val f = internalFile ?: return
+        val prev = File(f.parentFile, PREV_LOG_NAME)
+        flushStreams()
+        runCatching { internalOut?.close() }
+        runCatching {
+            if (prev.exists()) prev.delete()
+            f.renameTo(prev)
+        }
+        internalOut = runCatching { FileOutputStream(f, false) }.getOrNull()
+        bytes = 0L
+        currentBytes = 0L
+        val notice = "--- Log dosyası 15 MB sınırında döndürüldü ($PREV_LOG_NAME) ---\n".toByteArray(Charsets.UTF_8)
+        bytes += notice.size
+        currentBytes = bytes
+        raw(notice)
     }
 
     private fun flushStreams() {
@@ -499,10 +556,25 @@ object GameLog {
         crashHooked = true
         val prev = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, ex ->
-            try {
-                log("E", "CRASH", "ÇÖKME! iş parçacığı=${t.name}", ex)
-                exec.submit(Runnable { flushStreams() }).get(2, TimeUnit.SECONDS)
-            } catch (x: Throwable) {
+            runCatching {
+                val trace = LogRedactor.redact(android.util.Log.getStackTraceString(ex))
+                app?.let { a ->
+                    TelemetryStore.recordCrash(a, t.name, ex)
+                    val dir = File(a.filesDir, "logs").apply { mkdirs() }
+                    val dump = buildString {
+                        appendLine("CrossUp Çökme Raporu | ${Date()} | iş parçacığı=${t.name}")
+                        appendLine("Sürüm: v${BuildConfig.BUILD_NUMBER} (${BuildConfig.VERSION_NAME})")
+                        appendLine("--- Son olaylar ---")
+                        for (line in recentFormatted(100)) appendLine(line)
+                        appendLine("--- Yığın izi ---")
+                        appendLine(trace)
+                    }
+                    File(dir, CRASH_FILE).writeText(dump, Charsets.UTF_8)
+                }
+                if (enabled) {
+                    log("E", "CRASH", "ÇÖKME! iş parçacığı=${t.name}", ex)
+                    exec.submit(Runnable { flushStreams() }).get(2, TimeUnit.SECONDS)
+                }
             }
             prev?.uncaughtException(t, ex)
         }

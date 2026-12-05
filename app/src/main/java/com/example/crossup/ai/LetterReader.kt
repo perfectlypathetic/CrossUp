@@ -178,11 +178,20 @@ class LetterReader(ctx: Context) {
             } else if (relaxBoard) {
                 item.ch = db.matchRelaxed(item.fp)
                 if (item.ch == null) {
-                    val occ = LetterFp.badgeOcclusionMask(item.crop)
-                    if (occ != null) {
-                        item.ch = db.matchMasked(item.fp, occ)
+                    val badgeOcc = LetterFp.badgeOcclusionMask(item.crop)
+                    if (badgeOcc != null) {
+                        item.ch = db.matchMasked(item.fp, badgeOcc)
                         if (item.ch != null) {
-                            GameLog.i(T, "rozet maskeli eşleşme ${lab(item)}: ${item.ch} (kapanan bit=${occ.count { it }}/256)")
+                            GameLog.i(T, "rozet maskeli eşleşme ${lab(item)}: ${item.ch} (kapanan bit=${badgeOcc.count { it }}/256)")
+                        }
+                    }
+                    if (item.ch == null) {
+                        val balloonOcc = LetterFp.balloonOcclusionMask(item.crop)
+                        if (balloonOcc != null) {
+                            item.ch = db.matchMasked(item.fp, balloonOcc)
+                            if (item.ch != null) {
+                                GameLog.i(T, "balon maskeli eşleşme ${lab(item)}: ${item.ch} (kapanan bit=${balloonOcc.count { it }}/256)")
+                            }
                         }
                     }
                 }
