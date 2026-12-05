@@ -9,16 +9,17 @@ import org.junit.Test
 class NoteOverlayKeyboardTest {
 
     @Test
-    fun keyboardRowsCoverTurkishAlphabetWithoutDuplicates() {
-        val allLetters = NoteOverlayController.KEYBOARD_ROWS.joinToString("")
-        assertEquals(29, allLetters.length)
-        assertEquals(allLetters.length, allLetters.toSet().size)
-        assertEquals(TR_ALPHABET.toSet(), allLetters.toSet())
-    }
+    fun keyboardRowsUseTurkishQwertyWithPassiveForeignLetters() {
+        assertEquals(
+            listOf("QWERTYUIOPĞÜ", "ASDFGHJKLŞİ", "ZXCVBNMÖÇ"),
+            NoteOverlayController.KEYBOARD_ROWS
+        )
+        assertEquals(setOf('Q', 'W', 'X'), NoteOverlayController.PASSIVE_LETTERS)
 
-    @Test
-    fun keyboardRowsStayWideWithAtMostNineKeysPerRow() {
-        assertTrue(NoteOverlayController.KEYBOARD_ROWS.all { it.length <= 9 })
+        val allLetters = NoteOverlayController.KEYBOARD_ROWS.joinToString("")
+        assertEquals(32, allLetters.length)
+        assertEquals(allLetters.length, allLetters.toSet().size)
+        assertEquals(TR_ALPHABET.toSet(), allLetters.toSet() - NoteOverlayController.PASSIVE_LETTERS)
     }
 
     @Test

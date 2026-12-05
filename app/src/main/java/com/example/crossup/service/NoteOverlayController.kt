@@ -15,6 +15,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.example.crossup.GameLog
@@ -27,7 +28,8 @@ import com.example.crossup.parser.WordSlot
 
 /**
  * Not (kalem) modu arayüzünü yönetir:
- * - Herhangi bir yerinden sürüklenebilir, büyük tuşlu 4 satırlı Türkçe Q klavye overlay'i (konum ve A / A+ / A++ boyutu kalıcı)
+ * - Herhangi bir yerinden sürüklenebilir, büyük tuşlu 3 satırlı Türkçe QWERTY klavye (Q/W/X pasif,
+ *   basış önizleme balonu, kalıcı konum ve A / A+ / A++ boyutu)
  * - Yalnızca tahta ızgarasını örten şeffaf dokunuş katmanı (raftaki taşlar ve "Onayla" tuşu her zaman basılabilir)
  * - İsteğe bağlı tahta dokunuş geçişi ("✏ Tahta" / "🎮 Oyun")
  */
@@ -47,8 +49,10 @@ class NoteOverlayController(
         private const val KEY_KB_X = "kb_x"
         private const val KEY_KB_Y = "kb_y"
         private const val KEY_KB_SIZE = "kb_size"
+        private const val PASSIVE_KEY_WEIGHT = 0.72f
 
-        internal val KEYBOARD_ROWS = listOf("ÇĞİÖŞÜ", "ERTYUIOP", "ASDFGHJKL", "ZCVBNM")
+        internal val KEYBOARD_ROWS = listOf("QWERTYUIOPĞÜ", "ASDFGHJKLŞİ", "ZXCVBNMÖÇ")
+        internal val PASSIVE_LETTERS = setOf('Q', 'W', 'X')
     }
 
     internal enum class KbSize(
@@ -59,9 +63,9 @@ class NoteOverlayController(
         val ctlHeightDp: Int,
         val ctlSp: Float
     ) {
-        COMPACT(0, "A", keyHeightDp = 48, keySp = 18f, ctlHeightDp = 42, ctlSp = 13f),
-        LARGE(1, "A+", keyHeightDp = 56, keySp = 21f, ctlHeightDp = 44, ctlSp = 13.5f),
-        XLARGE(2, "A++", keyHeightDp = 64, keySp = 24f, ctlHeightDp = 46, ctlSp = 14f);
+        COMPACT(0, "A", keyHeightDp = 52, keySp = 17.5f, ctlHeightDp = 42, ctlSp = 13f),
+        LARGE(1, "A+", keyHeightDp = 62, keySp = 20.5f, ctlHeightDp = 46, ctlSp = 13.5f),
+        XLARGE(2, "A++", keyHeightDp = 72, keySp = 23f, ctlHeightDp = 50, ctlSp = 14f);
 
         fun next(): KbSize = when (this) {
             COMPACT -> LARGE
@@ -74,7 +78,7 @@ class NoteOverlayController(
         }
     }
 
-    private var kb: LinearLayout? = null
+    private var kb: FrameLayout? = null
     private var kbLp: WindowManager.LayoutParams? = null
     private var kbInfo: TextView? = null
     private var sizeBtn: TextView? = null
@@ -375,63 +379,18 @@ class NoteOverlayController(
         val bounds = wm.currentWindowMetrics.bounds
         val screenW = bounds.width().coerceAtLeast(dm.widthPixels)
         val screenH = bounds.height().coerceAtLeast(dm.heightPixels)
-        val kbWidth = minOf(screenW, (620 * d).toInt())
+        val kbWidth = minOf(screenW, (680 * d).toInt())
         val prefs = context.getSharedPreferences(PREF_OVERLAY, Context.MODE_PRIVATE)
         val kbSize = KbSize.fromPref(prefs.getInt(KEY_KB_SIZE, KbSize.LARGE.prefValue))
         val keyRadius = 7f * d
-        val insetH = (1.5f * d).toInt().coerceAtLeast(1)
+        val insetH = (1f * d).toInt().coerceAtLeast(1)
         val insetV = (2f * d).toInt().coerceAtLeast(1)
-
-        fun keyBg(normal: Int, pressed: Int): Drawable {
-            val stateList = StateListDrawable().apply {
-                addState(intArrayOf(android.R.attr.state_pressed), GradientDrawable().apply {
-                    setColor(pressed); cornerRadius = keyRadius
-                })
-                addState(intArrayOf(), GradientDrawable().apply {
-                    setColor(normal); cornerRadius = keyRadius
-                })
-            }
-            return InsetDrawable(stateList, insetH, insetV, insetH, insetV)
-        }
-
-        fun key(
-            label: String,
-            w: Float = 1f,
-            heightDp: Int = kbSize.keyHeightDp,
-            sp: Float = kbSize.keySp,
-            bg: Int = 0xFF2C2F36.toInt(),
-            pressedBg: Int = 0xFF4C8BF5.toInt(),
-            fg: Int = Color.WHITE,
-            onClick: () -> Unit
-        ) = TextView(context).apply {
-            text = label
-            textSize = sp
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(fg)
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-            maxLines = 1
-            isClickable = true
-            isFocusable = false
-            background = keyBg(bg, pressedBg)
-            layoutParams = LinearLayout.LayoutParams(0, (heightDp * d).toInt(), w)
-            setOnClickListener {
-                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                onClick()
-            }
-        }
-
-        val infoRow = buildInfoRow(kbSize, d)
-
-        val handle = TextView(context).apply {
-            text = "⠿ herhangi bir yerden sürükleyip taşı ⠿"; setTextColor(0xFFAAAAAA.toInt()); textSize = 11f
-            gravity = Gravity.CENTER; setPadding(0, (6 * d).toInt(), 0, (4 * d).toInt())
-        }
+        val bubblePx = (52 * d).toInt()
 
         val hasSavedX = prefs.contains(KEY_KB_X)
         val hasSavedY = prefs.contains(KEY_KB_Y)
         val defaultX = ((screenW - kbWidth) / 2).coerceAtLeast(0)
-        val defaultY = (screenH - 380 * d).toInt().coerceAtLeast(0)
+        val defaultY = (screenH - 340 * d).toInt().coerceAtLeast(0)
 
         val lp = WindowManager.LayoutParams(
             kbWidth, WindowManager.LayoutParams.WRAP_CONTENT,
@@ -445,17 +404,79 @@ class NoteOverlayController(
         }
         kbLp = lp
 
-        val box = createDraggableKeyboardBox(lp, kbWidth, screenW, screenH, d, prefs).apply {
+        val box = createDraggableKeyboardBox(lp, kbWidth, screenW, screenH, d, prefs)
+        val previewBubble = createPreviewBubble(bubblePx, d)
+        var activePreviewKey: View? = null
+
+        fun keyBg(normal: Int, pressed: Int): Drawable =
+            createKeyDrawable(normal, pressed, keyRadius, insetH, insetV)
+
+        fun key(
+            label: String,
+            w: Float = 1f,
+            heightDp: Int = kbSize.keyHeightDp,
+            sp: Float = kbSize.keySp,
+            bg: Int = 0xFF2C2F36.toInt(),
+            pressedBg: Int = 0xFF4C8BF5.toInt(),
+            fg: Int = Color.WHITE,
+            enabled: Boolean = true,
+            showPreview: Boolean = false,
+            onClick: (() -> Unit)? = null
+        ) = createKeyTextView(showPreview) { keyView, pressed ->
+            if (pressed) {
+                activePreviewKey = keyView
+                showPreviewBubble(box, previewBubble, keyView, label, bubblePx, d)
+            } else if (activePreviewKey === keyView) {
+                activePreviewKey = null
+                previewBubble.visibility = View.GONE
+            }
+        }.apply {
+            text = label
+            textSize = sp
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(fg)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            maxLines = 1
+            isEnabled = enabled
+            isClickable = enabled && onClick != null
+            isFocusable = false
+            background = keyBg(bg, pressedBg)
+            layoutParams = LinearLayout.LayoutParams(0, (heightDp * d).toInt(), w)
+            if (enabled && onClick != null) {
+                setOnClickListener {
+                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    onClick()
+                }
+            }
+        }
+
+        val handle = TextView(context).apply {
+            text = "⠿ herhangi bir yerden sürükleyip taşı ⠿"; setTextColor(0xFFAAAAAA.toInt()); textSize = 11f
+            gravity = Gravity.CENTER; setPadding(0, (6 * d).toInt(), 0, (4 * d).toInt())
+        }
+        val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xF014161A.toInt())
-            val padH = (1 * d).toInt()
-            setPadding(padH, 0, padH, (6 * d).toInt())
-            addView(handle); addView(infoRow)
+            setPadding(0, 0, 0, (6 * d).toInt())
+            addView(handle)
+            addView(buildInfoRow(kbSize, d))
             for (rowView in buildLetterRows(kbSize, ::key)) {
                 addView(rowView)
             }
             addView(buildKeyboardControlRow(::key, ::keyBg, kbSize.ctlHeightDp, kbSize.ctlSp))
         }
+        box.addView(
+            content,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+        box.addView(
+            previewBubble,
+            FrameLayout.LayoutParams(bubblePx, bubblePx, Gravity.TOP or Gravity.START)
+        )
 
         wm.addView(box, lp)
         kb = box
@@ -468,6 +489,81 @@ class NoteOverlayController(
                 runCatching { wm.updateViewLayout(box, lp) }
             }
         }
+    }
+
+    private fun createKeyDrawable(
+        normal: Int,
+        pressed: Int,
+        radius: Float,
+        insetH: Int,
+        insetV: Int
+    ): Drawable {
+        val stateList = StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_pressed), GradientDrawable().apply {
+                setColor(pressed); cornerRadius = radius
+            })
+            addState(intArrayOf(), GradientDrawable().apply {
+                setColor(normal); cornerRadius = radius
+            })
+        }
+        return InsetDrawable(stateList, insetH, insetV, insetH, insetV)
+    }
+
+    @SuppressLint("AppCompatCustomView")
+    private fun createKeyTextView(
+        showPreview: Boolean,
+        onPressChange: (View, Boolean) -> Unit
+    ): TextView {
+        if (!showPreview) return TextView(context)
+        return object : TextView(context) {
+            override fun setPressed(pressed: Boolean) {
+                val changed = isPressed != pressed
+                super.setPressed(pressed)
+                if (changed) onPressChange(this, pressed)
+            }
+        }
+    }
+
+    private fun createPreviewBubble(bubblePx: Int, d: Float): TextView = TextView(context).apply {
+        visibility = View.GONE
+        isClickable = false
+        isFocusable = false
+        textSize = 28f
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(Color.WHITE)
+        gravity = Gravity.CENTER
+        includeFontPadding = false
+        elevation = 6f * d
+        background = GradientDrawable().apply {
+            setColor(0xFF4C8BF5.toInt())
+            cornerRadius = 10f * d
+        }
+        minWidth = bubblePx
+        minHeight = bubblePx
+    }
+
+    private fun showPreviewBubble(
+        box: FrameLayout,
+        bubble: TextView,
+        target: View,
+        label: String,
+        bubblePx: Int,
+        d: Float
+    ) {
+        var vx = 0f
+        var vy = 0f
+        var cur: View? = target
+        while (cur != null && cur !== box) {
+            vx += cur.left
+            vy += cur.top
+            cur = cur.parent as? View
+        }
+        if (cur !== box || box.width <= 0) return
+        bubble.text = label
+        bubble.translationX = (vx + target.width / 2f - bubblePx / 2f)
+            .coerceIn(0f, (box.width - bubblePx).toFloat().coerceAtLeast(0f))
+        bubble.translationY = (vy - bubblePx - 4f * d).coerceAtLeast(0f)
+        bubble.visibility = View.VISIBLE
     }
 
     private fun buildInfoRow(kbSize: KbSize, d: Float): LinearLayout {
@@ -537,23 +633,56 @@ class NoteOverlayController(
 
     private fun buildLetterRows(
         kbSize: KbSize,
-        keyFactory: (String, Float, Int, Float, Int, Int, Int, () -> Unit) -> TextView
+        keyFactory: (String, Float, Int, Float, Int, Int, Int, Boolean, Boolean, (() -> Unit)?) -> TextView
     ): List<LinearLayout> {
+        val passiveSp = (kbSize.keySp - 4f).coerceAtLeast(13f)
         return KEYBOARD_ROWS.mapIndexed { idx, rowLetters ->
             val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-            val keyBgColor = if (idx == 0) 0xFF353A45.toInt() else 0xFF2C2F36.toInt()
             for (c in rowLetters) {
-                row.addView(
-                    keyFactory(c.toString(), 1f, kbSize.keyHeightDp, kbSize.keySp, keyBgColor, 0xFF4C8BF5.toInt(), Color.WHITE) {
-                        typeLetter(c)
-                    }
-                )
+                if (c in PASSIVE_LETTERS) {
+                    row.addView(
+                        keyFactory(
+                            c.toString(),
+                            PASSIVE_KEY_WEIGHT,
+                            kbSize.keyHeightDp,
+                            passiveSp,
+                            0xFF1D2026.toInt(),
+                            0xFF1D2026.toInt(),
+                            0xFF5E6470.toInt(),
+                            false,
+                            false,
+                            null
+                        )
+                    )
+                } else {
+                    row.addView(
+                        keyFactory(
+                            c.toString(),
+                            1f,
+                            kbSize.keyHeightDp,
+                            kbSize.keySp,
+                            0xFF2C2F36.toInt(),
+                            0xFF4C8BF5.toInt(),
+                            Color.WHITE,
+                            true,
+                            true
+                        ) { typeLetter(c) }
+                    )
+                }
             }
             if (idx == KEYBOARD_ROWS.lastIndex) {
                 row.addView(
-                    keyFactory("⌫", 2.0f, kbSize.keyHeightDp, kbSize.keySp + 2f, 0xFF4A2E2E.toInt(), 0xFF7A3E3E.toInt(), Color.WHITE) {
-                        backspace()
-                    }
+                    keyFactory(
+                        "⌫",
+                        1.6f,
+                        kbSize.keyHeightDp,
+                        kbSize.keySp + 2f,
+                        0xFF4A2E2E.toInt(),
+                        0xFF7A3E3E.toInt(),
+                        Color.WHITE,
+                        true,
+                        false
+                    ) { backspace() }
                 )
             }
             row
@@ -567,10 +696,10 @@ class NoteOverlayController(
         screenH: Int,
         d: Float,
         prefs: android.content.SharedPreferences
-    ): LinearLayout {
+    ): FrameLayout {
         val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
         val dragSlop = maxOf(touchSlop * 2, (16 * d).toInt())
-        return object : LinearLayout(context) {
+        return object : FrameLayout(context) {
             private var sx = 0
             private var sy = 0
             private var ox = 0f
@@ -644,13 +773,13 @@ class NoteOverlayController(
     }
 
     private fun buildKeyboardControlRow(
-        keyFactory: (String, Float, Int, Float, Int, Int, Int, () -> Unit) -> TextView,
+        keyFactory: (String, Float, Int, Float, Int, Int, Int, Boolean, Boolean, (() -> Unit)?) -> TextView,
         bgFactory: (Int, Int) -> Drawable,
         ctlHeightDp: Int,
         ctlSp: Float
     ): LinearLayout {
         val ctl = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        ctl.addView(keyFactory("→ / ↓", 1.0f, ctlHeightDp, ctlSp, 0xFF343A46.toInt(), 0xFF4C8BF5.toInt(), Color.WHITE) {
+        ctl.addView(keyFactory("→ / ↓", 1.0f, ctlHeightDp, ctlSp, 0xFF343A46.toInt(), 0xFF4C8BF5.toInt(), Color.WHITE, true, false) {
             val b = board
             val sel = noteSel
             if (b != null && sel != null) {
@@ -659,13 +788,13 @@ class NoteOverlayController(
             }
             refreshNoteUi()
         })
-        ctl.addView(keyFactory("Kelime sil", 1.2f, ctlHeightDp, ctlSp, 0xFF343A46.toInt(), 0xFF4C8BF5.toInt(), Color.WHITE) {
+        ctl.addView(keyFactory("Kelime sil", 1.2f, ctlHeightDp, ctlSp, 0xFF343A46.toInt(), 0xFF4C8BF5.toInt(), Color.WHITE, true, false) {
             clearWordNotes()
         })
         val clearBtn = keyFactory(
             "Hepsini sil", 1.3f, ctlHeightDp, ctlSp,
-            0xFF4A2E2E.toInt(), 0xFF7A3E3E.toInt(), Color.WHITE
-        ) {}
+            0xFF4A2E2E.toInt(), 0xFF7A3E3E.toInt(), Color.WHITE, true, false, null
+        )
         clearBtn.setOnClickListener {
             clearBtn.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             val now = System.currentTimeMillis()
@@ -687,7 +816,7 @@ class NoteOverlayController(
         ctl.addView(clearBtn)
         ctl.addView(keyFactory(
             "Bitti", 1.1f, ctlHeightDp, ctlSp + 0.5f,
-            0xFF2E7D32.toInt(), 0xFF43A047.toInt(), Color.WHITE
+            0xFF2E7D32.toInt(), 0xFF43A047.toInt(), Color.WHITE, true, false
         ) { exit() })
         return ctl
     }
