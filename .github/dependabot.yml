@@ -8,13 +8,16 @@ updates:
       android-build:
         patterns: ["com.android*", "org.jetbrains.kotlin*"]
     ignore:
-      # AGP major sürümü Gradle Wrapper + JDK yükseltmesi gerektirir (elle yapılır).
+      # AGP minor/major sürümleri Gradle Wrapper + SHA-256 yükseltmesi gerektirir (elle yapılır).
       - dependency-name: "com.android.application"
-        update-types: ["version-update:semver-major"]
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
       # Kotlin ve KSP sürümleri birebir eşleşmek zorundadır (birlikte elle yükseltilir).
       - dependency-name: "org.jetbrains.kotlin*"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: "com.google.devtools.ksp*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # Room 2.7+ kotlinx-serialization/Kotlin 2.1+ ile derleniyor; Kotlin/KSP ile birlikte elle yükseltilir.
+      - dependency-name: "androidx.room*"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
     open-pull-requests-limit: 5
 

@@ -10,6 +10,11 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        gradlePluginPortal {
+            content {
+                includeGroup("io.gitlab.arturbosch.detekt")
+            }
+        }
     }
 }
 rootProject.name = "CrossUp"
