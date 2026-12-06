@@ -145,7 +145,8 @@ class OverlayPanelController(
     }
 
     fun setStatus(text: CharSequence) {
-        GameLog.d("Panel", "panel metni: $text")
+        val preview = text.toString().lineSequence().firstOrNull().orEmpty().take(90)
+        GameLog.d("Panel", "panel metni: $preview")
         statusView?.text = text
     }
 

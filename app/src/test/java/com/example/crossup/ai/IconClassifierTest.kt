@@ -104,5 +104,12 @@ class IconClassifierTest {
         val learnedPreds = clf.classify(custom, targetLength = 8, pattern = "????????")
         assertEquals("PATLICAN", learnedPreds.firstOrNull()?.word)
         assertEquals("few_shot", learnedPreds.firstOrNull()?.source)
+
+        // 5) includeBuiltInProtos = false iken öğrenilmemiş ikonlarda yanlış prototip tahmini üretilmez
+        assertTrue(clf.classify(karpuz, targetLength = 6, pattern = "K????Z", includeBuiltInProtos = false).isEmpty())
+        assertEquals(
+            "PATLICAN",
+            clf.classify(custom, targetLength = 8, pattern = "????????", includeBuiltInProtos = false).firstOrNull()?.word
+        )
     }
 }

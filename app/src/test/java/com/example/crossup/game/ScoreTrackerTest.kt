@@ -140,4 +140,50 @@ class ScoreTrackerTest {
         assertEquals(-1, tracker.oppLastPlayed)
         assertFalse(tracker.histKnown)
     }
+
+    @Test
+    fun reconcilesRedrawnRackLetterUsingScreenScores() {
+        val tracker = ScoreTracker()
+        // A#1: boş tahta, raf = AAKNOR
+        val slotRow1 = WordSlot(Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20), listOf(CellPos(1, 1), CellPos(1, 2)))
+        val slotCol3 =
+            WordSlot(Dir.DOWN, CellPos(0, 3), Rect(30, 0, 40, 10), listOf(CellPos(1, 3), CellPos(2, 3), CellPos(3, 3)))
+        val b0 = makeBoard(5, 5, emptySet(), listOf(slotRow1, slotCol3))
+        tracker.track(b0, GameState(b0), listOf('A', 'A', 'K', 'N', 'O', 'R'), scrMy = 0, scrOpp = 0)
+
+        // Önceki planda 5 harf planlandı, 6. harf (A@(1,2)) plan dışı kondu ve torbadan tekrar A çekildi!
+        tracker.recordPlan(
+            Plan(
+                placements = listOf(
+                    Placement('K', CellPos(1, 1), 1.0),
+                    Placement('N', CellPos(2, 1), 1.0),
+                    Placement('O', CellPos(2, 2), 1.0),
+                    Placement('R', CellPos(3, 1), 1.0),
+                    Placement('A', CellPos(3, 2), 1.0)
+                ),
+                expectedValue = 10.0,
+                pass = false
+            )
+        )
+        // Rakip: (1,3)=E, (2,3)=L, (3,3)=A + (4,1)=T, (4,2)=İ, (4,3)=M -> 6 harf + 6 bonus + 3(slotCol3) = 15 (veya 14)
+        // Benim: 5 planlı + (1,2)=A -> 6 harf + 6 bonus + 2(slotRow1) = 14!
+        val mineAndOpp = setOf(
+            CellPos(1, 1), CellPos(1, 2), CellPos(2, 1), CellPos(2, 2), CellPos(3, 1), CellPos(3, 2),
+            CellPos(1, 3), CellPos(2, 3), CellPos(3, 3), CellPos(4, 1), CellPos(4, 2), CellPos(4, 3)
+        )
+        val b1 = makeBoard(5, 5, mineAndOpp, listOf(slotRow1, slotCol3))
+        val st1 = GameState(b1).apply {
+            known[CellPos(1, 1)] = 'K'; known[CellPos(1, 2)] = 'A'
+            known[CellPos(2, 1)] = 'N'; known[CellPos(2, 2)] = 'O'
+            known[CellPos(3, 1)] = 'R'; known[CellPos(3, 2)] = 'A'
+            known[CellPos(1, 3)] = 'E'; known[CellPos(2, 3)] = 'L'
+            known[CellPos(3, 3)] = 'A'; known[CellPos(4, 1)] = 'T'
+            known[CellPos(4, 2)] = 'İ'; known[CellPos(4, 3)] = 'M'
+        }
+        // Yeni rafta yeniden çekilen A var: AAEEGM
+        tracker.track(b1, st1, listOf('A', 'A', 'E', 'E', 'G', 'M'), scrMy = 14, scrOpp = 15)
+        assertEquals(6, tracker.lastMineCells.size)
+        assertTrue(CellPos(1, 2) in tracker.lastMineCells)
+        assertEquals(6, tracker.oppLastPlayed)
+    }
 }

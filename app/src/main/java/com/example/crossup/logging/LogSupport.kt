@@ -124,3 +124,45 @@ object AnalysisTrace {
         currentId = ""
     }
 }
+
+/**
+ * Yapılandırılmış JSONL teşhis olayı biçimlendiricisi (saf Kotlin, hassas veri maskelemeli).
+ */
+object StructuredEventSerializer {
+    fun formatJsonLine(
+        timestampMs: Long,
+        type: String,
+        traceId: String,
+        fields: Map<String, Any?>
+    ): String {
+        val sb = StringBuilder(160)
+        sb.append("{\"ts\":").append(timestampMs)
+        sb.append(",\"type\":\"").append(escape(type)).append("\"")
+        if (traceId.isNotEmpty()) {
+            sb.append(",\"trace\":\"").append(escape(traceId)).append("\"")
+        }
+        for ((k, v) in fields) {
+            sb.append(",\"").append(escape(k)).append("\":")
+            when (v) {
+                null -> sb.append("null")
+                is Boolean, is Number -> sb.append(v.toString())
+                else -> sb.append("\"").append(escape(v.toString())).append("\"")
+            }
+        }
+        sb.append("}")
+        return LogRedactor.redact(sb.toString())
+    }
+
+    private fun escape(s: String): String = buildString(s.length) {
+        for (ch in s) {
+            when (ch) {
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> append(ch)
+            }
+        }
+    }
+}

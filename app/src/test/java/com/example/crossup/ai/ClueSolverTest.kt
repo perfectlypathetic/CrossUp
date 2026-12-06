@@ -20,8 +20,15 @@ class ClueSolverTest {
             "SAYI\tadet rakam",
             "AR\tutanm haya siki",
             "SICAK\tisi yuksek ates",
-            "SOĞUK\tdusuk isi buz"
-        ) + (1..120).map { idx -> "KEL$idx\tdolgu tanim$idx ornek$idx" }
+            "SOĞUK\tdusuk isi buz",
+            "ÇİZGİ\that cizik",
+            "HAT\tcizgi ince yol",
+            "İĞ\tyun bukm ekir",
+            "PİJAMA\tgecelik giysi",
+            "ÇAĞMAK\tgun gibi asikar",
+            "IŞIMAK\tgun gibi aydin"
+        ) + (1..120).map { idx -> "KEL$idx\tdolgu tanim$idx ornek$idx" } +
+            (1..8).map { idx -> "DEN$idx\tbulunca gorulur $idx" }
     )
 
     @Test
@@ -97,5 +104,17 @@ class ClueSolverTest {
 
         val picAffix = solver.solvePicAffix("MA_Tİ", 1, "?")
         assertEquals(listOf("R"), picAffix.candidates?.map { it.word })
+
+        // Yeni kural + zıt anlam + meta-stopword + belirsiz tek kök koruması + OCR düzeltmesi
+        assertEquals("E", solver.solve("İKİNCİ ÜNLÜ", 1, "?").candidates?.single()?.word)
+        assertEquals("S", solver.solve("VİRAJ BİÇİMİ", 1, "?").candidates?.single()?.word)
+        assertEquals("I", solver.solve("TUZA KATILAN", 1, "?").candidates?.single()?.word)
+        assertEquals("K", solver.solve("AİTLİK EKİ", 1, "?").candidates?.single()?.word)
+        assertEquals(listOf("BURA", "ŞURA"), solver.solve("ORA KARŞITI", 4, "????").candidates?.map { it.word })
+        assertEquals(listOf("SÖKME", "DOĞAL"), solver.solve("TAKMA KARŞITI", 5, "?????").candidates?.map { it.word })
+        assertEquals("İĞ", solver.solve("YÜN BÜKER", 2, "??").candidates?.single()?.word)
+        assertEquals(listOf("İJ"), solver.solvePicAffix("P_AMA", 2, "??").candidates?.map { it.word })
+        assertNull(solver.solve("BULUNCA DENEN", 4, "????").candidates)
+        assertEquals("HAT", solver.solve("ÇİZCİ", 3, "???").candidates?.firstOrNull()?.word)
     }
 }

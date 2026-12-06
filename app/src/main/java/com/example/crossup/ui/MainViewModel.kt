@@ -14,6 +14,8 @@ import com.example.crossup.ai.ClueRecord
 import com.example.crossup.ai.CloudSync
 import com.example.crossup.ai.GitHubSync
 import com.example.crossup.ai.PendingStore
+import com.example.crossup.game.MatchHistoryStore
+import com.example.crossup.game.MatchRecord
 import com.example.crossup.logging.LogEntry
 import com.example.crossup.logging.LogLevel
 import com.example.crossup.logging.TelemetryStore
@@ -45,6 +47,8 @@ data class MainUiState(
     val logMinLevel: LogLevel = LogLevel.DEBUG,
     val telemetryEnabled: Boolean = false,
     val telemetrySummary: String = "",
+    val matchSummary: String = "",
+    val recentMatches: List<MatchRecord> = emptyList(),
     val integrityLine: String = "",
     val confirmWords: Boolean = true,
     val updateStatus: String = "Sürüm: v${BuildConfig.BUILD_NUMBER} (${BuildConfig.VERSION_NAME})",
@@ -147,6 +151,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     logMinLevel = GameLog.getMinLevel(ctx),
                     telemetryEnabled = TelemetryStore.isEnabled(ctx),
                     telemetrySummary = TelemetryStore.summaryLine(ctx),
+                    matchSummary = MatchHistoryStore.summaryLine(ctx),
+                    recentMatches = MatchHistoryStore.recent(ctx, 3),
                     integrityLine = AppIntegrityChecker.check(ctx).summaryLabel(),
                     confirmWords = PendingStore.confirmEnabled(ctx),
                     hasGitHubToken = hasToken
@@ -168,6 +174,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     logMinLevel = snap.logMinLevel,
                     telemetryEnabled = snap.telemetryEnabled,
                     telemetrySummary = snap.telemetrySummary,
+                    matchSummary = snap.matchSummary,
+                    recentMatches = snap.recentMatches,
                     integrityLine = snap.integrityLine,
                     confirmWords = snap.confirmWords,
                     hasGitHubToken = snap.hasGitHubToken

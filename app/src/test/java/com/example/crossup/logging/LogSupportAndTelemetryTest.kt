@@ -60,7 +60,8 @@ class LogSupportAndTelemetryTest {
                     dbHits = 3,
                     tdkHits = 4,
                     iconHits = 1,
-                    endgameUsed = ms == 900L
+                    endgameUsed = ms == 900L,
+                    pendingMs = 15L
                 )
             )
         }
@@ -95,6 +96,17 @@ class LogSupportAndTelemetryTest {
         assertEquals(snap.unstableCaptures, snap2.unstableCaptures)
         assertEquals(snap.totalLatency.p95Ms, snap2.totalLatency.p95Ms)
         assertEquals("java.lang.IllegalStateException", snap2.recentCrashes.first().exceptionClass)
+
+        val eventLine = StructuredEventSerializer.formatJsonLine(
+            timestampMs = 12345L,
+            type = "analysis_complete",
+            traceId = "A#3",
+            fields = mapOf("totalMs" to 900, "token" to "ghp_secret123", "ok" to true)
+        )
+        assertTrue(eventLine.contains("\"type\":\"analysis_complete\""))
+        assertTrue(eventLine.contains("\"trace\":\"A#3\""))
+        assertFalse(eventLine.contains("ghp_secret123"))
+        assertTrue(eventLine.contains("<REDACTED_TOKEN>"))
     }
 
     @Test

@@ -146,5 +146,12 @@ class ClueTextJoinerTest {
                 "DEV-"
             )
         )
+        assertEquals(
+            listOf("P_AMA", "_AMA"),
+            ClueTextJoiner.extractPicAffixCandidates(
+                listOf(ClueLine("P PZ -AMA", 0, 10, 0, 0.2f)),
+                "P PZ -AMA"
+            )
+        )
     }
 }

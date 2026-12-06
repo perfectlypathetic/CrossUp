@@ -620,6 +620,54 @@ class Planner(
 
     // ------------------------------------------------------------------ NORMAL FAZ (ve belirsiz son4)
 
+    private class Beam(
+        val chosen: List<Placement>,
+        val assumed: Map<CellPos, Char>,
+        val left: List<Char>,
+        val ev: Double,
+        val stepLogs: List<String>
+    )
+
+    private fun buildWordCompletionSeeds(
+        rack: List<Char>,
+        ctx: TurnContext,
+        base: Map<CellPos, Char>
+    ): List<Beam> {
+        val maxSeedLen = minOf(6, rack.size)
+        if (maxSeedLen < 2) return emptyList()
+        val seeds = ArrayList<Beam>()
+        for (slot in st.board.slots) {
+            val rem = slot.cells.filter { it !in base }
+            if (rem.size !in 2..maxSeedLen) continue
+            val avail = rack.toMutableList()
+            val tempBoard = HashMap(base)
+            val bundle = ArrayList<Placement>(rem.size)
+            var ok = true
+            for (c in rem) {
+                val d = rackInferred[c]?.let { mapOf(it to 1.0) } ?: baseDist[c].orEmpty()
+                val pick = avail.distinct()
+                    .map { it to (d[it] ?: 0.0) }
+                    .filter { it.second >= 0.70 }
+                    .maxByOrNull { it.second }
+                if (pick == null || !fitsDict(c, pick.first, tempBoard)) {
+                    ok = false
+                    break
+                }
+                bundle.add(Placement(pick.first, c, pick.second))
+                tempBoard[c] = pick.first
+                avail.remove(pick.first)
+            }
+            if (!ok || bundle.size != rem.size) continue
+            val evObj = evalFull(bundle, rack, ctx)
+            val assumed = bundle.associate { it.cell to it.letter }
+            val minP = bundle.minOf { it.p }
+            val tag = "[tohum:${bundle.joinToString("+") { "${it.letter}→${cellLabel(it.cell)}" }}]"
+            val logEntry = "#${bundle.size}:$tag(%${(minP * 100).toInt()},EV=${GameLog.f(evObj.total)})"
+            seeds.add(Beam(bundle, assumed, avail, evObj.total, listOf(logEntry)))
+        }
+        return seeds.sortedByDescending { it.ev }.take(4)
+    }
+
     private fun planHeuristic(rack: List<Char>, ctx: TurnContext): Plan {
         // 1) Beam Search (genişlik=6): tek yollu açgözlü zincir yerine en iyi kısmi hamleleri paralel
         //    izler; 6 harf bonusu (+6) ve çapraz kelime tamamlama sinerjilerini yakalar.
@@ -630,13 +678,6 @@ class Planner(
         var stopReason = "raf bitti"
         var anyAboveMinPGlobal = false
 
-        class Beam(
-            val chosen: List<Placement>,
-            val assumed: Map<CellPos, Char>,
-            val left: List<Char>,
-            val ev: Double,
-            val stepLogs: List<String>
-        )
         class CandExp(
             val bundle: List<Placement>,
             val evObj: Ev,
@@ -649,8 +690,10 @@ class Planner(
             pl.sortedWith(compareBy<Placement> { it.cell.r }.thenBy { it.cell.c }.thenBy { it.letter })
                 .joinToString(";") { "${it.cell.r},${it.cell.c}:${it.letter}" }
 
-        var beams = listOf(Beam(emptyList(), emptyMap(), rack.toList(), 0.0, emptyList()))
-        var bestBeam = beams[0]
+        val rootBeam = Beam(emptyList(), emptyMap(), rack.toList(), 0.0, emptyList())
+        val seedBeams = buildWordCompletionSeeds(rack, ctx, base)
+        var beams = (listOf(rootBeam) + seedBeams).distinctBy { beamSig(it.chosen) }
+        var bestBeam = beams.maxByOrNull { it.ev } ?: rootBeam
         var deepestBest: Beam? = null
 
         for (round in 0 until 6) {

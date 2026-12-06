@@ -210,4 +210,55 @@ class PlannerTest {
         assertTrue(plan.lines.any { it.startsWith("SON4 KESİN HESAP") })
         assertFalse(plan.pass)
     }
+
+    @Test
+    fun endgameActivatesWhenPoolFitsInOpponentsNextDrawAndSeedsWholeWords() {
+        // 12 boş hücre: 6 bende (A,B,C,D,E,F), torbada 6, rakipElinde 0 -> pool <= 6 - oppHeld -> KESİN HESAP!
+        // Üstelik 4 harfli kelime tohumu (ABCD) + 2 harfli (EF) birlikte 6 harflik tam oyunu görür.
+        val kinds = listOf(
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY)
+        )
+        val s1 =
+            WordSlot(Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10), listOf(CellPos(0, 1), CellPos(0, 2), CellPos(0, 3), CellPos(0, 4)))
+        val s2 =
+            WordSlot(Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20), listOf(CellPos(1, 1), CellPos(1, 2), CellPos(1, 3), CellPos(1, 4)))
+        val s3 =
+            WordSlot(Dir.ACROSS, CellPos(2, 0), Rect(0, 20, 10, 30), listOf(CellPos(2, 1), CellPos(2, 2), CellPos(2, 3), CellPos(2, 4)))
+        val board = simpleBoard(3, 5, kinds, listOf(s1, s2, s3))
+        val st = GameState(board)
+        st.cands[s1] = listOf(Candidate("ABCD", 1.0, fromDb = true))
+        st.cands[s2] = listOf(Candidate("EFGH", 1.0, fromDb = true))
+        st.cands[s3] = listOf(Candidate("KLMN", 1.0, fromDb = true))
+
+        val valid = setOf("ABCD", "EFGH", "KLMN")
+        val planner = Planner(st, isDictWord = { it in valid }, hasDictMatch = { true })
+
+        val endPlan = planner.plan(
+            rack = listOf('A', 'B', 'C', 'D', 'E', 'F'),
+            ctx = TurnContext(
+                endgame = true,
+                myMovesLeft = 2,
+                opponentMovesAfterMe = 2,
+                myScore = 30,
+                oppScore = 43,
+                poolSize = 6,
+                oppRackSize = 6,
+                seq = listOf(true, false, true, false),
+                oppHeld = 0
+            )
+        )
+        assertTrue(endPlan.lines.any { it.startsWith("SON4 KESİN HESAP") })
+
+        // Sezgisel modda da 4 harfli kelime tamamlama tohumu (ABCD) seçilmeli
+        val heurPlan = planner.plan(
+            rack = listOf('A', 'B', 'C', 'D', 'E', 'F'),
+            ctx = TurnContext(endgame = false, myMovesLeft = 99, opponentMovesAfterMe = 1, poolSize = 10)
+        )
+        assertEquals(6, heurPlan.placements.size)
+        assertTrue(listOf(CellPos(0, 1), CellPos(0, 2), CellPos(0, 3), CellPos(0, 4)).all { cell ->
+            heurPlan.placements.any { it.cell == cell }
+        })
+    }
 }

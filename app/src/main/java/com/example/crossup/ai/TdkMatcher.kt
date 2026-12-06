@@ -20,7 +20,12 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 
 /** [TdkMatcher.readClueDetailed] sonucu: düz yazı (resimli ipucunda boş) + varsa resimli ek deseni (`"MA_Tİ"`). */
-data class ClueOcrResult(val text: String, val picAffix: String = "")
+data class ClueOcrResult(
+    val text: String,
+    val picAffix: String = "",
+    val isPicSub: Boolean = false,
+    val picAffixFallback: String = ""
+)
 
 /**
  * TDK ile çevrimdışı ipucu çözücü.
@@ -377,10 +382,16 @@ class TdkMatcher(ctx: Context) {
     }
 
     private fun picSubClueResult(crop: Bitmap, lines: List<ClueLine>, joined: String): ClueOcrResult {
-        val affix = ClueTextJoiner.extractPicAffixPattern(lines, joined) ?: ""
-        val affixNote = if (affix.isNotEmpty()) " (ek deseni=\"$affix\")" else ""
+        val candidates = ClueTextJoiner.extractPicAffixCandidates(lines, joined)
+        val affix = candidates.getOrElse(0) { "" }
+        val fallback = candidates.getOrElse(1) { "" }
+        val affixNote = if (affix.isNotEmpty()) {
+            " (ek deseni=\"$affix\"" + (if (fallback.isNotEmpty()) ", yedek=\"$fallback\"" else "") + ")"
+        } else {
+            ""
+        }
         GameLog.d(TAG, "OCR ${crop.width}x${crop.height}: \"$joined\" → resimli harf çıkarma ipucu, metin yok sayıldı$affixNote")
-        return ClueOcrResult("", affix)
+        return ClueOcrResult("", affix, isPicSub = true, picAffixFallback = fallback)
     }
 
     private suspend fun readUnderscoreClue(crop: Bitmap): String? {

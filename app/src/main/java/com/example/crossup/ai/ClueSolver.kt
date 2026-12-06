@@ -24,12 +24,19 @@ class ClueSolver(private val db: TdkDb) {
         const val KEEP_RATIO = 0.35
         /** En fazla kaç aday döner. */
         const val MAX_CANDS = 10
+
+        /** Resimli ek aramasında biraz daha geniş aday sınırı (YUNUS -> YU gibi örnekler için). */
+        const val MAX_CANDS_AFFIX = 12
         /** En iyi puana yakın (>= %90) bu kadardan çok aday varsa belirsizdir (null dön). */
         const val MAX_TIED = 30
         /** 1-2 harflik cevaplarda eşit aday sınırı. */
         const val MAX_TIED_SHORT = 10
         /** OCR'dan en az bu kadar harf okunmalı, yoksa resimli ipucu sayılır. */
         const val MIN_LETTERS = 3
+
+        /** İpucu metninde sık geçen ama sözlük tanımlarında gürültü üreten kalıp meta-sözcükler (tdk.bin'i bozmaz). */
+        private val QUERY_META_STOP = setOf("denen", "denil", "sozu", "turu", "cinsi")
+        private val ANTONYM_SUFFIXES = setOf("degil", "karsiti", "ziddi", "tersi")
 
         /** Çevrimdışı zıt anlamlı bulmaca tablosu ("X DEĞİL" kalıpları için). */
         val ANTONYMS: Map<String, List<String>> = hashMapOf(
@@ -109,7 +116,11 @@ class ClueSolver(private val db: TdkDb) {
             "zayif" to listOf("ŞİŞMAN", "GÜÇLÜ", "KUVVETLİ"), "sisman" to listOf("ZAYIF", "SISKA", "İNCE"),
             "dev" to listOf("CÜCE"), "cuce" to listOf("DEV"),
             "zor" to listOf("KOLAY"), "kolay" to listOf("ZOR", "GÜÇ"),
-            "koy" to listOf("KENT", "ŞEHİR"), "kent" to listOf("KÖY"), "sehir" to listOf("KÖY")
+            "koy" to listOf("KENT", "ŞEHİR"), "kent" to listOf("KÖY"), "sehir" to listOf("KÖY"),
+            "ora" to listOf("BURA", "ŞURA"), "bura" to listOf("ORA"),
+            "takma" to listOf("SÖKME", "GERÇEK", "DOĞAL"), "sokme" to listOf("TAKMA"),
+            "flu" to listOf("NET"), "net" to listOf("FLU", "BULANIK"),
+            "sivri" to listOf("KÜT")
         )
 
         /** Element adı (aksansız, küçük harf) -> sembol. Semboller bilerek büyük harfle yazıldı. */
@@ -157,46 +168,25 @@ class ClueSolver(private val db: TdkDb) {
             return MatchResult(null, "yazı okunamadı (resimli?)")
         }
 
-        elementSymbol(clueText, length, pattern)?.let { sym ->
-            return MatchResult(listOf(Candidate(sym, 1.0, fromDb = true)), "ÇÖZÜLDÜ (element): $sym")
-        }
-
-        letterName(clueText, length, pattern)?.let { name ->
-            return MatchResult(listOf(Candidate(name, 1.0, fromDb = true)), "ÇÖZÜLDÜ (harf adı): $name")
-        }
-
-        romanNumeral(clueText, length, pattern)?.let { rom ->
-            return MatchResult(listOf(Candidate(rom, 1.0, fromDb = true)), "ÇÖZÜLDÜ (romen): $rom")
-        }
-
-        ordinalNote(clueText, length, pattern)?.let { note ->
-            return MatchResult(listOf(Candidate(note, 1.0, fromDb = true)), "ÇÖZÜLDÜ (nota): $note")
-        }
-
-        ordinalLetter(clueText, length, pattern)?.let { ltr ->
-            return MatchResult(listOf(Candidate(ltr, 1.0, fromDb = true)), "ÇÖZÜLDÜ (sıralı harf): $ltr")
-        }
-
-        monthSequence(clueText, length, pattern)?.let { mon ->
-            return MatchResult(listOf(Candidate(mon, 1.0, fromDb = true)), "ÇÖZÜLDÜ (ay sırası): $mon")
-        }
-
-        specialCrossUpClue(clueText, length, pattern)?.let { sp ->
-            return MatchResult(listOf(Candidate(sp, 1.0, fromDb = true)), "ÇÖZÜLDÜ (özel kural): $sp")
-        }
+        solveByRules(clueText, length, pattern)?.let { return it }
 
         val foldedTokens = TdkDb.fold(clueText).split(Regex("[^a-z]+")).filter { it.isNotEmpty() }
-        if (foldedTokens.size in 2..3 && foldedTokens.last() == "degil") {
+        val lastTok = foldedTokens.lastOrNull()
+        if (foldedTokens.size in 2..3 && lastTok in ANTONYM_SUFFIXES) {
             negatedAntonym(foldedTokens.dropLast(1), length, pattern, exactAt)?.let { ants ->
                 return MatchResult(ants, "ÇÖZÜLDÜ (zıt anlam): " + ants.take(3).joinToString(",") { it.word })
             }
-            return MatchResult(null, "olumsuz ipucu (DEĞİL)")
+            if (lastTok == "degil") return MatchResult(null, "olumsuz ipucu (DEĞİL)")
         }
 
-        val q = TdkDb.stems(clueText)
+        val rawQ = TdkDb.stems(clueText)
+        val q = rawQ.filterNot { it in QUERY_META_STOP }.toSet().ifEmpty { rawQ }
         if (q.isEmpty()) return MatchResult(null, "anahtar kelime yok")
 
-        val hits = db.search(length, pattern, q, exactAt)
+        var hits = db.search(length, pattern, q, exactAt)
+        if (hits.isEmpty() && foldedTokens.size == 1 && clueText.trim().length in 4..12) {
+            hits = ocrConfusedHits(clueText.trim(), length, pattern, exactAt)
+        }
         if (hits.isEmpty()) {
             abbrevSingleLetter(clueText, length, pattern)?.let { ch ->
                 return MatchResult(listOf(Candidate(ch, 1.0, fromDb = true)), "ÇÖZÜLDÜ (kısaltma): $ch")
@@ -208,11 +198,17 @@ class ClueSolver(private val db: TdkDb) {
         }
 
         val top = hits[0].score
-        if (length <= 2 && q.size >= 2 && hits[0].matched < 2) {
+        val clearSingleStemForTwo = length == 2 && q.size >= 2 && top >= 4.5 &&
+            (hits.size == 1 || top >= hits[1].score * 1.6)
+        if (length <= 2 && q.size >= 2 && hits[0].matched < 2 && !clearSingleStemForTwo) {
             return MatchResult(null, "kısa kelime: tek kök eşleşmesi (${hits[0].word}=${String.format(Locale.US, "%.1f", top)})")
+        }
+        if (length >= 3 && q.size == 1 && top < 4.5 && hits.count { it.score >= top * 0.78 } >= 6) {
+            return MatchResult(null, "tek kök belirsiz (${hits[0].word}=${String.format(Locale.US, "%.1f", top)})")
         }
         val minTop = when {
             length == 2 && q.size == 1 && (hits.size == 1 || top >= hits[1].score * 1.45) -> 4.2
+            clearSingleStemForTwo -> 4.5
             length <= 2 -> MIN_TOP_SHORT
             else -> MIN_TOP
         }
@@ -236,6 +232,45 @@ class ClueSolver(private val db: TdkDb) {
         return MatchResult(cands, "ÇÖZÜLDÜ: " + keep.take(3).joinToString(",") { it.word })
     }
 
+    private fun solveByRules(clueText: String, length: Int, pattern: String): MatchResult? {
+        val rules = listOf<Pair<String, (String, Int, String) -> String?>>(
+            "element" to ::elementSymbol,
+            "harf adı" to ::letterName,
+            "romen" to ::romanNumeral,
+            "nota" to ::ordinalNote,
+            "sıralı harf" to ::ordinalLetter,
+            "sıralı ünlü" to ::ordinalVowel,
+            "ay sırası" to ::monthSequence,
+            "özel kural" to ::specialCrossUpClue
+        )
+        for ((label, fn) in rules) {
+            val ans = fn(clueText, length, pattern)
+            if (ans != null) {
+                return MatchResult(listOf(Candidate(ans, 1.0, fromDb = true)), "ÇÖZÜLDÜ ($label): $ans")
+            }
+        }
+        return null
+    }
+
+    /** Tek sözcüklü ipuçlarında sık OCR karakter karışmalarını (C↔G, S↔Ş, I↔İ, O↔Ö, U↔Ü) dener. */
+    private fun ocrConfusedHits(word: String, length: Int, pattern: String, exactAt: BooleanArray?): List<TdkHit> {
+        val swaps = mapOf(
+            'C' to 'G', 'G' to 'C', 'S' to 'Ş', 'Ş' to 'S',
+            'I' to 'İ', 'İ' to 'I', 'O' to 'Ö', 'Ö' to 'O', 'U' to 'Ü', 'Ü' to 'U'
+        )
+        val upper = word.uppercase(TR)
+        val tried = HashSet<String>()
+        for (i in upper.indices) {
+            val rep = swaps[upper[i]] ?: continue
+            val alt = upper.substring(0, i) + rep + upper.substring(i + 1)
+            if (tried.add(alt) && db.isWord(TdkDb.fold(alt))) {
+                val hits = db.search(length, pattern, TdkDb.stems(alt), exactAt)
+                if (hits.isNotEmpty()) return hits
+            }
+        }
+        return emptyList()
+    }
+
     /** Resimli harf çıkarma ipuçlarından üretilen ek desenini (`"MA_Tİ"`, `"_RAL"`) TDK ile çözer. */
     fun solvePicAffix(affixPattern: String, length: Int, pattern: String, exactAt: BooleanArray? = null): MatchResult {
         val norm = TdkDb.fold(affixPattern).filter { it in 'a'..'z' || it == '_' }.replace(Regex("_+"), "_")
@@ -246,8 +281,12 @@ class ClueSolver(private val db: TdkDb) {
         if (prefix.length + suffix.length < 2) return MatchResult(null, "resimli ek: çok kısa")
         val hits = db.searchBlank(prefix, suffix, length, pattern, exactAt)
         if (hits.isEmpty()) return MatchResult(null, "resimli ek: eşleşme yok ($prefix _ $suffix)")
-        if (hits.size > MAX_TIED_SHORT) return MatchResult(null, "resimli ek: belirsiz (${hits.size} aday)")
-        val keep = hits.take(MAX_CANDS)
+        val exactHits = hits.filter { w ->
+            w.indices.all { idx -> pattern[idx] == '?' || w[idx] == pattern[idx] }
+        }
+        val chosen = exactHits.ifEmpty { hits }
+        if (chosen.size > MAX_CANDS_AFFIX) return MatchResult(null, "resimli ek: belirsiz (${chosen.size} aday)")
+        val keep = chosen.take(MAX_CANDS_AFFIX)
         return MatchResult(
             keep.map { Candidate(it, 0.80, fromDb = false) },
             "ÇÖZÜLDÜ (resimli ek): " + keep.take(3).joinToString(",")
@@ -306,27 +345,44 @@ class ClueSolver(private val db: TdkDb) {
         return ans
     }
 
-    /** "100'Ü 1 LİRA" → "KR", "KURUŞ (KIS.)" → "KR" gibi kalıplaşmış CrossUp birim/para ipuçlarını çözer. */
+    /** "100'Ü 1 LİRA" → "KR", "VİRAJ BİÇİMİ" → "S", "TUZA KATILAN" → "I" gibi kalıplaşmış CrossUp ipuçlarını çözer. */
     private fun specialCrossUpClue(clueText: String, length: Int, pattern: String): String? {
-        if (length != 2) return null
         val folded = TdkDb.fold(clueText)
         val compact = folded.filter { it in 'a'..'z' || it in '0'..'9' }
-        val candidate = when {
-            compact.contains("100u1lira") || compact.contains("yuzde1lira") || compact.contains("yuzdebirilira") -> "KR"
-            folded.contains("(kis") || folded.contains("kis.") || folded.contains("kisalt") -> {
-                val abbrs = listOf(
-                    "kurus" to "KR", "turk lirasi" to "TL", "lira" to "TL",
-                    "kilometre" to "KM", "santimetre" to "CM", "milimetre" to "MM",
-                    "kilogram" to "KG", "miligram" to "MG",
-                    "dakika" to "DK", "saniye" to "SN", "saat" to "SA",
-                    "mililitre" to "ML", "litre" to "LT", "hektar" to "HA"
-                )
-                abbrs.firstOrNull { (k, _) -> folded.contains(k) }?.second
-            }
+        val candidate = when (length) {
+            1 -> specialSingleLetterClue(compact, pattern)
+            2 -> specialTwoLetterClue(folded, compact)
             else -> null
         } ?: return null
-        for (i in candidate.indices) if (pattern[i] != '?' && pattern[i] != candidate[i]) return null
-        return candidate
+        val ok = candidate.length == length &&
+            candidate.indices.all { pattern[it] == '?' || pattern[it] == candidate[it] }
+        return if (ok) candidate else null
+    }
+
+    private fun specialSingleLetterClue(compact: String, pattern: String): String? = when {
+        compact.contains("virajbicimi") || compact.contains("virajsekli") -> "S"
+        compact.contains("tuzakatilan") || compact.contains("tuzakonan") -> "I"
+        compact.contains("aitlikeki") || compact.contains("ilgieki") -> "K"
+        compact.contains("belirtmeeki") -> listOf("İ", "I", "U", "Ü").singleOrNull { ch ->
+            pattern.isEmpty() || pattern[0] == '?' || pattern[0] == ch[0]
+        }
+        else -> null
+    }
+
+    private fun specialTwoLetterClue(folded: String, compact: String): String? {
+        if (compact.contains("100u1lira") || compact.contains("yuzde1lira") || compact.contains("yuzdebirilira")) {
+            return "KR"
+        }
+        if (compact.contains("aitlikeki") || compact.contains("ilgieki")) return "Kİ"
+        if (!folded.contains("(kis") && !folded.contains("kis.") && !folded.contains("kisalt")) return null
+        val abbrs = listOf(
+            "kurus" to "KR", "turk lirasi" to "TL", "lira" to "TL",
+            "kilometre" to "KM", "santimetre" to "CM", "milimetre" to "MM",
+            "kilogram" to "KG", "miligram" to "MG",
+            "dakika" to "DK", "saniye" to "SN", "saat" to "SA",
+            "mililitre" to "ML", "litre" to "LT", "hektar" to "HA"
+        )
+        return abbrs.firstOrNull { (k, _) -> folded.contains(k) }?.second
     }
 
     private fun blankFill(clueText: String, length: Int, pattern: String, exactAt: BooleanArray?): MatchResult {
@@ -447,6 +503,25 @@ class ClueSolver(private val db: TdkDb) {
         if (ans.length != length) return null
         for (i in ans.indices) if (pattern[i] != '?' && pattern[i] != ans[i]) return null
         return ans
+    }
+
+    /** "İKİNCİ ÜNLÜ", "İLK ÜNLÜ", "3. ÜNLÜ" gibi Türkçe ünlü sırası ipuçlarını çözer (1=A..8=Ü). */
+    private fun ordinalVowel(clueText: String, length: Int, pattern: String): String? {
+        if (length != 1) return null
+        val folded = TdkDb.fold(clueText)
+        if (!Regex("\\bunlu(?:su|muz)?\\b").containsMatchIn(folded)) return null
+        val vowels = "AEIİOÖUÜ"
+        val ordMap = mapOf(
+            "birinci" to 1, "ilk" to 1, "ikinci" to 2, "ucuncu" to 3, "dorduncu" to 4,
+            "besinci" to 5, "altinci" to 6, "yedinci" to 7, "sekizinci" to 8, "son" to 8
+        )
+        val idx = Regex("\\b([1-8])\\s*\\.?\\s*unlu").find(folded)?.groupValues?.get(1)?.toIntOrNull()
+            ?: folded.split(Regex("[^a-z]+")).firstNotNullOfOrNull { ordMap[it] }
+            ?: return null
+        if (idx !in 1..vowels.length) return null
+        val ch = vowels[idx - 1]
+        if (pattern.isNotEmpty() && pattern[0] != '?' && pattern[0] != ch) return null
+        return ch.toString()
     }
 
     /** "YEDİNCİ HARF", "7. HARF", "İLK HARF", "SON HARF" gibi Türkçe alfabe sırası ipuçlarını çözer (1=A..29=Z). */

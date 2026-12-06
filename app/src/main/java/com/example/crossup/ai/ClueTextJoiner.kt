@@ -101,10 +101,10 @@ class ClueTextJoiner(private val db: TdkDb) {
         }
 
         /**
-         * Resimli harf çıkarma ipuçlarından (`"MA- -Tİ"`, `"P- -STA"`, `"-RAL"`, `"DEV-"`) boşluklu
-         * arama deseni (`"MA_Tİ"`, `"P_STA"`, `"_RAL"`, `"DEV_"`) üretir. Yeterli ek yoksa null döner.
+         * Resimli harf çıkarma ipuçlarından (`"MA- -Tİ"`, `"P PZ -AMA"`, `"-RAL"`, `"DEV-"`) boşluklu
+         * arama deseni adayları (`["P_AMA", "_AMA"]` vb.) üretir. Yeterli ek yoksa boş liste döner.
          */
-        fun extractPicAffixPattern(ls: List<ClueLine>, joinedUpper: String): String? {
+        fun extractPicAffixCandidates(ls: List<ClueLine>, joinedUpper: String): List<String> {
             val tokens = ArrayList<String>()
             for (ln in ls) {
                 for (tok in ln.text.trim().split(Regex("\\s+"))) {
@@ -122,10 +122,25 @@ class ClueTextJoiner(private val db: TdkDb) {
                 ?: tokens.firstNotNullOfOrNull { noisyPrefRx.matchEntire(it)?.groupValues?.get(1) }
                 ?: ""
             val suffix = tokens.lastOrNull { sufRx.matches(it) }?.let { sufRx.matchEntire(it)?.groupValues?.get(1) } ?: ""
-            if (prefix.isEmpty() && suffix.isEmpty()) return null
-            if (prefix.length + suffix.length < 2) return null
-            return "${prefix}_$suffix"
+            if (prefix.isEmpty() && suffix.isEmpty()) return emptyList()
+            val out = ArrayList<String>(2)
+            if (prefix.isEmpty() && suffix.isNotEmpty()) {
+                val firstTok = tokens.firstOrNull()
+                if (firstTok != null && firstTok.length in 1..2 && firstTok.all { it.isLetter() } &&
+                    1 + suffix.length >= 2 && firstTok != suffix
+                ) {
+                    out.add("${firstTok}_$suffix")
+                }
+            }
+            if (prefix.length + suffix.length >= 2) {
+                out.add("${prefix}_$suffix")
+            }
+            return out.distinct()
         }
+
+        /** Birincil resimli ek desenini döndürür (yoksa null). */
+        fun extractPicAffixPattern(ls: List<ClueLine>, joinedUpper: String): String? =
+            extractPicAffixCandidates(ls, joinedUpper).firstOrNull()
     }
 
     private fun letters(s: String): String = TdkDb.fold(s).filter { it in 'a'..'z' }

@@ -19,6 +19,7 @@ import com.example.crossup.logging.LogEntry
 import com.example.crossup.logging.LogLevel
 import com.example.crossup.logging.LogRedactor
 import com.example.crossup.logging.LogRingBuffer
+import com.example.crossup.logging.StructuredEventSerializer
 import com.example.crossup.logging.TelemetryStore
 import java.io.File
 import java.io.FileOutputStream
@@ -57,6 +58,9 @@ object GameLog {
     private const val ROTATE_BYTES = 15L * 1024 * 1024
     private const val LOG_NAME = "crossup_log.txt"   // tek ve sabit log dosyası
     private const val PREV_LOG_NAME = "crossup_log.prev.txt"
+    private const val EVENTS_NAME = "events.jsonl"
+    private const val PREV_EVENTS_NAME = "events.prev.jsonl"
+    private const val EVENTS_ROTATE_BYTES = 2L * 1024 * 1024
     private const val CRASH_FILE = "last_crash.txt"
     private const val MAX_SHOTS = 200
 
@@ -70,6 +74,9 @@ object GameLog {
     private var sessionName = ""
     private var internalFile: File? = null
     private var internalOut: OutputStream? = null
+    private var eventsFile: File? = null
+    private var eventsOut: OutputStream? = null
+    private var eventsBytes = 0L
     private var dlUri: Uri? = null
     private var dlOut: OutputStream? = null
     private var dlErr = ""
@@ -147,7 +154,8 @@ object GameLog {
                     flushStreams()
                     try { internalOut?.close() } catch (ex: Throwable) { }
                     try { dlOut?.close() } catch (ex: Throwable) { }
-                    internalOut = null; dlOut = null; dlUri = null
+                    try { eventsOut?.close() } catch (ex: Throwable) { }
+                    internalOut = null; dlOut = null; dlUri = null; eventsOut = null; eventsBytes = 0L
                     ready = false
                     unflushedLines = 0
                     pre.clear()
@@ -184,8 +192,32 @@ object GameLog {
             app = a
             loadSetting(a)
             hookCrash()
-            if (!enabled) return          // kapalıyken dosya açılmaz
+            exec.execute { initEventsFile(a) }
+            if (!enabled) return          // kapalıyken metin log dosyası açılmaz
             exec.execute { startSession(a) }
+        }
+    }
+
+    /** Yapılandırılmış JSONL teşhis olayı yazar (dosya logu kapalıyken bile kritik yaşam döngüsü olaylarını korur). */
+    fun event(type: String, fields: Map<String, Any?> = emptyMap()) {
+        runCatching {
+            val ts = System.currentTimeMillis()
+            val trace = AnalysisTrace.currentId
+            val line = StructuredEventSerializer.formatJsonLine(ts, type, trace, fields)
+            exec.execute {
+                runCatching {
+                    val a = app ?: return@runCatching
+                    if (eventsOut == null) initEventsFile(a)
+                    val out = eventsOut ?: return@runCatching
+                    val b = (line + "\n").toByteArray(Charsets.UTF_8)
+                    if (eventsBytes + b.size > EVENTS_ROTATE_BYTES) {
+                        rotateEventsFile()
+                    }
+                    eventsOut?.write(b)
+                    eventsOut?.flush()
+                    eventsBytes += b.size
+                }
+            }
         }
     }
 
@@ -290,7 +322,8 @@ object GameLog {
                 val msg: String = try {
                     try { internalOut?.close() } catch (ex: Throwable) { }
                     try { dlOut?.close() } catch (ex: Throwable) { }
-                    internalOut = null; dlOut = null; dlUri = null
+                    try { eventsOut?.close() } catch (ex: Throwable) { }
+                    internalOut = null; dlOut = null; dlUri = null; eventsOut = null; eventsBytes = 0L
                     ready = false
                     var n = 0
                     File(a.filesDir, "logs").listFiles()?.forEach { if (it.delete()) n++ }
@@ -399,7 +432,38 @@ object GameLog {
     private fun flushStreams() {
         try { internalOut?.flush() } catch (ex: Throwable) { }
         try { dlOut?.flush() } catch (ex: Throwable) { }
+        try { eventsOut?.flush() } catch (ex: Throwable) { }
     }
+
+    private fun initEventsFile(a: Context) {
+        if (eventsOut != null) return
+        runCatching {
+            val dir = File(a.filesDir, "logs")
+            dir.mkdirs()
+            val f = File(dir, EVENTS_NAME)
+            eventsFile = f
+            eventsBytes = f.length()
+            eventsOut = FileOutputStream(f, true)
+        }
+    }
+
+    private fun rotateEventsFile() {
+        val f = eventsFile ?: return
+        val prev = File(f.parentFile, PREV_EVENTS_NAME)
+        runCatching { eventsOut?.close() }
+        runCatching {
+            if (prev.exists()) prev.delete()
+            f.renameTo(prev)
+        }
+        eventsOut = runCatching { FileOutputStream(f, false) }.getOrNull()
+        eventsBytes = 0L
+    }
+
+    private fun queryDisplayName(a: Context, uri: Uri): String? = runCatching {
+        a.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    }.getOrNull()
 
     private fun raw(b: ByteArray) {
         try { internalOut?.write(b) } catch (ex: Throwable) { }
@@ -408,7 +472,7 @@ object GameLog {
 
     private fun startSession(a: Context) {
         try {
-            if (ready) return
+            if (ready && internalOut != null) return
             sessionStamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
             sessionName = LOG_NAME
             currentName = sessionName
@@ -416,6 +480,8 @@ object GameLog {
             dlErr = ""
             bytes = 0L; currentBytes = 0L
             var appended = false
+
+            initEventsFile(a)
 
             // 1) Uygulama içi kopya (varsa sonuna eklenir)
             try {
@@ -439,6 +505,9 @@ object GameLog {
                 else insertDownload(a, sessionName, "text/plain")
                 if (u != null) {
                     dlUri = u
+                    queryDisplayName(a, u)?.takeIf { it.isNotBlank() }?.let { realName ->
+                        currentName = realName
+                    }
                     dlOut = a.contentResolver.openOutputStream(u, if (existing != null) "wa" else "w")
                     if (dlOut == null) dlErr = "akış açılamadı"
                 } else {
@@ -454,6 +523,18 @@ object GameLog {
             for (l in pre) append(l, false)
             pre.clear()
             flushStreams()
+            val startLine = StructuredEventSerializer.formatJsonLine(
+                System.currentTimeMillis(),
+                "session_start",
+                "",
+                mapOf("version" to BuildConfig.BUILD_NUMBER, "logFile" to currentName, "appended" to appended)
+            )
+            runCatching {
+                val b = (startLine + "\n").toByteArray(Charsets.UTF_8)
+                eventsOut?.write(b)
+                eventsOut?.flush()
+                eventsBytes += b.size
+            }
         } catch (ex: Throwable) {
         }
     }
@@ -462,7 +543,7 @@ object GameLog {
         val dm = a.resources.displayMetrics
         val sb = StringBuilder()
         sb.append("==================== CROSSUP LOG ====================\n")
-        sb.append("Dosya       : ").append(sessionName).append(" (tek dosya, her açılışta sona eklenir)\n")
+        sb.append("Dosya       : ").append(currentName.ifEmpty { sessionName }).append(" (tek dosya, her açılışta sona eklenir)\n")
         sb.append("Açılış      : ").append(sessionStamp).append("\n")
         sb.append("Sürüm       : v").append(BuildConfig.BUILD_NUMBER).append(" (repo=").append(BuildConfig.GH_REPO).append(")\n")
         sb.append("Cihaz       : ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL)
@@ -472,7 +553,8 @@ object GameLog {
         sb.append("Dil/Saat    : ").append(Locale.getDefault()).append(" | ").append(java.util.TimeZone.getDefault().id).append("\n")
         sb.append("Bellek      : ").append(mem()).append("\n")
         sb.append("Uygulama içi: ").append(internalFile?.absolutePath ?: "YAZILAMADI").append("\n")
-        sb.append("İndirilenler: ").append(if (dlOut != null) "İndirilenler/$DIR/$sessionName" else "YAZILAMADI ($dlErr)").append("\n")
+        val dlLabel = if (dlOut != null) "İndirilenler/$DIR/${currentName.ifEmpty { sessionName }}" else "YAZILAMADI ($dlErr)"
+        sb.append("İndirilenler: ").append(dlLabel).append("\n")
         sb.append("Saat biçimi : AA-GG SS:DD:ss.mmm SEVİYE [iş parçacığı] ETİKET: mesaj  (D=ayrıntı I=bilgi W=uyarı E=hata)\n")
         sb.append("Not         : Tahta çizimlerinde satır/sütun 1'den başlar, ekranda gösterilen (satır,sütun) ile aynıdır.\n")
         sb.append("=====================================================\n")

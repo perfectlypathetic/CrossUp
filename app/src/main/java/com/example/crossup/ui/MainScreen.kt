@@ -44,6 +44,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.crossup.Updater
+import com.example.crossup.game.MatchOutcome
+import com.example.crossup.game.MatchRecord
 import com.example.crossup.logging.LogLevel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -135,6 +137,9 @@ fun MainScreen(
                 onOpenReview = onOpenReview
             )
             StatusSummaryCard(state = state, onOpenDictionary = onOpenDictionary)
+            if (state.matchSummary.isNotEmpty()) {
+                MatchHistoryCard(summary = state.matchSummary, recent = state.recentMatches)
+            }
             SyncUpdateCard(
                 isCloudConnected = state.isCloudConnected,
                 onCheckUpdate = onCheckUpdate,
@@ -301,6 +306,33 @@ private fun StatusSummaryCard(state: MainUiState, onOpenDictionary: () -> Unit) 
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("📚 Öğrenilen kelimeleri yönet (${state.clueCount})")
+            }
+        }
+    }
+}
+
+@Composable
+private fun MatchHistoryCard(summary: String, recent: List<MatchRecord>) {
+    Card {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Maç İstatistikleri", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(summary, style = MaterialTheme.typography.bodySmall)
+            for (m in recent) {
+                val icon = when (m.outcome) {
+                    MatchOutcome.WIN -> "✔"
+                    MatchOutcome.LOSS -> "✖"
+                    MatchOutcome.DRAW -> "="
+                }
+                val firstTag = when (m.wentFirst) {
+                    true -> "1. sıra"
+                    false -> "2. sıra"
+                    null -> "?"
+                }
+                Text(
+                    "$icon ${m.myScore}–${m.oppScore} ($firstTag · ${m.myTurns} tur · ${m.wrongPlacements} yanlış)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

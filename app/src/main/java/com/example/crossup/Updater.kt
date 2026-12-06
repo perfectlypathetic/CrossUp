@@ -204,36 +204,52 @@ object Updater {
         val repo = BuildConfig.GH_REPO
         if (repo.isBlank()) throw Exception("Depo bilinmiyor (APK, GitHub Actions ile derlenmemiş)")
 
-        val c = open("https://api.github.com/repos/$repo/releases/latest", true)
-        try {
-            val code = c.responseCode
-            if (code == 404) throw Exception("GitHub'da henüz yayınlanmış sürüm yok (veya depo gizli)")
-            GameLog.d("Updater", "GitHub yanıt kodu=$code")
-            if (code != 200) throw Exception("GitHub yanıtı: $code")
-            val text = c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
-            val o = JSONObject(text)
-            val tag = o.optString("tag_name")
-            val build = tag.removePrefix("v").toIntOrNull()
-                ?: throw Exception("Sürüm etiketi anlaşılamadı: $tag")
-            val assets = o.optJSONArray("assets") ?: JSONArray()
-            var url = ""
-            var shaUrl = ""
-            for (i in 0 until assets.length()) {
-                val a = assets.getJSONObject(i)
-                val name = a.optString("name")
-                if (url.isEmpty() && name.endsWith(".apk")) {
-                    url = a.optString("browser_download_url")
-                } else if (shaUrl.isEmpty() && (name.endsWith(".apk.sha256") || name.endsWith(".sha256"))) {
-                    shaUrl = a.optString("browser_download_url")
+        val url = "https://api.github.com/repos/$repo/releases/latest"
+        var lastErr: java.io.IOException? = null
+        for (attempt in 1..2) {
+            val c = open(url, true)
+            if (attempt > 1) c.setRequestProperty("Connection", "close")
+            try {
+                val code = c.responseCode
+                if (code == 404) throw Exception("GitHub'da henüz yayınlanmış sürüm yok (veya depo gizli)")
+                GameLog.d("Updater", "GitHub yanıt kodu=$code")
+                if (code != 200) throw Exception("GitHub yanıtı: $code")
+                val text = c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+                val o = JSONObject(text)
+                val tag = o.optString("tag_name")
+                val build = tag.removePrefix("v").toIntOrNull()
+                    ?: throw Exception("Sürüm etiketi anlaşılamadı: $tag")
+                val assets = o.optJSONArray("assets") ?: JSONArray()
+                var apkUrl = ""
+                var shaUrl = ""
+                for (i in 0 until assets.length()) {
+                    val a = assets.getJSONObject(i)
+                    val name = a.optString("name")
+                    if (apkUrl.isEmpty() && name.endsWith(".apk")) {
+                        apkUrl = a.optString("browser_download_url")
+                    } else if (shaUrl.isEmpty() && (name.endsWith(".apk.sha256") || name.endsWith(".sha256"))) {
+                        shaUrl = a.optString("browser_download_url")
+                    }
                 }
+                if (apkUrl.isEmpty()) throw Exception("Sürümde APK dosyası yok")
+                val rel = Release(build, tag, apkUrl, o.optString("body"), shaUrl)
+                GameLog.i(
+                    "Updater",
+                    "son sürüm: $tag (build=$build) şu an=v${BuildConfig.BUILD_NUMBER} " +
+                        "yeni mi=${rel.isNewer} apk=$apkUrl sha=${shaUrl.isNotEmpty()}"
+                )
+                return rel
+            } catch (io: java.io.IOException) {
+                lastErr = io
+                if (attempt == 1) {
+                    GameLog.d("Updater", "geçici ağ hatası (deneme $attempt), yeniden deneniyor: ${io.message}")
+                    try { Thread.sleep(400) } catch (_: InterruptedException) { throw io }
+                }
+            } finally {
+                c.disconnect()
             }
-            if (url.isEmpty()) throw Exception("Sürümde APK dosyası yok")
-            val rel = Release(build, tag, url, o.optString("body"), shaUrl)
-            GameLog.i("Updater", "son sürüm: $tag (build=$build) şu an=v${BuildConfig.BUILD_NUMBER} yeni mi=${rel.isNewer} apk=$url sha=${shaUrl.isNotEmpty()}")
-            return rel
-        } finally {
-            c.disconnect()
         }
+        throw lastErr ?: java.io.IOException("GitHub sürüm kontrolü başarısız")
     }
 
     /** İndirme URL'sinin yalnızca HTTPS üzerinden güvenilir GitHub alan adlarına işaret ettiğini doğrular. */

@@ -19,7 +19,8 @@ internal data class AnalysisTimings(
     val scoreMs: Long,
     val clueMs: Long,
     val planMs: Long,
-    val totalMs: Long
+    val totalMs: Long,
+    val pendingMs: Long = 0L
 )
 
 internal data class AnalysisOutcome(
@@ -37,11 +38,90 @@ internal data class CaptureFrameContext(
     val frameStable: Boolean
 )
 
+internal data class NoteDisplayContext(
+    val scoreLabel: String,
+    val scoreMsg: String,
+    val emptyCount: Int,
+    val bagAfterOppDraw: Int,
+    val histKnown: Boolean,
+    val myTiles: Int,
+    val oppHeld: Int,
+    val oppFresh: Int,
+    val oppSwapApplied: Int,
+    val turns: TurnTracker,
+    val autoEndgameUsed: Boolean,
+    val orangeSkipped: Int,
+    val rackSize: Int,
+    val newlyWrong: List<Pair<CellPos, Char>>,
+    val noteInfo: String,
+    val rackUnread: Int,
+    val debugTdk: Boolean,
+    val tdkReady: Boolean,
+    val tdkLoadError: String,
+    val tdkDebug: List<String>
+)
+
 /**
  * Kare kararlılığı, geçici örtme koruması, ikon tahmini ve telemetri kaydını
  * [GameController]'dan ayırarak ana denetleyiciyi yalın tutar.
  */
 internal object AnalysisFrameHelper {
+
+    fun candsText(c: List<Candidate>?): String =
+        if (c.isNullOrEmpty()) "ADAY YOK"
+        else c.take(6).joinToString(",") { it.word + "(" + GameLog.f(it.weight) + ")" } +
+            (if (c.size > 6) " …+${c.size - 6}" else "")
+
+    fun mergeWithCanonical(can: ParsedBoard, cur: ParsedBoard): ParsedBoard {
+        val mergedKinds = List(can.rows) { r ->
+            List(can.cols) { c ->
+                when {
+                    can.kinds[r][c] == CellKind.CLUE -> CellKind.CLUE
+                    cur.kinds[r][c] == CellKind.CLUE -> CellKind.FILLED
+                    else -> cur.kinds[r][c]
+                }
+            }
+        }
+        return ParsedBoard(can.rows, can.cols, mergedKinds, cur.cellRects, can.slots, cur.orangeSkipped, cur.orangeCells)
+    }
+
+    fun buildAnalysisNote(d: NoteDisplayContext): String = buildString {
+        append(d.scoreLabel)
+        if (d.scoreMsg.isNotEmpty()) append(" (${d.scoreMsg})")
+        append("\nBoş hücre: ${d.emptyCount} · torba ≈ ${d.bagAfterOppDraw}")
+        if (d.histKnown || d.myTiles < 6) {
+            append(" · rakip elinde ≈ ${d.oppHeld} harf tutuyor, sırası gelince ≈ ${d.oppFresh} yeni harf çeker")
+            if (d.oppSwapApplied > 0) append(" (rakip ${d.oppSwapApplied} harf değiştirmiş)")
+        } else {
+            append(" · rakip eli bilinmiyor (ilk analiz; bir sonraki turdan itibaren takip edilir)")
+        }
+        if (d.turns.endgame) append("\n").append(d.turns.label)
+        else if (d.autoEndgameUsed) append("\n⚡ Otomatik Son 4 kesin hesap (torba boş)")
+        else if (d.emptyCount < ENDGAME_EMPTY_LIMIT) {
+            append("\n⚡ Son 4 tur (<$ENDGAME_EMPTY_LIMIT boş): ⚙ menüsünden Son4 (Ben/Rakip) seçerek kesin hesap aç.")
+        }
+        if (d.orangeSkipped > 0) {
+            append("\nTahtada ${d.orangeSkipped} taslak karo var — kalan ${d.rackSize} harf planlandı.")
+        }
+        if (d.newlyWrong.isNotEmpty()) {
+            append("\nYanlış çıkan harf elendi: ")
+            append(d.newlyWrong.joinToString(" ") { "${it.second}@(${it.first.r + 1},${it.first.c + 1})" })
+        }
+        if (d.noteInfo.isNotEmpty()) append("\n").append(d.noteInfo)
+        if (d.rackUnread > 0) {
+            if (isNotEmpty()) append("\n")
+            append("Rafta ${d.rackUnread} karo okunamadı, kalan ${d.rackSize} harfle planlandı.")
+        }
+        if (d.turns.endgame && !d.turns.nextIsMine && !d.turns.finished) append(" (rakibin hamlesini bekle)")
+        if (d.debugTdk) {
+            if (isNotEmpty()) append("\n")
+            append("[TDK teşhis] sözlük: ")
+            if (d.tdkReady) append("yüklü")
+            else append("YÜKLÜ DEĞİL (${d.tdkLoadError.ifEmpty { "sebep bilinmiyor" }})")
+            for (line in d.tdkDebug.take(8)) append("\n").append(line)
+            if (d.tdkDebug.size > 8) append("\n… +${d.tdkDebug.size - 8} ipucu daha")
+        }
+    }
 
     fun applyOcclusionGuard(
         bmp: Bitmap,
@@ -112,7 +192,8 @@ internal object AnalysisFrameHelper {
             src = BitmapPixelSource(crop),
             targetLength = s.length,
             pattern = pattern,
-            isDictWord = if (tdk.ready) tdk::isWord else null
+            isDictWord = if (tdk.ready) tdk::isWord else null,
+            includeBuiltInProtos = false
         )
         if (preds.isEmpty()) return null
         val cands = preds.map { Candidate(it.word, it.confidence) }
@@ -121,6 +202,42 @@ internal object AnalysisFrameHelper {
         GameLog.i("Clue", "$slotLabel desen=$pattern ipucu=${com.example.crossup.ai.ClueDb.shortId(ckey)} → İkon: $summary")
         val dbg = if (debugEnabled) "${s.length}h <ikon> → $summary" else null
         return cands to dbg
+    }
+
+    fun recordAnalysisMetrics(
+        runNo: Int,
+        timings: AnalysisTimings,
+        frameCtx: CaptureFrameContext?,
+        outcome: AnalysisOutcome,
+        emptyCount: Int,
+        myScore: Int,
+        oppScore: Int,
+        planEv: Double
+    ) {
+        recordTelemetry(timings, frameCtx, outcome)
+        GameLog.i(
+            "Perf",
+            "analiz süreleri: ızgara=${timings.gridMs}ms harf=${timings.letterMs}ms " +
+                "skor=${timings.scoreMs}ms ipucu=${timings.clueMs}ms onay=${timings.pendingMs}ms " +
+                "plan=${timings.planMs}ms toplam=${timings.totalMs}ms ikon=${outcome.iconHits}"
+        )
+        GameLog.event(
+            "analysis_complete",
+            mapOf(
+                "run" to runNo,
+                "totalMs" to timings.totalMs,
+                "clueMs" to timings.clueMs,
+                "pendingMs" to timings.pendingMs,
+                "planMs" to timings.planMs,
+                "solved" to outcome.solvedSlots,
+                "slots" to outcome.totalSlots,
+                "empty" to emptyCount,
+                "myScore" to myScore,
+                "oppScore" to oppScore,
+                "endgame" to outcome.endgameUsed,
+                "ev" to GameLog.f(planEv)
+            )
+        )
     }
 
     fun recordTelemetry(
@@ -137,6 +254,7 @@ internal object AnalysisFrameHelper {
                 clueMs = timings.clueMs,
                 planMs = timings.planMs,
                 totalMs = timings.totalMs,
+                pendingMs = timings.pendingMs,
                 stabilityRetries = frameCtx?.stabilityRetries ?: 0,
                 stable = frameCtx?.frameStable ?: true,
                 solvedSlots = outcome.solvedSlots,

@@ -12,6 +12,7 @@ import android.os.Looper
 import android.provider.MediaStore
 import com.example.crossup.BuildConfig
 import com.example.crossup.GameLog
+import com.example.crossup.game.MatchHistoryStore
 import com.example.crossup.security.AppIntegrityChecker
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -97,6 +98,18 @@ object DiagnosticBundle {
         if (crashFile.exists() && crashFile.length() > 0L) {
             entries["last_crash.txt"] = crashFile.readBytes()
         }
+        val eventsFile = File(logsDir, "events.jsonl")
+        if (eventsFile.exists() && eventsFile.length() > 0L) {
+            entries["events.jsonl"] = eventsFile.readBytes()
+        }
+        val prevEventsFile = File(logsDir, "events.prev.jsonl")
+        if (prevEventsFile.exists() && prevEventsFile.length() > 0L) {
+            entries["events.prev.jsonl"] = prevEventsFile.readBytes()
+        }
+        val matchJson = MatchHistoryStore.exportJson(ctx)
+        if (matchJson.isNotBlank()) {
+            entries["match_history.json"] = matchJson.toByteArray(Charsets.UTF_8)
+        }
         entries["telemetry.json"] = TelemetryStore.exportJson(ctx).toByteArray(Charsets.UTF_8)
         entries["integrity.json"] = AppIntegrityChecker.check(ctx).toJson().toByteArray(Charsets.UTF_8)
         entries["summary.txt"] = buildSummary(ctx, extraSummary).toByteArray(Charsets.UTF_8)
@@ -125,6 +138,8 @@ object DiagnosticBundle {
         appendLine("Log durumu: ${GameLog.statusLine()}")
         appendLine("Log seviyesi: ${GameLog.getMinLevel(ctx).labelTr}")
         appendLine("Telemetri: ${TelemetryStore.summaryLine(ctx)}")
+        val matchSummary = MatchHistoryStore.summaryLine(ctx)
+        if (matchSummary.isNotEmpty()) appendLine("Maç geçmişi: $matchSummary")
         appendLine(AppIntegrityChecker.check(ctx).summaryLabel())
         if (extraSummary.isNotBlank()) {
             appendLine("---")

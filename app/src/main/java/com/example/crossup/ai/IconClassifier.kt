@@ -73,16 +73,19 @@ class IconClassifier private constructor(
         targetLength: Int,
         pattern: String,
         isDictWord: ((String) -> Boolean)? = null,
-        maxResults: Int = 4
+        maxResults: Int = 4,
+        includeBuiltInProtos: Boolean = true
     ): List<IconPrediction> {
         if (targetLength < 2 || pattern.length != targetLength) return emptyList()
         val vec = IconFeatureExtractor.extract(src) ?: return emptyList()
         val bestByWord = LinkedHashMap<String, IconPrediction>()
         scoreFewShot(vec, targetLength, pattern, isDictWord, bestByWord)
-        scoreBuiltInProtos(vec, targetLength, pattern, isDictWord, bestByWord)
+        if (includeBuiltInProtos) {
+            scoreBuiltInProtos(vec, targetLength, pattern, isDictWord, bestByWord)
+        }
         if (embedder != null) {
             for ((w, score) in embedder.predict(src)) {
-                if (score >= 0.40) considerCandidate(w, targetLength, pattern, isDictWord, score, "embedder", bestByWord)
+                if (score >= 0.60) considerCandidate(w, targetLength, pattern, isDictWord, score, "embedder", bestByWord)
             }
         }
         return bestByWord.values
@@ -120,8 +123,8 @@ class IconClassifier private constructor(
         for (ex in snapshot) {
             if (ex.word.length != targetLength || !matchesPattern(ex.word, pattern)) continue
             val sim = IconFeatureExtractor.cosineSimilarity(vec.values, ex.vec.values)
-            if (sim >= 0.82) {
-                considerCandidate(ex.word, targetLength, pattern, isDictWord, 0.50 + (sim - 0.82) * 1.1, "few_shot", bestByWord)
+            if (sim >= 0.86) {
+                considerCandidate(ex.word, targetLength, pattern, isDictWord, 0.54 + (sim - 0.86) * 1.2, "few_shot", bestByWord)
             }
         }
     }

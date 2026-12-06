@@ -14,6 +14,7 @@ import com.example.crossup.ai.PendingSession
 import com.example.crossup.ai.TR_ALPHABET
 import com.example.crossup.game.TR
 import com.example.crossup.game.boardLetterFits
+import com.example.crossup.parser.BitmapPixelSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -266,6 +267,12 @@ class ReviewViewModel(app: Application) : AndroidViewModel(app) {
                 continue
             }
             toSave.add(r.item.key to w)
+            if (!r.item.key.startsWith("txt:")) {
+                val bmp = r.clueBitmap ?: clueBmpCache[r.item.clueFile]
+                if (bmp != null) {
+                    container.iconClassifier.registerLearnedExample(BitmapPixelSource(bmp), w)
+                }
+            }
             GameLog.i("Review", "ONAYLANDI: \"$w\" (${r.item.arrow} ${r.item.row},${r.item.col} ${if (auto) "okunan" else "elle girilen"})")
             store.removeItem(sid, r.item.id, false)
             saved++
@@ -280,14 +287,19 @@ class ReviewViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveClicked() {
         viewModelScope.launch {
-            val (saved, bad, errors) = withContext(Dispatchers.IO) {
-                val res = applyEntriesOnIo()
+            val res = withContext(Dispatchers.IO) {
+                val applied = applyEntriesOnIo()
                 val sid = _uiState.value.sessionId
                 if (sid != null) {
                     store.updateDrafts(sid, _uiState.value.items.map { Triple(it.item.id, it.text, it.checked) })
                 }
-                res
+                val rem = store.snapshot().isNotEmpty()
+                List4(applied.first, applied.second, applied.third, if (rem) 1 else 0)
             }
+            val saved = res.saved
+            val bad = res.bad
+            val errors = res.errors
+            val hasMore = res.remaining
             GameLog.i(
                 "Review",
                 "kaydet tıklandı: kaydedilen=$saved hatalı=$bad" +
@@ -301,7 +313,18 @@ class ReviewViewModel(app: Application) : AndroidViewModel(app) {
                 if (bad > 0) append(" $bad satırda hata var (kırmızı yazıya bak).")
             }
             _toasts.tryEmit(msg)
-            load()
+            if (hasMore > 0) {
+                load()
+            } else {
+                curSession = null
+                cachedSessionId = null
+                clueBmpCache.clear()
+                _uiState.value = ReviewUiState(
+                    hasSession = false,
+                    header = "Onay bekleyen bir şey yok ✔",
+                    summary = "Tüm kelimeler işlendi."
+                )
+            }
         }
     }
 

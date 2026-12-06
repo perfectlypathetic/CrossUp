@@ -263,35 +263,31 @@ class ScoreTracker {
                 }
                 val opp = HashSet<CellPos>()
                 for (c in newCells) if (c !in mine) opp.add(c)
+                if (canReconcileRedrawn(iPlayed, mine.size, rackUnread, prevRack, safeScrMy, psm, safeScrOpp, pso)) {
+                    reconcileRedrawnMineCells(
+                        board = board,
+                        st = st,
+                        filledNow = filledNow,
+                        prevRack = prevRack,
+                        mine = mine,
+                        opp = opp,
+                        actualMyDelta = safeScrMy!! - psm!!,
+                        actualOppDelta = safeScrOpp!! - pso!!
+                    )
+                }
                 lastMineCells = mine
                 GameLog.i("Score", "hücre sahipliği: benim=[${mine.joinToString(" ") { "(${it.r + 1},${it.c + 1})=${st.known[it] ?: '?'}" }}] rakibin=[${opp.joinToString(" ") { "(${it.r + 1},${it.c + 1})=${st.known[it] ?: '?'}" }}]")
                 // PUANLAMA: koyulan her harf +1; bir kelimeyi bitiren hamlede o kelimedeki
                 // harfler +2'şer (birden fazla kelimeyi bitiren harf her kelime için ayrı puan alır);
                 // tek turda 6 harf koyana +BONUS_6_LETTERS (=6).
                 // Kelimeyi bitiren: o kelimeye rakip dokunduysa rakip, yoksa ben.
-                var finMineCount = 0
-                var finOppCount = 0
-                for (slot in board.slots) {
-                    var mineInSlot = 0
-                    var oppInSlot = 0
-                    var complete = true
-                    for (c in slot.cells) {
-                        if (c !in filledNow) complete = false
-                        if (c in mine) mineInSlot++
-                        if (c in opp) oppInSlot++
-                    }
-                    if (complete && (mineInSlot > 0 || oppInSlot > 0)) {
-                        if (oppInSlot > 0) finOppCount += oppInSlot else finMineCount += mineInSlot
-                        val w = slot.cells.map { st.known[it] ?: '?' }.joinToString("")
-                        GameLog.i("Score", "yuva TAMAMLANDI ${slotName(slot)} kelime=\"$w\" → ${if (oppInSlot > 0) "rakip" else "ben"} bitirdi (yeni=${if (oppInSlot > 0) oppInSlot else mineInSlot} harf x +$FINISH_LETTER_POINTS)")
-                    }
-                }
+                val deltas = calcDeltas(board, st, filledNow, mine, opp, logCompleted = true)
+                val dMine = deltas.dMine
+                val dOpp = deltas.dOpp
+                val finMineCount = deltas.finMineCount
+                val finOppCount = deltas.finOppCount
                 val prevMy = myScore
                 val prevOpp = oppScore
-                var dMine = mine.size + finMineCount * (FINISH_LETTER_POINTS - 1)
-                var dOpp = opp.size + finOppCount * (FINISH_LETTER_POINTS - 1)
-                if (mine.size >= 6) dMine += BONUS_6_LETTERS else if (mine.size >= 5) dMine += BONUS_5_LETTERS
-                if (opp.size >= 6) dOpp += BONUS_6_LETTERS else if (opp.size >= 5) dOpp += BONUS_5_LETTERS
                 myScore += dMine
                 oppScore += dOpp
                 val scrRegressed = (safeScrMy != null && psm != null && safeScrMy < psm) ||
@@ -375,5 +371,150 @@ class ScoreTracker {
             prevPlan = null
         }
         return msg
+    }
+
+    private data class DeltaBreakdown(
+        val dMine: Int,
+        val dOpp: Int,
+        val finMineCount: Int,
+        val finOppCount: Int
+    )
+
+    private fun calcDeltas(
+        board: ParsedBoard,
+        st: GameState,
+        filledNow: Set<CellPos>,
+        mine: Set<CellPos>,
+        opp: Set<CellPos>,
+        logCompleted: Boolean
+    ): DeltaBreakdown {
+        var finMineCount = 0
+        var finOppCount = 0
+        for (slot in board.slots) {
+            var mineInSlot = 0
+            var oppInSlot = 0
+            var complete = true
+            for (c in slot.cells) {
+                if (c !in filledNow) complete = false
+                if (c in mine) mineInSlot++
+                if (c in opp) oppInSlot++
+            }
+            if (complete && (mineInSlot > 0 || oppInSlot > 0)) {
+                if (oppInSlot > 0) finOppCount += oppInSlot else finMineCount += mineInSlot
+                if (logCompleted) {
+                    val w = slot.cells.map { st.known[it] ?: '?' }.joinToString("")
+                    val who = if (oppInSlot > 0) "rakip" else "ben"
+                    val cnt = if (oppInSlot > 0) oppInSlot else mineInSlot
+                    GameLog.i("Score", "yuva TAMAMLANDI ${slotName(slot)} kelime=\"$w\" → $who bitirdi (yeni=$cnt harf x +$FINISH_LETTER_POINTS)")
+                }
+            }
+        }
+        var dMine = mine.size + finMineCount * (FINISH_LETTER_POINTS - 1)
+        var dOpp = opp.size + finOppCount * (FINISH_LETTER_POINTS - 1)
+        if (mine.size >= 6) dMine += BONUS_6_LETTERS else if (mine.size >= 5) dMine += BONUS_5_LETTERS
+        if (opp.size >= 6) dOpp += BONUS_6_LETTERS else if (opp.size >= 5) dOpp += BONUS_5_LETTERS
+        return DeltaBreakdown(dMine, dOpp, finMineCount, finOppCount)
+    }
+
+    private fun canReconcileRedrawn(
+        iPlayed: Boolean,
+        mineSize: Int,
+        rackUnread: Int,
+        prevRack: String,
+        safeScrMy: Int?,
+        psm: Int?,
+        safeScrOpp: Int?,
+        pso: Int?
+    ): Boolean {
+        if (!iPlayed || mineSize >= 6 || rackUnread != 0 || prevRack.isEmpty()) return false
+        if (safeScrMy == null || psm == null || safeScrOpp == null || pso == null) return false
+        return safeScrMy >= psm && safeScrOpp >= pso
+    }
+
+    private fun reconcileRedrawnMineCells(
+        board: ParsedBoard,
+        st: GameState,
+        filledNow: Set<CellPos>,
+        prevRack: String,
+        mine: MutableSet<CellPos>,
+        opp: MutableSet<CellPos>,
+        actualMyDelta: Int,
+        actualOppDelta: Int
+    ) {
+        val base = calcDeltas(board, st, filledNow, mine, opp, logCompleted = false)
+        val curErr = kotlin.math.abs(base.dMine - actualMyDelta) + kotlin.math.abs(base.dOpp - actualOppDelta)
+        if (curErr < 2) return
+
+        val remPool = remainingRackPool(prevRack, mine, st)
+        val candidates = opp.filter { c ->
+            val ch = st.known[c]?.uppercaseChar()
+            ch != null && (remPool[ch] ?: 0) > 0
+        }
+        if (candidates.isEmpty()) return
+
+        val (bestPick, bestErr) = findBestRedrawnPick(
+            board, st, filledNow, mine, opp, candidates, remPool, actualMyDelta, actualOppDelta, curErr
+        )
+        if (bestPick.isNotEmpty() && (bestErr <= 1 || curErr - bestErr >= 4)) {
+            mine.addAll(bestPick)
+            opp.removeAll(bestPick.toSet())
+            val joined = bestPick.joinToString(" ") { "${st.known[it] ?: '?'}@(${it.r + 1},${it.c + 1})" }
+            GameLog.i("Score", "ekran skoru farkıyla sahiplik düzeltildi (torbadan aynı harf): $joined (hata $curErr → $bestErr)")
+            GameLog.event(
+                "score_reconciled",
+                mapOf("moved" to joined, "errBefore" to curErr, "errAfter" to bestErr, "myDelta" to actualMyDelta, "oppDelta" to actualOppDelta)
+            )
+        }
+    }
+
+    private fun remainingRackPool(prevRack: String, mine: Set<CellPos>, st: GameState): Map<Char, Int> {
+        val remPool = HashMap<Char, Int>()
+        for (ch in prevRack) remPool[ch] = (remPool[ch] ?: 0) + 1
+        for (c in mine) {
+            val ch = st.known[c]?.uppercaseChar() ?: continue
+            val v = remPool[ch] ?: 0
+            if (v > 1) remPool[ch] = v - 1 else remPool.remove(ch)
+        }
+        return remPool
+    }
+
+    private fun findBestRedrawnPick(
+        board: ParsedBoard,
+        st: GameState,
+        filledNow: Set<CellPos>,
+        mine: Set<CellPos>,
+        opp: Set<CellPos>,
+        candidates: List<CellPos>,
+        remPool: Map<Char, Int>,
+        actualMyDelta: Int,
+        actualOppDelta: Int,
+        curErr: Int
+    ): Pair<List<CellPos>, Int> {
+        val maxPick = minOf(2, 6 - mine.size, candidates.size)
+        var bestPick: List<CellPos> = emptyList()
+        var bestErr = curErr
+
+        fun trySubset(pick: List<CellPos>) {
+            val pickSet = pick.toSet()
+            val d = calcDeltas(board, st, filledNow, mine + pickSet, opp - pickSet, logCompleted = false)
+            val err = kotlin.math.abs(d.dMine - actualMyDelta) + kotlin.math.abs(d.dOpp - actualOppDelta)
+            if (err < bestErr) {
+                bestErr = err
+                bestPick = pick
+            }
+        }
+
+        for (i in candidates.indices) {
+            trySubset(listOf(candidates[i]))
+            if (maxPick < 2) continue
+            val c1 = st.known[candidates[i]]?.uppercaseChar() ?: continue
+            for (j in i + 1 until candidates.size) {
+                val c2 = st.known[candidates[j]]?.uppercaseChar() ?: continue
+                if (c1 != c2 || (remPool[c1] ?: 0) >= 2) {
+                    trySubset(listOf(candidates[i], candidates[j]))
+                }
+            }
+        }
+        return bestPick to bestErr
     }
 }

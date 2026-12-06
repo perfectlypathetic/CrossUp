@@ -26,7 +26,8 @@ data class PerfSample(
     val dbHits: Int,
     val tdkHits: Int,
     val iconHits: Int,
-    val endgameUsed: Boolean
+    val endgameUsed: Boolean,
+    val pendingMs: Long = 0L
 )
 
 /**
@@ -69,6 +70,7 @@ data class TelemetrySnapshot(
     val totalLatency: LatencyStats,
     val gridLatency: LatencyStats,
     val letterLatency: LatencyStats,
+    val scoreLatency: LatencyStats,
     val clueLatency: LatencyStats,
     val planLatency: LatencyStats,
     val recentCrashes: List<CrashRecord>
@@ -145,6 +147,7 @@ class TelemetryEngine(
         totalLatency = computeStats(samples.map { it.totalMs }),
         gridLatency = computeStats(samples.map { it.gridMs }),
         letterLatency = computeStats(samples.map { it.letterMs }),
+        scoreLatency = computeStats(samples.map { it.scoreMs }),
         clueLatency = computeStats(samples.map { it.clueMs }),
         planLatency = computeStats(samples.map { it.planMs }),
         recentCrashes = crashes.toList()
@@ -168,6 +171,7 @@ class TelemetryEngine(
         appendLatencyJson(sb, "totalLatency", snap.totalLatency)
         appendLatencyJson(sb, "gridLatency", snap.gridLatency)
         appendLatencyJson(sb, "letterLatency", snap.letterLatency)
+        appendLatencyJson(sb, "scoreLatency", snap.scoreLatency)
         appendLatencyJson(sb, "clueLatency", snap.clueLatency)
         appendLatencyJson(sb, "planLatency", snap.planLatency)
         sb.append("  \"samples\": [\n")
@@ -177,6 +181,7 @@ class TelemetryEngine(
                 .append(",\"letter\":").append(s.letterMs)
                 .append(",\"score\":").append(s.scoreMs)
                 .append(",\"clue\":").append(s.clueMs)
+                .append(",\"pending\":").append(s.pendingMs)
                 .append(",\"plan\":").append(s.planMs)
                 .append(",\"total\":").append(s.totalMs)
                 .append(",\"retries\":").append(s.stabilityRetries)
@@ -241,7 +246,8 @@ class TelemetryEngine(
                 dbHits = obj.int("db"),
                 tdkHits = obj.int("tdk"),
                 iconHits = obj.int("icon"),
-                endgameUsed = obj.bool("endgame", false)
+                endgameUsed = obj.bool("endgame", false),
+                pendingMs = obj.long("pending")
             )
             while (samples.size >= maxSamples) samples.removeFirst()
             samples.addLast(s)

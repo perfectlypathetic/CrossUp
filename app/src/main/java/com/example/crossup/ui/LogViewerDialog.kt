@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
@@ -40,15 +41,19 @@ fun LogViewerDialog(
     onDismiss: () -> Unit
 ) {
     var minLevel by remember { mutableStateOf(LogLevel.DEBUG) }
+    var selectedTag by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     var copiedNotice by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
     val timeFmt = remember { SimpleDateFormat("HH:mm:ss.SSS", Locale.US) }
+    val tagChips =
+        remember { listOf("" to "Tümü", "Perf" to "Perf", "Score" to "Score", "Planner" to "Planner", "Clue" to "Clue", "Game" to "Game") }
 
-    val filtered = remember(entries, minLevel, query) {
+    val filtered = remember(entries, minLevel, selectedTag, query) {
         val needle = query.trim().lowercase()
         entries.filter { e ->
             e.level.priority >= minLevel.priority &&
+                (selectedTag.isEmpty() || e.tag.equals(selectedTag, ignoreCase = true)) &&
                 (needle.isEmpty() ||
                     e.tag.lowercase().contains(needle) ||
                     e.message.lowercase().contains(needle) ||
@@ -65,24 +70,14 @@ fun LogViewerDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    for (lvl in LogLevel.entries) {
-                        FilterChip(
-                            selected = minLevel == lvl,
-                            onClick = { minLevel = lvl },
-                            label = { Text(lvl.labelTr, style = MaterialTheme.typography.labelSmall) }
-                        )
-                    }
-                }
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Etiket, izleme (#A) veya metin ara") },
-                    singleLine = true
+                LogViewerFilterBar(
+                    minLevel = minLevel,
+                    onMinLevelChange = { minLevel = it },
+                    tagChips = tagChips,
+                    selectedTag = selectedTag,
+                    onTagChange = { selectedTag = it },
+                    query = query,
+                    onQueryChange = { query = it }
                 )
                 Surface(
                     tonalElevation = 1.dp,
@@ -144,5 +139,48 @@ fun LogViewerDialog(
                 }) { Text("Yenile") }
             }
         }
+    )
+}
+
+@Composable
+private fun LogViewerFilterBar(
+    minLevel: LogLevel,
+    onMinLevelChange: (LogLevel) -> Unit,
+    tagChips: List<Pair<String, String>>,
+    selectedTag: String,
+    onTagChange: (String) -> Unit,
+    query: String,
+    onQueryChange: (String) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        for (lvl in LogLevel.entries) {
+            FilterChip(
+                selected = minLevel == lvl,
+                onClick = { onMinLevelChange(lvl) },
+                label = { Text(lvl.labelTr, style = MaterialTheme.typography.labelSmall) }
+            )
+        }
+    }
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        items(tagChips) { (tag, label) ->
+            FilterChip(
+                selected = selectedTag == tag,
+                onClick = { onTagChange(tag) },
+                label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+            )
+        }
+    }
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text("Etiket, izleme (#A) veya metin ara") },
+        singleLine = true
     )
 }

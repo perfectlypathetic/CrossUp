@@ -77,7 +77,20 @@ _Tarih: 2026-12-04 · Kapsam: tüm repo (kod, build, CI/CD, güvenlik, süreç)_
 | Loglama sistemi & Teşhis paketi | Ham tek seviye metin logu, 60 MB'ta durma, sadece dosya paylaşımı | `LogRedactor` (token/header maskeleme), 300 olaylık dairesel bellek tamponu (`LogRingBuffer`), `AnalysisTrace` (`A#N`), 15 MB'ta otomatik log döndürme (`crossup_log.prev.txt`), her durumda çökme ekmek kırıntısı (`last_crash.txt`), seviye filtresi (`Detaylı`/`Bilgi`/`Uyarı`), Compose `LogViewerDialog` ve tek tıkla `.zip` `DiagnosticBundle` |
 | Opt-in telemetri, Bütünlük & R8 | Yerel P50/P95/çökme metriği ve R8 mapping arşivi yoktu | Varsayılan kapalı opt-in `TelemetryStore` (P50/P95/max + çökme özeti), `AppIntegrityChecker` (imza SHA-256 + yükleyici + `PLAY_INTEGRITY_PROJECT_NUMBER` kancası), CI'da 90 günlük özel R8 mapping artefaktı + `scripts/upload_play_mapping.py` |
 
-## 8. İleriye dönük kurumsal yol haritası
+## 8. Yedinci turda yapılanlar (Tablet Adli Analizi, Planlayıcı, Çözücü & Kurumsal Gözlemlenebilirlik)
+
+_Tarih: 2026-12-06 · Kaynak: 2026-12-05 SM-X520 tablet oturumu (v291, 5 tam maç, 11.265 log satırı, 46 ekran görüntüsü)_
+
+| Alan | Önce | Sonra |
+|---|---|---|
+| Otomatik `Son 4` tetiklemesi | `pool == 0` koşulu rakip eli 0 göründüğünde `boş=12, torba=6` durumunda (`A#14`, `A#19`, `A#5`) kesin hesabı kapatıyordu | `bagAfterOppDraw == 0` (`pool <= 6 - oppHeld`) koşuluyla rakibin sıradaki çekişinde torbanın boşalacağı tüm oyun sonlarında otomatik Son 4 minimax devreye girer; ekranda net kalan torba gösterilir |
+| İlk tur 5 sn gecikmesi & DB önbelleği | `recordPending` 24 yuvanın OCR'ını `Semaphore(4)` bloğundan önce seri koşarak ~3,1 sn yiyordu; `localCands` `dbWords` önbelleğini baypas edip görsel kaçırmaları her tur yeniden tarıyordu | Paralel OCR sonrası `recordPending` (`pendingMs` ölçülür); `localCands` ve `knownCache` revizyon-farkındalıklı önbellek kullanır (~2,5× daha hızlı ilk tur) |
+| İkon sınıflandırıcı & yanlış yerleştirmeler | Sabit kodlu renk-histogram prototipleri (`IconClassifier`) 0/13 isabetle `Inference`'ı zehirleyip yanlış harf öneriyordu | `includeBuiltInProtos = false` ile sezgisel prototip gürültüsü kapatıldı; `ReviewViewModel` ve `AutoLearn` yalnızca gerçek few-shot örneklerini (`sim >= 0.86`) biriktirir; `picSubClues` (`-A`, `-P`) korundu |
+| Skor sahipliği & Planlayıcı | Aynı harfin torbadan tekrar çekildiği turlarda (`Game 5 A#3`) sahip karolar rakibe yazılabiliyordu; `Planner` bütün kelime tamamlama paketlerini tohumlamıyordu | `ScoreTracker.reconcileRedrawnMineCells` ekran skoru farkıyla redrawn harfleri uzlaştırır; `Planner.buildWordCompletionSeeds` 2–6 harfli tam kelime paketlerini beam aramasına tohumlar |
+| İpucu çözücü & OCR | `"GÜN GİBİ"` / `"BULUNCA DENEN"` tek-kök gürültüsü; `"ORA KARŞITI"`, `"TAKMA KARŞITI"`, `"İKİNCİ ÜNLÜ"`, `"VİRAJ BİÇİMİ"`, `"YÜN BÜKER"`, `"ÇİZCİ"`, `"P PZ -AMA"` çözülemiyordu | Meta-durak kelimeler (`QUERY_META_STOP`), tek-kök belirsizlik eşiği, `KARŞITI`/`ZIDDI`/`TERSİ`, sıralı ünlü/özel kurallar, tek harf OCR karışması ve `P_AMA` öncelikli ek adayı eklendi |
+| Maç geçmişi & Loglama | Maç sonu istatistiği yoktu; `GameLog` `crossup_log (1).txt` adını yanlış bildiriyor, panel metnini 3× basıyor ve JSONL olay akışı tutmuyordu | `MatchHistoryStore` (1./2. başlama kırılımlı W/L/D kartı), `events.jsonl` yapılandırılmış olay akışı, gerçek MediaStore adı, tek satır panel önizlemesi, `LogViewerDialog` etiket çipleri ve `Updater` ağ yeniden denemesi eklendi |
+
+## 9. İleriye dönük kurumsal yol haritası
 
 - **Gerçek tablet görsellerinden otomatik görsel etiketleme:** Toplanan gerçek tablet `crossup_shot_*.jpg` karelerinden yarı-otomatik kırpma ile `icon_prototypes.json` kapsamının genişletilmesi ve isteğe bağlı MobileCLIP/TFLite modelinin `ExternalIconEmbedder` üzerinden bağlanması.
 - **Play Integrity sunucu doğrulaması:** İleride bulut eşitleme veya ortak sözlük API'sine geçilirse `AppIntegrityChecker` çıktısının sunucu taraflı token doğrulamasıyla eşleştirilmesi.

@@ -662,15 +662,18 @@ class TdkDb private constructor(private val ctx: Context?) {
         val totalLen = prefix.length + length + suffix.length
         if (!isLoaded || length <= 0 || totalLen !in 1..MAX_LEN || pattern.length != length) return emptyList()
         val b = buckets[totalLen]
-        val out = ArrayList<String>()
+        val exact = ArrayList<String>()
+        val fuzzy = ArrayList<String>()
         for (w in b.words) {
             val fw = fold(w)
             if (fw.length != w.length) continue
             if (prefix.isNotEmpty() && !fw.startsWith(prefix)) continue
             if (suffix.isNotEmpty() && !fw.endsWith(suffix)) continue
             val mid = w.substring(prefix.length, prefix.length + length)
-            if (fits(mid, pattern, exactAt)) out.add(mid)
+            if (!fits(mid, pattern, exactAt)) continue
+            val isExact = mid.indices.all { pattern[it] == '?' || mid[it] == pattern[it] }
+            if (isExact) exact.add(mid) else fuzzy.add(mid)
         }
-        return out.distinct()
+        return (exact + fuzzy).distinct()
     }
 }
