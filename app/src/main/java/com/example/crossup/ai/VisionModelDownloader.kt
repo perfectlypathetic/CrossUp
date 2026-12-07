@@ -127,7 +127,7 @@ object VisionModelDownloader {
 
     private fun openHttpsWithRedirects(startUrl: String): HttpURLConnection {
         var curUrl = startUrl
-        for (hop in 0..MAX_REDIRECTS) {
+        repeat(MAX_REDIRECTS + 1) {
             val uri = URI(curUrl)
             require(uri.scheme.equals("https", ignoreCase = true)) {
                 "Yönlendirme HTTPS olmalıdır: $curUrl"

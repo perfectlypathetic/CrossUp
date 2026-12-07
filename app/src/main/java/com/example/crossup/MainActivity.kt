@@ -145,32 +145,11 @@ class MainActivity : ComponentActivity() {
                     onSyncGitHub = vm::syncGitHubNow,
                     onCloudCreate = {
                         GameLog.i("Main", "BUTON: Bulut yeni dosya")
-                        cloudNewLauncher.launch(
-                            Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                                addCategory(Intent.CATEGORY_OPENABLE)
-                                type = "application/json"
-                                putExtra(Intent.EXTRA_TITLE, "crossup_bulut.json")
-                                addFlags(
-                                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
-                                        Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-                                )
-                            }
-                        )
+                        cloudNewLauncher.launch(cloudDocumentIntent(Intent.ACTION_CREATE_DOCUMENT, "crossup_bulut.json"))
                     },
                     onCloudPick = {
                         GameLog.i("Main", "BUTON: Bulut mevcut dosya")
-                        cloudPickLauncher.launch(
-                            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                                addCategory(Intent.CATEGORY_OPENABLE)
-                                type = "application/json"
-                                addFlags(
-                                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
-                                        Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-                                )
-                            }
-                        )
+                        cloudPickLauncher.launch(cloudDocumentIntent(Intent.ACTION_OPEN_DOCUMENT))
                     },
                     onSyncCloudNow = vm::syncCloudNow,
                     onOpenDisconnectCloud = { vm.setDialog(MainDialog.DISCONNECT_CLOUD) },
@@ -212,6 +191,18 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    private fun cloudDocumentIntent(action: String, title: String? = null): Intent =
+        Intent(action).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+            if (title != null) putExtra(Intent.EXTRA_TITLE, title)
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+            )
+        }
 
     private fun shareDiagBundle() {
         val s = vm.uiState.value
