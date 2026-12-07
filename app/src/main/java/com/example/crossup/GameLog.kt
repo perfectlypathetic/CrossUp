@@ -19,6 +19,8 @@ import com.example.crossup.logging.LogEntry
 import com.example.crossup.logging.LogLevel
 import com.example.crossup.logging.LogRedactor
 import com.example.crossup.logging.LogRingBuffer
+import com.example.crossup.logging.LogRotationPolicy
+import com.example.crossup.logging.SessionLatencySummary
 import com.example.crossup.logging.StructuredEventSerializer
 import com.example.crossup.logging.TelemetryStore
 import java.io.File
@@ -93,6 +95,11 @@ object GameLog {
     @Volatile private var currentBytes = 0L
     @Volatile private var crashHooked = false
     private val shotSeq = AtomicInteger(0)
+    private val sessionAnalyses = AtomicInteger(0)
+    private val sessionMatches = AtomicInteger(0)
+    private val sessionWarns = AtomicInteger(0)
+    private val sessionErrors = AtomicInteger(0)
+    private val sessionDurations = ArrayList<Long>()
 
     @Volatile var enabled = false
         private set
@@ -136,6 +143,47 @@ object GameLog {
     fun isEnabled(ctx: Context): Boolean {
         loadSetting(ctx.applicationContext)
         return enabled
+    }
+
+    /** Oturum sonu performans ve hata özetini loglar, sayaçları sıfırlar. */
+    fun recordSessionAnalysis(durationMs: Long) {
+        sessionAnalyses.incrementAndGet()
+        synchronized(sessionDurations) { sessionDurations.add(durationMs) }
+    }
+
+    fun recordSessionMatch() {
+        sessionMatches.incrementAndGet()
+    }
+
+    fun logSessionSummary() {
+        val aCnt = sessionAnalyses.getAndSet(0)
+        val mCnt = sessionMatches.getAndSet(0)
+        val wCnt = sessionWarns.getAndSet(0)
+        val eCnt = sessionErrors.getAndSet(0)
+        val samples = synchronized(sessionDurations) {
+            val copy = sessionDurations.toList()
+            sessionDurations.clear()
+            copy
+        }
+        if (aCnt == 0 && mCnt == 0 && wCnt == 0 && eCnt == 0) return
+        val (p50, p95) = SessionLatencySummary.percentiles(samples)
+        section("OTURUM ÖZETİ")
+        i(
+            "Session",
+            "oturum bitti: maç=$mCnt analiz=$aCnt P50=${p50}ms P95=${p95}ms uyarı=$wCnt hata=$eCnt"
+        )
+        event(
+            "session_summary",
+            mapOf(
+                "matches" to mCnt,
+                "analyses" to aCnt,
+                "p50Ms" to p50,
+                "p95Ms" to p95,
+                "warns" to wCnt,
+                "errors" to eCnt
+            )
+        )
+        flush()
     }
 
     /** Menüdeki anahtar: log kaydını açar/kapatır ve seçimi hatırlar. */
@@ -359,7 +407,9 @@ object GameLog {
             val th = Thread.currentThread().name
             val rawText = if (t == null) msg else msg + "\n" + android.util.Log.getStackTraceString(t)
             val text = LogRedactor.redact(rawText)
-            val trace = AnalysisTrace.currentId
+            val trace = AnalysisTrace.tagPrefix
+            if (lvl == LogLevel.WARN) sessionWarns.incrementAndGet()
+            else if (lvl == LogLevel.ERROR) sessionErrors.incrementAndGet()
             if (enabled || lvl.priority >= LogLevel.INFO.priority) {
                 ring.add(LogEntry(ts, th, lvl, tag, trace, text))
             }
@@ -459,6 +509,52 @@ object GameLog {
         eventsBytes = 0L
     }
 
+    private fun queryDisplaySize(a: Context, uri: Uri): Long = runCatching {
+        a.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.SIZE), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getLong(0) else 0L
+        } ?: 0L
+    }.getOrDefault(0L)
+
+    private fun openDownloadsLog(a: Context): String? {
+        var archivedFrom: String? = null
+        try {
+            var existing = findOwnLogEntry(a)
+            if (existing != null) {
+                val oldUri = ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, existing.first)
+                val existingBytes = queryDisplaySize(a, oldUri)
+                if (LogRotationPolicy.shouldRotate(existingBytes)) {
+                    val archName = LogRotationPolicy.archiveName(sessionStamp)
+                    val renamed = runCatching {
+                        val cv = ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, archName) }
+                        a.contentResolver.update(oldUri, cv, null, null) > 0
+                    }.getOrDefault(false)
+                    if (renamed) {
+                        archivedFrom = "$archName (${existingBytes / 1024} KB)"
+                        existing = null
+                    }
+                }
+            }
+            val u: Uri? = if (existing != null) {
+                ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, existing.first)
+            } else {
+                insertDownload(a, sessionName, "text/plain")
+            }
+            if (u != null) {
+                dlUri = u
+                queryDisplayName(a, u)?.takeIf { it.isNotBlank() }?.let { realName ->
+                    currentName = realName
+                }
+                dlOut = a.contentResolver.openOutputStream(u, if (existing != null) "wa" else "w")
+                if (dlOut == null) dlErr = "akış açılamadı"
+            } else {
+                dlErr = "MediaStore kayıt vermedi"
+            }
+        } catch (ex: Throwable) {
+            dlErr = ex.message ?: ex.javaClass.simpleName
+            dlOut = null
+        }
+        return archivedFrom
+    }
     private fun queryDisplayName(a: Context, uri: Uri): String? = runCatching {
         a.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) c.getString(0) else null
@@ -497,29 +593,14 @@ object GameLog {
             }
             currentBytes = bytes
 
-            // 2) İndirilenler/CrossUp kopyası (varsa sonuna eklenir)
-            try {
-                val existing = findOwnLogEntry(a)
-                val u: Uri? = if (existing != null)
-                    ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, existing.first)
-                else insertDownload(a, sessionName, "text/plain")
-                if (u != null) {
-                    dlUri = u
-                    queryDisplayName(a, u)?.takeIf { it.isNotBlank() }?.let { realName ->
-                        currentName = realName
-                    }
-                    dlOut = a.contentResolver.openOutputStream(u, if (existing != null) "wa" else "w")
-                    if (dlOut == null) dlErr = "akış açılamadı"
-                } else {
-                    dlErr = "MediaStore kayıt vermedi"
-                }
-            } catch (ex: Throwable) {
-                dlErr = ex.message ?: ex.javaClass.simpleName
-                dlOut = null
-            }
+            // 2) İndirilenler/CrossUp kopyası (4 MB sınırında arşivlenir; aksi halde sonuna eklenir)
+            val archivedNote = openDownloadsLog(a)
 
             ready = true
             append((if (appended) "\n\n" else "") + header(a), true)
+            if (archivedNote != null) {
+                direct("I", "GameLog", "önceki İndirilenler logu 4 MB sınırını aştığı için arşivlendi → $archivedNote")
+            }
             for (l in pre) append(l, false)
             pre.clear()
             flushStreams()

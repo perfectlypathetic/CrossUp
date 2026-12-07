@@ -58,7 +58,8 @@ internal data class NoteDisplayContext(
     val debugTdk: Boolean,
     val tdkReady: Boolean,
     val tdkLoadError: String,
-    val tdkDebug: List<String>
+    val tdkDebug: List<String>,
+    val heldDueToMissingInfo: Int = 0
 )
 
 /**
@@ -99,6 +100,9 @@ internal object AnalysisFrameHelper {
         else if (d.autoEndgameUsed) append("\n⚡ Otomatik Son 4 kesin hesap (torba boş)")
         else if (d.emptyCount < ENDGAME_EMPTY_LIMIT) {
             append("\n⚡ Son 4 tur (<$ENDGAME_EMPTY_LIMIT boş): ⚙ menüsünden Son4 (Ben/Rakip) seçerek kesin hesap aç.")
+        }
+        if (d.emptyCount in 6..14 && d.heldDueToMissingInfo > 0 && d.orangeSkipped == 0) {
+            append("\n💡 ${d.heldDueToMissingInfo} harf bilgi eksikliği nedeniyle bekliyor — bilinmeyen hücreye ✏ Not girerek +6 bonusu kurtarabilirsin.")
         }
         if (d.orangeSkipped > 0) {
             append("\nTahtada ${d.orangeSkipped} taslak karo var — kalan ${d.rackSize} harf planlandı.")

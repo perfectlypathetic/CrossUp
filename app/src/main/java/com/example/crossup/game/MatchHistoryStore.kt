@@ -21,7 +21,8 @@ data class MatchRecord(
     val endgameActivations: Int,
     val avgAnalysisMs: Long,
     val rows: Int,
-    val cols: Int
+    val cols: Int,
+    val complete: Boolean = true
 ) {
     val outcome: MatchOutcome
         get() = when {
@@ -47,7 +48,8 @@ data class MatchStats(
     val firstWins: Int,
     val secondTotal: Int,
     val secondWins: Int,
-    val cleanSecondLosses: Int
+    val cleanSecondLosses: Int,
+    val incompleteCount: Int = 0
 ) {
     val winRatePct: Int
         get() = if (total == 0) 0 else (wins * 100) / total
@@ -76,8 +78,10 @@ class MatchHistoryEngine(private val maxRecords: Int = 100) {
 
     @Synchronized
     fun stats(): MatchStats {
-        if (records.isEmpty()) {
-            return MatchStats(0, 0, 0, 0, 0.0, 0.0, 0, 0, 0, 0, 0)
+        val completed = records.filter { it.complete }
+        val incomplete = records.size - completed.size
+        if (completed.isEmpty()) {
+            return MatchStats(0, 0, 0, 0, 0.0, 0.0, 0, 0, 0, 0, 0, incomplete)
         }
         var w = 0
         var l = 0
@@ -89,7 +93,7 @@ class MatchHistoryEngine(private val maxRecords: Int = 100) {
         var secondTot = 0
         var secondWin = 0
         var cleanSecondLoss = 0
-        for (r in records) {
+        for (r in completed) {
             sumMy += r.myScore
             sumOpp += r.oppScore
             when (r.outcome) {
@@ -110,9 +114,9 @@ class MatchHistoryEngine(private val maxRecords: Int = 100) {
                 null -> Unit
             }
         }
-        val n = records.size.toDouble()
+        val n = completed.size.toDouble()
         return MatchStats(
-            total = records.size,
+            total = completed.size,
             wins = w,
             losses = l,
             draws = d,
@@ -122,20 +126,23 @@ class MatchHistoryEngine(private val maxRecords: Int = 100) {
             firstWins = firstWin,
             secondTotal = secondTot,
             secondWins = secondWin,
-            cleanSecondLosses = cleanSecondLoss
+            cleanSecondLosses = cleanSecondLoss,
+            incompleteCount = incomplete
         )
     }
 
     @Synchronized
     fun summaryLine(): String {
         val s = stats()
-        if (s.total == 0) return ""
+        if (s.total == 0 && s.incompleteCount == 0) return ""
+        if (s.total == 0) return "${s.incompleteCount} yarım maç"
         val firstTxt = if (s.firstTotal > 0) "1.başlama ${s.firstWins}/${s.firstTotal}" else "1.başlama -"
         val secondTxt = if (s.secondTotal > 0) "2.başlama ${s.secondWins}/${s.secondTotal}" else "2.başlama -"
+        val incTxt = if (s.incompleteCount > 0) " · ${s.incompleteCount} yarım" else ""
         return String.format(
             Locale.US,
-            "%d maç: %dG %dM %dB (%%%d) · Ort %.1f–%.1f · %s | %s",
-            s.total, s.wins, s.losses, s.draws, s.winRatePct, s.avgMyScore, s.avgOppScore, firstTxt, secondTxt
+            "%d maç: %dG %dM %dB (%%%d) · Ort %.1f–%.1f · %s | %s%s",
+            s.total, s.wins, s.losses, s.draws, s.winRatePct, s.avgMyScore, s.avgOppScore, firstTxt, secondTxt, incTxt
         )
     }
 
@@ -154,6 +161,7 @@ class MatchHistoryEngine(private val maxRecords: Int = 100) {
                 .append(",\"avgMs\":").append(r.avgAnalysisMs)
                 .append(",\"rows\":").append(r.rows)
                 .append(",\"cols\":").append(r.cols)
+                .append(",\"complete\":").append(r.complete)
                 .append("}")
             if (idx + 1 < records.size) sb.append(",")
             sb.append("\n")
@@ -189,7 +197,8 @@ class MatchHistoryEngine(private val maxRecords: Int = 100) {
                         endgameActivations = kv["endgame"]?.toIntOrNull() ?: 0,
                         avgAnalysisMs = kv["avgMs"]?.toLongOrNull() ?: 0L,
                         rows = kv["rows"]?.toIntOrNull() ?: 9,
-                        cols = kv["cols"]?.toIntOrNull() ?: 7
+                        cols = kv["cols"]?.toIntOrNull() ?: 7,
+                        complete = kv["complete"]?.toBooleanStrictOrNull() ?: true
                     )
                 )
                 if (records.size > maxRecords) records.removeFirst()
@@ -266,6 +275,7 @@ object MatchHistoryStore {
  */
 internal class MatchSessionTracker {
     private var wentFirst: Boolean? = null
+    private var firstConfirmed = false
     private var wrongCount = 0
     private var endgameCount = 0
     private var analysisCount = 0
@@ -276,6 +286,7 @@ internal class MatchSessionTracker {
 
     fun reset() {
         wentFirst = null
+        firstConfirmed = false
         wrongCount = 0
         endgameCount = 0
         analysisCount = 0
@@ -288,12 +299,41 @@ internal class MatchSessionTracker {
         if (cols > 0) lastCols = cols
     }
 
-    fun onTurnObserved(filledEmpty: Boolean, lastIPlayed: Boolean, oppCellsNow: Int, wrongAdded: Int) {
-        if (wentFirst == null) {
-            wentFirst = when {
-                filledEmpty -> true
-                !lastIPlayed && oppCellsNow > 0 -> false
-                else -> null
+    fun overrideWentFirst(first: Boolean) {
+        wentFirst = first
+        firstConfirmed = true
+    }
+
+    fun onTurnObserved(
+        filledCount: Int,
+        lastIPlayed: Boolean,
+        oppCellsNow: Int,
+        wrongAdded: Int,
+        oppSwapPending: Int = 0,
+        oppSwapApplied: Int = 0,
+        screenMy: Int? = null,
+        screenOpp: Int? = null
+    ) {
+        if (!firstConfirmed) {
+            when {
+                !lastIPlayed && (oppCellsNow > 0 || oppSwapApplied > 0) -> {
+                    wentFirst = false
+                    firstConfirmed = true
+                }
+                lastIPlayed -> {
+                    wentFirst = true
+                    firstConfirmed = true
+                }
+                wentFirst == null -> {
+                    wentFirst = when {
+                        filledCount == 0 && oppSwapPending == 0 -> true
+                        filledCount in 1..6 && (screenMy ?: 0) == 0 && (screenOpp ?: 1) > 0 -> {
+                            firstConfirmed = true
+                            false
+                        }
+                        else -> null
+                    }
+                }
             }
         }
         wrongCount += wrongAdded
@@ -305,8 +345,9 @@ internal class MatchSessionTracker {
         if (endgameActive) endgameCount++
     }
 
-    fun maybeRecord(ctx: Context, myScore: Int, oppScore: Int) {
+    fun maybeRecord(ctx: Context, myScore: Int, oppScore: Int, complete: Boolean = true) {
         if (recorded || (myScore == 0 && oppScore == 0)) return
+        if (!complete && analysisCount == 0) return
         recorded = true
         val avgMs = if (analysisCount > 0) totalMs / analysisCount else 0L
         val rec = MatchRecord(
@@ -319,13 +360,14 @@ internal class MatchSessionTracker {
             endgameActivations = endgameCount,
             avgAnalysisMs = avgMs,
             rows = lastRows,
-            cols = lastCols
+            cols = lastCols,
+            complete = complete
         )
         MatchHistoryStore.record(ctx, rec)
         GameLog.i(
             "Match",
             "maç kaydedildi: ben=$myScore rakip=$oppScore ilkBaşlama=$wentFirst " +
-                "tur=$analysisCount yanlış=$wrongCount son4=$endgameCount"
+                "tur=$analysisCount yanlış=$wrongCount son4=$endgameCount tamam=$complete"
         )
         GameLog.event(
             "match_end",
@@ -333,6 +375,7 @@ internal class MatchSessionTracker {
                 "myScore" to myScore,
                 "oppScore" to oppScore,
                 "outcome" to rec.outcome.name,
+                "complete" to complete,
                 "wentFirst" to wentFirst,
                 "turns" to analysisCount,
                 "wrong" to wrongCount,

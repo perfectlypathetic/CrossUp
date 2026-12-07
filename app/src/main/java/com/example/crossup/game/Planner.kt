@@ -263,6 +263,13 @@ class Planner(
         if (slotRisks != null) {
             lastRiskSlots = slotRisks.sortedByDescending { it.second }.take(6).joinToString(" ") { it.first }
         }
+        // Rakip sonraki turda >=6 boş hücre görüyorsa 6'lı bonus (+6) vurma riskini ekle.
+        // Kalan boş hücreyi 6'nın altına indirmek bu bonusu rakibe tamamen kapatır.
+        val remAfterMove = empties.size - placed.size
+        if (remAfterMove >= 6 && total >= 6) {
+            val bonusWeight = if (remAfterMove <= 8) 0.85 else 0.70
+            risk += cfg.bonus6 * bonusWeight * cfg.oppKnows
+        }
         return risk
     }
 
@@ -510,15 +517,17 @@ class Planner(
     private fun poolBlocksExact(ctx: TurnContext): Boolean =
         ctx.poolSize > maxOf(0, ctx.oppRackSize - ctx.oppHeld)
 
-    private fun endNull(msg: String): Plan? {
-        GameLog.i("Planner", "SON4 kesin hesap YAPILAMADI: $msg")
+    private fun endNull(msg: String, isEndgame: Boolean = true): Plan? {
+        if (isEndgame) GameLog.i("Planner", "SON4 kesin hesap YAPILAMADI: $msg")
+        else GameLog.d("Planner", "SON4 kesin hesap YAPILAMADI: $msg")
         return null
     }
 
     private fun planEndgame(rack: List<Char>, ctx: TurnContext): Plan? {
         val e = empties.size
+        GameLog.d("Planner", "SON4 kesin hesap kontrolü: boş=$e torba=${ctx.poolSize} rakipEl=${ctx.oppHeld}")
         if (e == 0 || e > 14 || rack.isEmpty() || !ctx.seq[0])
-            return endNull("boş hücre=$e (1..14 olmalı), raf boş mu=${rack.isEmpty()}, sıra bende mi=${ctx.seq[0]}")
+            return endNull("boş hücre=$e (1..14 olmalı), raf boş mu=${rack.isEmpty()}, sıra bende mi=${ctx.seq[0]}", ctx.endgame)
         // Kesin hesap için torba rakibin sıradaki çekilişinde tamamen boşalmalı (rakip kalan her harfi görür).
         if (poolBlocksExact(ctx))
             return endNull("torba boşalmıyor: torba=${ctx.poolSize} > rakibin çekeceği=${maxOf(0, ctx.oppRackSize - ctx.oppHeld)}")
@@ -527,8 +536,8 @@ class Planner(
         for (i in 0 until e) {
             val c = empties[i]
             val g = guess[c] ?: return endNull("hücre ${cellLabel(c)} harfi belirsiz (tahmin yok)")
-            if ((guessP[c] ?: 0.0) < 0.75)
-                return endNull("hücre ${cellLabel(c)} tahmini %${((guessP[c] ?: 0.0) * 100).toInt()} < %75")
+            if ((guessP[c] ?: 0.0) < ENDGAME_MIN_GUESS_P)
+                return endNull("hücre ${cellLabel(c)} tahmini %${((guessP[c] ?: 0.0) * 100).toInt()} < %${(ENDGAME_MIN_GUESS_P * 100).toInt()}")
             letterOf[i] = g
         }
         val fullGuess = HashMap<CellPos, Char>(st.known)
@@ -605,8 +614,12 @@ class Planner(
             for (k in 0 until left) held.add(HeldLetter(ch, reason))
         }
 
+        val hasEstimated = (0 until e).any { (guessP[empties[it]] ?: 1.0) < 0.99 }
         val lines = ArrayList<String>()
-        lines.add("SON4 KESİN HESAP (${ctx.seq.size} tur, rakip her şeyi bilse bile):")
+        lines.add(
+            if (hasEstimated) "SON4 KESİN HESAP (${ctx.seq.size} tur, TDK tahmini hücrelerle):"
+            else "SON4 KESİN HESAP (${ctx.seq.size} tur, rakip her şeyi bilse bile):"
+        )
         val sign = if (finalDiff > 0) "+" else ""
         val verdict = if (finalDiff > 0) "KAZANIRSIN" else if (finalDiff < 0) "GERİDE KALIRSIN" else "BERABERE"
         lines.add("  Beklenen son fark: $sign$finalDiff → $verdict")

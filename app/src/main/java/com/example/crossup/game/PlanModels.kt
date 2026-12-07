@@ -6,6 +6,13 @@ import com.example.crossup.parser.CellPos
 const val ENDGAME_EMPTY_LIMIT = 12
 
 /**
+ * Son 4 kesin hesap için hücre başına en düşük kabul edilebilir harf tahmini güveni.
+ * [Inference] içindeki `UNTRUSTED_SINGLE_CAP` (0.72) ile uyumludur: tek yuvalı baskın
+ * TDK adayları kabul edilir, iki veya daha fazla belirsiz aday (<= 0.58) reddedilir.
+ */
+const val ENDGAME_MIN_GUESS_P = 0.70
+
+/**
  * PUANLAMA:
  *  - Koyduğun her harf +1 puan.
  *  - Bir kelimeyi BİTİREN hamlede, o kelimede bu tur koyduğun harflerin her biri FINISH_LETTER_POINTS (=2) puan

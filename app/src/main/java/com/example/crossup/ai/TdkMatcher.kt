@@ -477,7 +477,7 @@ class TdkMatcher(ctx: Context) {
             val left = r0.x0
             val right = board.cellRects[0].last().x1
             val mid = bmp.width / 2
-            val y0 = (top - cw * 0.80).toInt().coerceIn(0, bmp.height - 8)
+            val y0 = (top - cw * 1.08).toInt().coerceIn(0, bmp.height - 8)
             val y1 = (top - cw * 0.24).toInt().coerceIn(y0 + 8, bmp.height)
             val lx0 = (left + cw * 0.60).toInt().coerceIn(0, mid - 8)
             val lx1 = (mid - cw * 0.68).toInt().coerceIn(lx0 + 8, bmp.width)
@@ -524,8 +524,9 @@ class TdkMatcher(ctx: Context) {
             val gluedRight = Regex("^[^\\p{L}\\d]*\\d+[\\p{L}]").containsMatchIn(rTxt)
             val bannerBlocked = gluedLeft || gluedRight
             // Skor her zaman ortaya yakın iç bölgededir; kullanıcı adındaki sayıları (ör. rakip="1881") dışla.
-            val lxScoreMin = (mid - cw * 1.50).toInt().coerceIn(lx0, lx1 - 8)
-            val rxScoreMax = (mid + cw * 1.55).toInt().coerceIn(rx0 + 8, rx1)
+            // Maç Özeti ekranında hücre daha dar olduğu için katsayılar hem normal hem özet ekranını kapsar.
+            val lxScoreMin = (mid - cw * 1.75).toInt().coerceIn(lx0, lx1 - 8)
+            val rxScoreMax = (mid + cw * 1.85).toInt().coerceIn(rx0 + 8, rx1)
             val lScoreTxt = lEls
                 .filter { (it.second + it.third) * 0.5 >= lxScoreMin }
                 .sortedBy { it.second }
@@ -564,7 +565,8 @@ class TdkMatcher(ctx: Context) {
             }
             if (my == null && !bannerBlocked) {
                 val numRect = Rect(lxScoreMin, y0, lx1, y1)
-                val t = ocrScoreBox(numRect).first
+                var t = ocrScoreBox(numRect).first
+                if (t.isBlank()) t = ocrScoreBox(numRect, blackAt = 205, whiteAt = 242, scale = 3).first
                 val norm = if (t.equals("O", ignoreCase = true)) "0" else t
                 val hasLetters = norm.any { it.isLetter() }
                 val zeroGlyph = t.isEmpty() && isZeroGlyph(bmp.crop(numRect))
@@ -574,7 +576,8 @@ class TdkMatcher(ctx: Context) {
             }
             if (opp == null && !bannerBlocked) {
                 val numRect = Rect(rx0, y0, rxScoreMax, y1)
-                val t = ocrScoreBox(numRect).first
+                var t = ocrScoreBox(numRect).first
+                if (t.isBlank()) t = ocrScoreBox(numRect, blackAt = 205, whiteAt = 242, scale = 3).first
                 val norm = if (t.equals("O", ignoreCase = true)) "0" else t
                 val hasLetters = norm.any { it.isLetter() }
                 val zeroGlyph = t.isEmpty() && isZeroGlyph(bmp.crop(numRect))

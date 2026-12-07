@@ -54,7 +54,7 @@ fun Bitmap.normalizeTint(): Bitmap {
         GameLog.d("Tint", "renk filtresi yok (sol kenar rengi $mr,$mg,$mb)")
         return this
     }
-    if (mr in 185..248 && mg in 215..253 && mb in 195..248 && mg - mr >= 6 && mg - mb >= 4) {
+    if (mr in 185..248 && mg in 215..253 && mb in 195..248 && mg - mr >= 6 && mg >= mb - 2) {
         GameLog.d("Tint", "renk filtresi yok (yeşil oyun arka planı $mr,$mg,$mb)")
         return this
     }
@@ -65,7 +65,7 @@ fun Bitmap.normalizeTint(): Bitmap {
 
     // Süre azaldığında oyunun yalnızca dış kenarları kırmızı/pembe yanıp söner; tahtanın ortası
     // gerçek ipucu yeşili (yeni 0xDBEDDE / eski 0xD7F1CA) ve beyaz (0xFEFEFE) olarak kalır.
-    // Bu durumda düzeltme yapılırsa ipucu yeşili bozulup "Izgara YOK" hatasına yol açar.
+    // Oyun sonunda beyaz boş hücre kalmayabileceği için yalnızca yeşil ipucu oranı da yeterlidir.
     var cTot = 0; var cGreen = 0; var cWhite = 0
     val cx0 = w * 18 / 100; val cx1 = w * 82 / 100
     var cy = h * 18 / 100; val cy1 = h * 72 / 100
@@ -86,7 +86,7 @@ fun Bitmap.normalizeTint(): Bitmap {
         }
         cy += 8
     }
-    if (cTot > 0 && cGreen * 100 >= cTot && cWhite * 33 >= cTot) {
+    if (cTot > 0 && ((cGreen * 100 >= cTot * 12) || (cGreen * 100 >= cTot && cWhite * 33 >= cTot))) {
         GameLog.d("Tint", "kenar renkli ($mr,$mg,$mb) ama tahta ortası temiz (yeşil=${cGreen * 100 / cTot}%, beyaz=${cWhite * 100 / cTot}%) → düzeltme atlandı")
         return this
     }

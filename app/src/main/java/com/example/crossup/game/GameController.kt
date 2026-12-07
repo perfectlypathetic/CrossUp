@@ -122,10 +122,11 @@ class GameController(
     /** Elle skor düzeltme (rakibin yanlış harfleri gibi görünmeyen şeyler için). */
     fun adjustScore(me: Boolean, delta: Int): String = scoreTracker.adjustScore(me, delta)
 
-    /** Yeni oyun: skorları ve tur sırasını sıfırlar. */
+    /** Yeni oyun: önceki yarım maçı kaydeder, skorları ve tur sırasını sıfırlar. */
     fun resetGame(): String {
         GameLog.section("YENİ OYUN (elle sıfırlama)")
         GameLog.i("Game", "sıfırlanmadan önce: ${scoreLabel()} | ${turns.label}")
+        matchTracker.maybeRecord(appCtx, scoreTracker.myScore, scoreTracker.oppScore, complete = false)
         scoreTracker.reset()
         turns.reset()
         noteManager.reset()
@@ -143,6 +144,11 @@ class GameController(
         return "Sıfırlandı. " + scoreLabel()
     }
 
+    /** Servis kapanırken yarım kalan aktif maç varsa kaydeder. */
+    fun onServiceStopping() {
+        matchTracker.maybeRecord(appCtx, scoreTracker.myScore, scoreTracker.oppScore, complete = false)
+    }
+
     private fun slotKey(s: WordSlot) = "${s.dir}${s.clueCell.r},${s.clueCell.c}:${s.length}"
 
     /** Önbellek anahtarı: ipucu görüntüsünün parmak izi + cevap uzunluğu. */
@@ -155,15 +161,32 @@ class GameController(
         val t0 = System.currentTimeMillis()
         val board = parser.parse(BitmapPixelSource(bmp))
         if (board == null) {
-            GameLog.e("Game", "IZGARA BULUNAMADI (ekran ${bmp.width}x${bmp.height}) - oyun ekranı açık mı?")
-            error("Izgara bulunamadı (oyun ekranı açık mı?)")
+            GameLog.w("Game", "IZGARA BULUNAMADI (ekran ${bmp.width}x${bmp.height}) - oyun ekranı açık mı?")
+            throw BoardReadException(BoardReadReason.GRID_NOT_FOUND, "Izgara bulunamadı (oyun ekranı açık mı?)")
         }
         if (board.rows < 6 || board.cols < 5 || board.slots.size < 6) {
             GameLog.w("Game", "ızgara eksik/bozuk okundu (${board.rows}x${board.cols}, ${board.slots.size} yuva) — ekranda pencere/animasyon olabilir")
-            error("Izgara tam okunamadı (${board.rows}x${board.cols}, ${board.slots.size} yuva). Ekrandaki pencere kapanınca tekrar dene.")
+            throw BoardReadException(
+                BoardReadReason.GRID_PARTIAL,
+                "Izgara tam okunamadı (${board.rows}x${board.cols}, ${board.slots.size} yuva). Ekrandaki pencere kapanınca tekrar dene."
+            )
         }
         GameLog.i("Game", "ızgara ${System.currentTimeMillis() - t0}ms'de okundu: ${board.rows}x${board.cols}, ${board.slots.size} yuva")
         return board
+    }
+
+    private fun parseWithRawFallback(rawBmp: Bitmap): Pair<Bitmap, ParsedBoard> {
+        val tinted = prep(rawBmp)
+        return try {
+            tinted to parseBoard(tinted)
+        } catch (e: BoardReadException) {
+            if (e.reason == BoardReadReason.GRID_NOT_FOUND && tinted !== rawBmp) {
+                GameLog.w("Game", "tint sonrası ızgara bulunamadı → ham görüntüyle yeniden deneniyor")
+                rawBmp to parseBoard(rawBmp)
+            } else {
+                throw e
+            }
+        }
     }
 
     private fun candsText(c: List<Candidate>?): String = AnalysisFrameHelper.candsText(c)
@@ -206,7 +229,10 @@ class GameController(
                 }
                 if (bestShiftOverlap >= 0.6) {
                     GameLog.w("Game", "ızgara eksik/kaymış okundu (${board.rows}x${board.cols} vs ${can.rows}x${can.cols}, kayma=+$bestShift örtüşme=${GameLog.f(bestShiftOverlap)}) — bildirim/pencere üst satırı kapatmış olabilir, oyun durumu korundu")
-                    error("Izgara eksik okundu (${board.rows}x${board.cols}). Ekrandaki bildirim kapanınca tekrar dene.")
+                    throw BoardReadException(
+                        BoardReadReason.GRID_PARTIAL,
+                        "Izgara eksik okundu (${board.rows}x${board.cols}). Ekrandaki bildirim kapanınca tekrar dene."
+                    )
                 }
             }
             if (!newGame && can != null && board.rows == can.rows && board.cols == can.cols && !keys.containsAll(lastSlotKeys)) {
@@ -222,8 +248,13 @@ class GameController(
             // Harfler konuma bağlı olduğu için yeni düzende sıfırlanır. İpucu önbellekleri
             // (görüntüye bağlı) silinmez; sadece "yazı yok" listesi temizlenir.
             signature = sig; lastSlotKeys = keys; canonicalBoard = board
-            if (newGame && (pf?.size ?: 0) >= 28) {
-                matchTracker.maybeRecord(appCtx, scoreTracker.myScore, scoreTracker.oppScore)
+            if (newGame) {
+                matchTracker.maybeRecord(
+                    appCtx,
+                    scoreTracker.myScore,
+                    scoreTracker.oppScore,
+                    complete = (pf?.size ?: 0) >= 28
+                )
             }
             letterCache.clear(); relaxedCells.clear(); ocrEmpty.clear()
             picAffixCache.clear(); picAffixFallbackCache.clear(); picSubClues.clear()
@@ -562,9 +593,9 @@ class GameController(
      */
     suspend fun learn(rawBmp: Bitmap, ask: AskLetter?, progress: (String) -> Unit = {}): LearnResult {
         GameLog.section("ÖĞREN (GameController)")
-        val bmp = prep(rawBmp)
         progress("Izgara aranıyor…")
-        val board = syncSignature(bmp, parseBoard(bmp))
+        val (bmp, parsed) = parseWithRawFallback(rawBmp)
+        val board = syncSignature(bmp, parsed)
         captureClues(bmp, board)
 
         val confirmMode = PendingStore.confirmEnabled(appCtx)
@@ -584,9 +615,14 @@ class GameController(
         for (p in filled) letterCache[p]?.let { known[p] = it }
         GameLog.i("Learn", "tahta (okunan harflerle):\n" + board.dump(known))
         matchTracker.onBoardSize(board.rows, board.cols)
-        if (board.cellsOf(CellKind.EMPTY).isEmpty()) {
+        val summaryBars = MatchSummaryReader.read(BitmapPixelSource(bmp))
+        if (summaryBars.isSummaryScreen && summaryBars.wentFirst != null) {
+            matchTracker.overrideWentFirst(summaryBars.wentFirst)
+            GameLog.i("Learn", "Maç Özeti tur çubuğu okundu: hamle=${summaryBars.moveCount} ilkBaşlama=${summaryBars.wentFirst}")
+        }
+        if (board.cellsOf(CellKind.EMPTY).isEmpty() || summaryBars.isSummaryScreen) {
             val (scrMy, scrOpp) = AnalysisFrameHelper.readReconciledScores(tdk, bmp, null, board, scoreTracker)
-            matchTracker.maybeRecord(appCtx, scrMy ?: scoreTracker.myScore, scrOpp ?: scoreTracker.oppScore)
+            matchTracker.maybeRecord(appCtx, scrMy ?: scoreTracker.myScore, scrOpp ?: scoreTracker.oppScore, complete = true)
         }
 
         if (confirmMode) {
@@ -635,10 +671,10 @@ class GameController(
         val tAll = System.currentTimeMillis()
         GameLog.section("ANALİZ #$runNo (GameController)")
         GameLog.i("Game", "analiz başlıyor | ${scoreLabel()} | tur: ${turns.label} | rakipSonOynadığı=${scoreTracker.oppLastPlayed} rakipDeğiştirdi(uygulanan)=${scoreTracker.oppSwapApplied} bekleyen=${scoreTracker.oppSwapPending} | önbellek: harf=${letterCache.size} aday=${candCache.size} ocr=${ocrCache.size} | ${GameLog.mem()}")
-        val bmp = prep(rawBmp)
         val tGridStart = System.currentTimeMillis()
         progress("Izgara aranıyor…")
-        val board = syncSignature(bmp, parseBoard(bmp))
+        val (bmp, parsed) = parseWithRawFallback(rawBmp)
+        val board = syncSignature(bmp, parsed)
         matchTracker.onBoardSize(board.rows, board.cols)
         val gridMs = System.currentTimeMillis() - tGridStart
         progress("Harfler okunuyor…")
@@ -666,8 +702,11 @@ class GameController(
 
         // Raf tamamen okunamadıysa plan yapılamaz. Bir kısmı okunduysa kalan harflerle devam edilir.
         if (reading.rack.isEmpty()) {
-            GameLog.e("Game", "RAF OKUNAMADI: ${letters.lastRackInfo}")
-            error("Rafta harf bulunamadı (sıra rakipte olabilir — sıran gelince tekrar dene).")
+            GameLog.w("Game", "RAF OKUNAMADI: ${letters.lastRackInfo}")
+            throw BoardReadException(
+                BoardReadReason.RACK_EMPTY,
+                "Rafta harf bulunamadı (sıra rakipte olabilir — sıran gelince tekrar dene)."
+            )
         }
         val rackUnread = letters.lastUnresolvedRack
         val letterMs = System.currentTimeMillis() - tLetterStart
@@ -679,6 +718,7 @@ class GameController(
         val (scrMy, scrOpp) = AnalysisFrameHelper.readReconciledScores(
             tdk, bmp, frameCtx?.secondaryBmp?.let { prep(it) }, board, scoreTracker
         )
+        val swapPendingBefore = scoreTracker.oppSwapPending
         val scoreMsg = scoreTracker.track(board, st, reading.rack, rackUnread, scrMy, scrOpp)
         scoreTracker.applyPendingOppSwap()
         val scoreMs = System.currentTimeMillis() - tScoreStart
@@ -689,10 +729,14 @@ class GameController(
             board, filled.toSet(), reading.rack, prevPlanBeforeTrack, scoreTracker, turns, st
         )
         matchTracker.onTurnObserved(
-            filledEmpty = filled.isEmpty(),
+            filledCount = filled.size,
             lastIPlayed = scoreTracker.lastIPlayed,
             oppCellsNow = scoreTracker.oppCellsNow,
-            wrongAdded = newlyWrong.size
+            wrongAdded = newlyWrong.size,
+            oppSwapPending = swapPendingBefore,
+            oppSwapApplied = scoreTracker.oppSwapApplied,
+            screenMy = scrMy,
+            screenOpp = scrOpp
         )
         st.myScore = scoreTracker.myScore
         st.oppScore = scoreTracker.oppScore
@@ -756,7 +800,7 @@ class GameController(
         }
         GameLog.i("Game", "ipucu çözümü (bellek/veritabanı/TDK): çözülen=${results.size - unsolved.size} çözülemeyen=${unsolved.size} TDK ile çözülen=$tdkHits")
         if (unsolved.isNotEmpty()) {
-            GameLog.w("Game", "çözülemeyen ${unsolved.size} ipucu: " + unsolved.joinToString(" ") { slotName(it) })
+            GameLog.d("Game", "çözülemeyen ${unsolved.size} ipucu: " + unsolved.joinToString(" ") { slotName(it) })
         }
         if (tdkHits > 0) progress("TDK ile $tdkHits ipucu çözüldü, ${unsolved.size} ipucu çözülemedi")
         for ((s, c) in results) st.cands[s] = c
@@ -828,12 +872,13 @@ class GameController(
             AnalysisFrameHelper.dumpPlanBoard(board, st.known, plan, notes.snapshot(), solvedNotes.snapshot()))
 
         val solved = board.slots.count { st.emptyIn(it) == 0 || !st.cands[it].isNullOrEmpty() }
+        val missingInfoHeld = plan.held.count { it.reason.contains("bilgi", ignoreCase = true) }
         val note = AnalysisFrameHelper.buildAnalysisNote(
             NoteDisplayContext(
                 scoreLabel(), scoreMsg, emptyCount, bagAfterOppDraw, histKnown, myTiles,
                 oppHeld, oppFresh, scoreTracker.oppSwapApplied, turns, autoEndgameUsed,
                 board.orangeSkipped, reading.rack.size, newlyWrong, noteInfo, rackUnread,
-                DEBUG_TDK, tdk.ready, tdk.loadError, tdkDebug
+                DEBUG_TDK, tdk.ready, tdk.loadError, tdkDebug, missingInfoHeld
             )
         )
         val totalMs = System.currentTimeMillis() - tAll

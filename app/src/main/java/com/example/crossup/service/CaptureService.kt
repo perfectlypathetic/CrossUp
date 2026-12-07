@@ -15,6 +15,7 @@ import com.example.crossup.ai.CloudSync
 import com.example.crossup.ai.PendingStore
 import com.example.crossup.ai.TR_ALPHABET
 import com.example.crossup.game.Analysis
+import com.example.crossup.game.BoardReadException
 import com.example.crossup.game.GameController
 import com.example.crossup.logging.AnalysisTrace
 import kotlinx.coroutines.*
@@ -340,6 +341,33 @@ class CaptureService : Service() {
             }
         }
 
+    private suspend fun runSingleAnalyze(
+        cap: ScreenCapturer,
+        gen: Int
+    ): Pair<ScreenCapturer.CapturedFrame, Analysis> {
+        val captured = cap.captureStable("analiz", setOverlayVisible = ::setOverlayVisible)
+        try {
+            val secondary = if (!captured.stable || captured.scoreDiff > 0.01) captured.previous else null
+            controller.setNextFrameContext(
+                secondaryBmp = secondary,
+                stabilityRetries = (captured.attempts - 1).coerceAtLeast(0),
+                frameStable = captured.stable
+            )
+            val a = withTimeoutOrNull(300_000) {
+                withContext(Dispatchers.Default) {
+                    controller.analyze(captured.primary, { c, g, n -> askLetter(c, g, n) }) { msg ->
+                        if (progressGen == gen) overlay?.postStatus(msg)
+                    }
+                }
+            } ?: error("Analiz zaman aşımına uğradı.")
+            return captured to a
+        } catch (e: Throwable) {
+            captured.previous?.let { prev -> if (prev !== captured.primary) runCatching { prev.recycle() } }
+            runCatching { captured.primary.recycle() }
+            throw e
+        }
+    }
+
     private fun analyze() {
         if (busy) { GameLog.w("Analyze", "ANALİZ isteği yok sayıldı: başka işlem sürüyor"); return }
         overlay?.setCollapsed(false)
@@ -351,27 +379,25 @@ class CaptureService : Service() {
             var frame: ScreenCapturer.CapturedFrame? = null
             try {
                 val cap = capturer ?: error("ScreenCapturer başlatılmamış")
-                val captured = cap.captureStable("analiz", setOverlayVisible = ::setOverlayVisible)
+                val (captured, a) = try {
+                    runSingleAnalyze(cap, gen)
+                } catch (e: BoardReadException) {
+                    GameLog.w("Analyze", "geçici okuma kesintisi reason=${e.reason} → 700ms sonra otomatik tekrar")
+                    overlay?.setStatus("Bildirim/animasyon bekleniyor, tekrar deneniyor…")
+                    delay(700)
+                    runSingleAnalyze(cap, gen)
+                }
                 frame = captured
-                val secondary = if (!captured.stable || captured.scoreDiff > 0.01) captured.previous else null
-                controller.setNextFrameContext(
-                    secondaryBmp = secondary,
-                    stabilityRetries = (captured.attempts - 1).coerceAtLeast(0),
-                    frameStable = captured.stable
-                )
-                val a = withTimeoutOrNull(300_000) {
-                    withContext(Dispatchers.Default) {
-                        controller.analyze(captured.primary, { c, g, n -> askLetter(c, g, n) }) { msg ->
-                            if (progressGen == gen) overlay?.postStatus(msg)
-                        }
-                    }
-                } ?: error("Analiz zaman aşımına uğradı.")
                 progressGen++
                 show(a)
                 GameLog.i("Analyze", "ANALİZ bitti, toplam süre=${System.currentTimeMillis() - tStart}ms")
             } catch (e: CancellationException) {
                 progressGen++
                 throw e
+            } catch (e: BoardReadException) {
+                progressGen++
+                GameLog.w("Analyze", "analiz tamamlanamadı reason=${e.reason}: ${e.message}")
+                overlay?.setStatus(e.message ?: "Izgara okunamadı.")
             } catch (e: Throwable) {
                 progressGen++
                 android.util.Log.e("CrossUp", "analyze", e)
@@ -529,6 +555,7 @@ class CaptureService : Service() {
 
     override fun onDestroy() {
         GameLog.section("SERVİS KAPANIYOR")
+        if (::controller.isInitialized) controller.onServiceStopping()
         _isRunning.value = false
         scope.cancel()
         notifyStartup(STARTUP_ABORTED)

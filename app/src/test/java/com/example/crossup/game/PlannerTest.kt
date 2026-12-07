@@ -261,4 +261,39 @@ class PlannerTest {
             heurPlan.placements.any { it.cell == cell }
         })
     }
+
+    @Test
+    fun endgameExactMinimaxAcceptsSingleUntrustedTdkCellCappedAt72Pct() {
+        // 3 boş hücreli son el: (0,1..0,2)="EV" (DB), (1,1)="A" (DB dışı TDK adayı -> Inference tavanı %72).
+        // Eski <0.75 eşiği %72'yi reddediyordu; ENDGAME_MIN_GUESS_P (0.70) ile kesin hesap çalışmalı.
+        val kinds = listOf(
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.CLUE)
+        )
+        val across = WordSlot(Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10), listOf(CellPos(0, 1), CellPos(0, 2)))
+        val single = WordSlot(Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20), listOf(CellPos(1, 1)))
+        val board = simpleBoard(2, 3, kinds, listOf(across, single))
+
+        val st = GameState(board)
+        st.cands[across] = listOf(Candidate("EV", 1.0, fromDb = true))
+        st.cands[single] = listOf(Candidate("A", 1.0, fromDb = false))
+
+        val plan = Planner(st, isDictWord = { it in setOf("EV", "A") }, hasDictMatch = { true }).plan(
+            rack = listOf('E', 'A'),
+            ctx = TurnContext(
+                endgame = true,
+                myMovesLeft = 2,
+                opponentMovesAfterMe = 1,
+                myScore = 30,
+                oppScore = 30,
+                poolSize = 0,
+                oppRackSize = 6,
+                seq = listOf(true, false, true),
+                oppHeld = 1
+            )
+        )
+
+        assertTrue(plan.lines.any { it.startsWith("SON4 KESİN HESAP") })
+        assertTrue(plan.lines.first().contains("TDK tahmini"))
+    }
 }

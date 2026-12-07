@@ -199,4 +199,53 @@ class GridParserTest {
         assertEquals(cols, board.cols)
         assertTrue(board.cellRects[0][6].x1 >= right - 4)
     }
+
+    @Test
+    fun recoversTopRowWhenTopBorderOccludedAndLeftEdgeShiftedInward() {
+        val w = 1440
+        val h = 2304
+        val src = ArrayPixelSource(w, h, 0xDCE8DC)
+        val border = 0xADC4B2
+        val clueGreen = 0xDBEDDE
+        val emptyWhite = 0xFEFEFE
+
+        val left = 230
+        val top = 427
+        val cell = 140
+        val rows = 9
+        val cols = 7
+        val right = left + cols * cell
+        val bottom = top + rows * cell
+
+        fun cellRect(r: Int, c: Int) = Rect(
+            left + c * cell, top + r * cell,
+            left + (c + 1) * cell, top + (r + 1) * cell
+        )
+
+        for (r in 0 until rows) {
+            for (c in 0 until cols) {
+                val rc = cellRect(r, c)
+                src.fillRect(rc.x0, rc.y0, rc.x1, rc.y1, if (r == 0 || c == 0) clueGreen else emptyWhite)
+            }
+        }
+        for (r in 0..rows) {
+            val y = if (r == 0) top - 1 else top + r * cell
+            src.fillRect(left - 1, y, right + 1, y + 1, border)
+        }
+        for (c in 0..cols) {
+            val x = if (c == 0) left - 1 else if (c == cols) right else left + c * cell
+            src.fillRect(x, top - 1, x + 1, bottom + 1, border)
+        }
+        // Dış kenarlığın 4px içinde orta satırda ek kenar pikseli -> left içeri kayar, dış kenarlık left-1'de kalır.
+        src.set(left + 4, (top + bottom) / 2, border)
+        // Sağ üstte "+12 Tüm harfleri koydu" balonu 0. satırın üst sınırını ortadan kapatır.
+        src.fillRect(left + 300, top - 20, right + 20, top + 60, 0x1E1E1E)
+        src.drawGreenRightArrow(cellRect(1, 0))
+        src.drawGreenDownArrow(cellRect(0, 1))
+
+        val board = GridParser().parse(src)
+        assertNotNull(board)
+        assertEquals(rows, board!!.rows)
+        assertEquals(cols, board.cols)
+    }
 }

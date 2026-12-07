@@ -107,21 +107,68 @@ class LogRingBuffer(private val capacity: Int = 300) {
 }
 
 /**
- * Her analiz turuna korelasyon kimliği ("A#<runNo>") atar.
+ * Her maç ve analiz turuna korelasyon kimliği ("M#<m>" / "M#<m> A#<n>") atar.
  */
 object AnalysisTrace {
+    @Volatile
+    var currentMatchNo: Int = 0
+        private set
+
     @Volatile
     var currentId: String = ""
         private set
 
+    fun nextMatch(matchNo: Int): String {
+        currentMatchNo = matchNo
+        return if (matchNo > 0) "M#$matchNo" else ""
+    }
+
     fun nextRun(runNo: Int): String {
-        val id = "A#$runNo"
+        val id = if (currentMatchNo > 0) "M#$currentMatchNo A#$runNo" else "A#$runNo"
         currentId = id
         return id
     }
 
+    /** Aktif analiz yoksa bile maç kimliğini log önekinde korur. */
+    val tagPrefix: String
+        get() = when {
+            currentId.isNotEmpty() -> currentId
+            currentMatchNo > 0 -> "M#$currentMatchNo"
+            else -> ""
+        }
+
     fun clear() {
         currentId = ""
+    }
+
+    fun resetMatch() {
+        currentMatchNo = 0
+        currentId = ""
+    }
+}
+
+/**
+ * İndirilenler/CrossUp metin logunun boyut tabanlı arşivleme politikası.
+ */
+object LogRotationPolicy {
+    const val DOWNLOADS_ROTATE_BYTES: Long = 4L * 1024L * 1024L
+
+    fun shouldRotate(currentBytes: Long, maxBytes: Long = DOWNLOADS_ROTATE_BYTES): Boolean =
+        currentBytes >= maxBytes
+
+    fun archiveName(sessionStamp: String): String = "crossup_log_$sessionStamp.txt"
+}
+
+/**
+ * Oturum içi gecikme yüzdelik özeti (ms) hesaplayıcısı.
+ */
+object SessionLatencySummary {
+    fun percentiles(samplesMs: List<Long>): Pair<Long, Long> {
+        if (samplesMs.isEmpty()) return 0L to 0L
+        val sorted = samplesMs.sorted()
+        val p50 = sorted[((sorted.size * 50 + 99) / 100 - 1).coerceIn(0, sorted.lastIndex)]
+        val p95 = sorted[((sorted.size * 95 + 99) / 100 - 1).coerceIn(0, sorted.lastIndex)]
+        return p50 to p95
     }
 }
 

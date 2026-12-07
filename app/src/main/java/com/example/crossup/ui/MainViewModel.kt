@@ -16,6 +16,7 @@ import com.example.crossup.ai.GitHubSync
 import com.example.crossup.ai.PendingStore
 import com.example.crossup.game.MatchHistoryStore
 import com.example.crossup.game.MatchRecord
+import com.example.crossup.game.MatchStats
 import com.example.crossup.logging.LogEntry
 import com.example.crossup.logging.LogLevel
 import com.example.crossup.logging.TelemetryStore
@@ -48,6 +49,7 @@ data class MainUiState(
     val telemetryEnabled: Boolean = false,
     val telemetrySummary: String = "",
     val matchSummary: String = "",
+    val matchStats: MatchStats? = null,
     val recentMatches: List<MatchRecord> = emptyList(),
     val integrityLine: String = "",
     val confirmWords: Boolean = true,
@@ -152,7 +154,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     telemetryEnabled = TelemetryStore.isEnabled(ctx),
                     telemetrySummary = TelemetryStore.summaryLine(ctx),
                     matchSummary = MatchHistoryStore.summaryLine(ctx),
-                    recentMatches = MatchHistoryStore.recent(ctx, 3),
+                    matchStats = MatchHistoryStore.stats(ctx),
+                    recentMatches = MatchHistoryStore.recent(ctx, 15),
                     integrityLine = AppIntegrityChecker.check(ctx).summaryLabel(),
                     confirmWords = PendingStore.confirmEnabled(ctx),
                     hasGitHubToken = hasToken

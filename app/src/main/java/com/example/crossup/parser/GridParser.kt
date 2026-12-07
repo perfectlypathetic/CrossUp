@@ -180,6 +180,8 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             }
 
             // Dış çerçevenin iç kenarına otur (çift çizgi/gölge varsa 1..6px içeri kay).
+            // Üst/alt uzatma taraması için kaymadan önceki dış çerçeve konumunu koru.
+            val outerEdgeLeft = left
             val midY = (top + bottom) / 2
             var lastLeftB = -1
             for (x in left..minOf(w - 1, left + 8)) if (isGridBorder(src.rgb(x, midY))) lastLeftB = x
@@ -214,14 +216,14 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             // sol dış dikey çerçeve yukarı doğru devam ettiği sürece eksik üst satırları uzat.
             var extTop = top
             val minTopY = (h * 0.12).roundToInt()
+            val lx0 = maxOf(0, minOf(left, outerEdgeLeft) - 4)
+            val lx1 = minOf(w - 1, maxOf(left, outerEdgeLeft) + 2)
             while (rows < 14) {
                 val ry1 = extTop
                 val ry0 = (extTop - cw).roundToInt()
                 if (ry0 < minTopY) break
                 var lHits = 0; var rTot = 0
                 var yScan = ry0 + 4
-                val lx0 = maxOf(0, left - 4)
-                val lx1 = minOf(w - 1, left + 2)
                 while (yScan < ry1 - 4) {
                     rTot++
                     var hit = false
@@ -246,8 +248,6 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
                 if (ry1 > h) break
                 var lHits = 0; var rTot = 0
                 var yScan = ry0 + 4
-                val lx0 = maxOf(0, left - 4)
-                val lx1 = minOf(w - 1, left + 2)
                 while (yScan < ry1 - 4) {
                     rTot++
                     var hit = false

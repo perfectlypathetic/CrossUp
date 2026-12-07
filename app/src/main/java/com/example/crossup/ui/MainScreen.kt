@@ -46,6 +46,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.example.crossup.Updater
 import com.example.crossup.game.MatchOutcome
 import com.example.crossup.game.MatchRecord
+import com.example.crossup.game.MatchStats
 import com.example.crossup.logging.LogLevel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -138,7 +139,11 @@ fun MainScreen(
             )
             StatusSummaryCard(state = state, onOpenDictionary = onOpenDictionary)
             if (state.matchSummary.isNotEmpty()) {
-                MatchHistoryCard(summary = state.matchSummary, recent = state.recentMatches)
+                MatchHistoryCard(
+                    summary = state.matchSummary,
+                    stats = state.matchStats,
+                    recent = state.recentMatches
+                )
             }
             SyncUpdateCard(
                 isCloudConnected = state.isCloudConnected,
@@ -312,30 +317,108 @@ private fun StatusSummaryCard(state: MainUiState, onOpenDictionary: () -> Unit) 
 }
 
 @Composable
-private fun MatchHistoryCard(summary: String, recent: List<MatchRecord>) {
+private fun MatchHistoryCard(summary: String, stats: MatchStats?, recent: List<MatchRecord>) {
+    var showReport by remember { mutableStateOf(false) }
     Card {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Maç İstatistikleri", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Maç İstatistikleri", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                if (stats != null || recent.isNotEmpty()) {
+                    TextButton(onClick = { showReport = true }) {
+                        Text("Detaylı Rapor")
+                    }
+                }
+            }
             Text(summary, style = MaterialTheme.typography.bodySmall)
-            for (m in recent) {
-                val icon = when (m.outcome) {
-                    MatchOutcome.WIN -> "✔"
-                    MatchOutcome.LOSS -> "✖"
-                    MatchOutcome.DRAW -> "="
+            for (m in recent.take(3)) {
+                val icon = when {
+                    !m.complete -> "…"
+                    m.outcome == MatchOutcome.WIN -> "✔"
+                    m.outcome == MatchOutcome.LOSS -> "✖"
+                    else -> "="
                 }
                 val firstTag = when (m.wentFirst) {
                     true -> "1. sıra"
                     false -> "2. sıra"
                     null -> "?"
                 }
+                val partialTag = if (m.complete) "" else " · yarım"
                 Text(
-                    "$icon ${m.myScore}–${m.oppScore} ($firstTag · ${m.myTurns} tur · ${m.wrongPlacements} yanlış)",
+                    "$icon ${m.myScore}–${m.oppScore} ($firstTag · ${m.myTurns} tur · ${m.wrongPlacements} yanlış$partialTag)",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
     }
+    if (showReport) {
+        MatchReportDialog(summary = summary, stats = stats, recent = recent, onDismiss = { showReport = false })
+    }
+}
+
+@Composable
+private fun MatchReportDialog(
+    summary: String,
+    stats: MatchStats?,
+    recent: List<MatchRecord>,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Maç Geçmişi ve Rapor") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(summary, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                if (stats != null && stats.total > 0) {
+                    val firstPct = if (stats.firstTotal > 0) (stats.firstWins * 100) / stats.firstTotal else 0
+                    val secondPct = if (stats.secondTotal > 0) (stats.secondWins * 100) / stats.secondTotal else 0
+                    Text(
+                        "1. Başlama: ${stats.firstWins}/${stats.firstTotal} (%$firstPct) · " +
+                            "2. Başlama: ${stats.secondWins}/${stats.secondTotal} (%$secondPct)",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (stats.cleanSecondLosses > 0) {
+                        Text(
+                            "Temiz 2. sıra kaybı (0 yanlış): ${stats.cleanSecondLosses}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                HorizontalDivider()
+                Text("Son ${recent.size} maç:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                for (m in recent) {
+                    val icon = when {
+                        !m.complete -> "…"
+                        m.outcome == MatchOutcome.WIN -> "✔"
+                        m.outcome == MatchOutcome.LOSS -> "✖"
+                        else -> "="
+                    }
+                    val diffStr = if (m.diff > 0) "+${m.diff}" else "${m.diff}"
+                    val firstTag = when (m.wentFirst) {
+                        true -> "1. sıra"
+                        false -> "2. sıra"
+                        null -> "?"
+                    }
+                    val statusTag = if (m.complete) diffStr else "yarım"
+                    Text(
+                        "$icon ${m.myScore}–${m.oppScore} ($statusTag) · $firstTag · ${m.myTurns} tur · " +
+                            "${m.wrongPlacements} yanlış · Son4:${m.endgameActivations} · ${m.avgAnalysisMs}ms",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Kapat") } }
+    )
 }
 
 @Composable

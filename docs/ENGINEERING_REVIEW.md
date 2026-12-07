@@ -90,7 +90,24 @@ _Tarih: 2026-12-06 · Kaynak: 2026-12-05 SM-X520 tablet oturumu (v291, 5 tam ma�
 | İpucu çözücü & OCR | `"GÜN GİBİ"` / `"BULUNCA DENEN"` tek-kök gürültüsü; `"ORA KARŞITI"`, `"TAKMA KARŞITI"`, `"İKİNCİ ÜNLÜ"`, `"VİRAJ BİÇİMİ"`, `"YÜN BÜKER"`, `"ÇİZCİ"`, `"P PZ -AMA"` çözülemiyordu | Meta-durak kelimeler (`QUERY_META_STOP`), tek-kök belirsizlik eşiği, `KARŞITI`/`ZIDDI`/`TERSİ`, sıralı ünlü/özel kurallar, tek harf OCR karışması ve `P_AMA` öncelikli ek adayı eklendi |
 | Maç geçmişi & Loglama | Maç sonu istatistiği yoktu; `GameLog` `crossup_log (1).txt` adını yanlış bildiriyor, panel metnini 3× basıyor ve JSONL olay akışı tutmuyordu | `MatchHistoryStore` (1./2. başlama kırılımlı W/L/D kartı), `events.jsonl` yapılandırılmış olay akışı, gerçek MediaStore adı, tek satır panel önizlemesi, `LogViewerDialog` etiket çipleri ve `Updater` ağ yeniden denemesi eklendi |
 
-## 9. İleriye dönük kurumsal yol haritası
+## 9. Sekizinci turda yapılanlar (v293 — Tablet Adli Analizi, Maç Özeti Okuma, Sıra Paritesi & Kurumsal Gözlemlenebilirlik)
 
-- **Gerçek tablet görsellerinden otomatik görsel etiketleme:** Toplanan gerçek tablet `crossup_shot_*.jpg` karelerinden yarı-otomatik kırpma ile `icon_prototypes.json` kapsamının genişletilmesi ve isteğe bağlı MobileCLIP/TFLite modelinin `ExternalIconEmbedder` üzerinden bağlanması.
-- **Play Integrity sunucu doğrulaması:** İleride bulut eşitleme veya ortak sözlük API'sine geçilirse `AppIntegrityChecker` çıktısının sunucu taraflı token doğrulamasıyla eşleştirilmesi.
+_Tarih: 2026-12-07 · Kaynak: SM-X520 tablet oturumu (v292, 51.710 log satırı, 25 tamamlanmış maç, 226 ekran görüntüsü)_
+
+| Alan | Önce | Sonra |
+|---|---|---|
+| **Maç Özeti skor & sıra okuma** | `TdkMatcher.readScreenScores` dar dikey/yatay bant nedeniyle 25/25 `Öğren` ekranında `sol="" sağ=""` dönüyor; son hamle puanları kaybedilip **5 maçın sonucu ters** (ör. `M11` 70-53 yerine `46-48`) kaydediliyordu | `y0 = top - 1.08·cw` ve genişletilmiş X penceresi + soluk gri kaybeden skoru için ikinci kontrast geçişi; yeni `MatchSummaryReader` alt tur çubuklarından kesin `wentFirst` ve `moveCount` okur |
+| **`wentFirst` (sıra paritesi) & yarım maçlar** | İlk analiz boş tahtada yapıldığında `wentFirst = true` kilitleniyor, **8 adet 2. başlama** maçı yanlışlıkla `1. başlama` sayılıyor; `Yeni oyun` / servis kapanışında yarım maçlar siliniyordu | İlk analizdeki boş tahta geçici tutulur, sonraki turda `oppCellsNow > 0 && !lastIPlayed` görünürse `false` yapılır; yarım maçlar `complete = false` ile kaydedilir, kazanma oranını bozmaz |
+| **`Son 4` kesin hesap eşiği** | `Inference.UNTRUSTED_SINGLE_CAP = 0.72` iken `Planner.planEndgame` `< 0.75` aradığı için 15 oyun sonunun 10'u (`%72 < %75`) minimax çalıştıramadan düşüyordu | `ENDGAME_MIN_GUESS_P = 0.70` ile tek yuvalı baskın TDK tahminleri kabul edilir; `evalFull` son turlarda rakibin `+6` bonus penceresini kapatmayı da modeller |
+| **Tint & Bildirim örtmesi dayanıklılığı** | Tepede `"Harf havuzunda harf kalmadı"` banner'ı ve son turlarda azalan beyaz hücre `normalizeTint`'i yanıltıp ipucu yeşillerini yakıyor (`IZGARA BULUNAMADI`); sağ üst `"+12"` balonu `8x7` döndürüyordu | `normalizeTint` nane arka plan ve oyun sonu yeşil kontrolü gevşetildi + `GameController.parseWithRawFallback` ham görüntüye düşer; `GridParser` `outerEdgeLeft` korur; `BoardReadException` ile 1 kez otomatik 700ms yeniden yakalama |
+| **Kurumsal UI & Gözlemlenebilirlik** | Maç geçmişi tek satır özet gösteriyordu; `crossup_log (1).txt` 5.8 MB'a şişmişti; maç kimliği ve oturum özeti yoktu | `MatchReportDialog` (1./2. başlama kırılımı + son 15 maç), `[M#k]` maç korelasyonu, maç sonu tur tablosu, Downloads 4 MB otomatik arşiv rotasyonu ve servis kapanış özeti |
+
+## 10. İleriye dönük kurumsal yol haritası (Öncelik / Efor)
+
+| Öncelik | İyileştirme Önerisi | Efor | Notlar |
+|---|---|---|---|
+| **P0** | **Cihaz içi TFLite / MobileCLIP resimli ipucu gömücüsü** | Orta | Loglardaki `çözülemeyen ipucu` uyarılarının büyük çoğunluğu öğrenilmemiş ikonlardır; `ExternalIconEmbedder` kancası hazırdır. |
+| **P1** | **Çok modüllü yapı + Hilt DI** (`:core-parser`, `:core-ai`, `:core-game`, `:app`) | Yüksek | Saf Kotlin birim testlerinin Android SDK derlemesi olmadan milisaniyeler içinde koşmasını sağlar; şu an `AppContainer` manuel DI ile yeterli. |
+| **P1** | **Eşzamansız `Room` geçişi / Reaktif Flow** | Düşük-Orta | `MainViewModel.refreshInfo()` şu an manuel tetikleniyor; `ClueDao` / `MatchHistoryStore` `Flow` yayınlarsa UI anında güncellenir. |
+| **P2** | **Aday kelime / İpucu paylaşımında anonim telemetri** | Düşük | Kullanıcı onayıyla `match_end` olaylarının (Kişisel Veri olmadan) bulut istatistiğe eklenmesi. |
+| **P2** | **Gerçek tablet görsellerinden otomatik altın test üretimi** | Düşük | `scripts/extract_golden_board.py` çıktılarının CI regresyon setine (`54_analiz`, `19_analiz`) eklenmesi. |
