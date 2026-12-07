@@ -16,6 +16,7 @@ import com.example.crossup.ai.LetterDb
 import com.example.crossup.ai.PendingStore
 import com.example.crossup.ai.TdkDb
 import com.example.crossup.ai.TfliteIconEmbedder
+import com.example.crossup.ai.VisionModelDownloader
 import com.example.crossup.data.CrossUpDatabase
 import com.example.crossup.game.MatchHistoryStore
 import com.example.crossup.game.MatchRecord
@@ -48,6 +49,9 @@ data class MainUiState(
     val pendingItems: Int = 0,
     val tdkLine: String = "TDK: yükleniyor…",
     val visionLine: String = "",
+    val visionModelAvailable: Boolean = false,
+    val visionModelDownloading: Boolean = false,
+    val visionDownloadProgress: Int = 0,
     val ghLine: String = "",
     val cloudLine: String = "",
     val logLine: String = "",
@@ -178,6 +182,7 @@ class MainViewModel @Inject constructor(
                     else -> "TDK: yükleniyor…"
                 }
                 val visionLine = iconEmbedder.statusSummary()
+                val visionModelAvailable = iconEmbedder.isModelAvailable
                 val hasToken = GitHubSync.hasToken(ctx)
                 val ghRole = if (hasToken) "indirme + yükleme" else "sadece indirme"
                 val ghLast = GitHubSync.lastMessage(ctx)
@@ -193,6 +198,7 @@ class MainViewModel @Inject constructor(
                     pendingItems = pendingStore.itemCount(),
                     tdkLine = tdkLine,
                     visionLine = visionLine,
+                    visionModelAvailable = visionModelAvailable,
                     tdkLoaded = tdkDb.isLoaded,
                     ghLine = ghLine,
                     cloudLine = cloudLine,
@@ -218,6 +224,7 @@ class MainViewModel @Inject constructor(
                     pendingItems = snap.pendingItems,
                     tdkLine = snap.tdkLine,
                     visionLine = snap.visionLine,
+                    visionModelAvailable = snap.visionModelAvailable,
                     tdkLoaded = snap.tdkLoaded,
                     ghLine = snap.ghLine,
                     cloudLine = snap.cloudLine,
@@ -310,12 +317,35 @@ class MainViewModel @Inject constructor(
         _uiState.update { it.copy(checkingStartup = checking) }
     }
 
-    fun showFilterBlocked(msg: String) {
+    fun setFilterBlocked(msg: String?) {
         _uiState.update { it.copy(filterBlockedMessage = msg) }
     }
 
-    fun dismissFilterBlocked() {
-        _uiState.update { it.copy(filterBlockedMessage = null) }
+    fun downloadVisionModel() {
+        if (_uiState.value.visionModelDownloading) return
+        _uiState.update { it.copy(visionModelDownloading = true, visionDownloadProgress = 0) }
+        GameLog.i("Vision", "BUTON: Görsel AI modelini indir")
+        viewModelScope.launch {
+            try {
+                val res = withContext(Dispatchers.IO) {
+                    VisionModelDownloader.download(iconEmbedder.modelFile()) { pct ->
+                        _uiState.update { it.copy(visionDownloadProgress = pct) }
+                    }.map {
+                        iconEmbedder.reload()
+                    }
+                }
+                res.onSuccess {
+                    GameLog.i("Vision", "model hazır: ${iconEmbedder.statusSummary()}")
+                    _events.tryEmit("Görsel AI modeli indirildi ve etkinleştirildi")
+                    refreshInfo()
+                }.onFailure { err ->
+                    GameLog.w("Vision", "model indirilemedi: ${err.message}")
+                    _events.tryEmit("Görsel AI indirilemedi: ${err.message}")
+                }
+            } finally {
+                _uiState.update { it.copy(visionModelDownloading = false, visionDownloadProgress = 0) }
+            }
+        }
     }
 
     fun syncGitHubNow() {

@@ -22,6 +22,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -44,6 +45,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.crossup.Updater
+import com.example.crossup.ai.VisionModelDownloader
 import com.example.crossup.game.MatchOutcome
 import com.example.crossup.game.MatchRecord
 import com.example.crossup.game.MatchStats
@@ -59,6 +61,7 @@ fun MainScreen(
     onOpenOverlaySettings: () -> Unit,
     onOpenReview: () -> Unit,
     onOpenDictionary: () -> Unit,
+    onDownloadVisionModel: () -> Unit,
     onUpdateDictionaryWord: (String, String, String) -> Unit,
     onDeleteDictionaryWord: (String, String) -> Unit,
     onDismissDictionary: () -> Unit,
@@ -137,7 +140,11 @@ fun MainScreen(
                 onConfirmWordsChange = onConfirmWordsChange,
                 onOpenReview = onOpenReview
             )
-            StatusSummaryCard(state = state, onOpenDictionary = onOpenDictionary)
+            StatusSummaryCard(
+                state = state,
+                onOpenDictionary = onOpenDictionary,
+                onDownloadVisionModel = onDownloadVisionModel
+            )
             if (state.matchSummary.isNotEmpty()) {
                 MatchHistoryCard(
                     summary = state.matchSummary,
@@ -295,7 +302,11 @@ private fun ConfirmWordsCard(
 }
 
 @Composable
-private fun StatusSummaryCard(state: MainUiState, onOpenDictionary: () -> Unit) {
+private fun StatusSummaryCard(
+    state: MainUiState,
+    onOpenDictionary: () -> Unit,
+    onDownloadVisionModel: () -> Unit
+) {
     Card {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Durum", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -303,6 +314,26 @@ private fun StatusSummaryCard(state: MainUiState, onOpenDictionary: () -> Unit) 
             Text(state.tdkLine, style = MaterialTheme.typography.bodySmall)
             if (state.visionLine.isNotEmpty()) {
                 Text(state.visionLine, style = MaterialTheme.typography.bodySmall)
+            }
+            if (!state.visionModelAvailable) {
+                if (state.visionModelDownloading) {
+                    LinearProgressIndicator(
+                        progress = { state.visionDownloadProgress / 100f },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                OutlinedButton(
+                    onClick = onDownloadVisionModel,
+                    enabled = !state.visionModelDownloading,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    val label = if (state.visionModelDownloading) {
+                        "Görsel AI indiriliyor… (%${state.visionDownloadProgress})"
+                    } else {
+                        "Görsel AI modelini indir (${VisionModelDownloader.MODEL_SIZE_LABEL})"
+                    }
+                    Text(label)
+                }
             }
             Text(state.ghLine, style = MaterialTheme.typography.bodySmall)
             Text(state.cloudLine, style = MaterialTheme.typography.bodySmall)

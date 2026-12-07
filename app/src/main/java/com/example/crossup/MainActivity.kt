@@ -128,6 +128,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onOpenReview = { startActivity(Intent(this, ReviewActivity::class.java)) },
                     onOpenDictionary = vm::openDictionary,
+                    onDownloadVisionModel = vm::downloadVisionModel,
                     onUpdateDictionaryWord = vm::updateDictionaryWord,
                     onDeleteDictionaryWord = vm::deleteDictionaryWord,
                     onDismissDictionary = vm::dismissDictionary,
@@ -206,7 +207,7 @@ class MainActivity : ComponentActivity() {
                     onDismissResetDb = { vm.setDialog(null) },
                     onDismissPendingReminder = vm::dismissPendingReminder,
                     onOpenDisplaySettings = { openSettings(Settings.ACTION_DISPLAY_SETTINGS) },
-                    onDismissFilterBlocked = vm::dismissFilterBlocked
+                    onDismissFilterBlocked = { vm.setFilterBlocked(null) }
                 )
             }
         }
@@ -252,7 +253,7 @@ class MainActivity : ComponentActivity() {
         val active = activeScreenFilters()
         if (active.isNotEmpty()) {
             GameLog.w("Main", "yakalama başlatılamadı: aktif ekran filtreleri=${active.joinToString(", ")}")
-            vm.showFilterBlocked(
+            vm.setFilterBlocked(
                 "Şu ekran filtreleri açık görünüyor:\n• " + active.joinToString("\n• ") +
                     "\n\nRenkleri bozdukları için harf ve resim tanıma hatalı çalışır. " +
                     "Başlatmak için önce bu filtreleri kapatmalısın."
@@ -323,7 +324,7 @@ class MainActivity : ComponentActivity() {
                 CaptureService.STARTUP_FILTER -> {
                     val msg = filterMsg
                         ?: "Ekranda renk değişimi tespit edildi. Twilight veya ekran filtresini kapatıp tekrar dene."
-                    if (!isFinishing && !isDestroyed) vm.showFilterBlocked(msg)
+                    if (!isFinishing && !isDestroyed) vm.setFilterBlocked(msg)
                 }
             }
         }

@@ -30,6 +30,7 @@ class TfliteIconEmbedder(ctx: Context) : LearnableIconEmbedder, AutoCloseable {
 
     private val baseIndex = VectorIconIndex()
     private val learnedIndex = VectorIconIndex()
+    private val interpLock = Any()
 
     @Volatile
     private var initialized = false
@@ -47,11 +48,43 @@ class TfliteIconEmbedder(ctx: Context) : LearnableIconEmbedder, AutoCloseable {
     private var inputType: DataType = DataType.FLOAT32
 
     @Volatile
+    private var outputType: DataType = DataType.FLOAT32
+
+    @Volatile
+    private var outputScale: Float = 1f
+
+    @Volatile
+    private var outputZeroPoint: Int = 0
+
+    @Volatile
     private var embeddingDim = 0
+
+    @Volatile
+    private var classifierLabels: ImageNetTrLabels? = null
 
     @Volatile
     var isModelAvailable: Boolean = false
         private set
+
+    fun modelFile(): File = File(modelsDir, MODEL_FILE)
+
+    @Synchronized
+    fun reload() {
+        synchronized(interpLock) {
+            runCatching { interpreter?.close() }.getOrNull()
+            interpreter = null
+        }
+        initialized = false
+        isModelAvailable = false
+        embeddingDim = 0
+        outputType = DataType.FLOAT32
+        outputScale = 1f
+        outputZeroPoint = 0
+        classifierLabels = null
+        baseIndex.clear()
+        learnedIndex.clear()
+        ensureInitialized()
+    }
 
     val labelCount: Int
         get() {
@@ -76,22 +109,43 @@ class TfliteIconEmbedder(ctx: Context) : LearnableIconEmbedder, AutoCloseable {
             val interp = Interpreter(buf, opts)
             val inTensor = interp.getInputTensor(0)
             val inShape = inTensor.shape()
-            val outShape = interp.getOutputTensor(0).shape()
-            if (inShape.size == 4 && inShape[3] == 3 && outShape.size == 2 && outShape[1] > 0) {
+            val outTensor = interp.getOutputTensor(0)
+            val outShape = outTensor.shape()
+            val outType = outTensor.dataType()
+            val validOutType = outType == DataType.FLOAT32 || outType == DataType.UINT8
+            if (inShape.size == 4 && inShape[3] == 3 && outShape.size == 2 && outShape[1] > 0 && validOutType) {
                 inputHeight = inShape[1]
                 inputWidth = inShape[2]
                 inputType = inTensor.dataType()
+                outputType = outType
+                if (outType == DataType.UINT8) {
+                    val qp = outTensor.quantizationParams()
+                    outputScale = if (qp.scale > 0f) qp.scale else (1f / 255f)
+                    outputZeroPoint = qp.zeroPoint
+                } else {
+                    outputScale = 1f
+                    outputZeroPoint = 0
+                }
                 embeddingDim = outShape[1]
-                interpreter = interp
+                synchronized(interpLock) {
+                    interpreter = interp
+                }
                 isModelAvailable = true
                 loadBaseEmbeddings()
+                if (baseIndex.size == 0 && embeddingDim == ImageNetTrLabels.CLASS_COUNT) {
+                    loadClassifierLabels()
+                }
                 GameLog.i(
                     TAG,
-                    "TFLite gömücü hazır: ${inputWidth}x$inputHeight ($inputType) dim=$embeddingDim etiket=${baseIndex.size} öğrenilen=${learnedIndex.size}"
+                    "TFLite hazır: ${inputWidth}x$inputHeight ($inputType→$outputType) dim=$embeddingDim " +
+                        "etiket=${baseIndex.size} sınıf=${classifierLabels?.wordCount ?: 0} öğrenilen=${learnedIndex.size}"
                 )
             } else {
                 interp.close()
-                GameLog.w(TAG, "beklenmeyen tensör biçimi: in=${inShape.contentToString()} out=${outShape.contentToString()}")
+                GameLog.w(
+                    TAG,
+                    "beklenmeyen tensör biçimi: in=${inShape.contentToString()} out=${outShape.contentToString()} ($outType)"
+                )
             }
         }.onFailure { err ->
             GameLog.w(TAG, "TFLite gömücü başlatılamadı: ${err.message}")
@@ -100,9 +154,20 @@ class TfliteIconEmbedder(ctx: Context) : LearnableIconEmbedder, AutoCloseable {
 
     override fun predict(src: PixelSource): List<Pair<String, Double>> {
         ensureInitialized()
-        val emb = embed(src) ?: return emptyList()
-        val learnedHits = learnedIndex.search(emb, topK = 6, minScore = LEARNED_MIN_SCORE)
-        val baseHits = baseIndex.search(emb, topK = 8, minScore = BASE_MIN_SCORE)
+        val raw = runRawOutput(src) ?: return emptyList()
+        val normVec = VectorIconIndex.l2Normalize(raw)
+        val learnedHits = if (normVec != null) {
+            learnedIndex.search(normVec, topK = 6, minScore = LEARNED_MIN_SCORE)
+        } else {
+            emptyList()
+        }
+        val labels = classifierLabels
+        val baseHits = when {
+            baseIndex.size > 0 && normVec != null ->
+                baseIndex.search(normVec, topK = 8, minScore = BASE_MIN_SCORE)
+            labels != null -> labels.predictFromProbabilities(raw, topK = 12)
+            else -> emptyList()
+        }
         if (learnedHits.isEmpty()) return baseHits
         if (baseHits.isEmpty()) return learnedHits
         val merged = LinkedHashMap<String, Double>()
@@ -111,13 +176,14 @@ class TfliteIconEmbedder(ctx: Context) : LearnableIconEmbedder, AutoCloseable {
             val prev = merged[w]
             if (prev == null || s > prev) merged[w] = s
         }
-        return merged.entries.sortedByDescending { it.value }.take(8).map { it.key to it.value }
+        return merged.entries.sortedByDescending { it.value }.take(10).map { it.key to it.value }
     }
 
     @Synchronized
     override fun learn(src: PixelSource, label: String) {
         ensureInitialized()
-        val emb = embed(src) ?: return
+        val raw = runRawOutput(src) ?: return
+        val emb = VectorIconIndex.l2Normalize(raw) ?: return
         if (learnedIndex.add(label, emb, normalize = false)) {
             runCatching {
                 modelsDir.mkdirs()
@@ -130,32 +196,43 @@ class TfliteIconEmbedder(ctx: Context) : LearnableIconEmbedder, AutoCloseable {
 
     fun statusSummary(): String {
         ensureInitialized()
-        return if (!isModelAvailable) {
-            "Görsel AI: pasif (model yok)"
-        } else {
-            "Görsel AI: TFLite (${baseIndex.size} etiket, ${learnedIndex.size} öğrenilen)"
+        val cls = classifierLabels
+        return when {
+            !isModelAvailable -> "Görsel AI: pasif (model yok)"
+            baseIndex.size > 0 -> "Görsel AI: TFLite (${baseIndex.size} etiket, ${learnedIndex.size} öğrenilen)"
+            cls != null -> "Görsel AI: aktif (${cls.wordCount} nesne, ${learnedIndex.size} öğrenilen)"
+            else -> "Görsel AI: TFLite (${learnedIndex.size} öğrenilen)"
         }
     }
 
     @Synchronized
     override fun close() {
-        runCatching { interpreter?.close() }.getOrNull()
-        interpreter = null
+        synchronized(interpLock) {
+            runCatching { interpreter?.close() }.getOrNull()
+            interpreter = null
+        }
         isModelAvailable = false
     }
 
-    private fun embed(src: PixelSource): FloatArray? {
-        val interp = interpreter ?: return null
+    private fun runRawOutput(src: PixelSource): FloatArray? {
         val dim = embeddingDim
         if (dim <= 0 || src.width <= 0 || src.height <= 0) return null
+        val isUint8Out = outputType == DataType.UINT8
+        val outBytes = dim * (if (isUint8Out) 1 else FLOAT_BYTES)
         val inBuf = encodeInput(src, inputWidth, inputHeight, inputType)
-        val outBuf = ByteBuffer.allocateDirect(dim * FLOAT_BYTES).order(ByteOrder.nativeOrder())
-        return synchronized(interp) {
+        val outBuf = ByteBuffer.allocateDirect(outBytes).order(ByteOrder.nativeOrder())
+        return synchronized(interpLock) {
+            val interp = interpreter ?: return@synchronized null
             runCatching {
                 interp.run(inBuf, outBuf)
                 outBuf.rewind()
-                val raw = FloatArray(dim) { outBuf.float }
-                VectorIconIndex.l2Normalize(raw)
+                if (isUint8Out) {
+                    val scale = if (outputScale > 0f) outputScale else (1f / 255f)
+                    val zp = outputZeroPoint
+                    FloatArray(dim) { ((outBuf.get().toInt() and 0xFF) - zp) * scale }
+                } else {
+                    FloatArray(dim) { outBuf.float }
+                }
             }.getOrNull()
         }
     }
@@ -188,6 +265,15 @@ class TfliteIconEmbedder(ctx: Context) : LearnableIconEmbedder, AutoCloseable {
             inp.use { stream -> baseIndex.loadBinary(BufferedInputStream(stream, 32 * 1024)) }
         }.onFailure { err ->
             GameLog.w(TAG, "ikon gömü indeksi okunamadı: ${err.message}")
+        }
+    }
+
+    private fun loadClassifierLabels() {
+        val inp = runCatching { appCtx.assets.open(IMAGENET_LABELS_ASSET) }.getOrNull() ?: return
+        runCatching {
+            inp.use { stream -> classifierLabels = ImageNetTrLabels.load(BufferedInputStream(stream, 16 * 1024)) }
+        }.onFailure { err ->
+            GameLog.w(TAG, "Türkçe sınıf etiketleri okunamadı: ${err.message}")
         }
     }
 
@@ -231,6 +317,7 @@ class TfliteIconEmbedder(ctx: Context) : LearnableIconEmbedder, AutoCloseable {
         private const val MODEL_FILE = "icon_embedder.tflite"
         private const val EMBEDDINGS_FILE = "icon_embeddings.bin"
         private const val LEARNED_FILE = "learned_icon_embeddings.json"
+        private const val IMAGENET_LABELS_ASSET = "imagenet_tr.tsv"
         private const val DEFAULT_INPUT_SIZE = 224
         private const val FLOAT_BYTES = 4
         private const val BASE_MIN_SCORE = 0.58
