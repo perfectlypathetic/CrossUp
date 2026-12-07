@@ -247,5 +247,8 @@ class GridParserTest {
         assertNotNull(board)
         assertEquals(rows, board!!.rows)
         assertEquals(cols, board.cols)
+        assertEquals(left, board.cellRects[0][0].x0)
+        assertEquals(right, board.cellRects[0][cols - 1].x1)
+        assertEquals(2, board.slots.size)
     }
 }

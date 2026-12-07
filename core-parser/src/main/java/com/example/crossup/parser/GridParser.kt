@@ -180,14 +180,20 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             }
 
             // Dış çerçevenin iç kenarına otur (çift çizgi/gölge varsa 1..6px içeri kay).
-            // Üst/alt uzatma taraması için kaymadan önceki dış çerçeve konumunu koru.
+            // Tek midY yerine dikey süreklilik kontrol edilir; aksi halde çift satırlı
+            // taramada midY yatay ızgara çizgisine denk gelip left/right'ı daraltır.
             val outerEdgeLeft = left
-            val midY = (top + bottom) / 2
+            val sampleYs = (top + 4) until (bottom - 4) step 4
+            val minBorderHits = maxOf(1, sampleYs.count() / 3)
             var lastLeftB = -1
-            for (x in left..minOf(w - 1, left + 8)) if (isGridBorder(src.rgb(x, midY))) lastLeftB = x
+            for (x in left..minOf(w - 1, left + 8)) {
+                if (sampleYs.count { isGridBorder(src.rgb(x, it)) } >= minBorderHits) lastLeftB = x
+            }
             if (lastLeftB >= left) left = lastLeftB + 1
             var firstRightB = -1
-            for (x in right - 1 downTo maxOf(0, right - 9)) if (isGridBorder(src.rgb(x, midY))) firstRightB = x
+            for (x in right - 1 downTo maxOf(0, right - 9)) {
+                if (sampleYs.count { isGridBorder(src.rgb(x, it)) } >= minBorderHits) firstRightB = x
+            }
             if (firstRightB in 1 until right) right = firstRightB
 
             val cw = (right - left) / cfg.cols.toDouble()
