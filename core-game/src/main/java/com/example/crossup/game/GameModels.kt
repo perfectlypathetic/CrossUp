@@ -1,6 +1,6 @@
 package com.example.crossup.game
 
-import com.example.crossup.GameLog
+import com.example.crossup.logging.CoreLog
 import com.example.crossup.parser.CellKind
 import com.example.crossup.parser.CellPos
 import com.example.crossup.parser.ParsedBoard
@@ -41,18 +41,18 @@ class TurnTracker {
     fun start(meFirst: Boolean) {
         seq = if (meFirst) listOf(true, false, true, false) else listOf(false, true, false, true)
         idx = 0; endgame = true
-        GameLog.i("Turns", "Son4 başlatıldı: ilk sıra ${if (meFirst) "BENDE" else "RAKİPTE"} → sıra=${seq.joinToString("") { if (it) "B" else "R" }}")
+        CoreLog.i("Turns", "Son4 başlatıldı: ilk sıra ${if (meFirst) "BENDE" else "RAKİPTE"} → sıra=${seq.joinToString("") { if (it) "B" else "R" }}")
     }
 
     /** Sırayı bir adım ilerletir. Son 4 başlamadıysa veya bittiyse false döner. */
     fun advance(): Boolean {
         if (!endgame || idx >= seq.size) return false
         idx++
-        GameLog.i("Turns", "sıra ilerletildi → $label")
+        CoreLog.i("Turns", "sıra ilerletildi → $label")
         return true
     }
 
-    fun reset() { endgame = false; seq = emptyList(); idx = 0; GameLog.i("Turns", "tur takibi sıfırlandı") }
+    fun reset() { endgame = false; seq = emptyList(); idx = 0; CoreLog.i("Turns", "tur takibi sıfırlandı") }
 
     val finished get() = endgame && idx >= seq.size
     val nextIsMine get() = seq.getOrNull(idx) == true

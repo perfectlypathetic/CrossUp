@@ -18,4 +18,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "CrossUp"
-include(":app")
+include(":core-parser", ":core-game", ":core-ai", ":app")

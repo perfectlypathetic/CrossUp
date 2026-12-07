@@ -2,30 +2,15 @@
 <SmellBaseline>
   <ManuallySuppressedIssues></ManuallySuppressedIssues>
   <CurrentIssues>
-    <ID>ComplexCondition:ClueTextJoiner.kt$ClueTextJoiner$full &amp;&amp; !wA &amp;&amp; fa.length &gt;= 6 &amp;&amp; fb.length &lt;= 3 &amp;&amp; !db.looksLikeWord(fb) &amp;&amp; !realShort</ID>
-    <ID>ComplexCondition:EndgameSolver.kt$EndgameSolver$b == null || m.value &gt; b.value || (m.value == b.value &amp;&amp; (m.gain &gt; b.gain || (m.gain == b.gain &amp;&amp; m.n &gt; b.n)))</ID>
     <ID>ComplexCondition:GameController.kt$GameController$newGame &amp;&amp; can != null &amp;&amp; signature.isNotEmpty() &amp;&amp; board.cols == can.cols &amp;&amp; board.rows &lt; can.rows &amp;&amp; board.slots.isNotEmpty()</ID>
-    <ID>ComplexCondition:ScoreTracker.kt$ScoreTracker$(mine.isNotEmpty() || oppScoredZero || myScoredOnScreen) &amp;&amp; rackUnread == 0 &amp;&amp; prevRack.isNotEmpty() &amp;&amp; mine.size &lt; 6</ID>
-    <ID>ComplexCondition:ScoreTracker.kt$ScoreTracker$safeScrMy != null &amp;&amp; ((psm != null &amp;&amp; safeScrMy &gt; psm) || (mine.isNotEmpty() &amp;&amp; safeScrMy &gt;= (psm ?: 0) &amp;&amp; safeScrMy &lt; myScore)) &amp;&amp; safeScrMy != myScore</ID>
-    <ID>ComplexCondition:ScoreTracker.kt$ScoreTracker$safeScrOpp != null &amp;&amp; ((pso != null &amp;&amp; safeScrOpp &gt; pso) || (opp.isNotEmpty() &amp;&amp; safeScrOpp &gt;= (pso ?: 0) &amp;&amp; safeScrOpp &lt; oppScore)) &amp;&amp; safeScrOpp != oppScore</ID>
     <ID>CyclomaticComplexMethod:BitmapPixelSource.kt$fun Bitmap.normalizeTint(): Bitmap</ID>
-    <ID>CyclomaticComplexMethod:BoardNoteManager.kt$BoardNoteManager$fun recordWrongPlacementsFromPlan( board: ParsedBoard, filledSet: Set&lt;CellPos&gt;, rack: List&lt;Char&gt;, prevPlan: Plan?, scoreTracker: ScoreTracker, turns: TurnTracker, st: GameState ): List&lt;Pair&lt;CellPos, Char&gt;&gt;</ID>
     <ID>CyclomaticComplexMethod:ClueDb.kt$ClueDb$@Synchronized fun get(key: String, length: Int): List&lt;String&gt;</ID>
     <ID>CyclomaticComplexMethod:ClueDb.kt$ClueDb$fun key(clue: Bitmap): String</ID>
     <ID>CyclomaticComplexMethod:ClueDb.kt$ClueDb$private fun descriptor(px: IntArray, w: Int, x0: Int, y0: Int, iw: Int, ih: Int, br: Int, bg: Int, bb: Int): String?</ID>
-    <ID>CyclomaticComplexMethod:ClueSolver.kt$ClueSolver$fun solve(clueText: String, length: Int, pattern: String, exactAt: BooleanArray? = null): MatchResult</ID>
-    <ID>CyclomaticComplexMethod:ClueSolver.kt$ClueSolver$private fun romanNumeral(clueText: String, length: Int, pattern: String): String?</ID>
-    <ID>CyclomaticComplexMethod:ClueTextJoiner.kt$ClueTextJoiner$fun shouldJoin(a: String, b: String, aFill: Float?): Boolean</ID>
     <ID>CyclomaticComplexMethod:GameController.kt$GameController$private fun applyNotes(st: GameState, board: ParsedBoard): Pair&lt;String, String&gt;</ID>
     <ID>CyclomaticComplexMethod:GameController.kt$GameController$private fun syncSignature(bmp: Bitmap, board: ParsedBoard): ParsedBoard</ID>
     <ID>CyclomaticComplexMethod:GameController.kt$GameController$private suspend fun localCands(s: WordSlot, key: String, ckey: String, pattern: String, crop: Bitmap): SlotLocalResult</ID>
     <ID>CyclomaticComplexMethod:GameController.kt$GameController$suspend fun analyze(rawBmp: Bitmap, ask: AskLetter? = null, progress: (String) -&gt; Unit = {}): Analysis</ID>
-    <ID>CyclomaticComplexMethod:GridParser.kt$GridParser$fun parse(src: PixelSource): ParsedBoard?</ID>
-    <ID>CyclomaticComplexMethod:GridParser.kt$GridParser$private fun findGridBoundsByBorders(src: PixelSource): GridBounds?</ID>
-    <ID>CyclomaticComplexMethod:Inference.kt$Inference$fun cellDist(p: CellPos, refined: Map&lt;WordSlot, List&lt;Candidate&gt;&gt;, logConflict: Boolean = false): Map&lt;Char, Double&gt;</ID>
-    <ID>CyclomaticComplexMethod:Inference.kt$Inference$fun refine(fixed: Map&lt;CellPos, Char&gt;, logDetails: Boolean = false): Map&lt;WordSlot, List&lt;Candidate&gt;&gt;</ID>
-    <ID>CyclomaticComplexMethod:Inference.kt$Inference$private fun slotConfidences(refined: Map&lt;WordSlot, List&lt;Candidate&gt;&gt;): Map&lt;WordSlot, Double&gt;</ID>
-    <ID>CyclomaticComplexMethod:Inference.kt$Inference$private fun softBeliefPropagate( initial: Map&lt;WordSlot, List&lt;Candidate&gt;&gt;, fixed: Map&lt;CellPos, Char&gt; ): Map&lt;WordSlot, List&lt;Candidate&gt;&gt;</ID>
     <ID>CyclomaticComplexMethod:LetterDb.kt$LetterFp$fun badgeOcclusionMask(bmp: Bitmap): BooleanArray?</ID>
     <ID>CyclomaticComplexMethod:LetterDb.kt$LetterFp$fun fixDiacritic(ch: Char, mk: Marks?): Char</ID>
     <ID>CyclomaticComplexMethod:LetterDb.kt$LetterFp$fun marks(bmp: Bitmap): Marks?</ID>
@@ -34,68 +19,40 @@
     <ID>CyclomaticComplexMethod:LetterReader.kt$LetterReader$suspend fun read( bmp: Bitmap, board: ParsedBoard, need: List&lt;CellPos&gt;, ask: AskLetter?, includeRack: Boolean, relaxBoard: Boolean = false ): Reading</ID>
     <ID>CyclomaticComplexMethod:MarkerView.kt$MarkerView$override fun onDraw(c: Canvas)</ID>
     <ID>CyclomaticComplexMethod:NoteOverlayController.kt$NoteOverlayController$private fun showKeyboard()</ID>
-    <ID>CyclomaticComplexMethod:Planner.kt$Planner$private fun fitsDict(cell: CellPos, letter: Char, board: Map&lt;CellPos, Char&gt;): Boolean</ID>
-    <ID>CyclomaticComplexMethod:Planner.kt$Planner$private fun inferSingleUnknownFromRack(rack: List&lt;Char&gt;, ctx: TurnContext)</ID>
-    <ID>CyclomaticComplexMethod:Planner.kt$Planner$private fun planEndgame(rack: List&lt;Char&gt;, ctx: TurnContext): Plan?</ID>
-    <ID>CyclomaticComplexMethod:Planner.kt$Planner$private fun planHeuristic(rack: List&lt;Char&gt;, ctx: TurnContext): Plan</ID>
-    <ID>CyclomaticComplexMethod:ScoreTracker.kt$ScoreTracker$fun track( board: ParsedBoard, st: GameState, rack: List&lt;Char&gt;, rackUnread: Int = 0, scrMy: Int? = null, scrOpp: Int? = null ): String</ID>
-    <ID>CyclomaticComplexMethod:TdkDb.kt$TdkDb$fun search(length: Int, pattern: String, query: Set&lt;String&gt;, exactAt: BooleanArray? = null): List&lt;TdkHit&gt;</ID>
-    <ID>CyclomaticComplexMethod:TdkDb.kt$TdkDb$private fun loadLines(lines: Sequence&lt;String&gt;): Int</ID>
     <ID>CyclomaticComplexMethod:TdkMatcher.kt$TdkMatcher$private fun findUnderscore(crop: Bitmap): IntArray?</ID>
     <ID>CyclomaticComplexMethod:TdkMatcher.kt$TdkMatcher$suspend fun readClue(crop: Bitmap): String</ID>
     <ID>CyclomaticComplexMethod:TdkMatcher.kt$TdkMatcher$suspend fun readScreenScores(bmp: Bitmap, board: ParsedBoard): Pair&lt;Int?, Int?&gt;</ID>
-    <ID>DestructuringDeclarationWithTooManyEntries:GridParser.kt$GridParser$val (top, left, _, _, cw, rows) = bounds</ID>
     <ID>DestructuringDeclarationWithTooManyEntries:ReviewViewModel.kt$ReviewViewModel$val (saved, bad, errors, remaining) = withContext(Dispatchers.IO) { val (sv, bd, errs) = applyEntriesOnIo() store.updateDrafts(sid, _uiState.value.items.map { Triple(it.item.id, it.text, it.checked) }) val rem = store.snapshot().firstOrNull { it.id == sid }?.items?.size ?: 0 List4(sv, bd, errs, rem) }</ID>
     <ID>EmptyCatchBlock:GameLog.kt$GameLog${ }</ID>
-    <ID>EmptyElseBlock:GridParser.kt$GridParser$if (isOldGreen(src.rgb(x, y))) g++</ID>
     <ID>EmptyElseBlock:LetterReader.kt$LetterReader$if (isInk(bmp.getPixel(x, y))) n++</ID>
     <ID>EmptyElseBlock:LetterReader.kt$LetterReader$if (matchTile(bmp.getPixel(x, y))) n++</ID>
     <ID>EmptyElseBlock:LetterReader.kt$LetterReader$if (x &lt; xMin) xMin = x</ID>
     <ID>EmptyElseBlock:TdkMatcher.kt$TdkMatcher$if (x &lt; bx0) bx0 = x</ID>
     <ID>EmptyElseBlock:TdkMatcher.kt$TdkMatcher$if (y &lt; by0) by0 = y</ID>
     <ID>ExplicitItLambdaParameter:PendingStore.kt$PendingStore${ it -&gt; PendingItemEntity( sessionId = s.id, id = it.id, clueKey = it.key, length = it.length, pattern = it.pattern, word = it.word, arrow = it.arrow, row = it.row, col = it.col, clueFile = it.clueFile, typed = it.typed, checked = it.checked ) }</ID>
-    <ID>LargeClass:Planner.kt$Planner</ID>
     <ID>LongMethod:CaptureService.kt$CaptureService$private fun setupOverlay()</ID>
     <ID>LongMethod:GameController.kt$GameController$private fun applyNotes(st: GameState, board: ParsedBoard): Pair&lt;String, String&gt;</ID>
     <ID>LongMethod:GameController.kt$GameController$suspend fun analyze(rawBmp: Bitmap, ask: AskLetter? = null, progress: (String) -&gt; Unit = {}): Analysis</ID>
-    <ID>LongMethod:GridParser.kt$GridParser$fun parse(src: PixelSource): ParsedBoard?</ID>
-    <ID>LongMethod:GridParser.kt$GridParser$private fun findGridBoundsByBorders(src: PixelSource): GridBounds?</ID>
     <ID>LongMethod:LetterReader.kt$LetterReader$suspend fun read( bmp: Bitmap, board: ParsedBoard, need: List&lt;CellPos&gt;, ask: AskLetter?, includeRack: Boolean, relaxBoard: Boolean = false ): Reading</ID>
     <ID>LongMethod:MainScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun MainScreen( state: MainUiState, onCalibrationBarReady: (CalibrationBarView) -&gt; Unit, onStartCapture: () -&gt; Unit, onOpenReview: () -&gt; Unit, onConfirmWordsChange: (Boolean) -&gt; Unit, onCheckUpdate: () -&gt; Unit, onAcceptUpdate: (Updater.Release) -&gt; Unit, onDeclineUpdate: (Int) -&gt; Unit, onSyncGitHub: () -&gt; Unit, onCloudCreate: () -&gt; Unit, onCloudPick: () -&gt; Unit, onExportDb: () -&gt; Unit, onLogEnabledChange: (Boolean) -&gt; Unit, onShareLog: () -&gt; Unit, onClearLogsRequest: () -&gt; Unit, onConfirmClearLogs: () -&gt; Unit, onDismissClearLogs: () -&gt; Unit, onToggleAdvanced: () -&gt; Unit, onOpenGitHubToken: () -&gt; Unit, onSaveGitHubToken: (String) -&gt; Unit, onClearGitHubToken: () -&gt; Unit, onDismissGitHubToken: () -&gt; Unit, onOpenResetDb: () -&gt; Unit, onConfirmResetDb: () -&gt; Unit, onDismissResetDb: () -&gt; Unit, onDismissPendingReminder: () -&gt; Unit, onOpenDisplaySettings: () -&gt; Unit, onDismissFilterBlocked: () -&gt; Unit )</ID>
-    <ID>LongMethod:Planner.kt$Planner$private fun inferSingleUnknownFromRack(rack: List&lt;Char&gt;, ctx: TurnContext)</ID>
-    <ID>LongMethod:Planner.kt$Planner$private fun planHeuristic(rack: List&lt;Char&gt;, ctx: TurnContext): Plan</ID>
     <ID>LongMethod:ReviewScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun ReviewScreen( state: ReviewUiState, onTextChange: (String, String) -&gt; Unit, onCheckedChange: (String, Boolean) -&gt; Unit, onOpenShot: () -&gt; Unit, onCloseShot: () -&gt; Unit, onSave: () -&gt; Unit, onFinish: () -&gt; Unit, onClose: () -&gt; Unit, onConfirmDiscard: () -&gt; Unit, onDismissConfirmDiscard: () -&gt; Unit )</ID>
-    <ID>LongMethod:ScoreTracker.kt$ScoreTracker$fun track( board: ParsedBoard, st: GameState, rack: List&lt;Char&gt;, rackUnread: Int = 0, scrMy: Int? = null, scrOpp: Int? = null ): String</ID>
-    <ID>LongParameterList:GridParser.kt$ParserConfig$( val cols: Int = 7, val clueGreen: Int = 0xDBEDDE, // ipucu hücresi arka planı (yeni tasarım) val oldClueGreen: Int = 0xD7F1CA, // eski tasarım ipucu hücresi arka planı val white: Int = 0xFEFEFE, // boş hücre val greenTol: Int = 35, val oldGreenTol: Int = 40, val whiteTol: Int = 25, val darkMax: Int = 90, // eski siyah ok üçgeni: R,G,B hepsi bunun altında val arrowGreen: Int = 0x6C9A78, // yeni tasarım yeşil ok üçgeni val busyRingMin: Double = 45.0 // resimli hücre: halkadaki renk dağılımı bundan büyükse "resim" )</ID>
-    <ID>LoopWithTooManyJumpStatements:BoardNoteManager.kt$BoardNoteManager$for</ID>
     <ID>LoopWithTooManyJumpStatements:ClueDb.kt$ClueDb$for</ID>
     <ID>LoopWithTooManyJumpStatements:GameController.kt$GameController$for</ID>
-    <ID>LoopWithTooManyJumpStatements:GridParser.kt$GridParser$for</ID>
-    <ID>LoopWithTooManyJumpStatements:GridParser.kt$GridParser$while</ID>
-    <ID>LoopWithTooManyJumpStatements:Inference.kt$Inference$for</ID>
     <ID>LoopWithTooManyJumpStatements:LetterDb.kt$LetterDb$for</ID>
     <ID>LoopWithTooManyJumpStatements:LetterDb.kt$LetterFp$for</ID>
     <ID>LoopWithTooManyJumpStatements:LetterReader.kt$LetterReader$for</ID>
     <ID>LoopWithTooManyJumpStatements:LetterReader.kt$LetterReader$while</ID>
     <ID>LoopWithTooManyJumpStatements:MarkerView.kt$MarkerView$for</ID>
     <ID>LoopWithTooManyJumpStatements:PendingStore.kt$PendingStore$for</ID>
-    <ID>LoopWithTooManyJumpStatements:Planner.kt$Planner$for</ID>
-    <ID>LoopWithTooManyJumpStatements:Planner.kt$Planner$while</ID>
     <ID>LoopWithTooManyJumpStatements:ReviewViewModel.kt$ReviewViewModel$for</ID>
-    <ID>LoopWithTooManyJumpStatements:ScoreTracker.kt$ScoreTracker$for</ID>
-    <ID>LoopWithTooManyJumpStatements:TdkDb.kt$TdkDb$for</ID>
     <ID>LoopWithTooManyJumpStatements:TdkMatcher.kt$TdkMatcher$while</ID>
     <ID>MaxLineLength:BitmapPixelSource.kt$GameLog.i("Tint", "renk filtresi düzeltiliyor: sol kenar=$mr,$mg,$mb kazanç=${GameLog.f(gr.toDouble())},${GameLog.f(gg.toDouble())},${GameLog.f(gb.toDouble())}")</ID>
-    <ID>MaxLineLength:BoardNoteManager.kt$BoardNoteManager$GameLog.i("Game", "önceki hamlede yanlış çıkan harfler kaydedildi: ${newlyWrong.joinToString(" ") { "${it.second}@(${it.first.r + 1},${it.first.c + 1})" }}")</ID>
-    <ID>MaxLineLength:BoardNoteManager.kt$BoardNoteManager$GameLog.i("Notes", "${slotName(s)} reddedilen harflerle çelişen ${cur.size - filtered.size}/${cur.size} aday elendi → ${candsFormatter(filtered)}")</ID>
-    <ID>MaxLineLength:BoardNoteManager.kt$BoardNoteManager$GameLog.i("Notes", "${slotName(s)} yanlış çıkan harflerle çelişen ${cur.size - filtered.size}/${cur.size} aday elendi → ${candsFormatter(filtered)}")</ID>
     <ID>MaxLineLength:CaptureService.kt$CaptureService$GameLog.d("Show", "işaret: ${pl.letter} → hücre(${pl.cell.r + 1},${pl.cell.c + 1}) piksel=[${r.x0},${r.y0}-${r.x1},${r.y1}] olasılık=${GameLog.f(pl.p)}")</ID>
     <ID>MaxLineLength:ClueDb.kt$ClueDb$GameLog.d(TAG, "get $id uzunluk=$length: BULUNDU ${shortId(b)} oran=${GameLog.f(bs)} [$how] ikinci=${if (s == null) "yok" else GameLog.f(ss)} → ${words.joinToString(",")}")</ID>
     <ID>MaxLineLength:ClueDb.kt$ClueDb$GameLog.d(TAG, "get $id uzunluk=$length: en yakın ${shortId(b)} oran=${GameLog.f(bs)} ama bu uzunlukta cevabı yok (kayıtlı: ${bucket.joinToString(",")}) → boş")</ID>
     <ID>MaxLineLength:ClueDb.kt$ClueDb$GameLog.d(TAG, "put ${shortId(key)} → \"$word\": ${if (near == null) "YENİ ipucu kaydı" else "mevcut kayıt ${shortId(near)} ile birleşti${if (upgraded) " (yeni parmak iziyle yükseltildi)" else ""}"}, ${if (added) "kelime EKLENDİ" else "kelime zaten vardı"} (toplam kelime=${map.values.sumOf { it.size }})")</ID>
     <ID>MaxLineLength:ClueDb.kt$ClueDb$GameLog.i(TAG, "yüklendi (JSON→Room): ${map.size} ipucu kaydı, ${map.values.sumOf { it.size }} kelime (ana dosya ok=${loaded.primaryOk}, yedekten=${loaded.fromBackup}, atlanan eski kayıt=$lastSkipped)")</ID>
     <ID>MaxLineLength:ClueDb.kt$ClueDb$GameLog.w(TAG, "get $id uzunluk=$length: BELİRSİZ en yakın ${shortId(b)}=${GameLog.f(bs)} (${words.joinToString(",")}) ikinci ${shortId(s)}=${GameLog.f(ss)} (${other.joinToString(",")}) → boş")</ID>
-    <ID>MaxLineLength:ClueSolver.kt$ClueSolver$val tens = mapOf("on" to 10, "yirmi" to 20, "otuz" to 30, "kirk" to 40, "elli" to 50, "altmis" to 60, "yetmis" to 70, "seksen" to 80, "doksan" to 90)</ID>
     <ID>MaxLineLength:GameController.kt$GameController$" ${slotName(s)} desen=${s.cells.map { st.known[it] ?: '?' }.joinToString("")} boş=${st.emptyIn(s)} → " + (if (st.emptyIn(s) == 0) "(dolu)" else candsText(st.cands[s]))</ID>
     <ID>MaxLineLength:GameController.kt$GameController$GameLog</ID>
     <ID>MaxLineLength:GameController.kt$GameController$GameLog.d("Clue", "${slotName(s)} desen=$pattern ipucu=${ClueDb.shortId(ckey)} OCR=\"$ocrTxt\": bellekte ${c.size} aday, desene uyan ${f.size} [${f.take(5).joinToString(",") { it.word }}]")</ID>
@@ -115,13 +72,6 @@
     <ID>MaxLineLength:GameController.kt$GameController$GameLog.w("Game", "ızgara eksik/kaymış okundu (${board.rows}x${board.cols} vs ${can.rows}x${can.cols}, kayma=+$bestShift örtüşme=${GameLog.f(bestShiftOverlap)}) — bildirim/pencere üst satırı kapatmış olabilir, oyun durumu korundu")</ID>
     <ID>MaxLineLength:GameController.kt$GameController$if (c.isNullOrEmpty()) "ADAY YOK" else c.take(6).joinToString(",") { it.word + "(" + GameLog.f(it.weight) + ")" } + (if (c.size &gt; 6) " …+${c.size - 6}" else "")</ID>
     <ID>MaxLineLength:GameController.kt$GameController$val relaxedTxt = if (relaxedCells.isEmpty()) "yok" else relaxedCells.sortedWith(compareBy({ it.r }, { it.c })).joinToString(" ") { "(${it.r + 1},${it.c + 1})=${st.known[it] ?: '?'}" }</ID>
-    <ID>MaxLineLength:GridParser.kt$"yuva ipucu(${s.clueCell.r + 1},${s.clueCell.c + 1}) $dir uzunluk=${s.length} hücreler=(${first.r + 1},${first.c + 1})..(${last.r + 1},${last.c + 1}) ipucuKutusu=[${s.clueRect.x0},${s.clueRect.y0}-${s.clueRect.x1},${s.clueRect.y1}]"</ID>
-    <ID>MaxLineLength:GridParser.kt$GridParser$GameLog.d(GP, "ipucu hücresi (${r + 1},${c + 1}): sağAçık=$rightOpen sağOkOranı=${if (ratioRight == null) "yok" else GameLog.f(ratioRight)} aşağıAçık=$downOpen aşağıOk=$ratioDown$orangeCoveredNote")</ID>
-    <ID>MaxLineLength:GridParser.kt$GridParser$GameLog.i(GP, "Izgara okundu: $rows satır x ${cfg.cols} sütun, ${slots.size} yuva (ipucu=$clueCnt boş=$emptyCnt dolu=$filledCnt turuncuAtlanan=$orangeSkipped)\n" + pb.dump() + "\n" + pb.describeSlots())</ID>
-    <ID>MaxLineLength:GridParser.kt$GridParser$GameLog.i(GP, "ızgara sınırları (çizgi): üst=$extTop sol=$left sağ=$right alt=$extBottom hücre=${GameLog.f(cw)}px satır=$rows sütun=${cfg.cols} küme=${sub.size}")</ID>
-    <ID>MaxLineLength:GridParser.kt$GridParser$GameLog.i(GP, "ızgara sınırları: üst=$top sol=$left sağ=$right (beklenen sağ=$expectedRight, yeşilden bulunan sağ=${maxX + 1}) alt=$bottom hücre=${GameLog.f(cw)}px satır=$rows sütun=${cfg.cols}")</ID>
-    <ID>MaxLineLength:Inference.kt$Inference$GameLog.d("Inference", "arc budama (geçiş ${pass + 1}) ${slotLab(s)}: ${list.size}→${filtered.size} (elenen: $dropped | kalan: ${filtered.take(4).joinToString(",") { it.word }})")</ID>
-    <ID>MaxLineLength:Inference.kt$Inference$GameLog.w("Inference", "hücre çelişkisi @(${p.r + 1},${p.c + 1}): $desc → kazanan=${slotLab(sorted[0].first)} indirim=${GameLog.f(f)} (rakipTepe=${GameLog.f(rivalMax)})")</ID>
     <ID>MaxLineLength:LetterDb.kt$LetterDb$GameLog.i("LetterDb", "yüklendi (JSON→Room): ${list.size} harf şablonu (ana dosya ok=${loaded.primaryOk}, yedekten=${loaded.fromBackup}) (${counts()})")</ID>
     <ID>MaxLineLength:LetterReader.kt$LetterReader$GameLog.d(T, "yedek (en yakın şablon, sınır=${if (completeNow) 80 else 45}) ${lab(item)}: ${item.ch ?: "BULUNAMADI"} | en yakın: ${db.explain(item.fp)}")</ID>
     <ID>MaxLineLength:LetterReader.kt$LetterReader$GameLog.d(T, "şablon eşleştirme ${lab(item)}: ${item.ch ?: "EŞLEŞMEDİ"} | en yakın: ${db.explain(item.fp)} | en/boy=${GameLog.f(item.fp.aspect.toDouble())}")</ID>
@@ -133,100 +83,42 @@
     <ID>MaxLineLength:MainScreen.kt$text = "Oynamadan önce gece ışığı, Twilight, ekstra karartma veya okuma modu gibi ekran filtrelerini kapatın; renk değişimi harf/hücre okumayı bozar."</ID>
     <ID>MaxLineLength:PendingStore.kt$PendingStore$GameLog.i(TAG, "kayıt güncellendi: bulmaca=${s.id} yuva=${fresh.size} (kelime=${fresh.count { it.word.isNotEmpty() }}, çözülmemiş=${fresh.count { it.word.isEmpty() }})")</ID>
     <ID>MaxLineLength:PendingStore.kt$PendingStore$GameLog.i(TAG, "yüklendi (JSON→Room): ${sessions.size} bekleyen bulmaca, ${sessions.sumOf { it.items.size }} yuva (ana dosya ok=${loaded.primaryOk}, yedekten=${loaded.fromBackup})")</ID>
-    <ID>MaxLineLength:Planner.kt$Planner$"\n SEÇİLEN: EV=${GameLog.f(bestEv)} "</ID>
-    <ID>MaxLineLength:Planner.kt$Planner$(if (chosen.isEmpty()) "BOŞ ($stopReason)" else chosen.joinToString(" ") { "${it.letter}→${cellLabel(it.cell)} %${(it.p * 100).toInt()}" } + " | bitiş=$stopReason")</ID>
-    <ID>MaxLineLength:Planner.kt$Planner$(if (dictRejects.isNotEmpty()) "\n sözlükle elenen adaylar (p&gt;=%15): " + dictRejects.entries.joinToString(" | ") { "${it.key} ${it.value}" } else "")</ID>
-    <ID>MaxLineLength:Planner.kt$Planner$GameLog</ID>
-    <ID>MaxLineLength:Planner.kt$Planner$GameLog.d("Planner", "harf değiştirme kontrolü: endgame=${ctx.endgame} torba=${ctx.poolSize}(&gt;=2) bilgisizHücre=${unknownCells.size}(&lt;=${cfg.maxUnknownForSwap}) ölüHarfler(${dead.size})=${dead.joinToString("")}")</ID>
-    <ID>MaxLineLength:Planner.kt$Planner$GameLog.i("Planner", "bilgi durumu: bilgisiz hücre=${unknownCells.size} [${unknownCells.joinToString(" ") { cellLabel(it) }}] kelimesiz yuva=${unknownSlots.size} [${unknownSlots.joinToString(" ") { slotLabel(it) }}] çelişen yuva=${conflictSlots.size} [${conflictSlots.joinToString(" ") { slotLabel(it) }}]")</ID>
-    <ID>MaxLineLength:Planner.kt$Planner$GameLog.i("Planner", "plan() raf=${r.joinToString("")} endgame=${ctx.endgame} sıraUzunluğu=${ctx.seq.size} boşHücre=${empties.size} skor=${ctx.myScore}-${ctx.oppScore} torba=${ctx.poolSize} rakipElinde=${ctx.oppHeld}")</ID>
-    <ID>MaxLineLength:Planner.kt$Planner$GameLog.i("Planner", "raf elemesi (güvercin yuvası): tek bilgisiz hücre ${cellLabel(uCell)} → $l (rafta ${rackCounts[l]} adet, diğer hücrelerde en fazla $possibleElsewhere)")</ID>
-    <ID>MaxLineLength:Planner.kt$Planner$GameLog.i("Planner", "rafta harf başına en iyi hücre: " + rack.distinct().joinToString(" ") { l -&gt; "$l→${bestCell[l]?.let { c -&gt; cellLabel(c) } ?: "-"} %${((bestP[l] ?: 0.0) * 100).toInt()}" })</ID>
-    <ID>MaxLineLength:Planner.kt$Planner$GameLog.i("Planner", "yerel iyileştirme: ${old.letter} ${cellLabel(old.cell)} → ${cellLabel(bestNewChain[i].cell)} (EV ${GameLog.f(curEv)} → ${GameLog.f(bestNewEv)})")</ID>
-    <ID>MaxLineLength:Planner.kt$Planner$GameLog.i("Planner", "ölü harfler (en iyi ihtimal &lt;%20): ${dead.joinToString("")} | tazeHarfDeğeri=${GameLog.f(fv)} değiştirme kazancı=${GameLog.f(gain)} vs en iyi EV+0.3=${GameLog.f(bestEv + 0.3)} → ${if (gain &gt; bestEv + 0.3) "DEĞİŞTİR" else "değiştirme"}")</ID>
-    <ID>MaxLineLength:Planner.kt$Planner$val logEntry = "#${nextChosen.size}:$tag(%${(exp.minP * 100).toInt()},EV=${GameLog.f(exp.evObj.total)},harf=${GameLog.f(exp.evObj.letterPts)},bitir=${GameLog.f(exp.evObj.finishBonus)},risk=${GameLog.f(exp.evObj.risk)})"</ID>
-    <ID>MaxLineLength:PlannerTest.kt$PlannerTest$hasDictMatch = { pat -&gt; pat.length == 3 &amp;&amp; (pat[0] == '?' || pat[0] == 'K') &amp;&amp; (pat[1] == '?' || pat[1] == 'A') &amp;&amp; (pat[2] == '?' || pat[2] == 'L') }</ID>
     <ID>MaxLineLength:ReviewViewModel.kt$ReviewViewModel$"onay ekranı yüklendi: bulmaca=${s.id} öğe=${s.items.size} (kelime=${s.items.count { it.word.isNotEmpty() }}, çözülmemiş=${s.items.count { it.word.isEmpty() }})"</ID>
-    <ID>MaxLineLength:ScoreTracker.kt$ScoreTracker$GameLog.d("Score", "ekran skoru eşitlenmedi: benim(tahmin=$myScore,ekran=${safeScrMy ?: "?"}) rakip(tahmin=$oppScore,ekran=${safeScrOpp ?: "?"})")</ID>
-    <ID>MaxLineLength:ScoreTracker.kt$ScoreTracker$GameLog.i("Score", "SKOR GÜNCELLENDİ: ben ${fmtDelta(shownMine)} (hesap=+$dMine, harf=${mine.size}, bitiren harf=$finMineCount), rakip ${fmtDelta(shownOpp)} (hesap=+$dOpp, harf=${opp.size}, bitiren harf=$finOppCount) → ben=$myScore rakip=$oppScore | rakibin son turda koyduğu harf=${opp.size}")</ID>
-    <ID>MaxLineLength:ScoreTracker.kt$ScoreTracker$GameLog.i("Score", "ben oynadım mı=$iPlayed (önceki plan yerleştirme=${oldPlan?.placements?.size ?: 0}, raf değişti=${rackNow != prevRack}, ekranRakipSıfırFark=$oppScoredZero, ekranBenSıfırFark=$myScoredZero, ekranBenArtış=$myScoredOnScreen)")</ID>
-    <ID>MaxLineLength:ScoreTracker.kt$ScoreTracker$GameLog.i("Score", "hücre sahipliği: benim=[${mine.joinToString(" ") { "(${it.r + 1},${it.c + 1})=${st.known[it] ?: '?'}" }}] rakibin=[${opp.joinToString(" ") { "(${it.r + 1},${it.c + 1})=${st.known[it] ?: '?'}" }}]")</ID>
-    <ID>MaxLineLength:ScoreTracker.kt$ScoreTracker$GameLog.i("Score", "plan dışı kendi harfim (aynı harf torbadan yeniden çekilmiş) eşlendi: $ch→(${c.r + 1},${c.c + 1})")</ID>
-    <ID>MaxLineLength:ScoreTracker.kt$ScoreTracker$GameLog.i("Score", "skor takibi: önceki doluluk=${pf?.size ?: "yok (ilk analiz)"} şimdi=${filledNow.size} raf=$rackNow önceki raf=${prevRack.ifEmpty { "yok" }} önceki plan=${oldPlan ?: "yok"} | ekranSkor=${safeScrMy ?: "?"}-${safeScrOpp ?: "?"} (önceki=${psm ?: "?"}-${pso ?: "?"})")</ID>
-    <ID>MaxLineLength:ScoreTracker.kt$ScoreTracker$GameLog.i("Score", "yuva TAMAMLANDI ${slotName(slot)} kelime=\"$w\" → ${if (oppInSlot &gt; 0) "rakip" else "ben"} bitirdi (yeni=${if (oppInSlot &gt; 0) oppInSlot else mineInSlot} harf x +$FINISH_LETTER_POINTS)")</ID>
-    <ID>MaxLineLength:ScoreTracker.kt$ScoreTracker$GameLog.w("Score", "ekran skoru geriledi (bildirim örtmesi?): ekran=${safeScrMy ?: "?"}-${safeScrOpp ?: "?"} &lt; önceki=${psm ?: "?"}-${pso ?: "?"} → eşitleme atlandı")</ID>
-    <ID>MaxLineLength:ScoreTracker.kt$ScoreTracker$GameLog.w("Score", "önceki analizde dolu olup şimdi BOŞ görünen hücreler (${missingCells.size}): ${missingCells.joinToString(" ") { "(${it.r + 1},${it.c + 1})" }}")</ID>
-    <ID>MaxLineLength:ScoreTracker.kt$ScoreTracker$if</ID>
     <ID>MaxLineLength:StartupFilterChecker.kt$StartupFilterChecker$GameLog.d("Filter", "başlangıç renk kontrolü deneme #$attempt: beyaz=($wr,$wg,$wb) [sapma=$wMaxDiff ton=$wTint] mavi=($cr,$cg,$cb) [sapma=$cMaxDiff]")</ID>
     <ID>MaxLineLength:StartupFilterChecker.kt$StartupFilterChecker$GameLog.w("Filter", "başlangıç renk kontrolü BAŞARISIZ: beyaz=($wr,$wg,$wb) [beklenen 255,255,255] mavi=($cr,$cg,$cb) [beklenen 33,150,243] → başlatma iptal")</ID>
-    <ID>MaxLineLength:TdkDb.kt$TdkDb$GameLog.i(TAG, "TDK yüklendi: $wordCount kelime, $stemCount kök, ${System.currentTimeMillis() - t0} ms, kaynak=${if (hasLocal) "telefona yüklenmiş kopya" else "assets"}")</ID>
     <ID>MaxLineLength:TdkMatcher.kt$TdkMatcher$GameLog.d(TAG, "ekran skoru OCR: sol=\"${lTxt.replace('\n', ' ')}\"→${my ?: "?"}$myFallback sağ=\"${rTxt.replace('\n', ' ')}\"→${opp ?: "?"}$oppFallback$bannerNote")</ID>
     <ID>MaxLineLength:TdkMatcher.kt$TdkMatcher$val rightTxt = if (rightRaw.isEmpty()) "" else ClueTextJoiner.collapseDoubledOcr(rightRaw, countInkClusters(crop, yt, yb, bx1 + 1, crop.width - 3))</ID>
     <ID>MaximumLineLength:BitmapPixelSource.kt$ </ID>
-    <ID>MaximumLineLength:BoardNoteManager.kt$BoardNoteManager$ </ID>
     <ID>MaximumLineLength:CaptureService.kt$CaptureService$ </ID>
     <ID>MaximumLineLength:ClueDb.kt$ClueDb$ </ID>
-    <ID>MaximumLineLength:ClueSolver.kt$ClueSolver$ </ID>
     <ID>MaximumLineLength:GameController.kt$GameController$ </ID>
-    <ID>MaximumLineLength:GridParser.kt$ </ID>
-    <ID>MaximumLineLength:GridParser.kt$GridParser$ </ID>
-    <ID>MaximumLineLength:Inference.kt$Inference$ </ID>
     <ID>MaximumLineLength:LetterDb.kt$LetterDb$ </ID>
     <ID>MaximumLineLength:LetterReader.kt$LetterReader$ </ID>
     <ID>MaximumLineLength:MainActivity.kt$MainActivity$ </ID>
     <ID>MaximumLineLength:MainScreen.kt$ </ID>
     <ID>MaximumLineLength:PendingStore.kt$PendingStore$ </ID>
-    <ID>MaximumLineLength:Planner.kt$Planner$ </ID>
-    <ID>MaximumLineLength:PlannerTest.kt$PlannerTest$ </ID>
     <ID>MaximumLineLength:ReviewViewModel.kt$ReviewViewModel$ </ID>
-    <ID>MaximumLineLength:ScoreTracker.kt$ScoreTracker$ </ID>
     <ID>MaximumLineLength:StartupFilterChecker.kt$StartupFilterChecker$ </ID>
-    <ID>MaximumLineLength:TdkDb.kt$TdkDb$ </ID>
     <ID>MaximumLineLength:TdkMatcher.kt$TdkMatcher$ </ID>
-    <ID>NestedBlockDepth:BoardNoteManager.kt$BoardNoteManager$fun recordWrongPlacementsFromPlan( board: ParsedBoard, filledSet: Set&lt;CellPos&gt;, rack: List&lt;Char&gt;, prevPlan: Plan?, scoreTracker: ScoreTracker, turns: TurnTracker, st: GameState ): List&lt;Pair&lt;CellPos, Char&gt;&gt;</ID>
     <ID>NestedBlockDepth:ClueDb.kt$ClueDb$fun key(clue: Bitmap): String</ID>
     <ID>NestedBlockDepth:ClueDb.kt$ClueDb$private fun descriptor(px: IntArray, w: Int, x0: Int, y0: Int, iw: Int, ih: Int, br: Int, bg: Int, bb: Int): String?</ID>
-    <ID>NestedBlockDepth:EndgameSolver.kt$EndgameSolver$private fun search( pos: Int, mask: Int, idx: Int, taken: Int, n: Int, isMe: Boolean, best0: Int, alpha0: Int, beta0: Int ): Int</ID>
-    <ID>NestedBlockDepth:GridParser.kt$GridParser$private fun findGridBounds(src: PixelSource, minG: Int): GridBounds?</ID>
-    <ID>NestedBlockDepth:GridParser.kt$GridParser$private fun findGridBoundsByBorders(src: PixelSource): GridBounds?</ID>
     <ID>NestedBlockDepth:LetterDb.kt$LetterDb$private fun pruneConflictingDuplicates(): Int</ID>
     <ID>NestedBlockDepth:LetterDb.kt$LetterFp$fun of(bmp: Bitmap): Fp?</ID>
     <ID>NestedBlockDepth:LetterReader.kt$LetterReader$suspend fun read( bmp: Bitmap, board: ParsedBoard, need: List&lt;CellPos&gt;, ask: AskLetter?, includeRack: Boolean, relaxBoard: Boolean = false ): Reading</ID>
-    <ID>NestedBlockDepth:Planner.kt$Planner$private fun inferSingleUnknownFromRack(rack: List&lt;Char&gt;, ctx: TurnContext)</ID>
-    <ID>NestedBlockDepth:Planner.kt$Planner$private fun planHeuristic(rack: List&lt;Char&gt;, ctx: TurnContext): Plan</ID>
-    <ID>NestedBlockDepth:ScoreTracker.kt$ScoreTracker$fun track( board: ParsedBoard, st: GameState, rack: List&lt;Char&gt;, rackUnread: Int = 0, scrMy: Int? = null, scrOpp: Int? = null ): String</ID>
     <ID>NestedBlockDepth:TdkMatcher.kt$TdkMatcher$suspend fun readClue(crop: Bitmap): String</ID>
     <ID>NestedBlockDepth:Updater.kt$Updater$fun download(ctx: Context, rel: Release, onProgress: (Int) -&gt; Unit): File</ID>
     <ID>NoConsecutiveBlankLines:GameLog.kt$ </ID>
-    <ID>NoMultipleSpaces:BoardNoteManagerTest.kt$BoardNoteManagerTest$ </ID>
     <ID>NoMultipleSpaces:CaptureService.kt$CaptureService$ </ID>
     <ID>NoMultipleSpaces:ClueDb.kt$ClueDb$ </ID>
-    <ID>NoMultipleSpaces:EndgameSolver.kt$EndgameSolver$ </ID>
     <ID>NoMultipleSpaces:GameController.kt$GameController$ </ID>
     <ID>NoMultipleSpaces:GameLog.kt$GameLog$ </ID>
-    <ID>NoMultipleSpaces:GameModels.kt$LearnResult$ </ID>
-    <ID>NoMultipleSpaces:GameModels.kt$TurnTracker$ </ID>
-    <ID>NoMultipleSpaces:GridParser.kt$GridParser$ </ID>
-    <ID>NoMultipleSpaces:GridParser.kt$ParserConfig$ </ID>
-    <ID>NoMultipleSpaces:GridParserTest.kt$GridParserTest$ </ID>
-    <ID>NoMultipleSpaces:Inference.kt$Inference$ </ID>
     <ID>NoMultipleSpaces:LetterDb.kt$LetterFp$ </ID>
     <ID>NoMultipleSpaces:LetterReader.kt$LetterReader$ </ID>
     <ID>NoMultipleSpaces:PendingStore.kt$PendingItem$ </ID>
-    <ID>NoMultipleSpaces:PlanModels.kt$PlannerConfig$ </ID>
-    <ID>NoMultipleSpaces:ScoreTracker.kt$ScoreTracker$ </ID>
-    <ID>NoMultipleSpaces:TdkDb.kt$TdkDb$ </ID>
     <ID>NoMultipleSpaces:Updater.kt$UpdateService$ </ID>
     <ID>NoMultipleSpaces:Updater.kt$Updater$ </ID>
     <ID>NoUnusedImports:LetterReader.kt$com.example.crossup.ai.LetterReader.kt</ID>
-    <ID>PropertyWrapping:ClueSolver.kt$ClueSolver$val tens = mapOf("on" to 10, "yirmi" to 20, "otuz" to 30, "kirk" to 40, "elli" to 50, "altmis" to 60, "yetmis" to 70, "seksen" to 80, "doksan" to 90)</ID>
-    <ID>PropertyWrapping:ClueSolver.kt$ClueSolver$val units = mapOf("bir" to 1, "iki" to 2, "uc" to 3, "dort" to 4, "bes" to 5, "alti" to 6, "yedi" to 7, "sekiz" to 8, "dokuz" to 9)</ID>
-    <ID>PropertyWrapping:Planner.kt$Planner$private val baseDist: MutableMap&lt;CellPos, Map&lt;Char, Double&gt;&gt; = HashMap(empties.associateWith { inf.cellDist(it, baseRefined, logConflict = true) })</ID>
-    <ID>PropertyWrapping:Planner.kt$Planner$val endPlan = Plan(placements, best.value.toDouble(), placements.isEmpty(), emptyList(), held, emptyList(), lines, HashMap(guess))</ID>
-    <ID>PropertyWrapping:PlannerTest.kt$PlannerTest$val down = WordSlot(Dir.DOWN, CellPos(0, 0), Rect(0, 0, 10, 10), listOf(CellPos(0, 1), CellPos(1, 1), CellPos(2, 1)))</ID>
     <ID>ReturnCount:ClueDb.kt$ClueDb$@Synchronized fun get(key: String, length: Int): List&lt;String&gt;</ID>
-    <ID>ReturnCount:ClueSolver.kt$ClueSolver$fun solve(clueText: String, length: Int, pattern: String, exactAt: BooleanArray? = null): MatchResult</ID>
-    <ID>ReturnCount:ClueTextJoiner.kt$ClueTextJoiner$fun shouldJoin(a: String, b: String, aFill: Float?): Boolean</ID>
     <ID>ReturnCount:TdkMatcher.kt$TdkMatcher$private fun findUnderscore(crop: Bitmap): IntArray?</ID>
     <ID>SpacingAroundKeyword:ClueDb.kt$ClueDb$else</ID>
     <ID>SpacingAroundKeyword:TdkMatcher.kt$TdkMatcher$else</ID>
@@ -234,7 +126,6 @@
     <ID>SpacingAroundKeyword:Updater.kt$InstallReceiver$catch</ID>
     <ID>SpacingAroundKeyword:Updater.kt$UpdateService$catch</ID>
     <ID>SpacingAroundKeyword:Updater.kt$Updater$catch</ID>
-    <ID>SpacingBetweenDeclarationsWithAnnotations:BoardNoteManager.kt$BoardNoteManager$/** false ise notlar ekranda kalır ama analizde KULLANILMAZ. */ @Volatile var useNotes = true</ID>
     <ID>SpacingBetweenDeclarationsWithAnnotations:CaptureService.kt$CaptureService$@Volatile private var progressGen = 0</ID>
     <ID>SpacingBetweenDeclarationsWithAnnotations:CaptureService.kt$CaptureService.Companion$@Volatile var onStartupResult: ((Int, String?) -&gt; Unit)? = null</ID>
     <ID>SpacingBetweenDeclarationsWithAnnotations:GameController.kt$GameController$@Volatile private var candCacheDbSize = -1</ID>
@@ -249,26 +140,13 @@
     <ID>SpacingBetweenDeclarationsWithAnnotations:PendingStore.kt$PendingStore$@Synchronized fun itemCount(): Int</ID>
     <ID>SpacingBetweenDeclarationsWithAnnotations:ScreenCapturer.kt$ScreenCapturer$@Volatile private var frames = 0</ID>
     <ID>SpacingBetweenDeclarationsWithAnnotations:ScreenCapturer.kt$ScreenCapturer$@Volatile private var heldAt = 0L</ID>
-    <ID>SpacingBetweenDeclarationsWithAnnotations:TdkDb.kt$TdkDb$@Volatile var lastError = ""; private set</ID>
-    <ID>SpacingBetweenDeclarationsWithAnnotations:TdkDb.kt$TdkDb$@Volatile var wordCount = 0; private set</ID>
     <ID>SpacingBetweenDeclarationsWithAnnotations:Updater.kt$Updater$/** Ekran açıkken durum metnini canlı göstermek için (MainActivity ayarlar). */ @Volatile var onStatus: ((String) -&gt; Unit)? = null</ID>
     <ID>SpacingBetweenDeclarationsWithAnnotations:Updater.kt$Updater$@Volatile var status = "" private set</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:BoardNoteManager.kt$BoardNoteManager$/** Analizin kendi çözdüğü/tahmin ettiği harfler (ekranda yeşil görünür, kullanıcı silebilir). */</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:BoardNoteManager.kt$BoardNoteManager$/** Kullanıcının tek tek sildiği yanlış tahmin harfleri; DB dışı TDK adaylarını elemek için de kullanılır. */</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:BoardNoteManager.kt$BoardNoteManager$/** Oyuna konulup yanlış çıktığı için geri dönen harfler; o hücreye bir daha önerilmez (DB dahil). */</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:BoardNoteManager.kt$BoardNoteManager$/** false ise notlar ekranda kalır ama analizde KULLANILMAZ. */</ID>
     <ID>SpacingBetweenDeclarationsWithComments:ClueDb.kt$ClueDb.Companion$/** 1-2 harflik cevaplarda daha sıkı. */</ID>
     <ID>SpacingBetweenDeclarationsWithComments:ClueDb.kt$ClueDb.Companion$/** 1-2 harflik cevaplarda hata çok pahalı: biraz daha sıkı, ama ölçülen en büyük aynı-resim farkının (N=23) üstünde. */</ID>
     <ID>SpacingBetweenDeclarationsWithComments:ClueDb.kt$ClueDb.Companion$/** En yakın iki farklı kayıt arasında oran farkı en az bu kadar olmalı, yoksa (ve cevapları farklıysa) belirsizdir. */</ID>
     <ID>SpacingBetweenDeclarationsWithComments:ClueDb.kt$ClueDb.Companion$/** Kayıt sırasında sınırın bu kadarı içindeki anahtar "aynı ipucu" sayılıp birleştirilir. */</ID>
     <ID>SpacingBetweenDeclarationsWithComments:ClueDb.kt$ClueDb.Companion$/** Yeni parmak izi ızgarası (DG x DG) ve uzunluğu. */</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:ClueSolver.kt$ClueSolver.Companion$/** 1-2 harflik cevaplarda eşit aday sınırı. */</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:ClueSolver.kt$ClueSolver.Companion$/** 1-2 harflik cevaplarda tanım eşleşmesi daha gürültülü: daha yüksek puan ve dar eşitlik sınırı şart. */</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:ClueSolver.kt$ClueSolver.Companion$/** En fazla kaç aday döner. */</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:ClueSolver.kt$ClueSolver.Companion$/** En iyi puana yakın (&gt;= %90) bu kadardan çok aday varsa belirsizdir (null dön). */</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:ClueSolver.kt$ClueSolver.Companion$/** En iyi puanın bu oranından düşük adaylar listeye girmez. */</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:ClueSolver.kt$ClueSolver.Companion$/** OCR'dan en az bu kadar harf okunmalı, yoksa resimli ipucu sayılır. */</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:EndgameSolver.kt$EndgameSolver$/** Transposition table: key -&gt; (value &lt;&lt; 2) | boundFlag (EXACT/LOWER/UPPER). */</ID>
     <ID>SpacingBetweenDeclarationsWithComments:GameController.kt$GameController$/** Analizin kendi çözdüğü/tahmin ettiği harfler (ekranda yeşil görünür, kullanıcı silebilir). */</ID>
     <ID>SpacingBetweenDeclarationsWithComments:GameController.kt$GameController$/** Bu analizde TDK ile çözülen ipucu sayısı. */</ID>
     <ID>SpacingBetweenDeclarationsWithComments:GameController.kt$GameController$/** Elle sıfırlama ("Yeni oyun") sonrasında Maç Özeti'nden Öğren basılırsa normal tahtadaki ipucu kırpmalarını korumak için yedek. */</ID>
@@ -279,37 +157,14 @@
     <ID>SpacingBetweenDeclarationsWithComments:GameController.kt$GameController$/** false ise notlar ekranda kalır ama analizde KULLANILMAZ. */</ID>
     <ID>SpacingBetweenDeclarationsWithComments:GameController.kt$GameController$/** İpucu görüntüsünden okunan yazı (OCR). Sadece DOLU sonuçlar kalıcı tutulur. */</ID>
     <ID>SpacingBetweenDeclarationsWithComments:GameController.kt$GameController$// NOT: Aşağıdaki üç önbellek yuva konumuna değil, İPUCU GÖRÜNTÜSÜNÜN parmak izine göre tutulur.</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:GameModels.kt$TurnTracker$/** Benim bir sonraki hamlemden itibaren kalan sıra (true = ben). Çözücü bunu kullanır. */</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:GameModels.kt$TurnTracker$/** Benim bir sonraki hamlemden sonra rakibin kalan hamle sayısı. */</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:GameState.kt$GameState$/** Kullanıcının boş hücrelere yazdığı (çelişkisiz) not harfleri; adayı olmayan yuvalarda Inference yedeği. */</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:GameState.kt$GameState$/** Önceki turlarda konulup yanlış çıkan harfler: bu hücrelere bu harfler bir daha konulmaz. */</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:GridParser.kt$GridParser$/** Boş hücre beyazı: nötr beyaza yakın VE mavi karo tonu yok. */</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:GridParser.kt$GridParser$/** Seçili kelimedeki boş hücre açık yeşili (ör. ~#E7F4EA): ipucu yeşili veya dolu karo değildir. */</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:GridParser.kt$PixelSource$/** 0xRRGGBB (alfa yok sayılır). */</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:Inference.kt$Inference.Companion$/** Yumuşak inanç yayılımı (soft BP) için güvenilmez/güvenilir rakip gürültü tabanı. */</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:Inference.kt$Inference.Companion$/** Çapraz doğrulaması olmayan tek yuva TDK tanım araması için tavan güven (%72). */</ID>
     <ID>SpacingBetweenDeclarationsWithComments:LetterDb.kt$LetterDb.Companion$/** En iyi harf ile ikinci en iyi FARKLI harf arasında en az bu fark olmalı. */</ID>
     <ID>SpacingBetweenDeclarationsWithComments:MarkerView.kt$MarkerView$/** En son bilinen tahta (analizden veya not modundan); notları çizmek için gerekir. */</ID>
     <ID>SpacingBetweenDeclarationsWithComments:MarkerView.kt$MarkerView$// Kelimesi bilinmeyen (bilgi yok) hücreler: küçük sarı nokta.</ID>
     <ID>SpacingBetweenDeclarationsWithComments:PendingStore.kt$PendingStore.Companion$/** İki bulmacanın aynı sayılması için yuva düzeninin en az bu kadarı örtüşmeli. */</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:ScoreTracker.kt$ScoreTracker$/** Bu analizde benim gerçekten hamle yaptığım algılandı mı (rakip ilk oynadıysa false). */</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:ScoreTracker.kt$ScoreTracker$/** Bu analizde benim tahtaya yerleştirdiğim doğrulanan hücreler (plan dışına çıkılıp çıkılmadığını anlamak için). */</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:ScoreTracker.kt$ScoreTracker$/** Bu analizde rakibin tahtaya koyduğu harf sayısı (rakip harf koyduysa değiştirmiş olamaz: ya koyar ya değiştirir). */</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:ScoreTracker.kt$ScoreTracker$/** Bu analizde yeni bir tur algılandı mı (tahtaya harf eklendi veya raf değişti). */</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:ScoreTracker.kt$ScoreTracker$/** Kullanıcının "Rkp değiştirdi" tuşuyla bildirdiği, bir sonraki Analiz'de kullanılacak sayı. */</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:ScoreTracker.kt$ScoreTracker$/** Son turda rakibin değiştirdiği harf sayısı (Analiz'de uygulanmış hali). */</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:TdkDb.kt$TdkDb$/** Başlık kelimelerin aksansız küçük harfli hali -&gt; TDK kanonik büyük harfli yazımı (O(1) arama). */</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:TdkDb.kt$TdkDb.Bucket$/** Ters indeks: stemId -&gt; bu kökü içeren kelime indeksleri (O(posting) hızlı arama). */</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:TdkDb.kt$TdkDb.Companion$/** BM25 tanım uzunluğu normalizasyon katsayısı (0 = kapalı, 1 = tam uzunluk cezası). */</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:TdkDb.kt$TdkDb.Companion$/** Kısa/doğrudan eş anlamlı tanımların alabileceği en yüksek uzunluk çarpanı (1 / 0.70 ≈ 1.43x). */</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:TdkDb.kt$TdkDb.Companion$/** Tanımda ardışık (yan yana) geçen sorgu kök çiftleri için bigram yakınlık bonusu. */</ID>
-    <ID>SpacingBetweenDeclarationsWithComments:TdkDb.kt$TdkDb.Companion$/** Çoklu sorgu kökü eşleşmesinde kapsama bonusu. */</ID>
     <ID>SpacingBetweenDeclarationsWithComments:TdkMatcher.kt$TdkMatcher$// ML Kit bazen 2 basamaklı soluk gri skoru 3 basamaklı çiftlenmiş okuyor (ör. "34" -&gt; "344").</ID>
     <ID>SpacingBetweenDeclarationsWithComments:TdkMatcher.kt$TdkMatcher.Companion$/** OCR öncesi görüntü bu yüksekliğe (piksel) büyütülür (en çok 4 kat). */</ID>
     <ID>SpacingBetweenDeclarationsWithComments:TdkMatcher.kt$TdkMatcher.Companion$/** enlarge() ile eklenen kenar boşluğu (piksel). */</ID>
     <ID>SpacingBetweenDeclarationsWithComments:Updater.kt$Updater$/** Ekran açıkken durum metnini canlı göstermek için (MainActivity ayarlar). */</ID>
-    <ID>StringTemplate:Planner.kt$Planner$${l}</ID>
-    <ID>StringTemplate:Planner.kt$Planner$${rc}</ID>
     <ID>StringTemplate:ScreenCapturer.kt$ScreenCapturer$${h}</ID>
     <ID>StringTemplate:TdkMatcher.kt$TdkMatcher$${rightRaw}</ID>
     <ID>StringTemplate:TdkMatcher.kt$TdkMatcher$${rightTxt}</ID>
@@ -318,8 +173,6 @@
     <ID>SwallowedException:GameLog.kt$GameLog$x: Throwable</ID>
     <ID>SwallowedException:LetterReader.kt$LetterReader$e: Exception</ID>
     <ID>SwallowedException:MainActivity.kt$MainActivity$e: Exception</ID>
-    <ID>SwallowedException:TdkDb.kt$TdkDb$e: IOException</ID>
-    <ID>SwallowedException:TdkDb.kt$TdkDb$x: Exception</ID>
     <ID>ThrowsCount:CaptureService.kt$CaptureService$private fun enterNoteMode()</ID>
     <ID>ThrowsCount:Updater.kt$Updater$fun download(ctx: Context, rel: Release, onProgress: (Int) -&gt; Unit): File</ID>
     <ID>ThrowsCount:Updater.kt$Updater$fun latest(): Release</ID>
@@ -335,9 +188,5 @@
     <ID>TooGenericExceptionThrown:Updater.kt$Updater$throw Exception("İndirme yarım kaldı")</ID>
     <ID>TooManyFunctions:GameLog.kt$GameLog</ID>
     <ID>UnusedParameter:GameLog.kt$GameLog$forceNew: Boolean = false</ID>
-    <ID>UnusedPrivateProperty:EndgameSolver.kt$EndgameSolver$private val slotLens: IntArray</ID>
-    <ID>UnusedPrivateProperty:Planner.kt$Planner$iter</ID>
-    <ID>UnusedPrivateProperty:Planner.kt$Planner$round</ID>
-    <ID>VariableNaming:GridParser.kt$GridParser$private val GP = "GridParser"</ID>
   </CurrentIssues>
 </SmellBaseline>

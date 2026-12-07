@@ -1,6 +1,6 @@
 package com.example.crossup.game
 
-import com.example.crossup.GameLog
+import com.example.crossup.logging.CoreLog
 import com.example.crossup.parser.CellKind
 import com.example.crossup.parser.CellPos
 import com.example.crossup.parser.ParsedBoard
@@ -35,7 +35,7 @@ class BoardNoteManager {
             set.remove(u)
             if (set.isEmpty()) wrongPlacements.remove(p)
         }
-        GameLog.d("Notes", "not yazıldı: $ch→(${p.r + 1},${p.c + 1}) toplamNot=${notes.size}")
+        CoreLog.d("Notes", "not yazıldı: $ch→(${p.r + 1},${p.c + 1}) toplamNot=${notes.size}")
     }
 
     fun removeNoteOrSolved(p: CellPos) {
@@ -47,7 +47,7 @@ class BoardNoteManager {
             rejectedSolved.computeIfAbsent(p) { ConcurrentHashMap.newKeySet() }.add(ch)
             solvedNotes.remove(p)
         }
-        GameLog.d("Notes", "not/çözüm silindi @(${p.r + 1},${p.c + 1}): not=${oldNote ?: "-"} çözüm=${ch ?: "-"} (reddedilen=${dismissedSolved.size})")
+        CoreLog.d("Notes", "not/çözüm silindi @(${p.r + 1},${p.c + 1}): not=${oldNote ?: "-"} çözüm=${ch ?: "-"} (reddedilen=${dismissedSolved.size})")
     }
 
     fun clearAll() {
@@ -57,7 +57,7 @@ class BoardNoteManager {
         for ((p, ch) in solvedNotes.snapshot()) dismissedSolved[p] = ch
         rejectedSolved.clear()
         solvedNotes.clear()
-        GameLog.i("Notes", "tüm notlar temizlendi: silinenNot=$n reddedilenÇözüm=$s")
+        CoreLog.i("Notes", "tüm notlar temizlendi: silinenNot=$n reddedilenÇözüm=$s")
     }
 
     fun reset() {
@@ -128,12 +128,12 @@ class BoardNoteManager {
             if (set.isNotEmpty() && !st.isFilled(p)) st.forbidden[p] = set.toSet()
         }
         if (newlyWrong.isNotEmpty()) {
-            GameLog.i("Game", "önceki hamlede yanlış çıkan harfler kaydedildi: ${newlyWrong.joinToString(" ") { "${it.second}@(${it.first.r + 1},${it.first.c + 1})" }}")
+            CoreLog.i("Game", "önceki hamlede yanlış çıkan harfler kaydedildi: ${newlyWrong.joinToString(" ") { "${it.second}@(${it.first.r + 1},${it.first.c + 1})" }}")
         }
         if (st.forbidden.isNotEmpty()) {
             val forbTxt = st.forbidden.entries.sortedWith(compareBy({ it.key.r }, { it.key.c }))
                 .joinToString(" ") { "(${it.key.r + 1},${it.key.c + 1})!=${it.value.sorted().joinToString("")}" }
-            GameLog.i("Game", "yasaklı (yanlış çıkmış) hücre-harf çiftleri: $forbTxt")
+            CoreLog.i("Game", "yasaklı (yanlış çıkmış) hücre-harf çiftleri: $forbTxt")
         }
         return newlyWrong
     }
@@ -157,7 +157,7 @@ class BoardNoteManager {
                 }
                 if (filtered.size != cur.size) {
                     st.cands[s] = filtered
-                    GameLog.i("Notes", "${slotName(s)} yanlış çıkan harflerle çelişen ${cur.size - filtered.size}/${cur.size} aday elendi → ${candsFormatter(filtered)}")
+                    CoreLog.i("Notes", "${slotName(s)} yanlış çıkan harflerle çelişen ${cur.size - filtered.size}/${cur.size} aday elendi → ${candsFormatter(filtered)}")
                 }
             }
         }
@@ -176,7 +176,7 @@ class BoardNoteManager {
                 }
                 if (filtered.size != cur.size) {
                     st.cands[s] = filtered
-                    GameLog.i("Notes", "${slotName(s)} reddedilen harflerle çelişen ${cur.size - filtered.size}/${cur.size} aday elendi → ${candsFormatter(filtered)}")
+                    CoreLog.i("Notes", "${slotName(s)} reddedilen harflerle çelişen ${cur.size - filtered.size}/${cur.size} aday elendi → ${candsFormatter(filtered)}")
                 }
             }
         }
@@ -195,7 +195,7 @@ class BoardNoteManager {
                 .joinToString(" ") { "${it.value}→(${it.key.r + 1},${it.key.c + 1})" }
             val disTxt = dismissedSolved.entries.sortedWith(compareBy({ it.key.r }, { it.key.c }))
                 .joinToString(" ") { "${it.value}@(${it.key.r + 1},${it.key.c + 1})" }
-            GameLog.i("Game", "tahmin notları: yeşil=[${snTxt.ifEmpty { "yok" }}] reddedilen=[${disTxt.ifEmpty { "yok" }}]")
+            CoreLog.i("Game", "tahmin notları: yeşil=[${snTxt.ifEmpty { "yok" }}] reddedilen=[${disTxt.ifEmpty { "yok" }}]")
         }
     }
 

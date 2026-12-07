@@ -1,0 +1,38 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues></ManuallySuppressedIssues>
+  <CurrentIssues>
+    <ID>ComplexCondition:ClueTextJoiner.kt$ClueTextJoiner$full &amp;&amp; !wA &amp;&amp; fa.length &gt;= 6 &amp;&amp; fb.length &lt;= 3 &amp;&amp; !db.looksLikeWord(fb) &amp;&amp; !realShort</ID>
+    <ID>CyclomaticComplexMethod:ClueSolver.kt$ClueSolver$fun solve(clueText: String, length: Int, pattern: String, exactAt: BooleanArray? = null): MatchResult</ID>
+    <ID>CyclomaticComplexMethod:ClueSolver.kt$ClueSolver$private fun romanNumeral(clueText: String, length: Int, pattern: String): String?</ID>
+    <ID>CyclomaticComplexMethod:ClueTextJoiner.kt$ClueTextJoiner$fun shouldJoin(a: String, b: String, aFill: Float?): Boolean</ID>
+    <ID>CyclomaticComplexMethod:TdkDb.kt$TdkDb$fun search(length: Int, pattern: String, query: Set&lt;String&gt;, exactAt: BooleanArray? = null): List&lt;TdkHit&gt;</ID>
+    <ID>CyclomaticComplexMethod:TdkDb.kt$TdkDb$private fun loadLines(lines: Sequence&lt;String&gt;): Int</ID>
+    <ID>LoopWithTooManyJumpStatements:TdkDb.kt$TdkDb$for</ID>
+    <ID>MaxLineLength:ClueSolver.kt$ClueSolver$val tens = mapOf("on" to 10, "yirmi" to 20, "otuz" to 30, "kirk" to 40, "elli" to 50, "altmis" to 60, "yetmis" to 70, "seksen" to 80, "doksan" to 90)</ID>
+    <ID>MaxLineLength:TdkDb.kt$TdkDb$GameLog.i(TAG, "TDK yüklendi: $wordCount kelime, $stemCount kök, ${System.currentTimeMillis() - t0} ms, kaynak=${if (hasLocal) "telefona yüklenmiş kopya" else "assets"}")</ID>
+    <ID>MaximumLineLength:ClueSolver.kt$ClueSolver$ </ID>
+    <ID>MaximumLineLength:TdkDb.kt$TdkDb$ </ID>
+    <ID>NoMultipleSpaces:TdkDb.kt$TdkDb$ </ID>
+    <ID>PropertyWrapping:ClueSolver.kt$ClueSolver$val tens = mapOf("on" to 10, "yirmi" to 20, "otuz" to 30, "kirk" to 40, "elli" to 50, "altmis" to 60, "yetmis" to 70, "seksen" to 80, "doksan" to 90)</ID>
+    <ID>PropertyWrapping:ClueSolver.kt$ClueSolver$val units = mapOf("bir" to 1, "iki" to 2, "uc" to 3, "dort" to 4, "bes" to 5, "alti" to 6, "yedi" to 7, "sekiz" to 8, "dokuz" to 9)</ID>
+    <ID>ReturnCount:ClueSolver.kt$ClueSolver$fun solve(clueText: String, length: Int, pattern: String, exactAt: BooleanArray? = null): MatchResult</ID>
+    <ID>ReturnCount:ClueTextJoiner.kt$ClueTextJoiner$fun shouldJoin(a: String, b: String, aFill: Float?): Boolean</ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:TdkDb.kt$TdkDb$@Volatile var lastError = ""; private set</ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:TdkDb.kt$TdkDb$@Volatile var wordCount = 0; private set</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:ClueSolver.kt$ClueSolver.Companion$/** 1-2 harflik cevaplarda eşit aday sınırı. */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:ClueSolver.kt$ClueSolver.Companion$/** 1-2 harflik cevaplarda tanım eşleşmesi daha gürültülü: daha yüksek puan ve dar eşitlik sınırı şart. */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:ClueSolver.kt$ClueSolver.Companion$/** En fazla kaç aday döner. */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:ClueSolver.kt$ClueSolver.Companion$/** En iyi puana yakın (&gt;= %90) bu kadardan çok aday varsa belirsizdir (null dön). */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:ClueSolver.kt$ClueSolver.Companion$/** En iyi puanın bu oranından düşük adaylar listeye girmez. */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:ClueSolver.kt$ClueSolver.Companion$/** OCR'dan en az bu kadar harf okunmalı, yoksa resimli ipucu sayılır. */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:TdkDb.kt$TdkDb$/** Başlık kelimelerin aksansız küçük harfli hali -&gt; TDK kanonik büyük harfli yazımı (O(1) arama). */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:TdkDb.kt$TdkDb.Bucket$/** Ters indeks: stemId -&gt; bu kökü içeren kelime indeksleri (O(posting) hızlı arama). */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:TdkDb.kt$TdkDb.Companion$/** BM25 tanım uzunluğu normalizasyon katsayısı (0 = kapalı, 1 = tam uzunluk cezası). */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:TdkDb.kt$TdkDb.Companion$/** Kısa/doğrudan eş anlamlı tanımların alabileceği en yüksek uzunluk çarpanı (1 / 0.70 ≈ 1.43x). */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:TdkDb.kt$TdkDb.Companion$/** Tanımda ardışık (yan yana) geçen sorgu kök çiftleri için bigram yakınlık bonusu. */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:TdkDb.kt$TdkDb.Companion$/** Çoklu sorgu kökü eşleşmesinde kapsama bonusu. */</ID>
+    <ID>SwallowedException:TdkDb.kt$TdkDb$e: IOException</ID>
+    <ID>SwallowedException:TdkDb.kt$TdkDb$x: Exception</ID>
+  </CurrentIssues>
+</SmellBaseline>

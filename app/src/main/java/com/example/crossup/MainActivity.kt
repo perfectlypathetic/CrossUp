@@ -29,7 +29,9 @@ import com.example.crossup.ui.MainDialog
 import com.example.crossup.ui.MainScreen
 import com.example.crossup.ui.MainViewModel
 import com.example.crossup.ui.theme.CrossUpTheme
+import dagger.hilt.android.AndroidEntryPoint
 
+@AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
 

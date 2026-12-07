@@ -8,6 +8,7 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt.android)
     alias(libs.plugins.detekt)
 }
 
@@ -218,6 +219,10 @@ android {
         resources { excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "DebugProbesKt.bin") }
     }
 
+    androidResources {
+        noCompress += "tflite"
+    }
+
     buildFeatures {
         buildConfig = true
         compose = true
@@ -295,8 +300,16 @@ detekt {
 }
 
 dependencies {
+    implementation(project(":core-parser"))
+    implementation(project(":core-game"))
+    implementation(project(":core-ai"))
+
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.mlkit.text.recognition)
+    implementation(libs.tensorflow.lite)
+
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
 
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
@@ -316,4 +329,5 @@ dependencies {
     detektPlugins(libs.detekt.formatting)
 
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

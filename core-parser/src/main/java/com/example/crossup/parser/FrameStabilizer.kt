@@ -130,7 +130,7 @@ object FrameStabilizer {
         }
     }
 
-    internal fun isBalloonOverlayColor(r: Int, g: Int, b: Int): Boolean {
+    fun isBalloonOverlayColor(r: Int, g: Int, b: Int): Boolean {
         val blueBubble = b > r + 28 && b > 105
         val purpleBubble = b > g + 25 && r > g + 18 && b > 110
         val coralBubble = r > g + 40 && r > b + 40 && g < 130 && r > 150

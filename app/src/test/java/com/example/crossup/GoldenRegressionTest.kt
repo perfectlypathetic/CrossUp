@@ -281,7 +281,46 @@ class GoldenRegressionTest {
                 px.fillRect(rc.x0 + inset, bandY0, rc.x0 + inset + bw, bandY1, col)
             }
         }
+        paintTopOverlays(px, obj, cell, cellRect)
         return balloons
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun paintTopOverlays(
+        px: MemoryPixels,
+        obj: Map<String, Any?>,
+        cell: Int,
+        cellRect: (Int, Int) -> Rect
+    ) {
+        val origin = cellRect(0, 0)
+        val cols = obj["cols"] as Int
+        val boardW = cols * cell
+        for (tb in obj["topBorderBalloons"] as? List<Map<String, Any?>> ?: emptyList()) {
+            val leftPct = tb["leftPct"] as? Int ?: 48
+            val rightPct = tb["rightPct"] as? Int ?: 100
+            val topOffPx = tb["topOffPx"] as? Int ?: 24
+            val coverPct = tb["coverPct"] as? Int ?: 45
+            val col = (tb["color"] as? String)?.removePrefix("0x")?.toInt(16) ?: 0xF7F5FA
+            px.fillRect(
+                origin.x0 + (boardW * leftPct) / 100,
+                origin.y0 - topOffPx,
+                origin.x0 + (boardW * rightPct) / 100,
+                origin.y0 + (cell * coverPct) / 100,
+                col
+            )
+        }
+        (obj["topBanner"] as? Map<String, Any?>)?.let { bn ->
+            val topOffPx = bn["topOffPx"] as? Int ?: 18
+            val coverPct = bn["coverPct"] as? Int ?: 80
+            val col = (bn["color"] as? String)?.removePrefix("0x")?.toInt(16) ?: 0xF4E4C8
+            px.fillRect(
+                origin.x0 + 4,
+                origin.y0 - topOffPx,
+                origin.x0 + boardW - 4,
+                origin.y0 + (cell * coverPct) / 100,
+                col
+            )
+        }
     }
 
     @Test
@@ -291,6 +330,8 @@ class GoldenRegressionTest {
         verifyGoldenBoard("boards/tablet_9x7_draft_edge.json")
         verifyGoldenBoard("boards/tablet_9x7_opp_balloon.json")
         verifyGoldenBoard("boards/tablet_9x7_picture_clues.json")
+        verifyGoldenBoard("boards/tablet_9x7_54_top_balloon.json")
+        verifyGoldenBoard("boards/tablet_9x7_19_endgame_banner.json")
     }
 
     @Test

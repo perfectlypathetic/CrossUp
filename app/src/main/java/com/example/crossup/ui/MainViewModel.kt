@@ -6,14 +6,17 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.crossup.AppScope
 import com.example.crossup.BuildConfig
-import com.example.crossup.CrossUpApp
 import com.example.crossup.GameLog
 import com.example.crossup.Updater
 import com.example.crossup.ai.ClueDb
 import com.example.crossup.ai.ClueRecord
 import com.example.crossup.ai.CloudSync
 import com.example.crossup.ai.GitHubSync
+import com.example.crossup.ai.LetterDb
 import com.example.crossup.ai.PendingStore
+import com.example.crossup.ai.TdkDb
+import com.example.crossup.ai.TfliteIconEmbedder
+import com.example.crossup.data.CrossUpDatabase
 import com.example.crossup.game.MatchHistoryStore
 import com.example.crossup.game.MatchRecord
 import com.example.crossup.game.MatchStats
@@ -22,6 +25,7 @@ import com.example.crossup.logging.LogLevel
 import com.example.crossup.logging.TelemetryStore
 import com.example.crossup.security.AppIntegrityChecker
 import com.example.crossup.service.CaptureService
+import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,9 +33,11 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import javax.inject.Inject
 
 enum class MainDialog { GITHUB_TOKEN, RESET_DB, CLEAR_LOGS, DISCONNECT_CLOUD }
 
@@ -41,6 +47,7 @@ data class MainUiState(
     val pendingSessions: Int = 0,
     val pendingItems: Int = 0,
     val tdkLine: String = "TDK: yükleniyor…",
+    val visionLine: String = "",
     val ghLine: String = "",
     val cloudLine: String = "",
     val logLine: String = "",
@@ -73,8 +80,16 @@ data class MainUiState(
     val filterBlockedMessage: String? = null
 )
 
-class MainViewModel(app: Application) : AndroidViewModel(app) {
-    private val container = CrossUpApp.container(app)
+@HiltViewModel
+class MainViewModel @Inject constructor(
+    app: Application,
+    private val clueDb: ClueDb,
+    private val letterDb: LetterDb,
+    private val pendingStore: PendingStore,
+    private val tdkDb: TdkDb,
+    private val db: CrossUpDatabase,
+    private val iconEmbedder: TfliteIconEmbedder
+) : AndroidViewModel(app) {
 
     private val _uiState = MutableStateFlow(MainUiState())
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
@@ -95,6 +110,39 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _uiState.update { it.copy(isServiceRunning = running) }
             }
         }
+        viewModelScope.launch {
+            combine(
+                db.clueDao().observeCount(),
+                db.letterDao().observeCount(),
+                db.pendingDao().observeSessionCount(),
+                db.pendingDao().observeItemCount()
+            ) { clues, letters, pSessions, pItems ->
+                intArrayOf(clues, letters, pSessions, pItems)
+            }.collect { counts ->
+                _uiState.update {
+                    it.copy(
+                        clueCount = counts[0],
+                        letterCount = counts[1],
+                        pendingSessions = counts[2],
+                        pendingItems = counts[3]
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
+            val flow = withContext(Dispatchers.IO) { MatchHistoryStore.observe(getApplication(), 15) }
+            flow.collect { snap ->
+                if (snap != null) {
+                    _uiState.update {
+                        it.copy(
+                            matchSummary = snap.summaryLine,
+                            matchStats = snap.stats,
+                            recentMatches = snap.recent
+                        )
+                    }
+                }
+            }
+        }
     }
 
     fun refreshReadiness(hasOverlayPermission: Boolean, activeFilters: List<String>) {
@@ -109,7 +157,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun initReminderIfFreshLaunch(isFreshLaunch: Boolean) {
         if (!isFreshLaunch) return
         viewModelScope.launch {
-            val waiting = withContext(Dispatchers.IO) { container.pendingStore.sessionCount() }
+            val waiting = withContext(Dispatchers.IO) { pendingStore.sessionCount() }
             if (waiting > 0) {
                 _uiState.update { it.copy(pendingReminderSessions = waiting) }
             }
@@ -124,12 +172,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         viewModelScope.launch {
             val snap = withContext(Dispatchers.IO) {
-                val tdkDb = container.tdkDb
                 val tdkLine = when {
                     tdkDb.isLoaded -> "TDK: yüklendi (${tdkDb.wordCount} madde)"
                     tdkDb.lastError.isNotEmpty() -> "TDK: yüklenemedi (${tdkDb.lastError})"
                     else -> "TDK: yükleniyor…"
                 }
+                val visionLine = iconEmbedder.statusSummary()
                 val hasToken = GitHubSync.hasToken(ctx)
                 val ghRole = if (hasToken) "indirme + yükleme" else "sadece indirme"
                 val ghLast = GitHubSync.lastMessage(ctx)
@@ -137,13 +185,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val cloudConnected = CloudSync.uri(ctx) != null
                 val cloudLine = if (!cloudConnected) "Bulut: bağlı değil"
                 else "Bulut: bağlı\n" + CloudSync.lastMessage(ctx)
-                val ps = container.pendingStore
+                val hist = MatchHistoryStore.observe(ctx, 15).value
                 MainUiState(
-                    clueCount = container.clueDb.size(),
-                    letterCount = container.letterDb.size(),
-                    pendingSessions = ps.sessionCount(),
-                    pendingItems = ps.itemCount(),
+                    clueCount = clueDb.size(),
+                    letterCount = letterDb.size(),
+                    pendingSessions = pendingStore.sessionCount(),
+                    pendingItems = pendingStore.itemCount(),
                     tdkLine = tdkLine,
+                    visionLine = visionLine,
                     tdkLoaded = tdkDb.isLoaded,
                     ghLine = ghLine,
                     cloudLine = cloudLine,
@@ -153,9 +202,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     logMinLevel = GameLog.getMinLevel(ctx),
                     telemetryEnabled = TelemetryStore.isEnabled(ctx),
                     telemetrySummary = TelemetryStore.summaryLine(ctx),
-                    matchSummary = MatchHistoryStore.summaryLine(ctx),
-                    matchStats = MatchHistoryStore.stats(ctx),
-                    recentMatches = MatchHistoryStore.recent(ctx, 15),
+                    matchSummary = hist?.summaryLine ?: MatchHistoryStore.summaryLine(ctx),
+                    matchStats = hist?.stats ?: MatchHistoryStore.stats(ctx),
+                    recentMatches = hist?.recent ?: MatchHistoryStore.recent(ctx, 15),
                     integrityLine = AppIntegrityChecker.check(ctx).summaryLabel(),
                     confirmWords = PendingStore.confirmEnabled(ctx),
                     hasGitHubToken = hasToken
@@ -168,6 +217,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     pendingSessions = snap.pendingSessions,
                     pendingItems = snap.pendingItems,
                     tdkLine = snap.tdkLine,
+                    visionLine = snap.visionLine,
                     tdkLoaded = snap.tdkLoaded,
                     ghLine = snap.ghLine,
                     cloudLine = snap.cloudLine,
@@ -178,6 +228,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     telemetryEnabled = snap.telemetryEnabled,
                     telemetrySummary = snap.telemetrySummary,
                     matchSummary = snap.matchSummary,
+                    matchStats = snap.matchStats,
                     recentMatches = snap.recentMatches,
                     integrityLine = snap.integrityLine,
                     confirmWords = snap.confirmWords,
@@ -190,7 +241,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun onResumeTasks() {
         val ctx = getApplication<Application>()
         refreshInfo()
-        val tdkDb = container.tdkDb
         if (!tdkDb.isLoaded) {
             viewModelScope.launch(Dispatchers.IO) {
                 tdkDb.ensureLoaded()
@@ -306,7 +356,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openDictionary() {
         viewModelScope.launch {
-            val list = withContext(Dispatchers.IO) { container.clueDb.listRecords() }
+            val list = withContext(Dispatchers.IO) { clueDb.listRecords() }
             _uiState.update { it.copy(showDictionaryDialog = true, dictionaryRecords = list) }
         }
     }
@@ -319,10 +369,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) {
-                container.clueDb.updateWord(clueKey, oldWord, newWord)
+                clueDb.updateWord(clueKey, oldWord, newWord)
             }
             if (ok) {
-                val list = withContext(Dispatchers.IO) { container.clueDb.listRecords() }
+                val list = withContext(Dispatchers.IO) { clueDb.listRecords() }
                 _uiState.update { it.copy(dictionaryRecords = list) }
                 refreshInfo()
                 _events.tryEmit("\"$oldWord\" → \"$newWord\" güncellendi")
@@ -339,10 +389,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) {
-                container.clueDb.deleteWord(clueKey, word)
+                clueDb.deleteWord(clueKey, word)
             }
             if (ok) {
-                val list = withContext(Dispatchers.IO) { container.clueDb.listRecords() }
+                val list = withContext(Dispatchers.IO) { clueDb.listRecords() }
                 _uiState.update { it.copy(dictionaryRecords = list) }
                 refreshInfo()
                 _events.tryEmit("\"$word\" silindi (${ClueDb.displayClue(clueKey)})")
@@ -455,9 +505,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _uiState.update { it.copy(activeDialog = null) }
         AppScope.launch {
             CloudSync.clear(ctx)
-            container.clueDb.clear()
-            container.letterDb.clear()
-            container.pendingStore.clear()
+            clueDb.clear()
+            letterDb.clear()
+            pendingStore.clear()
             refreshInfo()
             _events.tryEmit("Veritabanı sıfırlandı")
         }

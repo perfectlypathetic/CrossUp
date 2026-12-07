@@ -1,0 +1,303 @@
+{
+  "name": "tablet_9x7_19_endgame_banner",
+  "palette": {
+    "bg": "0xDCE8DC",
+    "border": "0xADC4B2",
+    "clue": "0xDBEDDE",
+    "empty": "0xFEFEFE",
+    "filled": "0xDFD9CE",
+    "arrow": "0x6C9A78",
+    "orange": "0xE6AD55"
+  },
+  "rows": 9,
+  "cols": 7,
+  "srcWidth": 1440,
+  "srcHeight": 2304,
+  "cellSize": 140,
+  "left": 230,
+  "top": 427,
+  "grid": [
+    "CCCCCCC",
+    "CFFFFFF",
+    "CFFFFCF",
+    "CFFFCFF",
+    "CFFCFFF",
+    "CFFFF.C",
+    "CFCFFFF",
+    "CFFFFFF",
+    "CF.FFCF"
+  ],
+  "arrows": [
+    {
+      "dir": "DOWN",
+      "r": 0,
+      "c": 1
+    },
+    {
+      "dir": "DOWN",
+      "r": 0,
+      "c": 2
+    },
+    {
+      "dir": "DOWN",
+      "r": 0,
+      "c": 3
+    },
+    {
+      "dir": "DOWN",
+      "r": 0,
+      "c": 4
+    },
+    {
+      "dir": "DOWN",
+      "r": 0,
+      "c": 5
+    },
+    {
+      "dir": "DOWN",
+      "r": 0,
+      "c": 6
+    },
+    {
+      "dir": "ACROSS",
+      "r": 1,
+      "c": 0
+    },
+    {
+      "dir": "ACROSS",
+      "r": 2,
+      "c": 0
+    },
+    {
+      "dir": "ACROSS",
+      "r": 2,
+      "c": 5
+    },
+    {
+      "dir": "DOWN",
+      "r": 2,
+      "c": 5
+    },
+    {
+      "dir": "ACROSS",
+      "r": 3,
+      "c": 0
+    },
+    {
+      "dir": "ACROSS",
+      "r": 3,
+      "c": 4
+    },
+    {
+      "dir": "DOWN",
+      "r": 3,
+      "c": 4
+    },
+    {
+      "dir": "ACROSS",
+      "r": 4,
+      "c": 0
+    },
+    {
+      "dir": "ACROSS",
+      "r": 4,
+      "c": 3
+    },
+    {
+      "dir": "DOWN",
+      "r": 4,
+      "c": 3
+    },
+    {
+      "dir": "ACROSS",
+      "r": 5,
+      "c": 0
+    },
+    {
+      "dir": "DOWN",
+      "r": 5,
+      "c": 6
+    },
+    {
+      "dir": "ACROSS",
+      "r": 6,
+      "c": 0
+    },
+    {
+      "dir": "ACROSS",
+      "r": 6,
+      "c": 2
+    },
+    {
+      "dir": "DOWN",
+      "r": 6,
+      "c": 2
+    },
+    {
+      "dir": "ACROSS",
+      "r": 7,
+      "c": 0
+    },
+    {
+      "dir": "ACROSS",
+      "r": 8,
+      "c": 0
+    },
+    {
+      "dir": "ACROSS",
+      "r": 8,
+      "c": 5
+    }
+  ],
+  "expectedSlots": [
+    {
+      "dir": "DOWN",
+      "r": 0,
+      "c": 1,
+      "len": 8
+    },
+    {
+      "dir": "DOWN",
+      "r": 0,
+      "c": 2,
+      "len": 5
+    },
+    {
+      "dir": "DOWN",
+      "r": 0,
+      "c": 3,
+      "len": 3
+    },
+    {
+      "dir": "DOWN",
+      "r": 0,
+      "c": 4,
+      "len": 2
+    },
+    {
+      "dir": "DOWN",
+      "r": 0,
+      "c": 5,
+      "len": 1
+    },
+    {
+      "dir": "DOWN",
+      "r": 0,
+      "c": 6,
+      "len": 4
+    },
+    {
+      "dir": "ACROSS",
+      "r": 1,
+      "c": 0,
+      "len": 6
+    },
+    {
+      "dir": "ACROSS",
+      "r": 2,
+      "c": 0,
+      "len": 4
+    },
+    {
+      "dir": "ACROSS",
+      "r": 2,
+      "c": 5,
+      "len": 1
+    },
+    {
+      "dir": "DOWN",
+      "r": 2,
+      "c": 5,
+      "len": 5
+    },
+    {
+      "dir": "ACROSS",
+      "r": 3,
+      "c": 0,
+      "len": 3
+    },
+    {
+      "dir": "ACROSS",
+      "r": 3,
+      "c": 4,
+      "len": 2
+    },
+    {
+      "dir": "DOWN",
+      "r": 3,
+      "c": 4,
+      "len": 5
+    },
+    {
+      "dir": "ACROSS",
+      "r": 4,
+      "c": 0,
+      "len": 2
+    },
+    {
+      "dir": "ACROSS",
+      "r": 4,
+      "c": 3,
+      "len": 3
+    },
+    {
+      "dir": "DOWN",
+      "r": 4,
+      "c": 3,
+      "len": 4
+    },
+    {
+      "dir": "ACROSS",
+      "r": 5,
+      "c": 0,
+      "len": 5
+    },
+    {
+      "dir": "DOWN",
+      "r": 5,
+      "c": 6,
+      "len": 3
+    },
+    {
+      "dir": "ACROSS",
+      "r": 6,
+      "c": 0,
+      "len": 1
+    },
+    {
+      "dir": "ACROSS",
+      "r": 6,
+      "c": 2,
+      "len": 4
+    },
+    {
+      "dir": "DOWN",
+      "r": 6,
+      "c": 2,
+      "len": 2
+    },
+    {
+      "dir": "ACROSS",
+      "r": 7,
+      "c": 0,
+      "len": 6
+    },
+    {
+      "dir": "ACROSS",
+      "r": 8,
+      "c": 0,
+      "len": 4
+    },
+    {
+      "dir": "ACROSS",
+      "r": 8,
+      "c": 5,
+      "len": 1
+    }
+  ],
+  "topBanner": {
+    "topOffPx": 18,
+    "coverPct": 80,
+    "color": "0xF4E4C8"
+  }
+}

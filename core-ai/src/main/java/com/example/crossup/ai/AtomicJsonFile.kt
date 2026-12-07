@@ -1,6 +1,6 @@
 package com.example.crossup.ai
 
-import com.example.crossup.GameLog
+import com.example.crossup.logging.CoreLog
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.Files
@@ -67,7 +67,7 @@ class AtomicJsonFile(val file: File, private val tag: String = "AtomicJsonFile")
             val err = parsed.exceptionOrNull()
             quarantined = quarantine(file)
             runCatching {
-                GameLog.w(tag, "${file.name} okunamadı/bozuk (${err?.message}), yedeğe bakılıyor")
+                CoreLog.w(tag, "${file.name} okunamadı/bozuk (${err?.message}), yedeğe bakılıyor")
             }
         }
 

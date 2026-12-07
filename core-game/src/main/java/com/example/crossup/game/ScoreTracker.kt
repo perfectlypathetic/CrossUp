@@ -1,13 +1,13 @@
 package com.example.crossup.game
 
-import com.example.crossup.GameLog
+import com.example.crossup.logging.CoreLog
 import com.example.crossup.parser.CellKind
 import com.example.crossup.parser.CellPos
 import com.example.crossup.parser.Dir
 import com.example.crossup.parser.ParsedBoard
 import com.example.crossup.parser.WordSlot
 
-internal fun slotName(s: WordSlot) =
+fun slotName(s: WordSlot) =
     "${if (s.dir == Dir.ACROSS) "→" else "↓"}(${s.clueCell.r + 1},${s.clueCell.c + 1})×${s.length}"
 
 /**
@@ -66,7 +66,7 @@ class ScoreTracker {
      */
     fun addOppSwap(): String {
         oppSwapPending = if (oppSwapPending >= 6) 0 else oppSwapPending + 1
-        GameLog.i("Game", "BUTON etkisi: rakip harf değiştirdi → bekleyen değişim=$oppSwapPending (bir sonraki Analiz'de uygulanır)")
+        CoreLog.i("Game", "BUTON etkisi: rakip harf değiştirdi → bekleyen değişim=$oppSwapPending (bir sonraki Analiz'de uygulanır)")
         return if (oppSwapPending == 0) "Rakip harf değiştirmedi olarak işaretlendi."
         else "Rakip son turda $oppSwapPending harf değiştirdi (hamlesi buydu, harf koymadı). (Şimdi Analiz'e bas.)"
     }
@@ -76,7 +76,7 @@ class ScoreTracker {
     /** Elle skor düzeltme (rakibin yanlış harfleri gibi görünmeyen şeyler için). */
     fun adjustScore(me: Boolean, delta: Int): String {
         if (me) myScore += delta else oppScore += delta
-        GameLog.i("Score", "elle skor düzeltme: ${if (me) "ben" else "rakip"} ${if (delta > 0) "+" else ""}$delta → ${scoreLabel()}")
+        CoreLog.i("Score", "elle skor düzeltme: ${if (me) "ben" else "rakip"} ${if (delta > 0) "+" else ""}$delta → ${scoreLabel()}")
         return scoreLabel()
     }
 
@@ -92,7 +92,7 @@ class ScoreTracker {
         if (oppSwapPending > 0) {
             if (oppCellsNow > 0) {
                 // Rakip tahtaya harf koyduysa aynı turda harf değiştirmiş olamaz (hamle ya biri ya diğeri).
-                GameLog.w("Game", "rakip $oppCellsNow harf koymuş; 'harf değiştirdi' işareti ($oppSwapPending) yok sayıldı")
+                CoreLog.w("Game", "rakip $oppCellsNow harf koymuş; 'harf değiştirdi' işareti ($oppSwapPending) yok sayıldı")
                 oppSwapApplied = 0
             } else {
                 // Rakibin hamlesi harf değiştirmekti: tahtaya harf koymadı, sıra bana geçti.
@@ -104,7 +104,7 @@ class ScoreTracker {
         } else if (turnChanged) {
             oppSwapApplied = 0
         }
-        GameLog.d("Game", "rakip değiştirme: uygulanan=$oppSwapApplied bekleyen=$oppSwapPending turnChanged=$turnChanged")
+        CoreLog.d("Game", "rakip değiştirme: uygulanan=$oppSwapApplied bekleyen=$oppSwapPending turnChanged=$turnChanged")
     }
 
     fun estimateOppHeld(): Int =
@@ -151,15 +151,15 @@ class ScoreTracker {
         val scrMyJumpBad = scrMy != null && scrMy > baseMy + maxPossibleGain
         val scrOppJumpBad = scrOpp != null && scrOpp > baseOpp + maxPossibleGain
         if (scrMyJumpBad) {
-            GameLog.w("Score", "benim ekran skoru imkansız sıçrama (OCR hatası?): ekran=$scrMy > taban=$baseMy + üstSınır=$maxPossibleGain → yoksayıldı")
+            CoreLog.w("Score", "benim ekran skoru imkansız sıçrama (OCR hatası?): ekran=$scrMy > taban=$baseMy + üstSınır=$maxPossibleGain → yoksayıldı")
         }
         if (scrOppJumpBad) {
-            GameLog.w("Score", "rakip ekran skoru imkansız sıçrama (OCR hatası?): ekran=$scrOpp > taban=$baseOpp + üstSınır=$maxPossibleGain → yoksayıldı")
+            CoreLog.w("Score", "rakip ekran skoru imkansız sıçrama (OCR hatası?): ekran=$scrOpp > taban=$baseOpp + üstSınır=$maxPossibleGain → yoksayıldı")
         }
         val safeScrMy = if (scrMyJumpBad) null else scrMy
         val safeScrOpp = if (scrOppJumpBad) null else scrOpp
         val oppScoredZero = safeScrOpp != null && pso != null && safeScrOpp == pso
-        GameLog.i("Score", "skor takibi: önceki doluluk=${pf?.size ?: "yok (ilk analiz)"} şimdi=${filledNow.size} raf=$rackNow önceki raf=${prevRack.ifEmpty { "yok" }} önceki plan=${oldPlan ?: "yok"} | ekranSkor=${safeScrMy ?: "?"}-${safeScrOpp ?: "?"} (önceki=${psm ?: "?"}-${pso ?: "?"})")
+        CoreLog.i("Score", "skor takibi: önceki doluluk=${pf?.size ?: "yok (ilk analiz)"} şimdi=${filledNow.size} raf=$rackNow önceki raf=${prevRack.ifEmpty { "yok" }} önceki plan=${oldPlan ?: "yok"} | ekranSkor=${safeScrMy ?: "?"}-${safeScrOpp ?: "?"} (önceki=${psm ?: "?"}-${pso ?: "?"})")
         if (pf == null) {
             if (filledNow.isEmpty()) {
                 myScore = 0
@@ -173,10 +173,10 @@ class ScoreTracker {
         if (pf != null) {
             val missingCells = pf.filter { it !in filledNow }
             if (missingCells.isNotEmpty()) {
-                GameLog.w("Score", "önceki analizde dolu olup şimdi BOŞ görünen hücreler (${missingCells.size}): ${missingCells.joinToString(" ") { "(${it.r + 1},${it.c + 1})" }}")
+                CoreLog.w("Score", "önceki analizde dolu olup şimdi BOŞ görünen hücreler (${missingCells.size}): ${missingCells.joinToString(" ") { "(${it.r + 1},${it.c + 1})" }}")
             }
             val newCells = filledNow.filter { it !in pf }
-            GameLog.i("Score", "yeni dolan hücreler (${newCells.size}): ${newCells.joinToString(" ") { "(${it.r + 1},${it.c + 1})=${st.known[it] ?: '?'}" }}")
+            CoreLog.i("Score", "yeni dolan hücreler (${newCells.size}): ${newCells.joinToString(" ") { "(${it.r + 1},${it.c + 1})=${st.known[it] ?: '?'}" }}")
             if (newCells.isNotEmpty()) {
                 val myScoredOnScreen = safeScrMy != null && psm != null && safeScrMy > psm
                 val myScoredZero = safeScrMy != null && psm != null && safeScrMy == psm
@@ -185,7 +185,7 @@ class ScoreTracker {
                     ((oppScoredZero || myScoredOnScreen) && rackNow != prevRack && (newCells.size <= 6 || myScoredOnScreen))
                 )
                 lastIPlayed = iPlayed
-                GameLog.i("Score", "ben oynadım mı=$iPlayed (önceki plan yerleştirme=${oldPlan?.placements?.size ?: 0}, raf değişti=${rackNow != prevRack}, ekranRakipSıfırFark=$oppScoredZero, ekranBenSıfırFark=$myScoredZero, ekranBenArtış=$myScoredOnScreen)")
+                CoreLog.i("Score", "ben oynadım mı=$iPlayed (önceki plan yerleştirme=${oldPlan?.placements?.size ?: 0}, raf değişti=${rackNow != prevRack}, ekranRakipSıfırFark=$oppScoredZero, ekranBenSıfırFark=$myScoredZero, ekranBenArtış=$myScoredOnScreen)")
                 val mine = HashSet<CellPos>()
                 val mineLetters = ArrayList<Char>()
                 if (iPlayed) {
@@ -224,7 +224,7 @@ class ScoreTracker {
                                     mine.add(c)
                                     mineLetters.add(ch)
                                     rem--
-                                    GameLog.i("Score", "plan dışı kendi harfim raf farkından eşlendi: $ch→(${c.r + 1},${c.c + 1})")
+                                    CoreLog.i("Score", "plan dışı kendi harfim raf farkından eşlendi: $ch→(${c.r + 1},${c.c + 1})")
                                 }
                             }
                         }
@@ -253,7 +253,7 @@ class ScoreTracker {
                                             remPool[ch] = v - 1
                                             mine.add(c)
                                             mineLetters.add(ch)
-                                            GameLog.i("Score", "plan dışı kendi harfim (aynı harf torbadan yeniden çekilmiş) eşlendi: $ch→(${c.r + 1},${c.c + 1})")
+                                            CoreLog.i("Score", "plan dışı kendi harfim (aynı harf torbadan yeniden çekilmiş) eşlendi: $ch→(${c.r + 1},${c.c + 1})")
                                         }
                                     }
                                 }
@@ -276,7 +276,7 @@ class ScoreTracker {
                     )
                 }
                 lastMineCells = mine
-                GameLog.i("Score", "hücre sahipliği: benim=[${mine.joinToString(" ") { "(${it.r + 1},${it.c + 1})=${st.known[it] ?: '?'}" }}] rakibin=[${opp.joinToString(" ") { "(${it.r + 1},${it.c + 1})=${st.known[it] ?: '?'}" }}]")
+                CoreLog.i("Score", "hücre sahipliği: benim=[${mine.joinToString(" ") { "(${it.r + 1},${it.c + 1})=${st.known[it] ?: '?'}" }}] rakibin=[${opp.joinToString(" ") { "(${it.r + 1},${it.c + 1})=${st.known[it] ?: '?'}" }}]")
                 // PUANLAMA: koyulan her harf +1; bir kelimeyi bitiren hamlede o kelimedeki
                 // harfler +2'şer (birden fazla kelimeyi bitiren harf her kelime için ayrı puan alır);
                 // tek turda 6 harf koyana +BONUS_6_LETTERS (=6).
@@ -293,25 +293,25 @@ class ScoreTracker {
                 val scrRegressed = (safeScrMy != null && psm != null && safeScrMy < psm) ||
                     (safeScrOpp != null && pso != null && safeScrOpp < pso)
                 if (scrRegressed) {
-                    GameLog.w("Score", "ekran skoru geriledi (bildirim örtmesi?): ekran=${safeScrMy ?: "?"}-${safeScrOpp ?: "?"} < önceki=${psm ?: "?"}-${pso ?: "?"} → eşitleme atlandı")
+                    CoreLog.w("Score", "ekran skoru geriledi (bildirim örtmesi?): ekran=${safeScrMy ?: "?"}-${safeScrOpp ?: "?"} < önceki=${psm ?: "?"}-${pso ?: "?"} → eşitleme atlandı")
                 } else {
                     if (safeScrMy != null && ((psm != null && safeScrMy > psm) || (mine.isNotEmpty() && safeScrMy >= (psm ?: 0) && safeScrMy < myScore)) && safeScrMy != myScore) {
-                        GameLog.i("Score", "benim skor ekran skoruyla eşitlendi: tahmin=$myScore → ekran=$safeScrMy")
+                        CoreLog.i("Score", "benim skor ekran skoruyla eşitlendi: tahmin=$myScore → ekran=$safeScrMy")
                         myScore = safeScrMy
                     }
                     if (safeScrOpp != null && ((pso != null && safeScrOpp > pso) || (opp.isNotEmpty() && safeScrOpp >= (pso ?: 0) && safeScrOpp < oppScore)) && safeScrOpp != oppScore) {
-                        GameLog.i("Score", "rakip skoru ekran skoruyla eşitlendi: tahmin=$oppScore → ekran=$safeScrOpp")
+                        CoreLog.i("Score", "rakip skoru ekran skoruyla eşitlendi: tahmin=$oppScore → ekran=$safeScrOpp")
                         oppScore = safeScrOpp
                     }
                     if ((safeScrMy != null && safeScrMy != myScore) || (safeScrOpp != null && safeScrOpp != oppScore)) {
-                        GameLog.d("Score", "ekran skoru eşitlenmedi: benim(tahmin=$myScore,ekran=${safeScrMy ?: "?"}) rakip(tahmin=$oppScore,ekran=${safeScrOpp ?: "?"})")
+                        CoreLog.d("Score", "ekran skoru eşitlenmedi: benim(tahmin=$myScore,ekran=${safeScrMy ?: "?"}) rakip(tahmin=$oppScore,ekran=${safeScrOpp ?: "?"})")
                     }
                 }
                 val shownMine = myScore - prevMy
                 val shownOpp = oppScore - prevOpp
                 fun fmtDelta(d: Int) = if (d >= 0) "+$d" else "$d"
                 msg = "son hamleler: ben ${fmtDelta(shownMine)}, rakip ${fmtDelta(shownOpp)}"
-                GameLog.i("Score", "SKOR GÜNCELLENDİ: ben ${fmtDelta(shownMine)} (hesap=+$dMine, harf=${mine.size}, bitiren harf=$finMineCount), rakip ${fmtDelta(shownOpp)} (hesap=+$dOpp, harf=${opp.size}, bitiren harf=$finOppCount) → ben=$myScore rakip=$oppScore | rakibin son turda koyduğu harf=${opp.size}")
+                CoreLog.i("Score", "SKOR GÜNCELLENDİ: ben ${fmtDelta(shownMine)} (hesap=+$dMine, harf=${mine.size}, bitiren harf=$finMineCount), rakip ${fmtDelta(shownOpp)} (hesap=+$dOpp, harf=${opp.size}, bitiren harf=$finOppCount) → ben=$myScore rakip=$oppScore | rakibin son turda koyduğu harf=${opp.size}")
                 oppLastPlayed = opp.size       // rakibin elinde kalan harf = 6 - bu sayı
                 oppCellsNow = opp.size
                 turnChanged = true
@@ -328,14 +328,14 @@ class ScoreTracker {
                     // Kullanıcı raftan bazı harfleri tahtaya koymuş ama henüz onaylamamış (turuncu taş).
                     // Aynı tur içindeyiz: tur değişmedi, önceki tam rafı koru.
                     keepPrevRack = true
-                    GameLog.i("Score", "tahtada ${board.orangeSkipped} onaylanmamış turuncu taş var → raf farkı aynı tur içi yerleştirme, tur değişmedi")
+                    CoreLog.i("Score", "tahtada ${board.orangeSkipped} onaylanmamış turuncu taş var → raf farkı aynı tur içi yerleştirme, tur değişmedi")
                 } else if (oldPlan != null && oldPlan.swap.isNotEmpty()) {
                     // Ben harf değiştirdim: bu benim hamlemdi, sıra rakibe geçti. Rakibin ne yaptığı henüz bilinmiyor
                     // (yeni harf yok); rakibin elini etkileyen bir şey değişmedi.
-                    GameLog.i("Score", "tahtaya yeni harf yok, rafım değişti ve planım HARF DEĞİŞTİRMEKTİ → kendi değiştirmem (hamlem bitti, sıra rakipte)")
+                    CoreLog.i("Score", "tahtaya yeni harf yok, rafım değişti ve planım HARF DEĞİŞTİRMEKTİ → kendi değiştirmem (hamlem bitti, sıra rakipte)")
                 } else {
                     // Tahtaya yeni harf gelmedi ama rafım değişti: yeni tur, rakip harf koymadı (pas/değiştirme).
-                    GameLog.i("Score", "tahtaya yeni harf yok ama rafım değişti → rakip harf koymadı (pas/değiştirme)")
+                    CoreLog.i("Score", "tahtaya yeni harf yok ama rafım değişti → rakip harf koymadı (pas/değiştirme)")
                     oppLastPlayed = 0
                     turnChanged = true
                 }
@@ -344,11 +344,11 @@ class ScoreTracker {
                     (safeScrOpp != null && pso != null && safeScrOpp < pso)
                 if (!scrRegressed) {
                     if (safeScrMy != null && safeScrMy > myScore) {
-                        GameLog.i("Score", "benim skor ekran skoruyla eşitlendi (tahta değişmedi): tahmin=$myScore → ekran=$safeScrMy")
+                        CoreLog.i("Score", "benim skor ekran skoruyla eşitlendi (tahta değişmedi): tahmin=$myScore → ekran=$safeScrMy")
                         myScore = safeScrMy
                     }
                     if (safeScrOpp != null && safeScrOpp > oppScore) {
-                        GameLog.i("Score", "rakip skoru ekran skoruyla eşitlendi (tahta değişmedi): tahmin=$oppScore → ekran=$safeScrOpp")
+                        CoreLog.i("Score", "rakip skoru ekran skoruyla eşitlendi (tahta değişmedi): tahmin=$oppScore → ekran=$safeScrOpp")
                         oppScore = safeScrOpp
                     }
                 }
@@ -363,7 +363,7 @@ class ScoreTracker {
             if (safeScrMy != null && safeScrMy >= (prevScreenMyScore ?: 0)) prevScreenMyScore = safeScrMy
             if (safeScrOpp != null && safeScrOpp >= (prevScreenOppScore ?: 0)) prevScreenOppScore = safeScrOpp
         }
-        GameLog.i("Score", "takip sonucu: turnChanged=$turnChanged skor ben=$myScore rakip=$oppScore rakipSonOynadığı=$oppLastPlayed")
+        CoreLog.i("Score", "takip sonucu: turnChanged=$turnChanged skor ben=$myScore rakip=$oppScore rakipSonOynadığı=$oppLastPlayed")
         prevFilled = filledNow
         lastWasMidTurnDraft = keepPrevRack
         if (!keepPrevRack) {
@@ -405,7 +405,7 @@ class ScoreTracker {
                     val w = slot.cells.map { st.known[it] ?: '?' }.joinToString("")
                     val who = if (oppInSlot > 0) "rakip" else "ben"
                     val cnt = if (oppInSlot > 0) oppInSlot else mineInSlot
-                    GameLog.i("Score", "yuva TAMAMLANDI ${slotName(slot)} kelime=\"$w\" → $who bitirdi (yeni=$cnt harf x +$FINISH_LETTER_POINTS)")
+                    CoreLog.i("Score", "yuva TAMAMLANDI ${slotName(slot)} kelime=\"$w\" → $who bitirdi (yeni=$cnt harf x +$FINISH_LETTER_POINTS)")
                 }
             }
         }
@@ -459,8 +459,8 @@ class ScoreTracker {
             mine.addAll(bestPick)
             opp.removeAll(bestPick.toSet())
             val joined = bestPick.joinToString(" ") { "${st.known[it] ?: '?'}@(${it.r + 1},${it.c + 1})" }
-            GameLog.i("Score", "ekran skoru farkıyla sahiplik düzeltildi (torbadan aynı harf): $joined (hata $curErr → $bestErr)")
-            GameLog.event(
+            CoreLog.i("Score", "ekran skoru farkıyla sahiplik düzeltildi (torbadan aynı harf): $joined (hata $curErr → $bestErr)")
+            CoreLog.event(
                 "score_reconciled",
                 mapOf("moved" to joined, "errBefore" to curErr, "errAfter" to bestErr, "myDelta" to actualMyDelta, "oppDelta" to actualOppDelta)
             )

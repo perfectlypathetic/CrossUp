@@ -1,15 +1,10 @@
 package com.example.crossup.ai
 
-import android.content.Context
-import android.util.Log
-import com.example.crossup.GameLog
 import com.example.crossup.game.TR
-import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.ByteArrayInputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
-import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -19,12 +14,12 @@ import kotlin.math.ln
 class TdkHit(val word: String, val score: Double, val matched: Int = 1)
 
 /**
- * TDK sözlüğü. Önce telefondaki yüklenmiş kopyaya (filesDir/tdk.txt), yoksa assets/tdk.txt'ye bakar.
- * Açılışta bir kez belleğe yüklenir.
+ * TDK sözlüğü (saf JVM çekirdeği).
+ * Android dosya/assets yüklemesi dışarıdan [loader] geri çağrısı ile enjekte edilir.
  * Dosya biçimi: her satır "KELİME<TAB>kök1 kök2 kök3 ..." (kökler aksansız, ilk 5 harf).
  * Kelimeler harf sayısına göre gruplanır; arama sadece ilgili uzunluktaki gruba bakar.
  */
-class TdkDb private constructor(private val ctx: Context?) {
+class TdkDb(private val loader: ((TdkDb) -> Boolean)? = null) {
 
     private class Bucket {
         val words = ArrayList<String>()
@@ -45,7 +40,6 @@ class TdkDb private constructor(private val ctx: Context?) {
     @Volatile var lastError = ""; private set
 
     companion object {
-        private const val TAG = "TdkDb"
         const val ASSET = "tdk.txt"
         const val BINARY_ASSET = "tdk.bin"
         const val MAX_LEN = 12
@@ -108,18 +102,12 @@ class TdkDb private constructor(private val ctx: Context?) {
             "hakki" to "hak", "haddi" to "had", "sirri" to "sir"
         )
 
-        @Volatile private var inst: TdkDb? = null
-        fun get(ctx: Context): TdkDb =
-            inst ?: synchronized(this) {
-                inst ?: TdkDb(ctx.applicationContext).also { inst = it }
-            }
-
         /** Birim testleri için bellek-içi satırlardan TdkDb oluşturur (Android Context gerekmez). */
-        internal fun fromLinesForTest(lines: List<String>): TdkDb =
+        fun fromLinesForTest(lines: List<String>): TdkDb =
             TdkDb(null).apply { loadLines(lines.asSequence()) }
 
         /** Birim testleri için TDK1 ikili indeks baytlarından TdkDb yükler (Android Context gerekmez). */
-        internal fun fromBinaryForTest(bytes: ByteArray): TdkDb =
+        fun fromBinaryForTest(bytes: ByteArray): TdkDb =
             TdkDb(null).apply { loadBinaryIndex(ByteArrayInputStream(bytes)) }
 
         // Python betiğindeki (tdk_hazirla.py) liste ile birebir aynı olmalı.
@@ -191,95 +179,40 @@ class TdkDb private constructor(private val ctx: Context?) {
         }
     }
 
-    private fun requireCtx(): Context = checkNotNull(ctx) { "TdkDb Context olmadan dosya işlemi yapamaz" }
-
-    private fun localFile() = File(requireCtx().filesDir, "tdk.txt")
-
-    /**
-     * Sözlük dosyasını açar: 1) telefona yüklenmiş kopya  2) assets/tdk.txt  3) assets'te adı "tdk" ile başlayan dosya.
-     * Hiçbiri yoksa assets içinde ne olduğunu hata mesajına yazar.
-     */
-    private fun openAsset(): InputStream {
-        val local = localFile()
-        if (local.exists() && local.length() > 0) return local.inputStream()
-        val assets = requireCtx().assets
-        try {
-            return assets.open(ASSET)
-        } catch (e: IOException) {
-            val names = try { assets.list("")?.toList() ?: emptyList() } catch (x: Exception) { emptyList() }
-            val alt = names.firstOrNull { it.startsWith("tdk", ignoreCase = true) }
-            if (alt != null) return assets.open(alt)
-            val found = if (names.isEmpty()) "assets klasörü boş/yok" else names.take(8).joinToString(",")
-            throw IOException("assets'te tdk.txt yok. Bulunanlar: $found")
-        }
-    }
-
-    /**
-     * Kullanıcının seçtiği tdk.txt dosyasını telefona kopyalar ve yükler.
-     * Arka plan iş parçacığında çağır. Başarılıysa true.
-     */
-    @Synchronized
-    fun installFrom(inp: InputStream): Boolean {
-        return try {
-            val f = localFile()
-            val t = File(requireCtx().filesDir, "tdk.txt.tmp")
-            t.outputStream().use { out -> inp.copyTo(out) }
-            if (t.length() == 0L) throw IOException("seçilen dosya boş")
-            f.delete()
-            if (!t.renameTo(f)) {
-                t.copyTo(f, overwrite = true)
-                t.delete()
-            }
-            isLoaded = false
-            ensureLoaded()
-        } catch (e: Throwable) {
-            lastError = (e.message ?: e.javaClass.simpleName).take(120)
-            GameLog.e(TAG, "TDK dosyası kurulamadı: $lastError", e)
-            false
-        }
-    }
-
-    /** Sözlüğü yükler (ilk çağrıda). Önce kullanıcı kopyası, yoksa ön-derlenmiş ikili indeks, yoksa ham metin okunur. */
+    /** Sözlüğü yükler (ilk çağrıda); Android veya özel yükleyici geri çağrısına devreder. */
     @Synchronized
     fun ensureLoaded(): Boolean {
         if (isLoaded) return true
-        val t0 = System.currentTimeMillis()
-        GameLog.i(TAG, "sözlük yükleniyor…")
-        try {
-            val local = localFile()
-            val hasLocal = local.exists() && local.length() > 0
-            if (!hasLocal) {
-                val binLoaded = runCatching {
-                    requireCtx().assets.open(BINARY_ASSET).use { inp ->
-                        loadBinaryIndex(BufferedInputStream(inp, 64 * 1024))
-                    }
-                }
-                val stemCount = binLoaded.getOrNull()
-                if (stemCount != null) {
-                    Log.i(TAG, "TDK ikili indeksten yüklendi: $wordCount kelime, $stemCount kök")
-                    GameLog.i(TAG, "TDK yüklendi: $wordCount kelime, $stemCount kök, ${System.currentTimeMillis() - t0} ms, kaynak=assets(ikili indeks)")
-                    return true
-                }
-                binLoaded.exceptionOrNull()?.let { ex ->
-                    GameLog.d(TAG, "ikili indeks atlandı (${ex.message}), metin sözlüğe düşülüyor")
-                }
-            }
-            val stemCount = openAsset().bufferedReader(Charsets.UTF_8).useLines { lines ->
-                loadLines(lines)
-            }
-            Log.i(TAG, "TDK yüklendi: $wordCount kelime, $stemCount kök")
-            GameLog.i(TAG, "TDK yüklendi: $wordCount kelime, $stemCount kök, ${System.currentTimeMillis() - t0} ms, kaynak=${if (hasLocal) "telefona yüklenmiş kopya" else "assets"}")
-            return true
-        } catch (e: Throwable) {   // OutOfMemoryError dahil
-            lastError = (e.message ?: e.javaClass.simpleName).take(120)
-            Log.w(TAG, "TDK yüklenemedi: $lastError")
-            GameLog.e(TAG, "TDK YÜKLENEMEDİ: $lastError", e)
+        val l = loader
+        if (l == null) {
+            lastError = "TDK yükleyici tanımlı değil"
             return false
         }
+        return l(this)
     }
 
+    /** İsteğe bağlı yeniden yükleme öncesi durumu sıfırlar. */
+    @Synchronized
+    fun resetLoaded() {
+        isLoaded = false
+    }
+
+    /** Dış yükleyicinin hata iletisini kaydetmesi için. */
+    fun markLoadError(message: String) {
+        lastError = message.take(120)
+    }
+
+    /** Ön-derlenmiş TDK1 ikili indeks akışını belleğe yükler ve benzersiz kök sayısını döndürür. */
+    @Synchronized
+    fun loadBinaryStream(inp: InputStream): Int = loadBinaryIndex(inp)
+
+    /** UTF-8 metin sözlük akışını belleğe yükler ve benzersiz kök sayısını döndürür. */
+    @Synchronized
+    fun loadTextStream(inp: InputStream): Int =
+        inp.bufferedReader(Charsets.UTF_8).useLines { lines -> loadLines(lines) }
+
     /** Yüklü sözlüğü TDK1 ikili indeks biçiminde yazar (testler ve doğrulama için). */
-    internal fun writeBinaryIndex(out: OutputStream) {
+    fun writeBinaryIndex(out: OutputStream) {
         check(isLoaded) { "TDK yüklü değil" }
         val d = DataOutputStream(BufferedOutputStream(out, 64 * 1024))
         d.writeByte('T'.code)

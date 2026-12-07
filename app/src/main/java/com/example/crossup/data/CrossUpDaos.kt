@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ClueDao {
@@ -16,6 +17,9 @@ interface ClueDao {
 
     @Query("SELECT COUNT(*) FROM clues")
     fun count(): Int
+
+    @Query("SELECT COUNT(*) FROM clues")
+    fun observeCount(): Flow<Int>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insertAll(items: List<ClueEntity>)
@@ -53,6 +57,9 @@ interface LetterDao {
     @Query("SELECT COUNT(*) FROM letters")
     fun count(): Int
 
+    @Query("SELECT COUNT(*) FROM letters")
+    fun observeCount(): Flow<Int>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insertAll(items: List<LetterEntity>)
 
@@ -73,6 +80,12 @@ interface PendingDao {
 
     @Query("SELECT * FROM pending_items")
     fun getAllItems(): List<PendingItemEntity>
+
+    @Query("SELECT COUNT(*) FROM pending_sessions")
+    fun observeSessionCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM pending_items")
+    fun observeItemCount(): Flow<Int>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun upsertSession(session: PendingSessionEntity)

@@ -1,7 +1,7 @@
 package com.example.crossup.game
 
 import com.example.crossup.parser.*
-import com.example.crossup.GameLog
+import com.example.crossup.logging.CoreLog
 
 private class Ev(
     val total: Double,
@@ -77,9 +77,9 @@ class Planner(
                 }
                 sb.append("\n")
             }
-            GameLog.i("Planner", sb.toString())
+            CoreLog.i("Planner", sb.toString())
         } catch (ex: Throwable) {
-            GameLog.e("Planner", "çıkarım logu hatası", ex)
+            CoreLog.e("Planner", "çıkarım logu hatası", ex)
         }
     }
 
@@ -244,7 +244,7 @@ class Planner(
         val total = held + fresh
         val absorbed = fresh >= pool
         val w = if (absorbed) 1.0 else maxOf(cfg.heldMatch, held.toDouble() / u)
-        lastRiskInfo = "u=$u elde=$held torba=$pool yeniÇekilecek=$fresh toplamEl=$total torbaTamamenRakipte=$absorbed w=${GameLog.f(w)} görülmeyen=$unseen"
+        lastRiskInfo = "u=$u elde=$held torba=$pool yeniÇekilecek=$fresh toplamEl=$total torbaTamamenRakipte=$absorbed w=${CoreLog.f(w)} görülmeyen=$unseen"
         var risk = 0.0
         val slotRisks = if (collectSlots) ArrayList<Pair<String, Double>>() else null
         for (slot in st.board.slots) {
@@ -257,7 +257,7 @@ class Planner(
             val sr = rem.size * (FINISH_LETTER_POINTS - 1) * (w * pRand + (1.0 - w) * pFresh)
             risk += sr
             if (slotRisks != null && sr >= 0.01) {
-                slotRisks.add("${slotLabel(slot)}(kalan=${rem.size},pRand=${(pRand * 100).toInt()}%,pYeni=${(pFresh * 100).toInt()}%)=${GameLog.f(sr)}" to sr)
+                slotRisks.add("${slotLabel(slot)}(kalan=${rem.size},pRand=${(pRand * 100).toInt()}%,pYeni=${(pFresh * 100).toInt()}%)=${CoreLog.f(sr)}" to sr)
             }
         }
         if (slotRisks != null) {
@@ -392,7 +392,7 @@ class Planner(
                                 locked.add(c)
                                 val avail = remRack[l] ?: 0
                                 if (avail <= 1) remRack.remove(l) else remRack[l] = avail - 1
-                                GameLog.i("Planner", "raf elemesi (son el): ${cellLabel(c)} → $l (torba=0, rakipEli=0)")
+                                CoreLog.i("Planner", "raf elemesi (son el): ${cellLabel(c)} → $l (torba=0, rakipEli=0)")
                                 progress = true
                                 break
                             }
@@ -417,7 +417,7 @@ class Planner(
                         guess[uCell] = l
                         guessP[uCell] = 1.0
                         locked.add(uCell)
-                        GameLog.i("Planner", "raf elemesi (son hücre): ${cellLabel(uCell)} → $l (torba=0, rakipEli=0)")
+                        CoreLog.i("Planner", "raf elemesi (son hücre): ${cellLabel(uCell)} → $l (torba=0, rakipEli=0)")
                     }
                     break
                 }
@@ -461,7 +461,7 @@ class Planner(
                                 guess[uCell] = l
                                 guessP[uCell] = 1.0
                                 locked.add(uCell)
-                                GameLog.i("Planner", "raf permütasyonu (son el): ${cellLabel(uCell)} → $l (torba=0, rakipEli=0, geçerli=${valid.size})")
+                                CoreLog.i("Planner", "raf permütasyonu (son el): ${cellLabel(uCell)} → $l (torba=0, rakipEli=0, geçerli=${valid.size})")
                             } else {
                                 val best = dist.maxByOrNull { it.value }
                                 if (best != null && best.value >= 0.6) {
@@ -495,18 +495,18 @@ class Planner(
             baseDist[uCell] = mapOf(l to 1.0)
             guess[uCell] = l
             guessP[uCell] = 1.0
-            GameLog.i("Planner", "raf elemesi (güvercin yuvası): tek bilgisiz hücre ${cellLabel(uCell)} → $l (rafta ${rackCounts[l]} adet, diğer hücrelerde en fazla $possibleElsewhere)")
+            CoreLog.i("Planner", "raf elemesi (güvercin yuvası): tek bilgisiz hücre ${cellLabel(uCell)} → $l (rafta ${rackCounts[l]} adet, diğer hücrelerde en fazla $possibleElsewhere)")
         }
     }
 
     fun plan(rack: List<Char>, ctx: TurnContext): Plan {
         val r = rack.map { it.uppercaseChar() }
         inferSingleUnknownFromRack(r, ctx)
-        GameLog.i("Planner", "plan() raf=${r.joinToString("")} endgame=${ctx.endgame} sıraUzunluğu=${ctx.seq.size} boşHücre=${empties.size} skor=${ctx.myScore}-${ctx.oppScore} torba=${ctx.poolSize} rakipElinde=${ctx.oppHeld}")
+        CoreLog.i("Planner", "plan() raf=${r.joinToString("")} endgame=${ctx.endgame} sıraUzunluğu=${ctx.seq.size} boşHücre=${empties.size} skor=${ctx.myScore}-${ctx.oppScore} torba=${ctx.poolSize} rakipElinde=${ctx.oppHeld}")
         if (ctx.endgame && ctx.seq.isNotEmpty()) {
             val ep = planEndgame(r, ctx)
             if (ep != null) return ep
-            GameLog.i("Planner", "Son4 kesin hesap sonuç vermedi → sezgisel plana geçiliyor")
+            CoreLog.i("Planner", "Son4 kesin hesap sonuç vermedi → sezgisel plana geçiliyor")
         }
         return planHeuristic(r, ctx)
     }
@@ -518,14 +518,14 @@ class Planner(
         ctx.poolSize > maxOf(0, ctx.oppRackSize - ctx.oppHeld)
 
     private fun endNull(msg: String, isEndgame: Boolean = true): Plan? {
-        if (isEndgame) GameLog.i("Planner", "SON4 kesin hesap YAPILAMADI: $msg")
-        else GameLog.d("Planner", "SON4 kesin hesap YAPILAMADI: $msg")
+        if (isEndgame) CoreLog.i("Planner", "SON4 kesin hesap YAPILAMADI: $msg")
+        else CoreLog.d("Planner", "SON4 kesin hesap YAPILAMADI: $msg")
         return null
     }
 
     private fun planEndgame(rack: List<Char>, ctx: TurnContext): Plan? {
         val e = empties.size
-        GameLog.d("Planner", "SON4 kesin hesap kontrolü: boş=$e torba=${ctx.poolSize} rakipEl=${ctx.oppHeld}")
+        CoreLog.d("Planner", "SON4 kesin hesap kontrolü: boş=$e torba=${ctx.poolSize} rakipEl=${ctx.oppHeld}")
         if (e == 0 || e > 14 || rack.isEmpty() || !ctx.seq[0])
             return endNull("boş hücre=$e (1..14 olmalı), raf boş mu=${rack.isEmpty()}, sıra bende mi=${ctx.seq[0]}", ctx.endgame)
         // Kesin hesap için torba rakibin sıradaki çekilişinde tamamen boşalmalı (rakip kalan her harfi görür).
@@ -576,7 +576,7 @@ class Planner(
         val best = solver.bestRoot() ?: return endNull("kök hamle bulunamadı")
         val diffNow = ctx.myScore - ctx.oppScore
         val finalDiff = diffNow + best.value
-        GameLog.i("Planner", "SON4 kesin hesap: boş=$e raf=${rack.joinToString("")} rakipEl=${solver.oppSummary().ifEmpty { "-" }} sıra=${ctx.seq.joinToString("") { if (it) "B" else "R" }} aktifYuva=${sm.size} kökHamle=${solver.rootMoves.size} beklenenSonFark=$finalDiff\n            hücre harfleri: ${(0 until e).joinToString(" ") { "${cellLabel(empties[it])}=${letterOf[it]}" }}\n" +
+        CoreLog.i("Planner", "SON4 kesin hesap: boş=$e raf=${rack.joinToString("")} rakipEl=${solver.oppSummary().ifEmpty { "-" }} sıra=${ctx.seq.joinToString("") { if (it) "B" else "R" }} aktifYuva=${sm.size} kökHamle=${solver.rootMoves.size} beklenenSonFark=$finalDiff\n            hücre harfleri: ${(0 until e).joinToString(" ") { "${cellLabel(empties[it])}=${letterOf[it]}" }}\n" +
             solver.rootMoves.sortedByDescending { it.value }.take(8).joinToString("\n") { m ->
                 "  değer=${m.value} anlıkPuan=${m.gain} harf=${m.n} hamle=" +
                     (0 until e).filter { ((m.taken shr it) and 1) == 1 }.joinToString(" ") { i -> "${letterOf[i]}→${cellLabel(empties[i])}" }
@@ -627,7 +627,7 @@ class Planner(
         for (h in held) lines.add("  ${h.letter}: ${h.reason}")
 
         val endPlan = Plan(placements, best.value.toDouble(), placements.isEmpty(), emptyList(), held, emptyList(), lines, HashMap(guess))
-        GameLog.i("Planner", "SON4 planı: $endPlan\n" + lines.joinToString("\n"))
+        CoreLog.i("Planner", "SON4 planı: $endPlan\n" + lines.joinToString("\n"))
         return endPlan
     }
 
@@ -675,7 +675,7 @@ class Planner(
             val assumed = bundle.associate { it.cell to it.letter }
             val minP = bundle.minOf { it.p }
             val tag = "[tohum:${bundle.joinToString("+") { "${it.letter}→${cellLabel(it.cell)}" }}]"
-            val logEntry = "#${bundle.size}:$tag(%${(minP * 100).toInt()},EV=${GameLog.f(evObj.total)})"
+            val logEntry = "#${bundle.size}:$tag(%${(minP * 100).toInt()},EV=${CoreLog.f(evObj.total)})"
             seeds.add(Beam(bundle, assumed, avail, evObj.total, listOf(logEntry)))
         }
         return seeds.sortedByDescending { it.ev }.take(4)
@@ -801,7 +801,7 @@ class Planner(
                     }
                     val tag = if (exp.bundle.size > 1) "[paket:${exp.bundle.joinToString("+") { "${it.letter}→${cellLabel(it.cell)}" }}]"
                     else "${exp.bundle[0].letter}→${cellLabel(exp.bundle[0].cell)}"
-                    val logEntry = "#${nextChosen.size}:$tag(%${(exp.minP * 100).toInt()},EV=${GameLog.f(exp.evObj.total)},harf=${GameLog.f(exp.evObj.letterPts)},bitir=${GameLog.f(exp.evObj.finishBonus)},risk=${GameLog.f(exp.evObj.risk)})"
+                    val logEntry = "#${nextChosen.size}:$tag(%${(exp.minP * 100).toInt()},EV=${CoreLog.f(exp.evObj.total)},harf=${CoreLog.f(exp.evObj.letterPts)},bitir=${CoreLog.f(exp.evObj.finishBonus)},risk=${CoreLog.f(exp.evObj.risk)})"
                     val candBeam = Beam(nextChosen, nextAssumed, nextLeft, exp.evObj.total, beam.stepLogs + logEntry)
                     val sig = beamSig(nextChosen)
                     val prev = nextBySig[sig]
@@ -889,7 +889,7 @@ class Planner(
                         }
                     }
                     if (bestNewChain != null) {
-                        GameLog.i("Planner", "yerel iyileştirme: ${old.letter} ${cellLabel(old.cell)} → ${cellLabel(bestNewChain[i].cell)} (EV ${GameLog.f(curEv)} → ${GameLog.f(bestNewEv)})")
+                        CoreLog.i("Planner", "yerel iyileştirme: ${old.letter} ${cellLabel(old.cell)} → ${cellLabel(bestNewChain[i].cell)} (EV ${CoreLog.f(curEv)} → ${CoreLog.f(bestNewEv)})")
                         chosen.clear()
                         chosen.addAll(bestNewChain)
                         curEv = bestNewEv
@@ -900,12 +900,12 @@ class Planner(
             }
         }
 
-        GameLog.i("Planner", "açgözlü zincir: " +
+        CoreLog.i("Planner", "açgözlü zincir: " +
             (if (chosen.isEmpty()) "BOŞ ($stopReason)" else chosen.joinToString("  ") { "${it.letter}→${cellLabel(it.cell)} %${(it.p * 100).toInt()}" } + " | bitiş=$stopReason") +
             (if (stepLogs.isNotEmpty()) "\n  adımlar: " + stepLogs.joinToString(" ; ") else "") +
             (if (dictRejects.isNotEmpty()) "\n  sözlükle elenen adaylar (p>=%15): " + dictRejects.entries.joinToString(" | ") { "${it.key} ${it.value}" } else ""))
         val riskNow = totalRisk(emptySet<CellPos>(), rack, ctx, collectSlots = true)
-        GameLog.i("Planner", "rakip tamamlama riski şu an=${GameLog.f(riskNow)} riskÇarpanı=${GameLog.f(riskMul(ctx))} | $lastRiskInfo" +
+        CoreLog.i("Planner", "rakip tamamlama riski şu an=${CoreLog.f(riskNow)} riskÇarpanı=${CoreLog.f(riskMul(ctx))} | $lastRiskInfo" +
             (if (lastRiskSlots.isNotEmpty()) "\n  riskli yuvalar(önce): $lastRiskSlots" else ""))
         // 2) Tahtada 12 ve daha az boşluk kaldığında zincirin TÜM alt kümelerini değerlendir (harf saklama);
         //    aksi halde tüm zinciri oyna.
@@ -944,14 +944,14 @@ class Planner(
             evalFull(bestSub, rack, ctx, collectRiskSlots = true)
             lastRiskSlots
         } else ""
-        GameLog.i("Planner", "alt küme değerlendirmesi (${evals.size} alt küme; EV = harf + bitir + bonus - netRisk; hiç oynamamak EV=0):\n" +
+        CoreLog.i("Planner", "alt küme değerlendirmesi (${evals.size} alt küme; EV = harf + bitir + bonus - netRisk; hiç oynamamak EV=0):\n" +
             evals.sortedByDescending { it.second.total }.take(8).joinToString("\n") { (lbl, ev) ->
-                "  [$lbl] EV=${GameLog.f(ev.total)} (harf=${GameLog.f(ev.letterPts)} bitir=${GameLog.f(ev.finishBonus)}" +
-                    (if (ev.rackBonus > 0) " 6h=${GameLog.f(ev.rackBonus)}" else "") +
-                    " netRisk=${GameLog.f(ev.risk)} [${GameLog.f(ev.riskBefore)}→${GameLog.f(ev.riskAfter)}]" +
+                "  [$lbl] EV=${CoreLog.f(ev.total)} (harf=${CoreLog.f(ev.letterPts)} bitir=${CoreLog.f(ev.finishBonus)}" +
+                    (if (ev.rackBonus > 0) " 6h=${CoreLog.f(ev.rackBonus)}" else "") +
+                    " netRisk=${CoreLog.f(ev.risk)} [${CoreLog.f(ev.riskBefore)}→${CoreLog.f(ev.riskAfter)}]" +
                     (if (ev.finishedSlots.isNotEmpty()) " biten=${ev.finishedSlots.joinToString(",")}" else "") + ")"
             } +
-            "\n  SEÇİLEN: EV=${GameLog.f(bestEv)} " + (if (bestSub.isEmpty()) "HİÇBİRİ (pas/değiştir)" else bestSub.joinToString(" ") { "${it.letter}→${cellLabel(it.cell)}" }) +
+            "\n  SEÇİLEN: EV=${CoreLog.f(bestEv)} " + (if (bestSub.isEmpty()) "HİÇBİRİ (pas/değiştir)" else bestSub.joinToString(" ") { "${it.letter}→${cellLabel(it.cell)}" }) +
             (if (chosenRiskAfter.isNotEmpty()) "\n  riskli yuvalar(sonra): $chosenRiskAfter" else ""))
         // 3) Bilgi durumu
         val unknownCells = empties.filter { baseDist[it].isNullOrEmpty() }
@@ -960,7 +960,7 @@ class Planner(
             st.emptyIn(it) > 0 && !st.cands[it].isNullOrEmpty() && baseRefined[it].isNullOrEmpty()
         }
 
-        GameLog.i("Planner", "bilgi durumu: bilgisiz hücre=${unknownCells.size} [${unknownCells.joinToString(" ") { cellLabel(it) }}] kelimesiz yuva=${unknownSlots.size} [${unknownSlots.joinToString(" ") { slotLabel(it) }}] çelişen yuva=${conflictSlots.size} [${conflictSlots.joinToString(" ") { slotLabel(it) }}]")
+        CoreLog.i("Planner", "bilgi durumu: bilgisiz hücre=${unknownCells.size} [${unknownCells.joinToString(" ") { cellLabel(it) }}] kelimesiz yuva=${unknownSlots.size} [${unknownSlots.joinToString(" ") { slotLabel(it) }}] çelişen yuva=${conflictSlots.size} [${conflictSlots.joinToString(" ") { slotLabel(it) }}]")
         // 4) Her rafta harf için en iyi hücre ihtimali
         val bestP = HashMap<Char, Double>()
         val bestCell = HashMap<Char, CellPos>()
@@ -971,7 +971,7 @@ class Planner(
             }
         }
 
-        GameLog.i("Planner", "rafta harf başına en iyi hücre: " + rack.distinct().joinToString("  ") { l -> "$l→${bestCell[l]?.let { c -> cellLabel(c) } ?: "-"} %${((bestP[l] ?: 0.0) * 100).toInt()}" })
+        CoreLog.i("Planner", "rafta harf başına en iyi hücre: " + rack.distinct().joinToString("  ") { l -> "$l→${bestCell[l]?.let { c -> cellLabel(c) } ?: "-"} %${((bestP[l] ?: 0.0) * 100).toInt()}" })
         // 5) Harf değiştirme: ölü harfler çoksa ve oyun bu turdan az değer veriyorsa.
         val usedForSwap = bestSub.map { it.letter }.toMutableList()
         val dead = ArrayList<Char>()
@@ -979,12 +979,12 @@ class Planner(
             if (usedForSwap.remove(l)) continue
             if ((bestP[l] ?: 0.0) < 0.2) dead.add(l)
         }
-        GameLog.d("Planner", "harf değiştirme kontrolü: endgame=${ctx.endgame} torba=${ctx.poolSize}(>=2) bilgisizHücre=${unknownCells.size}(<=${cfg.maxUnknownForSwap}) ölüHarfler(${dead.size})=${dead.joinToString("")}")
+        CoreLog.d("Planner", "harf değiştirme kontrolü: endgame=${ctx.endgame} torba=${ctx.poolSize}(>=2) bilgisizHücre=${unknownCells.size}(<=${cfg.maxUnknownForSwap}) ölüHarfler(${dead.size})=${dead.joinToString("")}")
         var swap: List<Char> = emptyList()
         if (!ctx.endgame && ctx.poolSize >= 2 && unknownCells.size <= cfg.maxUnknownForSwap && dead.size >= 2) {
             val fv = freshValue(rack)
             val gain = dead.size * fv * 0.7
-            GameLog.i("Planner", "ölü harfler (en iyi ihtimal <%20): ${dead.joinToString("")} | tazeHarfDeğeri=${GameLog.f(fv)} değiştirme kazancı=${GameLog.f(gain)} vs en iyi EV+0.3=${GameLog.f(bestEv + 0.3)} → ${if (gain > bestEv + 0.3) "DEĞİŞTİR" else "değiştirme"}")
+            CoreLog.i("Planner", "ölü harfler (en iyi ihtimal <%20): ${dead.joinToString("")} | tazeHarfDeğeri=${CoreLog.f(fv)} değiştirme kazancı=${CoreLog.f(gain)} vs en iyi EV+0.3=${CoreLog.f(bestEv + 0.3)} → ${if (gain > bestEv + 0.3) "DEĞİŞTİR" else "değiştirme"}")
             if (gain > bestEv + 0.3) swap = dead.take(ctx.poolSize)
         }
         val finalPl: List<Placement> = if (swap.isNotEmpty()) emptyList() else {
@@ -1059,7 +1059,7 @@ class Planner(
 
         val hp = Plan(finalPl, if (swap.isNotEmpty()) 0.0 else bestEv, finalPl.isEmpty() && swap.isEmpty(),
             swap, held, unknownCells, lines, HashMap(guess))
-        GameLog.i("Planner", "SEZGİSEL plan: $hp\n" + lines.joinToString("\n"))
+        CoreLog.i("Planner", "SEZGİSEL plan: $hp\n" + lines.joinToString("\n"))
         return hp
     }
 

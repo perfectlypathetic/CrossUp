@@ -6,15 +6,19 @@ import android.graphics.BitmapFactory
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.crossup.AppScope
-import com.example.crossup.CrossUpApp
 import com.example.crossup.GameLog
+import com.example.crossup.ai.ClueDb
 import com.example.crossup.ai.CloudSync
+import com.example.crossup.ai.IconClassifier
 import com.example.crossup.ai.PendingItem
 import com.example.crossup.ai.PendingSession
+import com.example.crossup.ai.PendingStore
 import com.example.crossup.ai.TR_ALPHABET
+import com.example.crossup.ai.TdkDb
 import com.example.crossup.game.TR
 import com.example.crossup.game.boardLetterFits
 import com.example.crossup.parser.BitmapPixelSource
+import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -29,6 +33,7 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import javax.inject.Inject
 
 data class ReviewItemUi(
     val item: PendingItem,
@@ -52,11 +57,14 @@ data class ReviewUiState(
     val shotBitmap: Bitmap? = null
 )
 
-class ReviewViewModel(app: Application) : AndroidViewModel(app) {
-    private val container = CrossUpApp.container(app)
-    private val store by lazy { container.pendingStore }
-    private val db by lazy { container.clueDb }
-    private val tdkDb by lazy { container.tdkDb }
+@HiltViewModel
+class ReviewViewModel @Inject constructor(
+    app: Application,
+    private val store: PendingStore,
+    private val db: ClueDb,
+    private val tdkDb: TdkDb,
+    private val iconClassifier: IconClassifier
+) : AndroidViewModel(app) {
 
     private var wantId: String? = null
     private var curSession: PendingSession? = null
@@ -108,9 +116,11 @@ class ReviewViewModel(app: Application) : AndroidViewModel(app) {
                         cachedSessionId = s.id
                         clueBmpCache.clear()
                     }
+                    val kCount = s.items.count { it.word.isNotEmpty() }
+                    val uCount = s.items.count { it.word.isEmpty() }
                     GameLog.i(
                         "Review",
-                        "onay ekranı yüklendi: bulmaca=${s.id} öğe=${s.items.size} (kelime=${s.items.count { it.word.isNotEmpty() }}, çözülmemiş=${s.items.count { it.word.isEmpty() }})"
+                        "onay ekranı yüklendi: bulmaca=${s.id} öğe=${s.items.size} (kelime=$kCount, çözülmemiş=$uCount)"
                     )
                     val idx = all.indexOfFirst { it.id == s.id } + 1
                     val whenTxt = SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date(s.updatedAt))
@@ -270,7 +280,7 @@ class ReviewViewModel(app: Application) : AndroidViewModel(app) {
             if (!r.item.key.startsWith("txt:")) {
                 val bmp = r.clueBitmap ?: clueBmpCache[r.item.clueFile]
                 if (bmp != null) {
-                    container.iconClassifier.registerLearnedExample(BitmapPixelSource(bmp), w)
+                    iconClassifier.registerLearnedExample(BitmapPixelSource(bmp), w)
                 }
             }
             GameLog.i("Review", "ONAYLANDI: \"$w\" (${r.item.arrow} ${r.item.row},${r.item.col} ${if (auto) "okunan" else "elle girilen"})")

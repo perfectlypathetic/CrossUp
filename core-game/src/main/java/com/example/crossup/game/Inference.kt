@@ -1,6 +1,6 @@
 package com.example.crossup.game
 
-import com.example.crossup.GameLog
+import com.example.crossup.logging.CoreLog
 import com.example.crossup.parser.*
 
 /**
@@ -137,8 +137,8 @@ class Inference(private val st: GameState) {
             if (logDetails && orig.isNotEmpty() && kept.size < orig.size) {
                 val pat = s.cells.map { fixed[it] ?: '?' }.joinToString("")
                 val dropped = orig.filter { it !in kept }.take(4).joinToString(",") { it.word }
-                if (kept.isEmpty()) GameLog.w("Inference", "tahta filtresi ${slotLab(s)} desen=$pat tüm ${orig.size} adayı eledi [$dropped]")
-                else GameLog.d("Inference", "tahta filtresi ${slotLab(s)} desen=$pat: ${orig.size}→${kept.size} (elenen: $dropped)")
+                if (kept.isEmpty()) CoreLog.w("Inference", "tahta filtresi ${slotLab(s)} desen=$pat tüm ${orig.size} adayı eledi [$dropped]")
+                else CoreLog.d("Inference", "tahta filtresi ${slotLab(s)} desen=$pat: ${orig.size}→${kept.size} (elenen: $dropped)")
             }
             kept
         }
@@ -165,7 +165,7 @@ class Inference(private val st: GameState) {
                     allowed[cell] = inter
                 } else if (logDetails && pass == 0) {
                     val desc = l.joinToString(" vs ") { "${slotLab(it.first)}=${it.second.sorted().joinToString("")}" }
-                    GameLog.w("Inference", "arc çelişkisi @(${cell.r + 1},${cell.c + 1}): $desc → kesişim boş, budama yapılmadı")
+                    CoreLog.w("Inference", "arc çelişkisi @(${cell.r + 1},${cell.c + 1}): $desc → kesişim boş, budama yapılmadı")
                 }
             }
             cur = cur.mapValues { (s, list) ->
@@ -175,7 +175,7 @@ class Inference(private val st: GameState) {
                 }
                 if (logDetails && filtered.size < list.size) {
                     val dropped = list.filter { it !in filtered }.take(4).joinToString(",") { it.word }
-                    GameLog.d("Inference", "arc budama (geçiş ${pass + 1}) ${slotLab(s)}: ${list.size}→${filtered.size} (elenen: $dropped | kalan: ${filtered.take(4).joinToString(",") { it.word }})")
+                    CoreLog.d("Inference", "arc budama (geçiş ${pass + 1}) ${slotLab(s)}: ${list.size}→${filtered.size} (elenen: $dropped | kalan: ${filtered.take(4).joinToString(",") { it.word }})")
                 }
                 filtered
             }
@@ -320,8 +320,8 @@ class Inference(private val st: GameState) {
                     "${slotLab(s)}:[${m.entries.sortedByDescending { it.value }.take(2).joinToString(",") { "${it.key}:${(it.value * 100).toInt()}%" }}]"
                 }
                 val resTxt = norm.entries.sortedByDescending { it.value }.take(3).joinToString(" ") { "${it.key}:${(it.value * 100).toInt()}%" }
-                val confTxt = if (conf < 1.0) " güven=${GameLog.f(conf)}" else ""
-                GameLog.d("Inference", "kesişim @(${p.r + 1},${p.c + 1}) z=${GameLog.f(z)}$confTxt: $perSlot → $resTxt")
+                val confTxt = if (conf < 1.0) " güven=${CoreLog.f(conf)}" else ""
+                CoreLog.d("Inference", "kesişim @(${p.r + 1},${p.c + 1}) z=${CoreLog.f(z)}$confTxt: $perSlot → $resTxt")
             }
             return norm
         }
@@ -342,9 +342,9 @@ class Inference(private val st: GameState) {
             val desc = sorted.joinToString(" vs ") { (s, db, m) ->
                 val top = m.entries.sortedByDescending { it.value }.take(2).joinToString(",") { "${it.key}:${(it.value * 100).toInt()}%" }
                 val sc = slotConf[s] ?: 1.0
-                "${slotLab(s)}(db=$db,g=${GameLog.f(sc)})=$top"
+                "${slotLab(s)}(db=$db,g=${CoreLog.f(sc)})=$top"
             }
-            GameLog.w("Inference", "hücre çelişkisi @(${p.r + 1},${p.c + 1}): $desc → kazanan=${slotLab(sorted[0].first)} indirim=${GameLog.f(f)} (rakipTepe=${GameLog.f(rivalMax)})")
+            CoreLog.w("Inference", "hücre çelişkisi @(${p.r + 1},${p.c + 1}): $desc → kazanan=${slotLab(sorted[0].first)} indirim=${CoreLog.f(f)} (rakipTepe=${CoreLog.f(rivalMax)})")
         }
         return sorted[0].third.mapValues { it.value * f }
     }

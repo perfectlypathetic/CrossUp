@@ -1,0 +1,31 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues></ManuallySuppressedIssues>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:GridParser.kt$GridParser$fun parse(src: PixelSource): ParsedBoard?</ID>
+    <ID>CyclomaticComplexMethod:GridParser.kt$GridParser$private fun findGridBoundsByBorders(src: PixelSource): GridBounds?</ID>
+    <ID>DestructuringDeclarationWithTooManyEntries:GridParser.kt$GridParser$val (top, left, _, _, cw, rows) = bounds</ID>
+    <ID>EmptyElseBlock:GridParser.kt$GridParser$if (isOldGreen(src.rgb(x, y))) g++</ID>
+    <ID>LongMethod:GridParser.kt$GridParser$fun parse(src: PixelSource): ParsedBoard?</ID>
+    <ID>LongMethod:GridParser.kt$GridParser$private fun findGridBoundsByBorders(src: PixelSource): GridBounds?</ID>
+    <ID>LongParameterList:GridParser.kt$ParserConfig$( val cols: Int = 7, val clueGreen: Int = 0xDBEDDE, // ipucu hücresi arka planı (yeni tasarım) val oldClueGreen: Int = 0xD7F1CA, // eski tasarım ipucu hücresi arka planı val white: Int = 0xFEFEFE, // boş hücre val greenTol: Int = 35, val oldGreenTol: Int = 40, val whiteTol: Int = 25, val darkMax: Int = 90, // eski siyah ok üçgeni: R,G,B hepsi bunun altında val arrowGreen: Int = 0x6C9A78, // yeni tasarım yeşil ok üçgeni val busyRingMin: Double = 45.0 // resimli hücre: halkadaki renk dağılımı bundan büyükse "resim" )</ID>
+    <ID>LoopWithTooManyJumpStatements:GridParser.kt$GridParser$for</ID>
+    <ID>LoopWithTooManyJumpStatements:GridParser.kt$GridParser$while</ID>
+    <ID>MaxLineLength:GridParser.kt$"yuva ipucu(${s.clueCell.r + 1},${s.clueCell.c + 1}) $dir uzunluk=${s.length} hücreler=(${first.r + 1},${first.c + 1})..(${last.r + 1},${last.c + 1}) ipucuKutusu=[${s.clueRect.x0},${s.clueRect.y0}-${s.clueRect.x1},${s.clueRect.y1}]"</ID>
+    <ID>MaxLineLength:GridParser.kt$GridParser$GameLog.d(GP, "ipucu hücresi (${r + 1},${c + 1}): sağAçık=$rightOpen sağOkOranı=${if (ratioRight == null) "yok" else GameLog.f(ratioRight)} aşağıAçık=$downOpen aşağıOk=$ratioDown$orangeCoveredNote")</ID>
+    <ID>MaxLineLength:GridParser.kt$GridParser$GameLog.i(GP, "Izgara okundu: $rows satır x ${cfg.cols} sütun, ${slots.size} yuva (ipucu=$clueCnt boş=$emptyCnt dolu=$filledCnt turuncuAtlanan=$orangeSkipped)\n" + pb.dump() + "\n" + pb.describeSlots())</ID>
+    <ID>MaxLineLength:GridParser.kt$GridParser$GameLog.i(GP, "ızgara sınırları (çizgi): üst=$extTop sol=$left sağ=$right alt=$extBottom hücre=${GameLog.f(cw)}px satır=$rows sütun=${cfg.cols} küme=${sub.size}")</ID>
+    <ID>MaxLineLength:GridParser.kt$GridParser$GameLog.i(GP, "ızgara sınırları: üst=$top sol=$left sağ=$right (beklenen sağ=$expectedRight, yeşilden bulunan sağ=${maxX + 1}) alt=$bottom hücre=${GameLog.f(cw)}px satır=$rows sütun=${cfg.cols}")</ID>
+    <ID>MaximumLineLength:GridParser.kt$ </ID>
+    <ID>MaximumLineLength:GridParser.kt$GridParser$ </ID>
+    <ID>NestedBlockDepth:GridParser.kt$GridParser$private fun findGridBounds(src: PixelSource, minG: Int): GridBounds?</ID>
+    <ID>NestedBlockDepth:GridParser.kt$GridParser$private fun findGridBoundsByBorders(src: PixelSource): GridBounds?</ID>
+    <ID>NoMultipleSpaces:GridParser.kt$GridParser$ </ID>
+    <ID>NoMultipleSpaces:GridParser.kt$ParserConfig$ </ID>
+    <ID>NoMultipleSpaces:GridParserTest.kt$GridParserTest$ </ID>
+    <ID>SpacingBetweenDeclarationsWithComments:GridParser.kt$GridParser$/** Boş hücre beyazı: nötr beyaza yakın VE mavi karo tonu yok. */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:GridParser.kt$GridParser$/** Seçili kelimedeki boş hücre açık yeşili (ör. ~#E7F4EA): ipucu yeşili veya dolu karo değildir. */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:GridParser.kt$PixelSource$/** 0xRRGGBB (alfa yok sayılır). */</ID>
+    <ID>VariableNaming:GridParser.kt$GridParser$private val GP = "GridParser"</ID>
+  </CurrentIssues>
+</SmellBaseline>

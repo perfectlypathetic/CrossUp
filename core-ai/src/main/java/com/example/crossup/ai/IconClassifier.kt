@@ -1,6 +1,5 @@
 package com.example.crossup.ai
 
-import android.content.Context
 import com.example.crossup.game.boardLetterFits
 import com.example.crossup.parser.PixelSource
 import java.io.File
@@ -13,6 +12,13 @@ import kotlin.math.abs
  */
 interface ExternalIconEmbedder {
     fun predict(src: PixelSource): List<Pair<String, Double>>
+}
+
+/**
+ * Doğrulanan resimli ipucu örneklerini kalıcı olarak öğrenebilen gömücü uzantısı.
+ */
+interface LearnableIconEmbedder : ExternalIconEmbedder {
+    fun learn(src: PixelSource, label: String)
 }
 
 /**
@@ -61,6 +67,7 @@ class IconClassifier private constructor(
         val vec = IconFeatureExtractor.extract(src) ?: return
         while (learned.size >= MAX_LEARNED) learned.removeFirst()
         learned.addLast(FewShotIconProto(clean, vec))
+        (embedder as? LearnableIconEmbedder)?.learn(src, clean)
     }
 
     @Synchronized
@@ -214,10 +221,8 @@ class IconClassifier private constructor(
         private const val MAX_LEARNED = 256
         private val TR = Locale.forLanguageTag("tr-TR")
 
-        fun fromAssets(ctx: Context, embedder: ExternalIconEmbedder? = null): IconClassifier {
-            val stream = runCatching { ctx.assets.open("icon_prototypes.json") }.getOrNull()
-            return if (stream != null) fromStream(stream, embedder) else IconClassifier(emptyList(), embedder)
-        }
+        fun empty(embedder: ExternalIconEmbedder? = null): IconClassifier =
+            IconClassifier(emptyList(), embedder)
 
         fun fromFile(file: File, embedder: ExternalIconEmbedder? = null): IconClassifier =
             if (file.isFile) fromStream(file.inputStream(), embedder) else IconClassifier(emptyList(), embedder)

@@ -50,6 +50,7 @@ class IconClassifierTest {
     private fun loadClassifier(): IconClassifier {
         val candidates = listOf(
             File("src/main/assets/icon_prototypes.json"),
+            File("../app/src/main/assets/icon_prototypes.json"),
             File("app/src/main/assets/icon_prototypes.json")
         )
         val file = candidates.firstOrNull { it.isFile }

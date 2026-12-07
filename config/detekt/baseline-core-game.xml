@@ -1,0 +1,100 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues></ManuallySuppressedIssues>
+  <CurrentIssues>
+    <ID>ComplexCondition:EndgameSolver.kt$EndgameSolver$b == null || m.value &gt; b.value || (m.value == b.value &amp;&amp; (m.gain &gt; b.gain || (m.gain == b.gain &amp;&amp; m.n &gt; b.n)))</ID>
+    <ID>ComplexCondition:ScoreTracker.kt$ScoreTracker$(mine.isNotEmpty() || oppScoredZero || myScoredOnScreen) &amp;&amp; rackUnread == 0 &amp;&amp; prevRack.isNotEmpty() &amp;&amp; mine.size &lt; 6</ID>
+    <ID>ComplexCondition:ScoreTracker.kt$ScoreTracker$safeScrMy != null &amp;&amp; ((psm != null &amp;&amp; safeScrMy &gt; psm) || (mine.isNotEmpty() &amp;&amp; safeScrMy &gt;= (psm ?: 0) &amp;&amp; safeScrMy &lt; myScore)) &amp;&amp; safeScrMy != myScore</ID>
+    <ID>ComplexCondition:ScoreTracker.kt$ScoreTracker$safeScrOpp != null &amp;&amp; ((pso != null &amp;&amp; safeScrOpp &gt; pso) || (opp.isNotEmpty() &amp;&amp; safeScrOpp &gt;= (pso ?: 0) &amp;&amp; safeScrOpp &lt; oppScore)) &amp;&amp; safeScrOpp != oppScore</ID>
+    <ID>CyclomaticComplexMethod:BoardNoteManager.kt$BoardNoteManager$fun recordWrongPlacementsFromPlan( board: ParsedBoard, filledSet: Set&lt;CellPos&gt;, rack: List&lt;Char&gt;, prevPlan: Plan?, scoreTracker: ScoreTracker, turns: TurnTracker, st: GameState ): List&lt;Pair&lt;CellPos, Char&gt;&gt;</ID>
+    <ID>CyclomaticComplexMethod:Inference.kt$Inference$fun cellDist(p: CellPos, refined: Map&lt;WordSlot, List&lt;Candidate&gt;&gt;, logConflict: Boolean = false): Map&lt;Char, Double&gt;</ID>
+    <ID>CyclomaticComplexMethod:Inference.kt$Inference$fun refine(fixed: Map&lt;CellPos, Char&gt;, logDetails: Boolean = false): Map&lt;WordSlot, List&lt;Candidate&gt;&gt;</ID>
+    <ID>CyclomaticComplexMethod:Inference.kt$Inference$private fun slotConfidences(refined: Map&lt;WordSlot, List&lt;Candidate&gt;&gt;): Map&lt;WordSlot, Double&gt;</ID>
+    <ID>CyclomaticComplexMethod:Inference.kt$Inference$private fun softBeliefPropagate( initial: Map&lt;WordSlot, List&lt;Candidate&gt;&gt;, fixed: Map&lt;CellPos, Char&gt; ): Map&lt;WordSlot, List&lt;Candidate&gt;&gt;</ID>
+    <ID>CyclomaticComplexMethod:Planner.kt$Planner$private fun fitsDict(cell: CellPos, letter: Char, board: Map&lt;CellPos, Char&gt;): Boolean</ID>
+    <ID>CyclomaticComplexMethod:Planner.kt$Planner$private fun inferSingleUnknownFromRack(rack: List&lt;Char&gt;, ctx: TurnContext)</ID>
+    <ID>CyclomaticComplexMethod:Planner.kt$Planner$private fun planEndgame(rack: List&lt;Char&gt;, ctx: TurnContext): Plan?</ID>
+    <ID>CyclomaticComplexMethod:Planner.kt$Planner$private fun planHeuristic(rack: List&lt;Char&gt;, ctx: TurnContext): Plan</ID>
+    <ID>CyclomaticComplexMethod:ScoreTracker.kt$ScoreTracker$fun track( board: ParsedBoard, st: GameState, rack: List&lt;Char&gt;, rackUnread: Int = 0, scrMy: Int? = null, scrOpp: Int? = null ): String</ID>
+    <ID>LargeClass:Planner.kt$Planner</ID>
+    <ID>LongMethod:Planner.kt$Planner$private fun inferSingleUnknownFromRack(rack: List&lt;Char&gt;, ctx: TurnContext)</ID>
+    <ID>LongMethod:Planner.kt$Planner$private fun planHeuristic(rack: List&lt;Char&gt;, ctx: TurnContext): Plan</ID>
+    <ID>LongMethod:ScoreTracker.kt$ScoreTracker$fun track( board: ParsedBoard, st: GameState, rack: List&lt;Char&gt;, rackUnread: Int = 0, scrMy: Int? = null, scrOpp: Int? = null ): String</ID>
+    <ID>LoopWithTooManyJumpStatements:BoardNoteManager.kt$BoardNoteManager$for</ID>
+    <ID>LoopWithTooManyJumpStatements:Inference.kt$Inference$for</ID>
+    <ID>LoopWithTooManyJumpStatements:Planner.kt$Planner$for</ID>
+    <ID>LoopWithTooManyJumpStatements:Planner.kt$Planner$while</ID>
+    <ID>LoopWithTooManyJumpStatements:ScoreTracker.kt$ScoreTracker$for</ID>
+    <ID>MaxLineLength:BoardNoteManager.kt$BoardNoteManager$GameLog.i("Game", "önceki hamlede yanlış çıkan harfler kaydedildi: ${newlyWrong.joinToString(" ") { "${it.second}@(${it.first.r + 1},${it.first.c + 1})" }}")</ID>
+    <ID>MaxLineLength:BoardNoteManager.kt$BoardNoteManager$GameLog.i("Notes", "${slotName(s)} reddedilen harflerle çelişen ${cur.size - filtered.size}/${cur.size} aday elendi → ${candsFormatter(filtered)}")</ID>
+    <ID>MaxLineLength:BoardNoteManager.kt$BoardNoteManager$GameLog.i("Notes", "${slotName(s)} yanlış çıkan harflerle çelişen ${cur.size - filtered.size}/${cur.size} aday elendi → ${candsFormatter(filtered)}")</ID>
+    <ID>MaxLineLength:Inference.kt$Inference$GameLog.d("Inference", "arc budama (geçiş ${pass + 1}) ${slotLab(s)}: ${list.size}→${filtered.size} (elenen: $dropped | kalan: ${filtered.take(4).joinToString(",") { it.word }})")</ID>
+    <ID>MaxLineLength:Inference.kt$Inference$GameLog.w("Inference", "hücre çelişkisi @(${p.r + 1},${p.c + 1}): $desc → kazanan=${slotLab(sorted[0].first)} indirim=${GameLog.f(f)} (rakipTepe=${GameLog.f(rivalMax)})")</ID>
+    <ID>MaxLineLength:Planner.kt$Planner$"\n SEÇİLEN: EV=${GameLog.f(bestEv)} "</ID>
+    <ID>MaxLineLength:Planner.kt$Planner$(if (chosen.isEmpty()) "BOŞ ($stopReason)" else chosen.joinToString(" ") { "${it.letter}→${cellLabel(it.cell)} %${(it.p * 100).toInt()}" } + " | bitiş=$stopReason")</ID>
+    <ID>MaxLineLength:Planner.kt$Planner$(if (dictRejects.isNotEmpty()) "\n sözlükle elenen adaylar (p&gt;=%15): " + dictRejects.entries.joinToString(" | ") { "${it.key} ${it.value}" } else "")</ID>
+    <ID>MaxLineLength:Planner.kt$Planner$GameLog</ID>
+    <ID>MaxLineLength:Planner.kt$Planner$GameLog.d("Planner", "harf değiştirme kontrolü: endgame=${ctx.endgame} torba=${ctx.poolSize}(&gt;=2) bilgisizHücre=${unknownCells.size}(&lt;=${cfg.maxUnknownForSwap}) ölüHarfler(${dead.size})=${dead.joinToString("")}")</ID>
+    <ID>MaxLineLength:Planner.kt$Planner$GameLog.i("Planner", "bilgi durumu: bilgisiz hücre=${unknownCells.size} [${unknownCells.joinToString(" ") { cellLabel(it) }}] kelimesiz yuva=${unknownSlots.size} [${unknownSlots.joinToString(" ") { slotLabel(it) }}] çelişen yuva=${conflictSlots.size} [${conflictSlots.joinToString(" ") { slotLabel(it) }}]")</ID>
+    <ID>MaxLineLength:Planner.kt$Planner$GameLog.i("Planner", "plan() raf=${r.joinToString("")} endgame=${ctx.endgame} sıraUzunluğu=${ctx.seq.size} boşHücre=${empties.size} skor=${ctx.myScore}-${ctx.oppScore} torba=${ctx.poolSize} rakipElinde=${ctx.oppHeld}")</ID>
+    <ID>MaxLineLength:Planner.kt$Planner$GameLog.i("Planner", "raf elemesi (güvercin yuvası): tek bilgisiz hücre ${cellLabel(uCell)} → $l (rafta ${rackCounts[l]} adet, diğer hücrelerde en fazla $possibleElsewhere)")</ID>
+    <ID>MaxLineLength:Planner.kt$Planner$GameLog.i("Planner", "rafta harf başına en iyi hücre: " + rack.distinct().joinToString(" ") { l -&gt; "$l→${bestCell[l]?.let { c -&gt; cellLabel(c) } ?: "-"} %${((bestP[l] ?: 0.0) * 100).toInt()}" })</ID>
+    <ID>MaxLineLength:Planner.kt$Planner$GameLog.i("Planner", "yerel iyileştirme: ${old.letter} ${cellLabel(old.cell)} → ${cellLabel(bestNewChain[i].cell)} (EV ${GameLog.f(curEv)} → ${GameLog.f(bestNewEv)})")</ID>
+    <ID>MaxLineLength:Planner.kt$Planner$GameLog.i("Planner", "ölü harfler (en iyi ihtimal &lt;%20): ${dead.joinToString("")} | tazeHarfDeğeri=${GameLog.f(fv)} değiştirme kazancı=${GameLog.f(gain)} vs en iyi EV+0.3=${GameLog.f(bestEv + 0.3)} → ${if (gain &gt; bestEv + 0.3) "DEĞİŞTİR" else "değiştirme"}")</ID>
+    <ID>MaxLineLength:Planner.kt$Planner$val logEntry = "#${nextChosen.size}:$tag(%${(exp.minP * 100).toInt()},EV=${GameLog.f(exp.evObj.total)},harf=${GameLog.f(exp.evObj.letterPts)},bitir=${GameLog.f(exp.evObj.finishBonus)},risk=${GameLog.f(exp.evObj.risk)})"</ID>
+    <ID>MaxLineLength:PlannerTest.kt$PlannerTest$hasDictMatch = { pat -&gt; pat.length == 3 &amp;&amp; (pat[0] == '?' || pat[0] == 'K') &amp;&amp; (pat[1] == '?' || pat[1] == 'A') &amp;&amp; (pat[2] == '?' || pat[2] == 'L') }</ID>
+    <ID>MaxLineLength:ScoreTracker.kt$ScoreTracker$GameLog.d("Score", "ekran skoru eşitlenmedi: benim(tahmin=$myScore,ekran=${safeScrMy ?: "?"}) rakip(tahmin=$oppScore,ekran=${safeScrOpp ?: "?"})")</ID>
+    <ID>MaxLineLength:ScoreTracker.kt$ScoreTracker$GameLog.i("Score", "SKOR GÜNCELLENDİ: ben ${fmtDelta(shownMine)} (hesap=+$dMine, harf=${mine.size}, bitiren harf=$finMineCount), rakip ${fmtDelta(shownOpp)} (hesap=+$dOpp, harf=${opp.size}, bitiren harf=$finOppCount) → ben=$myScore rakip=$oppScore | rakibin son turda koyduğu harf=${opp.size}")</ID>
+    <ID>MaxLineLength:ScoreTracker.kt$ScoreTracker$GameLog.i("Score", "ben oynadım mı=$iPlayed (önceki plan yerleştirme=${oldPlan?.placements?.size ?: 0}, raf değişti=${rackNow != prevRack}, ekranRakipSıfırFark=$oppScoredZero, ekranBenSıfırFark=$myScoredZero, ekranBenArtış=$myScoredOnScreen)")</ID>
+    <ID>MaxLineLength:ScoreTracker.kt$ScoreTracker$GameLog.i("Score", "hücre sahipliği: benim=[${mine.joinToString(" ") { "(${it.r + 1},${it.c + 1})=${st.known[it] ?: '?'}" }}] rakibin=[${opp.joinToString(" ") { "(${it.r + 1},${it.c + 1})=${st.known[it] ?: '?'}" }}]")</ID>
+    <ID>MaxLineLength:ScoreTracker.kt$ScoreTracker$GameLog.i("Score", "plan dışı kendi harfim (aynı harf torbadan yeniden çekilmiş) eşlendi: $ch→(${c.r + 1},${c.c + 1})")</ID>
+    <ID>MaxLineLength:ScoreTracker.kt$ScoreTracker$GameLog.i("Score", "skor takibi: önceki doluluk=${pf?.size ?: "yok (ilk analiz)"} şimdi=${filledNow.size} raf=$rackNow önceki raf=${prevRack.ifEmpty { "yok" }} önceki plan=${oldPlan ?: "yok"} | ekranSkor=${safeScrMy ?: "?"}-${safeScrOpp ?: "?"} (önceki=${psm ?: "?"}-${pso ?: "?"})")</ID>
+    <ID>MaxLineLength:ScoreTracker.kt$ScoreTracker$GameLog.i("Score", "yuva TAMAMLANDI ${slotName(slot)} kelime=\"$w\" → ${if (oppInSlot &gt; 0) "rakip" else "ben"} bitirdi (yeni=${if (oppInSlot &gt; 0) oppInSlot else mineInSlot} harf x +$FINISH_LETTER_POINTS)")</ID>
+    <ID>MaxLineLength:ScoreTracker.kt$ScoreTracker$GameLog.w("Score", "ekran skoru geriledi (bildirim örtmesi?): ekran=${safeScrMy ?: "?"}-${safeScrOpp ?: "?"} &lt; önceki=${psm ?: "?"}-${pso ?: "?"} → eşitleme atlandı")</ID>
+    <ID>MaxLineLength:ScoreTracker.kt$ScoreTracker$GameLog.w("Score", "önceki analizde dolu olup şimdi BOŞ görünen hücreler (${missingCells.size}): ${missingCells.joinToString(" ") { "(${it.r + 1},${it.c + 1})" }}")</ID>
+    <ID>MaxLineLength:ScoreTracker.kt$ScoreTracker$if</ID>
+    <ID>MaximumLineLength:BoardNoteManager.kt$BoardNoteManager$ </ID>
+    <ID>MaximumLineLength:Inference.kt$Inference$ </ID>
+    <ID>MaximumLineLength:Planner.kt$Planner$ </ID>
+    <ID>MaximumLineLength:PlannerTest.kt$PlannerTest$ </ID>
+    <ID>MaximumLineLength:ScoreTracker.kt$ScoreTracker$ </ID>
+    <ID>NestedBlockDepth:BoardNoteManager.kt$BoardNoteManager$fun recordWrongPlacementsFromPlan( board: ParsedBoard, filledSet: Set&lt;CellPos&gt;, rack: List&lt;Char&gt;, prevPlan: Plan?, scoreTracker: ScoreTracker, turns: TurnTracker, st: GameState ): List&lt;Pair&lt;CellPos, Char&gt;&gt;</ID>
+    <ID>NestedBlockDepth:EndgameSolver.kt$EndgameSolver$private fun search( pos: Int, mask: Int, idx: Int, taken: Int, n: Int, isMe: Boolean, best0: Int, alpha0: Int, beta0: Int ): Int</ID>
+    <ID>NestedBlockDepth:Planner.kt$Planner$private fun inferSingleUnknownFromRack(rack: List&lt;Char&gt;, ctx: TurnContext)</ID>
+    <ID>NestedBlockDepth:Planner.kt$Planner$private fun planHeuristic(rack: List&lt;Char&gt;, ctx: TurnContext): Plan</ID>
+    <ID>NestedBlockDepth:ScoreTracker.kt$ScoreTracker$fun track( board: ParsedBoard, st: GameState, rack: List&lt;Char&gt;, rackUnread: Int = 0, scrMy: Int? = null, scrOpp: Int? = null ): String</ID>
+    <ID>NoMultipleSpaces:BoardNoteManagerTest.kt$BoardNoteManagerTest$ </ID>
+    <ID>NoMultipleSpaces:EndgameSolver.kt$EndgameSolver$ </ID>
+    <ID>NoMultipleSpaces:GameModels.kt$LearnResult$ </ID>
+    <ID>NoMultipleSpaces:GameModels.kt$TurnTracker$ </ID>
+    <ID>NoMultipleSpaces:Inference.kt$Inference$ </ID>
+    <ID>NoMultipleSpaces:PlanModels.kt$PlannerConfig$ </ID>
+    <ID>NoMultipleSpaces:ScoreTracker.kt$ScoreTracker$ </ID>
+    <ID>PropertyWrapping:Planner.kt$Planner$private val baseDist: MutableMap&lt;CellPos, Map&lt;Char, Double&gt;&gt; = HashMap(empties.associateWith { inf.cellDist(it, baseRefined, logConflict = true) })</ID>
+    <ID>PropertyWrapping:Planner.kt$Planner$val endPlan = Plan(placements, best.value.toDouble(), placements.isEmpty(), emptyList(), held, emptyList(), lines, HashMap(guess))</ID>
+    <ID>PropertyWrapping:PlannerTest.kt$PlannerTest$val down = WordSlot(Dir.DOWN, CellPos(0, 0), Rect(0, 0, 10, 10), listOf(CellPos(0, 1), CellPos(1, 1), CellPos(2, 1)))</ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:BoardNoteManager.kt$BoardNoteManager$/** false ise notlar ekranda kalır ama analizde KULLANILMAZ. */ @Volatile var useNotes = true</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:BoardNoteManager.kt$BoardNoteManager$/** Analizin kendi çözdüğü/tahmin ettiği harfler (ekranda yeşil görünür, kullanıcı silebilir). */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:BoardNoteManager.kt$BoardNoteManager$/** Kullanıcının tek tek sildiği yanlış tahmin harfleri; DB dışı TDK adaylarını elemek için de kullanılır. */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:BoardNoteManager.kt$BoardNoteManager$/** Oyuna konulup yanlış çıktığı için geri dönen harfler; o hücreye bir daha önerilmez (DB dahil). */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:BoardNoteManager.kt$BoardNoteManager$/** false ise notlar ekranda kalır ama analizde KULLANILMAZ. */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:EndgameSolver.kt$EndgameSolver$/** Transposition table: key -&gt; (value &lt;&lt; 2) | boundFlag (EXACT/LOWER/UPPER). */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:GameModels.kt$TurnTracker$/** Benim bir sonraki hamlemden itibaren kalan sıra (true = ben). Çözücü bunu kullanır. */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:GameModels.kt$TurnTracker$/** Benim bir sonraki hamlemden sonra rakibin kalan hamle sayısı. */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:GameState.kt$GameState$/** Kullanıcının boş hücrelere yazdığı (çelişkisiz) not harfleri; adayı olmayan yuvalarda Inference yedeği. */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:GameState.kt$GameState$/** Önceki turlarda konulup yanlış çıkan harfler: bu hücrelere bu harfler bir daha konulmaz. */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:Inference.kt$Inference.Companion$/** Yumuşak inanç yayılımı (soft BP) için güvenilmez/güvenilir rakip gürültü tabanı. */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:Inference.kt$Inference.Companion$/** Çapraz doğrulaması olmayan tek yuva TDK tanım araması için tavan güven (%72). */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:ScoreTracker.kt$ScoreTracker$/** Bu analizde benim gerçekten hamle yaptığım algılandı mı (rakip ilk oynadıysa false). */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:ScoreTracker.kt$ScoreTracker$/** Bu analizde benim tahtaya yerleştirdiğim doğrulanan hücreler (plan dışına çıkılıp çıkılmadığını anlamak için). */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:ScoreTracker.kt$ScoreTracker$/** Bu analizde rakibin tahtaya koyduğu harf sayısı (rakip harf koyduysa değiştirmiş olamaz: ya koyar ya değiştirir). */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:ScoreTracker.kt$ScoreTracker$/** Bu analizde yeni bir tur algılandı mı (tahtaya harf eklendi veya raf değişti). */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:ScoreTracker.kt$ScoreTracker$/** Kullanıcının "Rkp değiştirdi" tuşuyla bildirdiği, bir sonraki Analiz'de kullanılacak sayı. */</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:ScoreTracker.kt$ScoreTracker$/** Son turda rakibin değiştirdiği harf sayısı (Analiz'de uygulanmış hali). */</ID>
+    <ID>StringTemplate:Planner.kt$Planner$${l}</ID>
+    <ID>StringTemplate:Planner.kt$Planner$${rc}</ID>
+    <ID>UnusedPrivateProperty:EndgameSolver.kt$EndgameSolver$private val slotLens: IntArray</ID>
+    <ID>UnusedPrivateProperty:Planner.kt$Planner$iter</ID>
+    <ID>UnusedPrivateProperty:Planner.kt$Planner$round</ID>
+  </CurrentIssues>
+</SmellBaseline>

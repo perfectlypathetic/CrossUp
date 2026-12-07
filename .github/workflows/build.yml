@@ -45,7 +45,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
 
       - name: Unit tests
-        run: ./gradlew testDebugUnitTest
+        run: ./gradlew :core-parser:test :core-game:test :core-ai:test :app:testDebugUnitTest
 
       - name: Detekt static analysis
         run: ./gradlew detekt
@@ -62,6 +62,9 @@ jobs:
         with:
           name: reports
           path: |
+            core-parser/build/reports/
+            core-game/build/reports/
+            core-ai/build/reports/
             app/build/reports/tests/
             app/build/reports/lint-results-debug.html
             app/build/reports/detekt/

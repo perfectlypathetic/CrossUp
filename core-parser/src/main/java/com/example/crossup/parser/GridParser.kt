@@ -2,7 +2,7 @@ package com.example.crossup.parser
 
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import com.example.crossup.GameLog
+import com.example.crossup.logging.CoreLog
 
 /*
  * Cross-Up ızgara okuyucu (saf Kotlin, Android'e bağımlı değil).
@@ -263,11 +263,11 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
                 } else break
             }
 
-            GameLog.i(GP, "ızgara sınırları (çizgi): üst=$extTop sol=$left sağ=$right alt=$extBottom hücre=${GameLog.f(cw)}px satır=$rows sütun=${cfg.cols} küme=${sub.size}")
+            CoreLog.i(GP, "ızgara sınırları (çizgi): üst=$extTop sol=$left sağ=$right alt=$extBottom hücre=${CoreLog.f(cw)}px satır=$rows sütun=${cfg.cols} küme=${sub.size}")
             return GridBounds(extTop, left, right, extBottom, cw, rows)
         }
         if (lastGreenReject.isNotEmpty()) {
-            GameLog.d(GP, "çizgi ızgarası reddedildi: ilk satır yeşil oranı düşük ($lastGreenReject)")
+            CoreLog.d(GP, "çizgi ızgarası reddedildi: ilk satır yeşil oranı düşük ($lastGreenReject)")
         }
         return null
     }
@@ -321,11 +321,11 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
                 val bottom = lastGreen + 2
                 val rows = if (cw > 0) ((bottom - top) / cw).roundToInt() else 0
                 if (cw >= 20 && rows >= 2) {
-                    GameLog.i(GP, "ızgara sınırları: üst=$top sol=$left sağ=$right (beklenen sağ=$expectedRight, yeşilden bulunan sağ=${maxX + 1}) alt=$bottom hücre=${GameLog.f(cw)}px satır=$rows sütun=${cfg.cols}")
+                    CoreLog.i(GP, "ızgara sınırları: üst=$top sol=$left sağ=$right (beklenen sağ=$expectedRight, yeşilden bulunan sağ=${maxX + 1}) alt=$bottom hücre=${CoreLog.f(cw)}px satır=$rows sütun=${cfg.cols}")
                     return GridBounds(top, left, right, bottom, cw, rows)
                 }
-                lastReject = "üst=$top alt=$bottom sol=$left sağ=$right cw=${GameLog.f(cw)} rows=$rows"
-                GameLog.d(GP, "aday ızgara reddedildi: $lastReject")
+                lastReject = "üst=$top alt=$bottom sol=$left sağ=$right cw=${CoreLog.f(cw)} rows=$rows"
+                CoreLog.d(GP, "aday ızgara reddedildi: $lastReject")
             }
             y = maxOf(y + 1, lastGreen + 4)
         }
@@ -335,13 +335,13 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
 
     /** Izgara bulunamazsa null döner (ör. oyun ekranı açık değil). */
     fun parse(src: PixelSource): ParsedBoard? {
-        GameLog.d(GP, "parse başladı: ekran ${src.width}x${src.height}")
+        CoreLog.d(GP, "parse başladı: ekran ${src.width}x${src.height}")
         // Önce yeni tasarımın ızgara çizgilerinden bul; olmazsa eski tasarım yeşil taramasına düş.
         val bounds = findGridBoundsByBorders(src)
             ?: findGridBounds(src, src.width / 10)
             ?: findGridBounds(src, src.width / 20)
         if (bounds == null) {
-            GameLog.w(GP, "Izgara YOK: ekranda geçerli ızgara bulunamadı (ekran ${src.width}x${src.height} | $lastBoundDiag)")
+            CoreLog.w(GP, "Izgara YOK: ekranda geçerli ızgara bulunamadı (ekran ${src.width}x${src.height} | $lastBoundDiag)")
             return null
         }
         val (top, left, _, _, cw, rows) = bounds
@@ -391,7 +391,7 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
 
             if (hasRight || hasDown) {
                 kinds[r][c] = CellKind.CLUE
-                GameLog.d(GP, "resimli ipucu hücresi bulundu: (${r + 1},${c + 1}) sağOk=$hasRight aşağıOk=$hasDown")
+                CoreLog.d(GP, "resimli ipucu hücresi bulundu: (${r + 1},${c + 1}) sağOk=$hasRight aşağıOk=$hasDown")
             }
         }
 
@@ -451,7 +451,7 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
                     orangeCoveredNote += " (altta örtücü karo + bölünmüş ipucu → aşağı yuva korundu)"
                 }
             }
-            GameLog.d(GP, "ipucu hücresi (${r + 1},${c + 1}): sağAçık=$rightOpen sağOkOranı=${if (ratioRight == null) "yok" else GameLog.f(ratioRight)} aşağıAçık=$downOpen aşağıOk=$ratioDown$orangeCoveredNote")
+            CoreLog.d(GP, "ipucu hücresi (${r + 1},${c + 1}): sağAçık=$rightOpen sağOkOranı=${if (ratioRight == null) "yok" else CoreLog.f(ratioRight)} aşağıAçık=$downOpen aşağıOk=$ratioDown$orangeCoveredNote")
 
             // İki ipucu üst üste mi? Sağ okun yüksekliğinden anlaşılır.
             val (acrossRect, downRect) = when {
@@ -480,7 +480,7 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             CellKind.FILLED -> filledCnt++
         }
         val pb = ParsedBoard(rows, cfg.cols, kinds, rects, slots, orangeSkipped, orangeCells)
-        GameLog.i(GP, "Izgara okundu: $rows satır x ${cfg.cols} sütun, ${slots.size} yuva (ipucu=$clueCnt boş=$emptyCnt dolu=$filledCnt turuncuAtlanan=$orangeSkipped)\n" + pb.dump() + "\n" + pb.describeSlots())
+        CoreLog.i(GP, "Izgara okundu: $rows satır x ${cfg.cols} sütun, ${slots.size} yuva (ipucu=$clueCnt boş=$emptyCnt dolu=$filledCnt turuncuAtlanan=$orangeSkipped)\n" + pb.dump() + "\n" + pb.describeSlots())
         return pb
     }
 

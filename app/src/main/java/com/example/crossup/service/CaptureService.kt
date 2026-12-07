@@ -7,24 +7,27 @@ import android.os.*
 import android.view.*
 import android.widget.*
 import com.example.crossup.AppScope
-import com.example.crossup.CrossUpApp
 import com.example.crossup.GameLog
 import com.example.crossup.R
 import com.example.crossup.ReviewActivity
 import com.example.crossup.ai.CloudSync
 import com.example.crossup.ai.PendingStore
 import com.example.crossup.ai.TR_ALPHABET
+import com.example.crossup.di.GameControllerFactory
 import com.example.crossup.game.Analysis
 import com.example.crossup.game.BoardReadException
 import com.example.crossup.game.GameController
 import com.example.crossup.logging.AnalysisTrace
+import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import javax.inject.Inject
 import kotlin.coroutines.resume
 
 /** Foreground servis: ekranı yakalar, overlay panel + hücre işaretleri gösterir. */
+@AndroidEntryPoint
 class CaptureService : Service() {
     companion object {
         const val EXTRA_CAL_RECTS = "cal_rects"
@@ -43,6 +46,9 @@ class CaptureService : Service() {
     private var capturer: ScreenCapturer? = null
     private var startupJob: Job? = null
     private var startupPending = false
+
+    @Inject lateinit var gameControllerFactory: GameControllerFactory
+    @Inject lateinit var pendingStore: PendingStore
 
     private lateinit var controller: GameController
     private var overlay: OverlayPanelController? = null
@@ -113,9 +119,8 @@ class CaptureService : Service() {
 
     private suspend fun finishStartupOk() {
         val (ctrl, waiting) = withContext(Dispatchers.IO) {
-            val container = CrossUpApp.container(applicationContext)
-            val c = container.createGameController()
-            val w = container.pendingStore.sessionCount()
+            val c = gameControllerFactory.create()
+            val w = pendingStore.sessionCount()
             c to w
         }
         controller = ctrl
@@ -254,7 +259,7 @@ class CaptureService : Service() {
     private fun refreshOverlayUi() {
         scope.launch {
             val pendingCount = withContext(Dispatchers.IO) {
-                CrossUpApp.container(applicationContext).pendingStore.sessionCount()
+                pendingStore.sessionCount()
             }
             overlay?.refreshUi(PendingStore.confirmEnabled(applicationContext), pendingCount, controller.turns)
         }
@@ -264,7 +269,7 @@ class CaptureService : Service() {
     private fun openReview() {
         scope.launch {
             val waiting = withContext(Dispatchers.IO) {
-                CrossUpApp.container(applicationContext).pendingStore.sessionCount()
+                pendingStore.sessionCount()
             }
             if (waiting == 0) {
                 overlay?.setStatus("Onay bekleyen bir şey yok.")

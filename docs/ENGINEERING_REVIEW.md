@@ -102,12 +102,21 @@ _Tarih: 2026-12-07 · Kaynak: SM-X520 tablet oturumu (v292, 51.710 log satırı,
 | **Tint & Bildirim örtmesi dayanıklılığı** | Tepede `"Harf havuzunda harf kalmadı"` banner'ı ve son turlarda azalan beyaz hücre `normalizeTint`'i yanıltıp ipucu yeşillerini yakıyor (`IZGARA BULUNAMADI`); sağ üst `"+12"` balonu `8x7` döndürüyordu | `normalizeTint` nane arka plan ve oyun sonu yeşil kontrolü gevşetildi + `GameController.parseWithRawFallback` ham görüntüye düşer; `GridParser` `outerEdgeLeft` korur; `BoardReadException` ile 1 kez otomatik 700ms yeniden yakalama |
 | **Kurumsal UI & Gözlemlenebilirlik** | Maç geçmişi tek satır özet gösteriyordu; `crossup_log (1).txt` 5.8 MB'a şişmişti; maç kimliği ve oturum özeti yoktu | `MatchReportDialog` (1./2. başlama kırılımı + son 15 maç), `[M#k]` maç korelasyonu, maç sonu tur tablosu, Downloads 4 MB otomatik arşiv rotasyonu ve servis kapanış özeti |
 
-## 10. İleriye dönük kurumsal yol haritası (Öncelik / Efor)
+## 10. Dokuzuncu turda yapılanlar (Çok Modüllü Mimari, Hilt DI, Reaktif Flow & TFLite Görsel Gömücü — P0/P1/P2)
 
-| Öncelik | İyileştirme Önerisi | Efor | Notlar |
+| Öncelik | Alan | Yapılan Geliştirme |
+|---|---|---|
+| **P0** | **Cihaz içi TFLite / MobileCLIP `ExternalIconEmbedder`** | `:core-ai` içinde `VectorIconIndex` (`ICN1` ikili biçimi + L2 normalizasyon + kosinüs araması + `LearnableIconEmbedder`), `:app` içinde `TfliteIconEmbedder` (dinamik `FLOAT32`/`UINT8` tensör destekli `Interpreter`, `filesDir/models` & `assets` yükleme, kalıcı `learned_icon_embeddings.json`), `build_icon_embeddings.py` aracı |
+| **P1** | **Çok modüllü Gradle + Hilt DI** | `:core-parser`, `:core-game`, `:core-ai`, `:app` ayrımı; `CoreLog` köprüsü; modül başına Detekt temel dosyaları; `@HiltAndroidApp`, `@Module AppModule`, `@HiltViewModel`, `@AndroidEntryPoint` ve KSP Hilt derleyicisi |
+| **P1** | **Reaktif Room & Maç Geçmişi `Flow` akışları** | `ClueDao`, `LetterDao`, `PendingDao` için `Flow<Int>` sayaç sorguları ve `MatchHistoryStore.snapshotFlow` (`StateFlow`); `MainViewModel` otomatik abonelik |
+| **P2** | **Gerçek tablet altın test seti (`54_analiz`, `19_analiz`)** | `extract_golden_board.py` v292 log ayrıştırması; `tablet_9x7_54_top_balloon.json` (sağ üst `+12` balonu) ve `tablet_9x7_19_endgame_banner.json` (üst oyun sonu bandı) regresyon testleri (`GoldenRegressionTest` toplam **7 tahta**) |
+
+## 11. İleriye dönük kurumsal yol haritası
+
+| Öncelik | İyileştirme Önerisi | Durum | Notlar |
 |---|---|---|---|
-| **P0** | **Cihaz içi TFLite / MobileCLIP resimli ipucu gömücüsü** | Orta | Loglardaki `çözülemeyen ipucu` uyarılarının büyük çoğunluğu öğrenilmemiş ikonlardır; `ExternalIconEmbedder` kancası hazırdır. |
-| **P1** | **Çok modüllü yapı + Hilt DI** (`:core-parser`, `:core-ai`, `:core-game`, `:app`) | Yüksek | Saf Kotlin birim testlerinin Android SDK derlemesi olmadan milisaniyeler içinde koşmasını sağlar; şu an `AppContainer` manuel DI ile yeterli. |
-| **P1** | **Eşzamansız `Room` geçişi / Reaktif Flow** | Düşük-Orta | `MainViewModel.refreshInfo()` şu an manuel tetikleniyor; `ClueDao` / `MatchHistoryStore` `Flow` yayınlarsa UI anında güncellenir. |
-| **P2** | **Aday kelime / İpucu paylaşımında anonim telemetri** | Düşük | Kullanıcı onayıyla `match_end` olaylarının (Kişisel Veri olmadan) bulut istatistiğe eklenmesi. |
-| **P2** | **Gerçek tablet görsellerinden otomatik altın test üretimi** | Düşük | `scripts/extract_golden_board.py` çıktılarının CI regresyon setine (`54_analiz`, `19_analiz`) eklenmesi. |
+| **P0** | **Cihaz içi TFLite / MobileCLIP resimli ipucu gömücüsü** | ✅ Tamamlandı | `VectorIconIndex` + `TfliteIconEmbedder` + `build_icon_embeddings.py` |
+| **P1** | **Çok modüllü yapı + Hilt DI** (`:core-parser`, `:core-ai`, `:core-game`, `:app`) | ✅ Tamamlandı | Saf JVM testleri + Hilt 2.52 (KSP) + `CoreLog` |
+| **P1** | **Eşzamansız `Room` geçişi / Reaktif Flow** | ✅ Tamamlandı | `ClueDao`/`LetterDao`/`PendingDao` `Flow<Int>` + `MatchHistoryStore.snapshotFlow` |
+| **P2** | **Gerçek tablet görsellerinden otomatik altın test üretimi** | ✅ Tamamlandı | `54_analiz` & `19_analiz` `GoldenRegressionTest` setine eklendi |
+| **P2** | **Aday kelime / İpucu paylaşımında anonim telemetri** | Beklemede | Kullanıcı onayıyla `match_end` olaylarının (Kişisel Veri olmadan) bulut istatistiğe eklenmesi |

@@ -34,8 +34,10 @@ data class ClueOcrResult(
  *  2) candidates: yazıdan kök çıkarır, uzunluğa ve desene uyan kelimeleri tanım örtüşmesine göre sıralar.
  * Güven düşükse candidates null döner.
  */
-class TdkMatcher(ctx: Context) {
-    private val db = TdkDb.get(ctx)
+class TdkMatcher(
+    ctx: Context,
+    private val db: TdkDb = AndroidTdkDb.get(ctx)
+) {
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     private val joiner = ClueTextJoiner(db)
     private val solver = ClueSolver(db)

@@ -22,3 +22,7 @@
 -keepnames class kotlinx.coroutines.internal.MainDispatcherFactory {}
 -keepnames class kotlinx.coroutines.CoroutineExceptionHandler {}
 -dontwarn kotlinx.coroutines.**
+
+# TensorFlow Lite (MobileCLIP / ikon gömücü)
+-keep class org.tensorflow.lite.** { *; }
+-dontwarn org.tensorflow.lite.**

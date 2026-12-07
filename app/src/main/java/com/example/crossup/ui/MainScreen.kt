@@ -301,6 +301,9 @@ private fun StatusSummaryCard(state: MainUiState, onOpenDictionary: () -> Unit) 
             Text("Durum", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text("Kayıtlı kelime: ${state.clueCount} · Harf şablonu: ${state.letterCount}", style = MaterialTheme.typography.bodyMedium)
             Text(state.tdkLine, style = MaterialTheme.typography.bodySmall)
+            if (state.visionLine.isNotEmpty()) {
+                Text(state.visionLine, style = MaterialTheme.typography.bodySmall)
+            }
             Text(state.ghLine, style = MaterialTheme.typography.bodySmall)
             Text(state.cloudLine, style = MaterialTheme.typography.bodySmall)
             Text(state.logLine, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -13,11 +13,13 @@ import androidx.compose.runtime.getValue
 import com.example.crossup.ui.ReviewScreen
 import com.example.crossup.ui.ReviewViewModel
 import com.example.crossup.ui.theme.CrossUpTheme
+import dagger.hilt.android.AndroidEntryPoint
 
 /**
  * Onay ekranı: bulmaca bitince (veya yarım kalınca) yeni bulunan kelimeleri gösterir.
  * Compose + ViewModel + edge-to-edge mimarisiyle yazılmıştır.
  */
+@AndroidEntryPoint
 class ReviewActivity : ComponentActivity() {
     private val vm: ReviewViewModel by viewModels()
 
