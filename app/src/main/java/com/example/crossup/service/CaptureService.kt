@@ -48,6 +48,7 @@ class CaptureService : Service() {
     private var startupPending = false
 
     @Inject lateinit var gameControllerFactory: GameControllerFactory
+
     @Inject lateinit var pendingStore: PendingStore
 
     private lateinit var controller: GameController

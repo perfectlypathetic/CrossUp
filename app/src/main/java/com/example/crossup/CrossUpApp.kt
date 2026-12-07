@@ -24,9 +24,13 @@ import javax.inject.Inject
 @HiltAndroidApp
 class CrossUpApp : Application() {
     @Inject lateinit var tdkDb: TdkDb
+
     @Inject lateinit var clueDb: ClueDb
+
     @Inject lateinit var letterDb: LetterDb
+
     @Inject lateinit var pendingStore: PendingStore
+
     @Inject lateinit var iconEmbedder: TfliteIconEmbedder
 
     val container: AppContainer by lazy { AppContainer.from(this) }

@@ -30,6 +30,7 @@
     <ID>EmptyElseBlock:TdkMatcher.kt$TdkMatcher$if (x &lt; bx0) bx0 = x</ID>
     <ID>EmptyElseBlock:TdkMatcher.kt$TdkMatcher$if (y &lt; by0) by0 = y</ID>
     <ID>ExplicitItLambdaParameter:PendingStore.kt$PendingStore${ it -&gt; PendingItemEntity( sessionId = s.id, id = it.id, clueKey = it.key, length = it.length, pattern = it.pattern, word = it.word, arrow = it.arrow, row = it.row, col = it.col, clueFile = it.clueFile, typed = it.typed, checked = it.checked ) }</ID>
+    <ID>LargeClass:GameController.kt$GameController</ID>
     <ID>LongMethod:CaptureService.kt$CaptureService$private fun setupOverlay()</ID>
     <ID>LongMethod:GameController.kt$GameController$private fun applyNotes(st: GameState, board: ParsedBoard): Pair&lt;String, String&gt;</ID>
     <ID>LongMethod:GameController.kt$GameController$suspend fun analyze(rawBmp: Bitmap, ask: AskLetter? = null, progress: (String) -&gt; Unit = {}): Analysis</ID>

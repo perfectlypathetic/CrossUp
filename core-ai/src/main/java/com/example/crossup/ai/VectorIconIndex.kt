@@ -103,11 +103,13 @@ class VectorIconIndex(
         val b1 = d.readByte().toInt()
         val b2 = d.readByte().toInt()
         val b3 = d.readByte().toInt()
-        if (b0 != 'I'.code || b1 != 'C'.code || b2 != 'N'.code || b3 != '1'.code) {
-            throw IOException("Geçersiz ICN1 gömü başlığı")
+        val headerErr = if (b0 != 'I'.code || b1 != 'C'.code || b2 != 'N'.code || b3 != '1'.code) {
+            "Geçersiz ICN1 gömü başlığı"
+        } else {
+            val ver = d.readInt()
+            if (ver != FORMAT_VERSION) "Desteklenmeyen ICN1 sürümü: $ver" else null
         }
-        val ver = d.readInt()
-        if (ver != FORMAT_VERSION) throw IOException("Desteklenmeyen ICN1 sürümü: $ver")
+        if (headerErr != null) throw IOException(headerErr)
         val fileDim = d.readInt()
         val count = d.readInt()
         if (fileDim <= 0 || count < 0) throw IOException("Geçersiz boyut: dim=$fileDim count=$count")

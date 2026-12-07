@@ -12,10 +12,10 @@
     <ID>LoopWithTooManyJumpStatements:GridParser.kt$GridParser$for</ID>
     <ID>LoopWithTooManyJumpStatements:GridParser.kt$GridParser$while</ID>
     <ID>MaxLineLength:GridParser.kt$"yuva ipucu(${s.clueCell.r + 1},${s.clueCell.c + 1}) $dir uzunluk=${s.length} hücreler=(${first.r + 1},${first.c + 1})..(${last.r + 1},${last.c + 1}) ipucuKutusu=[${s.clueRect.x0},${s.clueRect.y0}-${s.clueRect.x1},${s.clueRect.y1}]"</ID>
-    <ID>MaxLineLength:GridParser.kt$GridParser$GameLog.d(GP, "ipucu hücresi (${r + 1},${c + 1}): sağAçık=$rightOpen sağOkOranı=${if (ratioRight == null) "yok" else GameLog.f(ratioRight)} aşağıAçık=$downOpen aşağıOk=$ratioDown$orangeCoveredNote")</ID>
-    <ID>MaxLineLength:GridParser.kt$GridParser$GameLog.i(GP, "Izgara okundu: $rows satır x ${cfg.cols} sütun, ${slots.size} yuva (ipucu=$clueCnt boş=$emptyCnt dolu=$filledCnt turuncuAtlanan=$orangeSkipped)\n" + pb.dump() + "\n" + pb.describeSlots())</ID>
-    <ID>MaxLineLength:GridParser.kt$GridParser$GameLog.i(GP, "ızgara sınırları (çizgi): üst=$extTop sol=$left sağ=$right alt=$extBottom hücre=${GameLog.f(cw)}px satır=$rows sütun=${cfg.cols} küme=${sub.size}")</ID>
-    <ID>MaxLineLength:GridParser.kt$GridParser$GameLog.i(GP, "ızgara sınırları: üst=$top sol=$left sağ=$right (beklenen sağ=$expectedRight, yeşilden bulunan sağ=${maxX + 1}) alt=$bottom hücre=${GameLog.f(cw)}px satır=$rows sütun=${cfg.cols}")</ID>
+    <ID>MaxLineLength:GridParser.kt$GridParser$CoreLog.d(GP, "ipucu hücresi (${r + 1},${c + 1}): sağAçık=$rightOpen sağOkOranı=${if (ratioRight == null) "yok" else CoreLog.f(ratioRight)} aşağıAçık=$downOpen aşağıOk=$ratioDown$orangeCoveredNote")</ID>
+    <ID>MaxLineLength:GridParser.kt$GridParser$CoreLog.i(GP, "Izgara okundu: $rows satır x ${cfg.cols} sütun, ${slots.size} yuva (ipucu=$clueCnt boş=$emptyCnt dolu=$filledCnt turuncuAtlanan=$orangeSkipped)\n" + pb.dump() + "\n" + pb.describeSlots())</ID>
+    <ID>MaxLineLength:GridParser.kt$GridParser$CoreLog.i(GP, "ızgara sınırları (çizgi): üst=$extTop sol=$left sağ=$right alt=$extBottom hücre=${CoreLog.f(cw)}px satır=$rows sütun=${cfg.cols} küme=${sub.size}")</ID>
+    <ID>MaxLineLength:GridParser.kt$GridParser$CoreLog.i(GP, "ızgara sınırları: üst=$top sol=$left sağ=$right (beklenen sağ=$expectedRight, yeşilden bulunan sağ=${maxX + 1}) alt=$bottom hücre=${CoreLog.f(cw)}px satır=$rows sütun=${cfg.cols}")</ID>
     <ID>MaximumLineLength:GridParser.kt$ </ID>
     <ID>MaximumLineLength:GridParser.kt$GridParser$ </ID>
     <ID>NestedBlockDepth:GridParser.kt$GridParser$private fun findGridBounds(src: PixelSource, minG: Int): GridBounds?</ID>
