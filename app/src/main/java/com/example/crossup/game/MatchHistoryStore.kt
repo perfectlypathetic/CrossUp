@@ -3,6 +3,7 @@ package com.example.crossup.game
 import android.content.Context
 import com.example.crossup.GameLog
 import com.example.crossup.ai.AtomicJsonFile
+import com.example.crossup.logging.AnalysisTrace
 import java.io.File
 import java.util.Locale
 
@@ -283,6 +284,8 @@ internal class MatchSessionTracker {
     private var recorded = false
     private var lastRows = 9
     private var lastCols = 7
+    private val turnSummaries = ArrayList<String>()
+    private var summaryTurnSeq = ""
 
     fun reset() {
         wentFirst = null
@@ -292,6 +295,8 @@ internal class MatchSessionTracker {
         analysisCount = 0
         totalMs = 0L
         recorded = false
+        turnSummaries.clear()
+        summaryTurnSeq = ""
     }
 
     fun onBoardSize(rows: Int, cols: Int) {
@@ -302,6 +307,25 @@ internal class MatchSessionTracker {
     fun overrideWentFirst(first: Boolean) {
         wentFirst = first
         firstConfirmed = true
+    }
+
+    fun onSummaryTurnOwners(owners: List<Boolean>) {
+        if (owners.isNotEmpty()) {
+            summaryTurnSeq = owners.joinToString("") { if (it) "B" else "R" }
+        }
+    }
+
+    fun onTurnPlan(
+        runNo: Int,
+        rack: String,
+        placedCount: Int,
+        ev: Double,
+        myScore: Int,
+        oppScore: Int,
+        endgameActive: Boolean
+    ) {
+        val tag = if (endgameActive) ",Son4" else ""
+        turnSummaries.add("A#$runNo:$rack(${placedCount}h,EV=${GameLog.f(ev)},$myScore-$oppScore$tag)")
     }
 
     fun onTurnObserved(
@@ -364,24 +388,35 @@ internal class MatchSessionTracker {
             complete = complete
         )
         MatchHistoryStore.record(ctx, rec)
+        GameLog.recordSessionMatch()
+        val matchId = AnalysisTrace.currentMatchNo
+        val matchLabel = if (matchId > 0) "M#$matchId" else ""
+        val turnHistory = turnSummaries.joinToString(" | ")
+        GameLog.section(if (matchLabel.isNotEmpty()) "MAÇ ÖZETİ $matchLabel" else "MAÇ ÖZETİ")
         GameLog.i(
             "Match",
-            "maç kaydedildi: ben=$myScore rakip=$oppScore ilkBaşlama=$wentFirst " +
-                "tur=$analysisCount yanlış=$wrongCount son4=$endgameCount tamam=$complete"
+            buildString {
+                append("maç kaydedildi: ben=$myScore rakip=$oppScore ilkBaşlama=$wentFirst ")
+                append("tur=$analysisCount yanlış=$wrongCount son4=$endgameCount tamam=$complete")
+                if (summaryTurnSeq.isNotEmpty()) append(" sıra=$summaryTurnSeq")
+                if (turnSummaries.isNotEmpty()) {
+                    append("\n  turlar: ").append(turnHistory)
+                }
+            }
         )
-        GameLog.event(
-            "match_end",
-            mapOf(
-                "myScore" to myScore,
-                "oppScore" to oppScore,
-                "outcome" to rec.outcome.name,
-                "complete" to complete,
-                "wentFirst" to wentFirst,
-                "turns" to analysisCount,
-                "wrong" to wrongCount,
-                "endgame" to endgameCount,
-                "avgMs" to avgMs
-            )
-        )
+        val eventFields = LinkedHashMap<String, Any?>()
+        if (matchId > 0) eventFields["matchNo"] = matchId
+        eventFields["myScore"] = myScore
+        eventFields["oppScore"] = oppScore
+        eventFields["outcome"] = rec.outcome.name
+        eventFields["complete"] = complete
+        eventFields["wentFirst"] = wentFirst
+        eventFields["turns"] = analysisCount
+        eventFields["wrong"] = wrongCount
+        eventFields["endgame"] = endgameCount
+        eventFields["avgMs"] = avgMs
+        if (turnHistory.isNotEmpty()) eventFields["turnHistory"] = turnHistory
+        if (summaryTurnSeq.isNotEmpty()) eventFields["turnSeq"] = summaryTurnSeq
+        GameLog.event("match_end", eventFields)
     }
 }

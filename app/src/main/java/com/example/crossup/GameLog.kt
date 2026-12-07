@@ -555,6 +555,7 @@ object GameLog {
         }
         return archivedFrom
     }
+
     private fun queryDisplayName(a: Context, uri: Uri): String? = runCatching {
         a.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) c.getString(0) else null

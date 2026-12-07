@@ -128,4 +128,37 @@ class LogSupportAndTelemetryTest {
         }
         assertEquals(listOf("crossup_log.txt", "telemetry.json", "summary.txt"), names)
     }
+
+    @Test
+    fun analysisTraceTracksMatchAndRunPrefixes() {
+        AnalysisTrace.resetMatch()
+        try {
+            assertEquals("A#1", AnalysisTrace.nextRun(1))
+            assertEquals("A#1", AnalysisTrace.tagPrefix)
+            AnalysisTrace.nextMatch(2)
+            assertEquals("M#2 A#3", AnalysisTrace.nextRun(3))
+            assertEquals("M#2 A#3", AnalysisTrace.tagPrefix)
+            AnalysisTrace.clear()
+            assertEquals("", AnalysisTrace.currentId)
+            assertEquals("M#2", AnalysisTrace.tagPrefix)
+        } finally {
+            AnalysisTrace.resetMatch()
+        }
+        assertEquals("", AnalysisTrace.tagPrefix)
+    }
+
+    @Test
+    fun logRotationPolicyChecksFourMegabyteThreshold() {
+        val limit = 4L * 1024L * 1024L
+        assertFalse(LogRotationPolicy.shouldRotate(limit - 1))
+        assertTrue(LogRotationPolicy.shouldRotate(limit))
+        assertEquals("crossup_log_20261207_120000.txt", LogRotationPolicy.archiveName("20261207_120000"))
+    }
+
+    @Test
+    fun sessionLatencySummaryComputesPercentilesAndHandlesEmpty() {
+        assertEquals(0L to 0L, SessionLatencySummary.percentiles(emptyList()))
+        val samples = listOf(900L, 120L, 250L, 180L, 210L)
+        assertEquals(210L to 900L, SessionLatencySummary.percentiles(samples))
+    }
 }

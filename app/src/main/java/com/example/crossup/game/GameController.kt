@@ -102,7 +102,12 @@ class GameController(
     private var lastSlotKeys: Set<String> = emptySet()
     private var canonicalBoard: ParsedBoard? = null
     private var runNo = 0
+    private var matchSeq = 0
     private val matchTracker = MatchSessionTracker()
+
+    private fun startNextMatchTrace() {
+        AnalysisTrace.nextMatch(++matchSeq)
+    }
 
     @Volatile
     private var pendingFrameCtx: CaptureFrameContext? = null
@@ -141,12 +146,15 @@ class GameController(
         letterCache.clear(); relaxedCells.clear(); ocrEmpty.clear()
         picAffixCache.clear(); picAffixFallbackCache.clear(); picSubClues.clear()
         matchTracker.reset()
+        startNextMatchTrace()
         return "Sıfırlandı. " + scoreLabel()
     }
 
-    /** Servis kapanırken yarım kalan aktif maç varsa kaydeder. */
+    /** Servis kapanırken yarım kalan aktif maç varsa kaydeder ve oturum özetini loglar. */
     fun onServiceStopping() {
         matchTracker.maybeRecord(appCtx, scoreTracker.myScore, scoreTracker.oppScore, complete = false)
+        GameLog.logSessionSummary()
+        AnalysisTrace.resetMatch()
     }
 
     private fun slotKey(s: WordSlot) = "${s.dir}${s.clueCell.r},${s.clueCell.c}:${s.length}"
@@ -247,6 +255,7 @@ class GameController(
                 (if (removedSlots.isNotEmpty()) "\n  çıkan yuvalar: ${removedSlots.joinToString(" ")}" else ""))
             // Harfler konuma bağlı olduğu için yeni düzende sıfırlanır. İpucu önbellekleri
             // (görüntüye bağlı) silinmez; sadece "yazı yok" listesi temizlenir.
+            val wasInitial = signature.isEmpty()
             signature = sig; lastSlotKeys = keys; canonicalBoard = board
             if (newGame) {
                 matchTracker.maybeRecord(
@@ -264,6 +273,9 @@ class GameController(
                 noteManager.reset()
                 gameClues.clear()
                 matchTracker.reset()
+                startNextMatchTrace()
+            } else if (wasInitial && matchSeq == 0) {
+                startNextMatchTrace()
             }
         }
         return board
@@ -616,9 +628,12 @@ class GameController(
         GameLog.i("Learn", "tahta (okunan harflerle):\n" + board.dump(known))
         matchTracker.onBoardSize(board.rows, board.cols)
         val summaryBars = MatchSummaryReader.read(BitmapPixelSource(bmp))
-        if (summaryBars.isSummaryScreen && summaryBars.wentFirst != null) {
-            matchTracker.overrideWentFirst(summaryBars.wentFirst)
-            GameLog.i("Learn", "Maç Özeti tur çubuğu okundu: hamle=${summaryBars.moveCount} ilkBaşlama=${summaryBars.wentFirst}")
+        if (summaryBars.isSummaryScreen) {
+            matchTracker.onSummaryTurnOwners(summaryBars.turnOwners)
+            if (summaryBars.wentFirst != null) {
+                matchTracker.overrideWentFirst(summaryBars.wentFirst)
+                GameLog.i("Learn", "Maç Özeti tur çubuğu okundu: hamle=${summaryBars.moveCount} ilkBaşlama=${summaryBars.wentFirst}")
+            }
         }
         if (board.cellsOf(CellKind.EMPTY).isEmpty() || summaryBars.isSummaryScreen) {
             val (scrMy, scrOpp) = AnalysisFrameHelper.readReconciledScores(tdk, bmp, null, board, scoreTracker)
@@ -884,6 +899,16 @@ class GameController(
         val totalMs = System.currentTimeMillis() - tAll
         val endgameActive = turns.endgame || autoEndgameUsed
         matchTracker.onAnalysisCompleted(endgameActive, totalMs)
+        matchTracker.onTurnPlan(
+            runNo = runNo,
+            rack = reading.rack.joinToString(""),
+            placedCount = plan.placements.size,
+            ev = plan.expectedValue,
+            myScore = scoreTracker.myScore,
+            oppScore = scoreTracker.oppScore,
+            endgameActive = endgameActive
+        )
+        GameLog.recordSessionAnalysis(totalMs)
         AnalysisFrameHelper.recordAnalysisMetrics(
             runNo = runNo,
             timings = AnalysisTimings(gridMs, letterMs, scoreMs, clueMs, planMs, totalMs, pendingMs),

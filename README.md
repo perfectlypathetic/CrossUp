@@ -35,10 +35,12 @@ app/src/main/
     ├── CrossUpApp.kt, MainActivity.kt, ReviewActivity.kt, GameLog.kt, Updater.kt   # uygulama kabuğu
     ├── di/        # AppContainer (manuel bağımlılık enjeksiyonu)
     ├── data/      # Room veritabanı, DAO'lar ve entity'ler (app/schemas/)
+    ├── logging/   # LogSupport ([M#k A#n], 4 MB Downloads arşivleme), TelemetryStore, DiagnosticBundle
+    ├── security/  # AppIntegrityChecker (imza SHA-256 ve Play Integrity hazırlığı)
     ├── ui/        # Jetpack Compose ekranları, ViewModel'ler, tema, CalibrationBarView
     ├── service/   # foreground servis, ekran yakalama, kalıcı konumlu overlay
-    ├── parser/    # tahta geometrisi ve hücre çözümleme (saf Kotlin, test edilebilir)
-    ├── game/      # tur döngüsü, planlama, çıkarım (saf Kotlin, test edilebilir)
+    ├── parser/    # tahta geometrisi, MatchSummaryReader ve hücre çözümleme (saf Kotlin, test edilebilir)
+    ├── game/      # tur döngüsü, planlama, çıkarım, maç geçmişi (saf Kotlin, test edilebilir)
     └── ai/        # Room destekli veri depoları, tdk.bin indeks okuyucu, OCR, eşitleme
 ```
 
