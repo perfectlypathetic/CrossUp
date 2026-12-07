@@ -630,9 +630,10 @@ class GameController(
         val summaryBars = MatchSummaryReader.read(BitmapPixelSource(bmp))
         if (summaryBars.isSummaryScreen) {
             matchTracker.onSummaryTurnOwners(summaryBars.turnOwners)
-            if (summaryBars.wentFirst != null) {
-                matchTracker.overrideWentFirst(summaryBars.wentFirst)
-                GameLog.i("Learn", "Maç Özeti tur çubuğu okundu: hamle=${summaryBars.moveCount} ilkBaşlama=${summaryBars.wentFirst}")
+            val summaryWentFirst = summaryBars.wentFirst
+            if (summaryWentFirst != null) {
+                matchTracker.overrideWentFirst(summaryWentFirst)
+                GameLog.i("Learn", "Maç Özeti tur çubuğu okundu: hamle=${summaryBars.moveCount} ilkBaşlama=$summaryWentFirst")
             }
         }
         if (board.cellsOf(CellKind.EMPTY).isEmpty() || summaryBars.isSummaryScreen) {
