@@ -137,6 +137,38 @@ object FrameStabilizer {
         return blueBubble || purpleBubble || coralBubble
     }
 
+    /**
+     * Üst skor şeridini örten "Harf havuzunda harf kalmadı, son 4 hamle! /
+     * Hamleler bitince en yüksek puanı alan kazanır." bildirimini OCR metninden algılar.
+     */
+    fun isSon4BannerText(leftText: String, rightText: String): Boolean {
+        val raw = "$leftText $rightText"
+        if (raw.isBlank()) return false
+        val folded = foldAsciiLower(raw)
+        val hasEndText = folded.contains("bitince") &&
+            (folded.contains("kazan") || folded.contains("yuksek") || folded.contains("puan"))
+        val hasPoolEmpty = folded.contains("havuz") && folded.contains("kalma")
+        val hasSon4 = (folded.contains("son 4") || folded.contains("soii 4") || folded.contains("s0n 4")) &&
+            (folded.contains("hamle") || folded.contains("namie") || folded.contains("ilail") || folded.contains("bitince"))
+        return hasEndText || hasPoolEmpty || hasSon4
+    }
+
+    private fun foldAsciiLower(s: String): String = buildString(s.length) {
+        for (ch in s) {
+            append(
+                when (ch) {
+                    'Ç', 'ç' -> 'c'
+                    'Ğ', 'ğ' -> 'g'
+                    'İ', 'I', 'ı', 'i' -> 'i'
+                    'Ö', 'ö' -> 'o'
+                    'Ş', 'ş' -> 's'
+                    'Ü', 'ü' -> 'u'
+                    else -> ch.lowercaseChar()
+                }
+            )
+        }
+    }
+
     private fun reconcileSingle(
         side: String,
         primary: Int?,

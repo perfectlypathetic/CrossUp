@@ -7,6 +7,7 @@ import android.graphics.Paint
 import com.example.crossup.GameLog
 import com.example.crossup.game.Candidate
 import com.example.crossup.game.TR
+import com.example.crossup.parser.FrameStabilizer
 import com.example.crossup.parser.ParsedBoard
 import com.example.crossup.parser.Rect
 import com.example.crossup.parser.crop
@@ -25,6 +26,14 @@ data class ClueOcrResult(
     val picAffix: String = "",
     val isPicSub: Boolean = false,
     val picAffixFallback: String = ""
+)
+
+/** Üst skor barı OCR sonucu; `son4Banner = true` ise "son 4 hamle!" bildirimi skoru örtmüştür. */
+data class ScreenScoreResult(
+    val my: Int?,
+    val opp: Int?,
+    val bannerBlocked: Boolean = false,
+    val son4Banner: Boolean = false
 )
 
 /**
@@ -471,7 +480,10 @@ class TdkMatcher(
      * Tahtanın üstündeki "Sen <puan>" ve "<puan> <rakip>" kutularından gerçek oyun skorlarını okur.
      * Okunamayan taraf null döner.
      */
-    suspend fun readScreenScores(bmp: Bitmap, board: ParsedBoard): Pair<Int?, Int?> {
+    suspend fun readScreenScores(bmp: Bitmap, board: ParsedBoard): Pair<Int?, Int?> =
+        readScreenScoresDetailed(bmp, board).let { it.my to it.opp }
+
+    suspend fun readScreenScoresDetailed(bmp: Bitmap, board: ParsedBoard): ScreenScoreResult {
         return try {
             val r0 = board.cellRects[0][0]
             val cw = (r0.x1 - r0.x0).toDouble()
@@ -486,122 +498,117 @@ class TdkMatcher(
             val rx0 = (mid + cw * 0.72).toInt().coerceIn(0, bmp.width - 8)
             val rx1 = (right - cw * 0.60).toInt().coerceIn(rx0 + 8, bmp.width)
 
-            suspend fun ocrScoreBox(rect: Rect, blackAt: Int = 175, whiteAt: Int = 238, scale: Int = 3): Pair<String, List<Triple<String, Double, Double>>> {
-                val c = bmp.crop(rect)
-                val enh = toBlackOnWhite(c, blackAt, whiteAt)
-                val w = enh.width; val h = enh.height
-                val sw = w * scale; val sh = h * scale
-                val pad = 16
-                val out = Bitmap.createBitmap(sw + 2 * pad, sh + 2 * pad, Bitmap.Config.ARGB_8888)
-                val canvas = Canvas(out)
-                canvas.drawColor(0xFFFFFFFF.toInt())
-                canvas.drawBitmap(
-                    enh, null,
-                    android.graphics.Rect(pad, pad, pad + sw, sh + pad),
-                    Paint(Paint.FILTER_BITMAP_FLAG)
-                )
-                return suspendCancellableCoroutine { cont ->
-                    recognizer.process(InputImage.fromBitmap(out, 0))
-                        .addOnSuccessListener { t ->
-                            val els = ArrayList<Triple<String, Double, Double>>()
-                            for (b in t.textBlocks) for (l in b.lines) for (el in l.elements) {
-                                val bb = el.boundingBox ?: continue
-                                val ox0 = rect.x0 + (bb.left - pad) / scale.toDouble()
-                                val ox1 = rect.x0 + (bb.right - pad) / scale.toDouble()
-                                els.add(Triple(el.text.trim(), ox0, ox1))
-                            }
-                            if (cont.isActive) cont.resume(t.text.trim() to els)
-                        }
-                        .addOnFailureListener { if (cont.isActive) cont.resume("" to emptyList()) }
-                }
-            }
-
-            val (lTxt, lEls) = ocrScoreBox(Rect(lx0, y0, lx1, y1))
-            val (rTxt, rEls) = ocrScoreBox(Rect(rx0, y0, rx1, y1))
-            // Yalnızca harflere bitişik olmayan bağımsız sayıları kabul et; aksi halde üstten geçen
-            // bildirim şeridi ("Harf havuzunda harf kalmadı..." -> "ller bitince5T", "33n kazattg")
-            // bozuk skor olarak okunur.
-            val standaloneNum = Regex("(?<![\\p{L}\\d])(\\d+)(?![\\p{L}\\d])")
+            val (lTxt, lEls) = ocrScoreRegion(bmp, Rect(lx0, y0, lx1, y1))
+            val (rTxt, rEls) = ocrScoreRegion(bmp, Rect(rx0, y0, rx1, y1))
+            val son4Banner = FrameStabilizer.isSon4BannerText(lTxt, rTxt)
             val gluedLeft = Regex("[\\p{L}]\\d|\\d[\\p{L}]").containsMatchIn(lTxt)
             val gluedRight = Regex("^[^\\p{L}\\d]*\\d+[\\p{L}]").containsMatchIn(rTxt)
-            val bannerBlocked = gluedLeft || gluedRight
-            // Skor her zaman ortaya yakın iç bölgededir; kullanıcı adındaki sayıları (ör. rakip="1881") dışla.
-            // Maç Özeti ekranında hücre daha dar olduğu için katsayılar hem normal hem özet ekranını kapsar.
+            val bannerBlocked = son4Banner || gluedLeft || gluedRight
+
             val lxScoreMin = (mid - cw * 1.75).toInt().coerceIn(lx0, lx1 - 8)
             val rxScoreMax = (mid + cw * 1.85).toInt().coerceIn(rx0 + 8, rx1)
-            val lScoreTxt = lEls
-                .filter { (it.second + it.third) * 0.5 >= lxScoreMin }
-                .sortedBy { it.second }
-                .joinToString(" ") { it.first }
-            val rScoreTxt = rEls
-                .filter { (it.second + it.third) * 0.5 <= rxScoreMax }
-                .sortedBy { it.second }
-                .joinToString(" ") { it.first }
-            fun validScore(n: Int?): Int? = if (n != null && n in 0..300) n else null
-            var my = if (bannerBlocked) null else
-                validScore(standaloneNum.findAll(lScoreTxt).lastOrNull()?.groupValues?.get(1)?.toIntOrNull())
-                    ?: if (Regex("(?:^|\\s)[Oo][^\\p{L}\\d]*$").containsMatchIn(lScoreTxt)) 0 else null
-            var opp = if (bannerBlocked) null else
-                validScore(Regex("^[^\\p{L}\\d]*(\\d+)(?![\\p{L}\\d])").find(rScoreTxt)?.groupValues?.get(1)?.toIntOrNull())
-                    ?: if (Regex("^[^\\p{L}\\d]*[Oo](?:\\s|$)").containsMatchIn(rScoreTxt)) 0 else null
-            var myFallback = ""
-            var oppFallback = ""
-            // ML Kit bazen 2 basamaklı soluk gri skoru 3 basamaklı çiftlenmiş okuyor (ör. "34" -> "344").
-            // 3+ basamaklı okumayı sayı kutusundaki gerçek mürekkep grubu sayısı ve en/boy oranıyla doğrula.
-            suspend fun verifyMultiDigit(v: Int?, numRect: Rect, isLeft: Boolean): Pair<Int?, String> {
-                if (v == null || v < 100) return v to ""
-                val digits = v.toString().length
-                val (groups, ratio) = countScoreInkGroups(bmp.crop(numRect))
-                if (groups in 1 until digits && ratio < 1.75) {
-                    val t2 = ocrScoreBox(numRect, blackAt = 165, whiteAt = 232, scale = 2).first
-                    val norm2 = if (t2.equals("O", ignoreCase = true)) "0" else t2
-                    val n2 = if (norm2.any { it.isLetter() }) null else validScore(
-                        if (isLeft) standaloneNum.findAll(norm2).lastOrNull()?.groupValues?.get(1)?.toIntOrNull()
-                        else Regex("^[^\\p{L}\\d]*(\\d+)(?![\\p{L}\\d])").find(norm2)?.groupValues?.get(1)?.toIntOrNull()
-                    )
-                    val ok2 = n2 != null && n2.toString().length <= groups
-                    val chosen = if (ok2) n2 else null
-                    return chosen to " [basamakDoğrulama:${v}→${chosen ?: "?"}(grup=$groups,enBoy=${GameLog.f(ratio)},tekrar=\"${t2.replace('\n', ' ')}\")]"
-                }
-                return v to ""
+            val (my, myFallback) = resolveSideScore(bmp, Rect(lxScoreMin, y0, lx1, y1), lEls, isLeft = true, bannerBlocked)
+            val (opp, oppFallback) = resolveSideScore(bmp, Rect(rx0, y0, rxScoreMax, y1), rEls, isLeft = false, bannerBlocked)
+            val bannerNote = when {
+                son4Banner -> " [Son 4 hamle bildirimi algılandı → torba=0]"
+                bannerBlocked -> " [bildirim/bozuk OCR → yoksayıldı]"
+                else -> ""
             }
-            if (my == null && !bannerBlocked) {
-                val numRect = Rect(lxScoreMin, y0, lx1, y1)
-                var t = ocrScoreBox(numRect).first
-                if (t.isBlank()) t = ocrScoreBox(numRect, blackAt = 205, whiteAt = 242, scale = 3).first
-                val norm = if (t.equals("O", ignoreCase = true)) "0" else t
-                val hasLetters = norm.any { it.isLetter() }
-                val zeroGlyph = t.isEmpty() && isZeroGlyph(bmp.crop(numRect))
-                my = if (hasLetters) null else validScore(standaloneNum.findAll(norm).lastOrNull()?.groupValues?.get(1)?.toIntOrNull())
-                    ?: if (zeroGlyph) 0 else null
-                myFallback = " [solYedek=\"${t.replace('\n', ' ')}\" sıfırGlif=$zeroGlyph]"
-            }
-            if (opp == null && !bannerBlocked) {
-                val numRect = Rect(rx0, y0, rxScoreMax, y1)
-                var t = ocrScoreBox(numRect).first
-                if (t.isBlank()) t = ocrScoreBox(numRect, blackAt = 205, whiteAt = 242, scale = 3).first
-                val norm = if (t.equals("O", ignoreCase = true)) "0" else t
-                val hasLetters = norm.any { it.isLetter() }
-                val zeroGlyph = t.isEmpty() && isZeroGlyph(bmp.crop(numRect))
-                opp = if (hasLetters) null else validScore(Regex("^[^\\p{L}\\d]*(\\d+)(?![\\p{L}\\d])").find(norm)?.groupValues?.get(1)?.toIntOrNull())
-                    ?: if (zeroGlyph) 0 else null
-                oppFallback = " [sağYedek=\"${t.replace('\n', ' ')}\" sıfırGlif=$zeroGlyph]"
-            }
-            if (!bannerBlocked) {
-                val (myV, myNote) = verifyMultiDigit(my, Rect(lxScoreMin, y0, lx1, y1), isLeft = true)
-                my = myV; myFallback += myNote
-                val (oppV, oppNote) = verifyMultiDigit(opp, Rect(rx0, y0, rxScoreMax, y1), isLeft = false)
-                opp = oppV; oppFallback += oppNote
-            }
-            val bannerNote = if (bannerBlocked) " [bildirim/bozuk OCR → yoksayıldı]" else ""
             GameLog.d(TAG, "ekran skoru OCR: sol=\"${lTxt.replace('\n', ' ')}\"→${my ?: "?"}$myFallback sağ=\"${rTxt.replace('\n', ' ')}\"→${opp ?: "?"}$oppFallback$bannerNote")
-            my to opp
+            ScreenScoreResult(my, opp, bannerBlocked = bannerBlocked, son4Banner = son4Banner)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             GameLog.w(TAG, "ekran skoru OCR hatası: ${e.message ?: e.javaClass.simpleName}")
-            null to null
+            ScreenScoreResult(null, null)
         }
+    }
+
+    private suspend fun ocrScoreRegion(
+        bmp: Bitmap,
+        rect: Rect,
+        blackAt: Int = 175,
+        whiteAt: Int = 238,
+        scale: Int = 3
+    ): Pair<String, List<Triple<String, Double, Double>>> {
+        val c = bmp.crop(rect)
+        val enh = toBlackOnWhite(c, blackAt, whiteAt)
+        val sw = enh.width * scale
+        val sh = enh.height * scale
+        val pad = 16
+        val out = Bitmap.createBitmap(sw + 2 * pad, sh + 2 * pad, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        canvas.drawColor(0xFFFFFFFF.toInt())
+        canvas.drawBitmap(
+            enh, null,
+            android.graphics.Rect(pad, pad, pad + sw, sh + pad),
+            Paint(Paint.FILTER_BITMAP_FLAG)
+        )
+        return suspendCancellableCoroutine { cont ->
+            recognizer.process(InputImage.fromBitmap(out, 0))
+                .addOnSuccessListener { t ->
+                    val els = ArrayList<Triple<String, Double, Double>>()
+                    for (b in t.textBlocks) for (l in b.lines) for (el in l.elements) {
+                        val bb = el.boundingBox ?: continue
+                        val ox0 = rect.x0 + (bb.left - pad) / scale.toDouble()
+                        val ox1 = rect.x0 + (bb.right - pad) / scale.toDouble()
+                        els.add(Triple(el.text.trim(), ox0, ox1))
+                    }
+                    if (cont.isActive) cont.resume(t.text.trim() to els)
+                }
+                .addOnFailureListener { if (cont.isActive) cont.resume("" to emptyList()) }
+        }
+    }
+
+    private suspend fun resolveSideScore(
+        bmp: Bitmap,
+        numRect: Rect,
+        els: List<Triple<String, Double, Double>>,
+        isLeft: Boolean,
+        bannerBlocked: Boolean
+    ): Pair<Int?, String> {
+        if (bannerBlocked) return null to ""
+        val scoreTxt = els
+            .filter { val midX = (it.second + it.third) * 0.5; if (isLeft) midX >= numRect.x0 else midX <= numRect.x1 }
+            .sortedBy { it.second }
+            .joinToString(" ") { it.first }
+        var value = extractScoreNumber(scoreTxt, isLeft)
+        var note = ""
+        if (value == null) {
+            var t = ocrScoreRegion(bmp, numRect).first
+            if (t.isBlank()) t = ocrScoreRegion(bmp, numRect, blackAt = 205, whiteAt = 242, scale = 3).first
+            val norm = if (t.equals("O", ignoreCase = true)) "0" else t
+            val hasLetters = norm.any { it.isLetter() }
+            val zeroGlyph = t.isEmpty() && isZeroGlyph(bmp.crop(numRect))
+            value = if (hasLetters) null else extractScoreNumber(norm, isLeft) ?: if (zeroGlyph) 0 else null
+            val sideTag = if (isLeft) "solYedek" else "sağYedek"
+            note = " [$sideTag=\"${t.replace('\n', ' ')}\" sıfırGlif=$zeroGlyph]"
+        }
+        if (value != null && value >= 100) {
+            val digits = value.toString().length
+            val (groups, ratio) = countScoreInkGroups(bmp.crop(numRect))
+            if (groups in 1 until digits && ratio < 1.75) {
+                val t2 = ocrScoreRegion(bmp, numRect, blackAt = 165, whiteAt = 232, scale = 2).first
+                val norm2 = if (t2.equals("O", ignoreCase = true)) "0" else t2
+                val n2 = if (norm2.any { it.isLetter() }) null else extractScoreNumber(norm2, isLeft)
+                val chosen = if (n2 != null && n2.toString().length <= groups) n2 else null
+                note += " [basamakDoğrulama:$value→${chosen ?: "?"}(grup=$groups,enBoy=${GameLog.f(ratio)},tekrar=\"${t2.replace('\n', ' ')}\")]"
+                value = chosen
+            }
+        }
+        return value to note
+    }
+
+    private fun extractScoreNumber(text: String, isLeft: Boolean): Int? {
+        val standaloneNum = Regex("(?<![\\p{L}\\d])(\\d+)(?![\\p{L}\\d])")
+        val raw = if (isLeft) {
+            standaloneNum.findAll(text).lastOrNull()?.groupValues?.get(1)?.toIntOrNull()
+                ?: if (Regex("(?:^|\\s)[Oo][^\\p{L}\\d]*$").containsMatchIn(text)) 0 else null
+        } else {
+            Regex("^[^\\p{L}\\d]*(\\d+)(?![\\p{L}\\d])").find(text)?.groupValues?.get(1)?.toIntOrNull()
+                ?: if (Regex("^[^\\p{L}\\d]*[Oo](?:\\s|$)").containsMatchIn(text)) 0 else null
+        }
+        return if (raw != null && raw in 0..300) raw else null
     }
 
     /**

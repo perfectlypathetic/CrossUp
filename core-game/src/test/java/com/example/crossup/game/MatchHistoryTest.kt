@@ -1,5 +1,6 @@
 package com.example.crossup.game
 
+import com.example.crossup.parser.CellPos
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -102,5 +103,41 @@ class MatchHistoryTest {
         restored.loadFromJson(engine.toJson())
         assertEquals(stats, restored.stats())
         assertEquals(false, restored.recent(1).single().complete)
+    }
+
+    @Test
+    fun matchAuditEvaluatorMeasuresAccuracyAndReportsWrongPredictions() {
+        val turns = listOf(
+            TurnAuditEntry(
+                runNo = 23,
+                placements = listOf(
+                    TurnAuditPlacement(CellPos(6, 2), 'O', 100),
+                    TurnAuditPlacement(CellPos(7, 5), 'M', 100) // M#5 A#23 hatası: gerçek L
+                )
+            ),
+            TurnAuditEntry(
+                runNo = 24,
+                placements = listOf(
+                    TurnAuditPlacement(CellPos(1, 5), 'A', 100)
+                )
+            )
+        )
+        val truth = mapOf(
+            CellPos(6, 2) to 'O',
+            CellPos(7, 5) to 'L',
+            CellPos(1, 5) to 'A'
+        )
+        val report = MatchAuditEvaluator.evaluate(turns, truth, scoreDrifts = 1, animGuards = 2)
+        assertEquals(3, report.totalRecommended)
+        assertEquals(2, report.correctRecommended)
+        assertEquals(66, report.accuracyPct)
+        assertEquals(1, report.wrongRecommendations.size)
+        val wrong = report.wrongRecommendations.single()
+        assertEquals(23, wrong.runNo)
+        assertEquals('M', wrong.predicted)
+        assertEquals('L', wrong.actual)
+        val block = report.formatLogBlock(5)
+        assertTrue(block.contains("M#5 Denetim: önerilen=2/3 (%66)"))
+        assertTrue(block.contains("YANLIŞ A#23 (8,6): öneri=M (%100) gerçek=L"))
     }
 }

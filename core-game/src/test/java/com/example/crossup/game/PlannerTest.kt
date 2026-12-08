@@ -296,4 +296,62 @@ class PlannerTest {
         assertTrue(plan.lines.any { it.startsWith("SON4 KESİN HESAP") })
         assertTrue(plan.lines.first().contains("TDK tahmini"))
     }
+
+    @Test
+    fun rackBagConservationOverridesWrongUntrustedTdkAndFindsAllSixPlacements() {
+        // M#5 A#26 senaryosu: 7 boş hücre, rafta 6 harf (N,R,R,L,U,D), dışarıda 1 harf (M).
+        // Güvenilir DB/not hücreleri: (0,4)=R, (0,5)=N, (1,4)=L, (1,5)=M(dış).
+        // Kalan 3 boş hücre: (0,2), (0,3), (1,2).
+        // 3 harfli yuva aAura: (0,1='A' dolu), (0,2), (0,3) -> TDK hatalı "AĞD" tahmin etmiş olsun;
+        // 3 harfli yuva dAut:  (0,2), (1,2), (2,2='T' dolu).
+        // Sözlükte yalnızca "AUR" ve "UDT" varsa {R,U,D} korunumu (0,2)=U, (0,3)=R, (1,2)=D bulup
+        // 6 harfin tamamını yerleştiren Son4 kesin planını üretmelidir.
+        val kinds7 = listOf(
+            listOf(CellKind.CLUE, CellKind.FILLED, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.CLUE, CellKind.EMPTY, CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.CLUE, CellKind.FILLED, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE)
+        )
+        val aAura = WordSlot(
+            Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10), listOf(CellPos(0, 1), CellPos(0, 2), CellPos(0, 3))
+        )
+        val dAut = WordSlot(
+            Dir.DOWN, CellPos(0, 2), Rect(20, 0, 30, 10), listOf(CellPos(0, 2), CellPos(1, 2), CellPos(2, 2))
+        )
+        val aGirdi = WordSlot(Dir.ACROSS, CellPos(0, 3), Rect(30, 0, 40, 10), listOf(CellPos(0, 4)))
+        val aNal = WordSlot(Dir.ACROSS, CellPos(0, 4), Rect(40, 0, 50, 10), listOf(CellPos(0, 5)))
+        val aMail = WordSlot(Dir.ACROSS, CellPos(1, 3), Rect(30, 10, 40, 20), listOf(CellPos(1, 4), CellPos(1, 5)))
+        val board7 = simpleBoard(3, 6, kinds7, listOf(aAura, dAut, aGirdi, aNal, aMail))
+        val st7 = GameState(board7).apply {
+            known[CellPos(0, 1)] = 'A'
+            known[CellPos(2, 2)] = 'T'
+        }
+        st7.cands[aGirdi] = listOf(Candidate("R", 3.0, fromDb = false, fromNote = true))
+        st7.cands[aNal] = listOf(Candidate("N", 3.0, fromDb = false, fromNote = true))
+        st7.cands[aMail] = listOf(Candidate("LM", 1.0, fromDb = true))
+        st7.cands[aAura] = listOf(Candidate("AĞD", 1.0, fromDb = false))
+
+        val dict = setOf("AUR", "UDT", "R", "N", "LM")
+        val plan = Planner(st7, isDictWord = { it in dict }, hasDictMatch = { pat ->
+            dict.any { w -> w.length == pat.length && pat.indices.all { i -> pat[i] == '?' || pat[i] == w[i] } }
+        }).plan(
+            rack = listOf('N', 'R', 'R', 'L', 'U', 'D'),
+            ctx = TurnContext(
+                endgame = true,
+                myMovesLeft = 2,
+                opponentMovesAfterMe = 2,
+                myScore = 36,
+                oppScore = 45,
+                poolSize = 1,
+                oppRackSize = 6,
+                seq = listOf(true, false, true, false),
+                oppHeld = 0
+            )
+        )
+
+        assertTrue("Son4 kesin hesap çalışmalı: ${plan.lines}", plan.lines.any { it.startsWith("SON4 KESİN HESAP") })
+        assertEquals("6 harfin tamamı yerleştirilmeli", 6, plan.placements.size)
+        assertEquals('U', plan.guesses[CellPos(0, 2)])
+        assertEquals('R', plan.guesses[CellPos(0, 3)])
+        assertEquals('D', plan.guesses[CellPos(1, 2)])
+    }
 }

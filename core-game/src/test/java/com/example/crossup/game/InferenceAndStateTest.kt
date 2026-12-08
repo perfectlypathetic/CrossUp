@@ -167,4 +167,82 @@ class InferenceAndStateTest {
         val wEv = acrossList.first { it.word == "EV" }.weight
         assertTrue("Soft BP 'EL' ağırlığını 'EV' üzerine çıkarmalı: EL=$wEl EV=$wEv", wEl > wEv * 2.0)
     }
+
+    @Test
+    fun softBpRescalingDoesNotPromoteUntrustedSlotToTrusted() {
+        // Güçlendirilmiş TDK adayları (weight > 1.0) fromDb=false / fromNote=false ise
+        // hala güvenilmez kalmalı ve tek yuva tavanını (0.72) aşmamalı.
+        val kinds = listOf(
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.CLUE, CellKind.EMPTY)
+        )
+        val across = WordSlot(Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10), listOf(CellPos(0, 1), CellPos(0, 2)))
+        val down = WordSlot(Dir.DOWN, CellPos(0, 1), Rect(10, 0, 20, 10), listOf(CellPos(0, 2), CellPos(1, 2)))
+        val board = simpleBoard(2, 3, kinds, listOf(across, down))
+
+        val st = GameState(board)
+        st.cands[across] = listOf(Candidate("EL", 0.5, fromDb = false), Candidate("EV", 0.5, fromDb = false))
+        st.cands[down] = listOf(Candidate("LA", 0.5, fromDb = false), Candidate("LE", 0.5, fromDb = false))
+
+        val inf = Inference(st)
+        val refined = inf.refine(st.known)
+        // (0,1) sadece across'ta yer alıyor (tek yuva) -> 0.72 tavanı korunmalı
+        val dist01 = inf.cellDist(CellPos(0, 1), refined)
+        val maxP = dist01.values.maxOrNull() ?: 0.0
+        assertTrue("Güvenilmez tek yuva tavanı aşmamalı (maxP=$maxP)", maxP <= 0.73)
+    }
+
+    @Test
+    fun heavilyConflictingUntrustedSlotsDoNotProduceFullConfidenceOnIntersection() {
+        // M#5 A#23 (8,6) senaryosu: iki TDK yuvası da başka hücrelerde güvenilir DB yuvalarla
+        // çeliştiği için slotConf < 0.35'e düşer; kesişimlerinde tesadüfen aynı harfi ('M')
+        // önerseler bile %100 kesinlik üretmemelidir.
+        val kinds = listOf(
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.CLUE, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.EMPTY)
+        )
+        val dbTop = WordSlot(
+            Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10), listOf(CellPos(0, 1), CellPos(0, 2), CellPos(0, 3))
+        )
+        val dbLeft = WordSlot(Dir.DOWN, CellPos(0, 0), Rect(0, 0, 10, 10), listOf(CellPos(1, 1)))
+        val tdkAcross = WordSlot(
+            Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20), listOf(CellPos(1, 1), CellPos(1, 3))
+        )
+        val tdkDown = WordSlot(
+            Dir.DOWN, CellPos(0, 2), Rect(20, 0, 30, 10), listOf(CellPos(0, 3), CellPos(1, 3), CellPos(2, 3))
+        )
+        val board = simpleBoard(3, 4, kinds, listOf(dbTop, dbLeft, tdkAcross, tdkDown))
+
+        val st = GameState(board)
+        st.cands[dbTop] = listOf(Candidate("AAA", 1.0, fromDb = true))
+        st.cands[dbLeft] = listOf(Candidate("Z", 1.0, fromDb = true))
+        // tdkAcross (1,1)'de dbLeft(Z) ile çelişiyor, (1,3)'te 'M' öneriyor
+        st.cands[tdkAcross] = listOf(Candidate("XM", 1.0, fromDb = false))
+        // tdkDown (0,3)'te dbTop(A) ile çelişiyor, (1,3)'te 'M' öneriyor
+        st.cands[tdkDown] = listOf(Candidate("KML", 1.0, fromDb = false))
+
+        val inf = Inference(st)
+        val refined = inf.refine(st.known)
+        val dist13 = inf.cellDist(CellPos(1, 3), refined)
+        val pM = dist13['M'] ?: 0.0
+        assertTrue("Çelişkili güvenilmez yuvaların kesişimi düşük güven üretmeli: pM=$pM", pM < 0.35)
+    }
+
+    @Test
+    fun candidateWithFromNoteIsTreatedAsTrusted() {
+        val kinds = listOf(
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY)
+        )
+        val across = WordSlot(Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10), listOf(CellPos(0, 1), CellPos(0, 2)))
+        val board = simpleBoard(1, 3, kinds, listOf(across))
+
+        val st = GameState(board)
+        st.cands[across] = listOf(Candidate("EL", 3.0, fromDb = false, fromNote = true))
+
+        val inf = Inference(st)
+        val refined = inf.refine(st.known)
+        val dist01 = inf.cellDist(CellPos(0, 1), refined)
+        assertEquals(1.0, dist01['E'] ?: 0.0, 1e-6)
+    }
 }

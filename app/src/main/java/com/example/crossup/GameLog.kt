@@ -20,7 +20,8 @@ import com.example.crossup.logging.LogLevel
 import com.example.crossup.logging.LogRedactor
 import com.example.crossup.logging.LogRingBuffer
 import com.example.crossup.logging.LogRotationPolicy
-import com.example.crossup.logging.SessionLatencySummary
+import com.example.crossup.logging.SessionAnalysisSample
+import com.example.crossup.logging.SessionHealthAccumulator
 import com.example.crossup.logging.StructuredEventSerializer
 import com.example.crossup.logging.TelemetryStore
 import java.io.File
@@ -62,6 +63,7 @@ object GameLog {
     private const val PREV_LOG_NAME = "crossup_log.prev.txt"
     private const val EVENTS_NAME = "events.jsonl"
     private const val PREV_EVENTS_NAME = "events.prev.jsonl"
+    private const val EVENTS_DL_NAME = "crossup_events.jsonl"
     private const val EVENTS_ROTATE_BYTES = 2L * 1024 * 1024
     private const val CRASH_FILE = "last_crash.txt"
     private const val MAX_SHOTS = 200
@@ -81,6 +83,9 @@ object GameLog {
     private var eventsBytes = 0L
     private var dlUri: Uri? = null
     private var dlOut: OutputStream? = null
+    private var dlEventsUri: Uri? = null
+    private var dlEventsOut: OutputStream? = null
+    private var dlEventsBytes = 0L
     private var dlErr = ""
     private var bytes = 0L
     private var capped = false
@@ -100,6 +105,7 @@ object GameLog {
     private val sessionWarns = AtomicInteger(0)
     private val sessionErrors = AtomicInteger(0)
     private val sessionDurations = ArrayList<Long>()
+    private val sessionHealth = SessionHealthAccumulator()
 
     @Volatile var enabled = false
         private set
@@ -151,6 +157,14 @@ object GameLog {
         synchronized(sessionDurations) { sessionDurations.add(durationMs) }
     }
 
+    fun recordSessionAnalysisDetail(sample: SessionAnalysisSample) {
+        sessionHealth.recordAnalysisSample(sample)
+    }
+
+    fun recordSessionAudit(recommended: Int, correct: Int) {
+        sessionHealth.recordMatchAudit(recommended, correct)
+    }
+
     fun recordSessionMatch() {
         sessionMatches.incrementAndGet()
     }
@@ -160,29 +174,14 @@ object GameLog {
         val mCnt = sessionMatches.getAndSet(0)
         val wCnt = sessionWarns.getAndSet(0)
         val eCnt = sessionErrors.getAndSet(0)
-        val samples = synchronized(sessionDurations) {
-            val copy = sessionDurations.toList()
-            sessionDurations.clear()
-            copy
-        }
+        synchronized(sessionDurations) { sessionDurations.clear() }
         if (aCnt == 0 && mCnt == 0 && wCnt == 0 && eCnt == 0) return
-        val (p50, p95) = SessionLatencySummary.percentiles(samples)
+        val digest = sessionHealth.formatDigest(mCnt, aCnt, wCnt, eCnt)
+        val eventMap = sessionHealth.toEventMap(mCnt, aCnt, wCnt, eCnt)
+        sessionHealth.reset()
         section("OTURUM ÖZETİ")
-        i(
-            "Session",
-            "oturum bitti: maç=$mCnt analiz=$aCnt P50=${p50}ms P95=${p95}ms uyarı=$wCnt hata=$eCnt"
-        )
-        event(
-            "session_summary",
-            mapOf(
-                "matches" to mCnt,
-                "analyses" to aCnt,
-                "p50Ms" to p50,
-                "p95Ms" to p95,
-                "warns" to wCnt,
-                "errors" to eCnt
-            )
-        )
+        i("Session", digest)
+        event("session_summary", eventMap)
         flush()
     }
 
@@ -202,8 +201,11 @@ object GameLog {
                     flushStreams()
                     try { internalOut?.close() } catch (ex: Throwable) { }
                     try { dlOut?.close() } catch (ex: Throwable) { }
+                    try { dlEventsOut?.close() } catch (ex: Throwable) { }
                     try { eventsOut?.close() } catch (ex: Throwable) { }
-                    internalOut = null; dlOut = null; dlUri = null; eventsOut = null; eventsBytes = 0L
+                    internalOut = null; dlOut = null; dlUri = null
+                    dlEventsOut = null; dlEventsUri = null; dlEventsBytes = 0L
+                    eventsOut = null; eventsBytes = 0L
                     ready = false
                     unflushedLines = 0
                     pre.clear()
@@ -249,6 +251,7 @@ object GameLog {
     /** Yapılandırılmış JSONL teşhis olayı yazar (dosya logu kapalıyken bile kritik yaşam döngüsü olaylarını korur). */
     fun event(type: String, fields: Map<String, Any?> = emptyMap()) {
         runCatching {
+            sessionHealth.recordEventCounter(type)
             val ts = System.currentTimeMillis()
             val trace = AnalysisTrace.currentId
             val line = StructuredEventSerializer.formatJsonLine(ts, type, trace, fields)
@@ -256,7 +259,6 @@ object GameLog {
                 runCatching {
                     val a = app ?: return@runCatching
                     if (eventsOut == null) initEventsFile(a)
-                    val out = eventsOut ?: return@runCatching
                     val b = (line + "\n").toByteArray(Charsets.UTF_8)
                     if (eventsBytes + b.size > EVENTS_ROTATE_BYTES) {
                         rotateEventsFile()
@@ -264,6 +266,7 @@ object GameLog {
                     eventsOut?.write(b)
                     eventsOut?.flush()
                     eventsBytes += b.size
+                    if (enabled) writeDownloadsEventBytes(a, b)
                 }
             }
         }
@@ -370,8 +373,11 @@ object GameLog {
                 val msg: String = try {
                     try { internalOut?.close() } catch (ex: Throwable) { }
                     try { dlOut?.close() } catch (ex: Throwable) { }
+                    try { dlEventsOut?.close() } catch (ex: Throwable) { }
                     try { eventsOut?.close() } catch (ex: Throwable) { }
-                    internalOut = null; dlOut = null; dlUri = null; eventsOut = null; eventsBytes = 0L
+                    internalOut = null; dlOut = null; dlUri = null
+                    dlEventsOut = null; dlEventsUri = null; dlEventsBytes = 0L
+                    eventsOut = null; eventsBytes = 0L
                     ready = false
                     var n = 0
                     File(a.filesDir, "logs").listFiles()?.forEach { if (it.delete()) n++ }
@@ -408,8 +414,12 @@ object GameLog {
             val rawText = if (t == null) msg else msg + "\n" + android.util.Log.getStackTraceString(t)
             val text = LogRedactor.redact(rawText)
             val trace = AnalysisTrace.tagPrefix
-            if (lvl == LogLevel.WARN) sessionWarns.incrementAndGet()
-            else if (lvl == LogLevel.ERROR) sessionErrors.incrementAndGet()
+            if (lvl == LogLevel.WARN) {
+                sessionWarns.incrementAndGet()
+                sessionHealth.recordWarning(tag, text)
+            } else if (lvl == LogLevel.ERROR) {
+                sessionErrors.incrementAndGet()
+            }
             if (enabled || lvl.priority >= LogLevel.INFO.priority) {
                 ring.add(LogEntry(ts, th, lvl, tag, trace, text))
             }
@@ -482,6 +492,7 @@ object GameLog {
     private fun flushStreams() {
         try { internalOut?.flush() } catch (ex: Throwable) { }
         try { dlOut?.flush() } catch (ex: Throwable) { }
+        try { dlEventsOut?.flush() } catch (ex: Throwable) { }
         try { eventsOut?.flush() } catch (ex: Throwable) { }
     }
 
@@ -616,6 +627,7 @@ object GameLog {
                 eventsOut?.write(b)
                 eventsOut?.flush()
                 eventsBytes += b.size
+                writeDownloadsEventBytes(a, b)
             }
         } catch (ex: Throwable) {
         }
@@ -680,6 +692,43 @@ object GameLog {
         queryOwn(a, sessionName).maxByOrNull { it.first }?.let { return it }
         val pat = Regex("^crossup_log(?: \\(\\d+\\))?\\.txt$")
         return queryOwn(a, null).filter { pat.matches(it.second) }.maxByOrNull { it.first }
+    }
+
+    private fun writeDownloadsEventBytes(a: Context, bytesToWrite: ByteArray) {
+        runCatching {
+            if (dlEventsOut == null || dlEventsBytes + bytesToWrite.size > EVENTS_ROTATE_BYTES) {
+                if (dlEventsOut != null && dlEventsBytes + bytesToWrite.size > EVENTS_ROTATE_BYTES) {
+                    runCatching { dlEventsOut?.close() }
+                    dlEventsOut = null
+                    dlEventsUri?.let { oldUri ->
+                        val arch = "crossup_events_${sessionStamp.ifEmpty { "prev" }}.jsonl"
+                        runCatching {
+                            val cv = ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, arch) }
+                            a.contentResolver.update(oldUri, cv, null, null)
+                        }
+                    }
+                    dlEventsUri = null
+                    dlEventsBytes = 0L
+                }
+                val existing = queryOwn(a, EVENTS_DL_NAME).maxByOrNull { it.first }
+                    ?: queryOwn(a, null).filter {
+                        Regex("^crossup_events(?: \\(\\d+\\))?\\.jsonl$").matches(it.second)
+                    }.maxByOrNull { it.first }
+                val uri = if (existing != null) {
+                    ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, existing.first)
+                } else {
+                    insertDownload(a, EVENTS_DL_NAME, "text/plain")
+                }
+                if (uri != null) {
+                    dlEventsUri = uri
+                    dlEventsBytes = if (existing != null) queryDisplaySize(a, uri) else 0L
+                    dlEventsOut = a.contentResolver.openOutputStream(uri, if (existing != null) "wa" else "w")
+                }
+            }
+            dlEventsOut?.write(bytesToWrite)
+            dlEventsOut?.flush()
+            dlEventsBytes += bytesToWrite.size
+        }
     }
 
     /** Paylaşılacak log dosyasının adresini bulur (yoksa İndirilenler'e kopyalar). Yazıcı iş parçacığında çalışır. */

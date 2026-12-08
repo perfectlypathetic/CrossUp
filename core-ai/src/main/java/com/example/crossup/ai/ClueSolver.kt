@@ -236,6 +236,7 @@ class ClueSolver(private val db: TdkDb) {
         val rules = listOf<Pair<String, (String, Int, String) -> String?>>(
             "element" to ::elementSymbol,
             "harf adı" to ::letterName,
+            "alfabe komşu" to ::alphabetNeighbor,
             "romen" to ::romanNumeral,
             "nota" to ::ordinalNote,
             "sıralı harf" to ::ordinalLetter,
@@ -363,6 +364,12 @@ class ClueSolver(private val db: TdkDb) {
         compact.contains("virajbicimi") || compact.contains("virajsekli") -> "S"
         compact.contains("tuzakatilan") || compact.contains("tuzakonan") -> "I"
         compact.contains("aitlikeki") || compact.contains("ilgieki") -> "K"
+        compact.contains("kuvvetbirimi") -> "N"
+        compact.contains("basinc") && (compact.contains("harf") || compact.contains("simge") || compact.contains("sembol")) -> "P"
+        compact.contains("ucuncueksen") -> "Z"
+        compact.contains("ragbikalesi") || compact.contains("rugbykalesi") -> "H"
+        compact.contains("ciltvitamini") -> "E"
+        compact.contains("barisisareti") || compact.contains("barissembol") -> "V"
         compact.contains("belirtmeeki") -> listOf("İ", "I", "U", "Ü").singleOrNull { ch ->
             pattern.isEmpty() || pattern[0] == '?' || pattern[0] == ch[0]
         }
@@ -374,6 +381,8 @@ class ClueSolver(private val db: TdkDb) {
             return "KR"
         }
         if (compact.contains("aitlikeki") || compact.contains("ilgieki")) return "Kİ"
+        if (compact == "100gram" || compact == "yuzgram") return "HG"
+        if (compact == "lansmanisi") return "PR"
         if (!folded.contains("(kis") && !folded.contains("kis.") && !folded.contains("kisalt")) return null
         val abbrs = listOf(
             "kurus" to "KR", "turk lirasi" to "TL", "lira" to "TL",
@@ -439,6 +448,39 @@ class ClueSolver(private val db: TdkDb) {
             .find(clueText.uppercase(TR).trim()) ?: return null
         val ans = "${m.groupValues[1]}E"
         for (i in ans.indices) if (pattern[i] != '?' && pattern[i] != ans[i]) return null
+        return ans
+    }
+
+    /**
+     * "F'DEN SONRA" → GE, "N'DEN ÖNCE" → M, "ME'DEN ÖNCE" → LE, "J İLE L ARASI" → K
+     * gibi Türk alfabesi (29 harf) komşuluk ipuçlarını deterministik olarak çözer.
+     */
+    private fun alphabetNeighbor(clueText: String, length: Int, pattern: String): String? {
+        if (length !in 1..2) return null
+        val alpha = "ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ"
+        val vowels = "AEIİOÖUÜ"
+        val norm = clueText.uppercase(TR).trim().replace('’', '\'').replace(Regex("\\s+"), " ")
+        val betweenRx = Regex("^([A-ZÇĞİÖŞÜ])E?(?:\\s*İLE|\\s+VE)\\s*([A-ZÇĞİÖŞÜ])E?\\s+ARASI(?:NDA)?$")
+        val neighborRx = Regex("^([A-ZÇĞİÖŞÜ])E?(?:\\s*'?\\s*(?:DEN|DAN|TEN|TAN))?\\s+(SONRA|ÖNCE)(?:Kİ)?$")
+        val targetChar = betweenRx.matchEntire(norm)?.let { m ->
+            val i1 = alpha.indexOf(m.groupValues[1][0])
+            val i2 = alpha.indexOf(m.groupValues[2][0])
+            if (i1 >= 0 && i2 >= 0 && kotlin.math.abs(i2 - i1) == 2) alpha[(i1 + i2) / 2] else null
+        } ?: neighborRx.matchEntire(norm)?.let { m ->
+            val idx = alpha.indexOf(m.groupValues[1][0])
+            val delta = if (m.groupValues[2] == "SONRA") 1 else -1
+            val tIdx = idx + delta
+            if (idx >= 0 && tIdx in alpha.indices) alpha[tIdx] else null
+        } ?: return null
+
+        val ans = when (length) {
+            1 -> targetChar.toString()
+            2 -> if (targetChar !in vowels) "${targetChar}E" else return null
+            else -> return null
+        }
+        for (i in ans.indices) {
+            if (pattern[i] != '?' && pattern[i] != ans[i]) return null
+        }
         return ans
     }
 

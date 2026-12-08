@@ -79,4 +79,13 @@ class FrameStabilizerTest {
         assertTrue(balloonOcc.occluded)
         assertEquals("rakip_balonu", balloonOcc.kind)
     }
+
+    @Test
+    fun detectsSon4BannerTextFromRealOcrSamplesAndIgnoresScoreBars() {
+        assertTrue(FrameStabilizer.isSon4BannerText("rT navuzunaa na nleler bitince en)", "II, SOn 4 namie! ni alan kazanır."))
+        assertTrue(FrameStabilizer.isSon4BannerText("nleler bitince eny", "II, SOII 4 IlaIIIIe: ini alan kazanır."))
+        assertTrue(FrameStabilizer.isSon4BannerText("Harf havuzunda harf kalmadı", "son 4 hamle!"))
+        assertFalse(FrameStabilizer.isSon4BannerText("Sen 20", "25 mutikok"))
+        assertFalse(FrameStabilizer.isSon4BannerText("Sen 47", "42 abc"))
+    }
 }

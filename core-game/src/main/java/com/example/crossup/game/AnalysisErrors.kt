@@ -7,7 +7,8 @@ package com.example.crossup.game
 enum class BoardReadReason {
     GRID_NOT_FOUND,
     GRID_PARTIAL,
-    RACK_EMPTY
+    RACK_EMPTY,
+    RACK_ON_BOARD
 }
 
 class BoardReadException(

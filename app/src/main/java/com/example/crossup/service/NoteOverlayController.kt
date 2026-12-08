@@ -88,6 +88,10 @@ class NoteOverlayController(
     private var noteDir = Dir.ACROSS
     private var noteSel: CellPos? = null
     private var lastClearTap = 0L
+    private var noteSessionStartMs = 0L
+    private val sessionAdded = ArrayList<String>()
+    private val sessionRemoved = ArrayList<String>()
+    private var sessionDismissedGreen = 0
 
     var isActive: Boolean = false
         private set
@@ -124,6 +128,10 @@ class NoteOverlayController(
         setOverlayVisible(true)
         ensureDirValid()
         refreshNoteUi()
+        noteSessionStartMs = System.currentTimeMillis()
+        sessionAdded.clear()
+        sessionRemoved.clear()
+        sessionDismissedGreen = 0
         GameLog.i("Notes", "not modu açıldı: not=${controller.notes.size}")
     }
 
@@ -140,7 +148,25 @@ class NoteOverlayController(
             if (controller.notes.size > 0) "Notlar kaydedildi (${controller.notes.size} harf)."
             else "Not modu kapandı."
         )
-        GameLog.i("Notes", "not modu kapandı: not=${controller.notes.size}")
+        val durSec = if (noteSessionStartMs > 0L) ((System.currentTimeMillis() - noteSessionStartMs) / 1000L).coerceAtLeast(0L) else 0L
+        GameLog.i(
+            "Notes",
+            "not modu kapandı (${durSec}s): eklenen=[${sessionAdded.joinToString(",")}] " +
+                "silinen=[${sessionRemoved.joinToString(",")}] reddedilenYeşil=$sessionDismissedGreen toplamNot=${controller.notes.size}"
+        )
+        if (noteSessionStartMs > 0L) {
+            GameLog.event(
+                "note_session",
+                mapOf(
+                    "sec" to durSec,
+                    "added" to sessionAdded.size,
+                    "removed" to sessionRemoved.size,
+                    "dismissedGreen" to sessionDismissedGreen,
+                    "total" to controller.notes.size
+                )
+            )
+            noteSessionStartMs = 0L
+        }
     }
 
     fun destroy() {
@@ -298,6 +324,7 @@ class NoteOverlayController(
         val sel = noteSel ?: return
         if (b.kinds[sel.r][sel.c] == CellKind.EMPTY) {
             controller.putUserNote(sel, ch)
+            sessionAdded.add("$ch@(${sel.r + 1},${sel.c + 1})")
         }
         val slot = currentSlot()
         if (slot != null) {
@@ -308,13 +335,21 @@ class NoteOverlayController(
         refreshNoteUi()
     }
 
+    private fun recordAndRemoveCell(p: CellPos) {
+        val oldN = controller.notes.get(p)
+        val oldS = controller.solvedNotes.get(p)
+        if (oldN != null) sessionRemoved.add("$oldN@(${p.r + 1},${p.c + 1})")
+        if (oldS != null) sessionDismissedGreen++
+        controller.removeNoteOrSolved(p)
+    }
+
     private fun backspace() {
         val b = board ?: return
         val sel = noteSel ?: return
         if (b.kinds[sel.r][sel.c] == CellKind.EMPTY &&
             (controller.notes.get(sel) != null || controller.solvedNotes.get(sel) != null)
         ) {
-            controller.removeNoteOrSolved(sel)
+            recordAndRemoveCell(sel)
         } else {
             val slot = currentSlot()
             if (slot != null) {
@@ -322,7 +357,7 @@ class NoteOverlayController(
                 val prev = slot.cells.getOrNull(i - 1)
                 if (prev != null) {
                     noteSel = prev
-                    if (b.kinds[prev.r][prev.c] == CellKind.EMPTY) controller.removeNoteOrSolved(prev)
+                    if (b.kinds[prev.r][prev.c] == CellKind.EMPTY) recordAndRemoveCell(prev)
                 }
             }
         }
@@ -336,7 +371,7 @@ class NoteOverlayController(
         for (p in slot.cells) {
             if (b.kinds[p.r][p.c] == CellKind.EMPTY) {
                 if (controller.notes.get(p) != null || controller.solvedNotes.get(p) != null) removed++
-                controller.removeNoteOrSolved(p)
+                recordAndRemoveCell(p)
             }
         }
         GameLog.i(

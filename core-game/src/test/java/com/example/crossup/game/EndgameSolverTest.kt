@@ -2,6 +2,7 @@ package com.example.crossup.game
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EndgameSolverTest {
@@ -106,5 +107,21 @@ class EndgameSolverTest {
             bonus5 = BONUS_5_LETTERS,
             bonus6 = BONUS_6_LETTERS
         )
+    }
+
+    @Test
+    fun capsSingleTurnPlacementsAtSixEvenWithThirteenEmptyCells() {
+        val letters = CharArray(13) { 'A' }
+        val solver = EndgameSolver(
+            letterOf = letters,
+            slotMasks = intArrayOf((1 shl 13) - 1),
+            slotLens = intArrayOf(13),
+            seq = booleanArrayOf(true),
+            myTiles = List(6) { 'A' },
+            bonus5 = BONUS_5_LETTERS,
+            bonus6 = BONUS_6_LETTERS
+        )
+        solver.solveRoot((1 shl 13) - 1)
+        assertTrue(solver.rootMoves.all { it.n <= 6 })
     }
 }

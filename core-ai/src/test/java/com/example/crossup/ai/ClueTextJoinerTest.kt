@@ -153,5 +153,19 @@ class ClueTextJoinerTest {
                 "P PZ -AMA"
             )
         )
+        assertEquals(
+            listOf("DÜ_ÜK", "_ÜK"),
+            ClueTextJoiner.extractPicAffixCandidates(
+                listOf(ClueLine("DÜ, -ÜK", 0, 10, 0, 0.2f)),
+                "DÜ, -ÜK"
+            )
+        )
+        assertEquals(
+            listOf("Ç_UK", "_UK"),
+            ClueTextJoiner.extractPicAffixCandidates(
+                listOf(ClueLine("Ç. -UK", 0, 10, 0, 0.2f)),
+                "Ç. -UK"
+            )
+        )
     }
 }

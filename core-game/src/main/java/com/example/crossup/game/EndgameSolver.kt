@@ -25,6 +25,7 @@ class EndgameSolver(
         private const val FLAG_EXACT = 0L
         private const val FLAG_LOWER = 1L
         private const val FLAG_UPPER = 2L
+        private const val MAX_TILES_PER_TURN = 6
     }
 
     private val nc = letterOf.size
@@ -137,7 +138,7 @@ class EndgameSolver(
         var beta = beta0
 
         // Hamle sıralaması: önce harf koymayı dene (kelime bitirme / 6 harf bonusu erken bulunur -> daha fazla alpha-beta budaması).
-        if (((mask shr pos) and 1) == 1) {
+        if (n < MAX_TILES_PER_TURN && ((mask shr pos) and 1) == 1) {
             val li = lidx[pos]
             val cnt = if (isMe) myCnt else oppCnt
             if (cnt[li] > 0) {

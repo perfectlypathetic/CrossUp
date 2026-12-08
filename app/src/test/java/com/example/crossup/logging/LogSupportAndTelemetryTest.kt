@@ -161,4 +161,46 @@ class LogSupportAndTelemetryTest {
         val samples = listOf(900L, 120L, 250L, 180L, 210L)
         assertEquals(210L to 900L, SessionLatencySummary.percentiles(samples))
     }
+
+    @Test
+    fun sessionHealthAccumulatorAggregatesStagesWarningsAndAudit() {
+        val acc = SessionHealthAccumulator()
+        acc.recordAnalysisSample(
+            SessionAnalysisSample(
+                gridMs = 80L, letterMs = 150L, scoreMs = 90L, clueMs = 300L, planMs = 20L, totalMs = 700L,
+                dbHits = 4, tdkHits = 5, iconHits = 1, unsolvedSlots = 2,
+                endgameEligible = true, endgameExact = true
+            )
+        )
+        acc.recordAnalysisSample(
+            SessionAnalysisSample(
+                gridMs = 100L, letterMs = 200L, scoreMs = 120L, clueMs = 500L, planMs = 40L, totalMs = 1100L,
+                dbHits = 3, tdkHits = 4, iconHits = 0, unsolvedSlots = 3,
+                endgameEligible = true, endgameExact = false
+            )
+        )
+        acc.recordWarning("Inference", "[M#5 A#23] hücre çelişkisi @(8,6): x vs y")
+        acc.recordWarning("Inference", "[M#5 A#24] hücre çelişkisi @(3,3): a vs b")
+        acc.recordWarning("LetterReader", "[M#2 A#7] raf#1 karosundan harf çıkarılamadı")
+        acc.recordEventCounter("score_animation_guarded")
+        acc.recordEventCounter("rack_on_board")
+        acc.recordMatchAudit(recommended = 135, correct = 134)
+
+        val digest = acc.formatDigest(matches = 5, analyses = 2, warns = 3, errors = 0)
+        assertTrue(digest.contains("aşamalar(P50/P95):"))
+        assertTrue(digest.contains("db=7 tdk=9 ikon=1 çözülemedi=5 son4Kesin=1/2 denetim=134/135 (%99)"))
+        assertTrue(digest.contains("animKoruma=1"))
+        assertTrue(digest.contains("tahtaTaslak=1"))
+        assertTrue(digest.contains("Inference:hücre çelişkisi @(#,#)×2"))
+
+        val map = acc.toEventMap(matches = 5, analyses = 2, warns = 3, errors = 0)
+        assertEquals(134, map["auditCorrect"])
+        assertEquals(135, map["auditRecommended"])
+        assertEquals(1, map["endgameExact"])
+        assertEquals(2, map["endgameEligible"])
+
+        acc.reset()
+        val cleared = acc.formatDigest(matches = 0, analyses = 0, warns = 0, errors = 0)
+        assertFalse(cleared.contains("aşamalar"))
+    }
 }

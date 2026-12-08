@@ -16,6 +16,7 @@ import com.example.crossup.ai.TR_ALPHABET
 import com.example.crossup.di.GameControllerFactory
 import com.example.crossup.game.Analysis
 import com.example.crossup.game.BoardReadException
+import com.example.crossup.game.BoardReadReason
 import com.example.crossup.game.GameController
 import com.example.crossup.logging.AnalysisTrace
 import dagger.hilt.android.AndroidEntryPoint
@@ -388,6 +389,7 @@ class CaptureService : Service() {
                 val (captured, a) = try {
                     runSingleAnalyze(cap, gen)
                 } catch (e: BoardReadException) {
+                    if (e.reason == BoardReadReason.RACK_ON_BOARD) throw e
                     GameLog.w("Analyze", "geçici okuma kesintisi reason=${e.reason} → 700ms sonra otomatik tekrar")
                     overlay?.setStatus("Bildirim/animasyon bekleniyor, tekrar deneniyor…")
                     delay(700)
@@ -403,6 +405,11 @@ class CaptureService : Service() {
             } catch (e: BoardReadException) {
                 progressGen++
                 GameLog.w("Analyze", "analiz tamamlanamadı reason=${e.reason}: ${e.message}")
+                when (e.reason) {
+                    BoardReadReason.RACK_EMPTY -> GameLog.event("rack_empty", mapOf("msg" to (e.message ?: "")))
+                    BoardReadReason.RACK_ON_BOARD -> GameLog.event("rack_on_board", mapOf("msg" to (e.message ?: "")))
+                    else -> Unit
+                }
                 overlay?.setStatus(e.message ?: "Izgara okunamadı.")
             } catch (e: Throwable) {
                 progressGen++

@@ -186,4 +186,57 @@ class ScoreTrackerTest {
         assertTrue(CellPos(1, 2) in tracker.lastMineCells)
         assertEquals(6, tracker.oppLastPlayed)
     }
+
+    @Test
+    fun guardsSixTileOpponentScoreAgainstMidAnimationLowerScreenReading() {
+        val tracker = ScoreTracker()
+        val slotOpp = WordSlot(Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20), (1..6).map { CellPos(1, it) })
+        val b0 = makeBoard(2, 7, emptySet(), listOf(slotOpp))
+        tracker.track(b0, GameState(b0), listOf('A', 'B', 'C', 'D', 'E', 'F'), scrMy = 0, scrOpp = 0)
+
+        // Rakip 6/6 harf koyup kelimeyi bitirdi -> kesin hesap = 6 + 6 + 6 = 18.
+        // Ekran +2/+3 rozetleri sayılmadan ara karede 12 okuyorsa skor düşürülmemeli.
+        val b1 = makeBoard(2, 7, slotOpp.cells.toSet(), listOf(slotOpp))
+        val st1 = GameState(b1).apply {
+            for (c in slotOpp.cells) known[c] = 'K'
+        }
+        tracker.track(b1, st1, listOf('A', 'B', 'C', 'D', 'E', 'F'), scrMy = 0, scrOpp = 12)
+        assertEquals(18, tracker.oppScore)
+        assertTrue(tracker.lastOppAnimGuarded)
+    }
+
+    @Test
+    fun capturesWrongTilePenaltyFromLowerMyScreenScore() {
+        val tracker = ScoreTracker()
+        val slotRow1 = WordSlot(Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20), (1..6).map { CellPos(1, it) })
+        val b0 = makeBoard(3, 7, emptySet(), listOf(slotRow1))
+        tracker.track(b0, GameState(b0), listOf('D', 'M', 'E', 'M', 'O', 'A'), scrMy = 0, scrOpp = 0)
+        tracker.recordPlan(
+            Plan(
+                placements = listOf(
+                    Placement('D', CellPos(1, 1), 1.0),
+                    Placement('M', CellPos(1, 2), 1.0),
+                    Placement('E', CellPos(1, 3), 1.0),
+                    Placement('M', CellPos(1, 4), 1.0),
+                    Placement('O', CellPos(1, 5), 1.0),
+                    Placement('A', CellPos(1, 6), 1.0)
+                ),
+                expectedValue = 11.0,
+                pass = false
+            )
+        )
+        // M#5 A#24 senaryosu: 5 harf yerleşti, 1 harf yanlış çıktı -> hesap=5, ekran=4 -> ceza=1.
+        val filled = (1..5).map { CellPos(1, it) }.toSet()
+        val b1 = makeBoard(3, 7, filled, listOf(slotRow1))
+        val st1 = GameState(b1).apply {
+            known[CellPos(1, 1)] = 'D'
+            known[CellPos(1, 2)] = 'M'
+            known[CellPos(1, 3)] = 'E'
+            known[CellPos(1, 4)] = 'M'
+            known[CellPos(1, 5)] = 'O'
+        }
+        tracker.track(b1, st1, listOf('P', 'M', 'H', 'A', 'U', 'İ'), scrMy = 4, scrOpp = 0)
+        assertEquals(4, tracker.myScore)
+        assertEquals(1, tracker.lastWrongFromScore)
+    }
 }

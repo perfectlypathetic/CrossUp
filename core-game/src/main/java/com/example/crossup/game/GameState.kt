@@ -17,8 +17,13 @@ fun trBase(ch: Char): Char = when (ch) {
  */
 fun boardLetterFits(board: Char, word: Char): Boolean = board == word || trBase(board) == trBase(word)
 
-/** Bir kelime yuvası için aday cevap, (göreli) olasılık ağırlığı ve veritabanından gelip gelmediği. */
-data class Candidate(val word: String, val weight: Double, val fromDb: Boolean = false)
+/** Bir kelime yuvası için aday cevap, (göreli) olasılık ağırlığı ve güvenilir kaynak bilgisi. */
+data class Candidate(
+    val word: String,
+    val weight: Double,
+    val fromDb: Boolean = false,
+    val fromNote: Boolean = false
+)
 
 /**
  * Tahtanın mantıksal durumu.

@@ -98,58 +98,81 @@ class Planner(
      *  - yuva tamamlanıyorsa: 3+ harflilerde sözlükte olmalı; 1-2 harflilerde sözlükte veya adaylarda olmalı,
      *  - yuva 3+ harfli ve kısmi kalıyorsa: sözlükte bu desene uyan en az bir kelime bulunmalı.
      */
-    private fun fitsDict(cell: CellPos, letter: Char, board: Map<CellPos, Char>): Boolean {
+    private fun fitsDict(
+        cell: CellPos,
+        letter: Char,
+        board: Map<CellPos, Char>,
+        ignoreUntrustedCands: Boolean = false
+    ): Boolean {
         lastDictReject = ""
         if (st.isForbidden(cell, letter)) {
             lastDictReject = "${cellLabel(cell)}='$letter' (daha önce yanlış çıktı)"
             return false
         }
-        val checkWord = isDictWord
-        val checkPat = hasDictMatch
         for (slot in st.board.slots) {
             if (cell !in slot.cells) continue
-            var complete = true
-            val sb = StringBuilder(slot.length)
-            for (c in slot.cells) {
-                val bCh = board[c]
-                val ch = when {
-                    c == cell -> letter
-                    bCh != null -> bCh
-                    else -> { complete = false; '?' }
-                }
-                sb.append(ch)
+            if (!validateSlotInDict(slot, cell, letter, board, ignoreUntrustedCands)) return false
+        }
+        return true
+    }
+
+    private fun validateSlotInDict(
+        slot: WordSlot,
+        cell: CellPos,
+        letter: Char,
+        board: Map<CellPos, Char>,
+        ignoreUntrustedCands: Boolean
+    ): Boolean {
+        var complete = true
+        val sb = StringBuilder(slot.length)
+        for (c in slot.cells) {
+            val bCh = board[c]
+            val ch = when {
+                c == cell -> letter
+                bCh != null -> bCh
+                else -> { complete = false; '?' }
             }
-            val pat = sb.toString()
-            val cands = st.cands[slot].orEmpty()
-            fun matchesCands(): Boolean = cands.any { cand ->
-                val u = cand.word.uppercase(TR)
-                u.length == pat.length && pat.indices.all { i ->
-                    pat[i] == '?' || boardLetterFits(pat[i], u[i])
-                }
-            }
-            if (complete) {
-                if (slot.length < 3) {
-                    // 1-2 harfli yuvalarda kısaltma/tek harf/ekler sözlükte olmayabilir:
-                    // adayı varsa adayla/sözlükle doğrula, adayı yoksa engelleme.
-                    if (cands.isNotEmpty() && !matchesCands() && checkWord?.invoke(pat) != true) {
-                        lastDictReject = "${slotLabel(slot)} tam=\"$pat\" (aday/sözlük dışı)"
-                        return false
-                    }
-                } else if (checkWord != null) {
-                    if (!checkWord(pat) && !matchesCands()) {
-                        lastDictReject = "${slotLabel(slot)} tam=\"$pat\" (sözlükte yok)"
-                        return false
-                    }
-                } else if (cands.isNotEmpty() && !matchesCands()) {
-                    lastDictReject = "${slotLabel(slot)} tam=\"$pat\" (aday dışı)"
+            sb.append(ch)
+        }
+        val pat = sb.toString()
+        val rawCands = st.cands[slot].orEmpty()
+        val cands = if (ignoreUntrustedCands) rawCands.filter { it.fromDb || it.fromNote } else rawCands
+        val matchesCands = cands.any { cand ->
+            val u = cand.word.uppercase(TR)
+            u.length == pat.length && pat.indices.all { i -> pat[i] == '?' || boardLetterFits(pat[i], u[i]) }
+        }
+        return validatePatternAgainstDict(slot, pat, complete, cands.isNotEmpty(), matchesCands)
+    }
+
+    private fun validatePatternAgainstDict(
+        slot: WordSlot,
+        pat: String,
+        complete: Boolean,
+        hasCands: Boolean,
+        matchesCands: Boolean
+    ): Boolean {
+        val checkWord = isDictWord
+        val checkPat = hasDictMatch
+        if (complete) {
+            if (slot.length < 3) {
+                if (hasCands && !matchesCands && checkWord?.invoke(pat) != true) {
+                    lastDictReject = "${slotLabel(slot)} tam=\"$pat\" (aday/sözlük dışı)"
                     return false
                 }
-            } else if (slot.length >= 3 && checkPat != null) {
-                val ok = dictMatchCache.getOrPut(pat) { checkPat(pat) } || matchesCands()
-                if (!ok) {
-                    lastDictReject = "${slotLabel(slot)} kısmi=\"$pat\" (eşleşen kelime yok)"
+            } else if (checkWord != null) {
+                if (!checkWord(pat) && !matchesCands) {
+                    lastDictReject = "${slotLabel(slot)} tam=\"$pat\" (sözlükte yok)"
                     return false
                 }
+            } else if (hasCands && !matchesCands) {
+                lastDictReject = "${slotLabel(slot)} tam=\"$pat\" (aday dışı)"
+                return false
+            }
+        } else if (slot.length >= 3 && checkPat != null) {
+            val ok = dictMatchCache.getOrPut(pat) { checkPat(pat) } || matchesCands
+            if (!ok) {
+                lastDictReject = "${slotLabel(slot)} kısmi=\"$pat\" (eşleşen kelime yok)"
+                return false
             }
         }
         return true
@@ -273,10 +296,17 @@ class Planner(
         return risk
     }
 
-    /** Öndeysen savunmacı, gerideysen cesur ol. */
+    /** Öndeysen savunmacı, gerideysen cesur ol (son turlarda farka duyarlı). */
     private fun riskMul(ctx: TurnContext): Double {
         val lead = ctx.myScore - ctx.oppScore
-        return (1.0 + lead / 40.0).coerceIn(0.75, 1.35)
+        val lateAdj = if (empties.size <= 14) {
+            when {
+                lead >= 4 -> 0.15
+                lead <= -4 -> -0.12
+                else -> 0.0
+            }
+        } else 0.0
+        return (1.0 + lead / 40.0 + lateAdj).coerceIn(0.68, 1.45)
     }
 
     private fun evalFull(pl: List<Placement>, rack: List<Char>, ctx: TurnContext, collectRiskSlots: Boolean = false): Ev {
@@ -426,56 +456,16 @@ class Planner(
                 if (unlocked.size in 2..4 && remRack.values.sum() == unlocked.size) {
                     val simBoard = HashMap(st.known)
                     for (lc in locked) guess[lc]?.let { simBoard[lc] = it }
-                    val valid = ArrayList<CharArray>()
-                    val curAssign = CharArray(unlocked.size)
-                    fun search(idx: Int) {
-                        if (idx == unlocked.size) {
-                            valid.add(curAssign.copyOf())
-                            return
-                        }
-                        val uCell = unlocked[idx]
-                        for (ch in remRack.keys.toList()) {
-                            val cnt = remRack[ch] ?: 0
-                            if (cnt <= 0) continue
-                            if (!fitsDict(uCell, ch, simBoard)) continue
-                            if (cnt == 1) remRack.remove(ch) else remRack[ch] = cnt - 1
-                            simBoard[uCell] = ch
-                            curAssign[idx] = ch
-                            search(idx + 1)
-                            simBoard.remove(uCell)
-                            remRack[ch] = cnt
-                        }
-                    }
-                    search(0)
+                    val valid = findValidRackPermutations(unlocked, remRack, simBoard, ignoreUntrustedCands = false)
                     if (valid.isNotEmpty()) {
-                        for (i in unlocked.indices) {
-                            val uCell = unlocked[i]
-                            val counts = HashMap<Char, Int>()
-                            for (a in valid) counts[a[i]] = (counts[a[i]] ?: 0) + 1
-                            val total = valid.size.toDouble()
-                            val dist = counts.mapValues { it.value / total }
-                            baseDist[uCell] = dist
-                            if (counts.size == 1) {
-                                val l = counts.keys.first()
-                                rackInferred[uCell] = l
-                                guess[uCell] = l
-                                guessP[uCell] = 1.0
-                                locked.add(uCell)
-                                CoreLog.i("Planner", "raf permütasyonu (son el): ${cellLabel(uCell)} → $l (torba=0, rakipEli=0, geçerli=${valid.size})")
-                            } else {
-                                val best = dist.maxByOrNull { it.value }
-                                if (best != null && best.value >= 0.6) {
-                                    guess[uCell] = best.key; guessP[uCell] = best.value
-                                } else {
-                                    guess.remove(uCell); guessP.remove(uCell)
-                                }
-                            }
-                        }
+                        applyPermutationDistributions(unlocked, valid, locked, "raf permütasyonu (son el)")
                     }
                     break
                 }
             }
             if (locked.size == empties.size) return
+        } else {
+            solveRackBagConservation(rack)
         }
         val unknown = empties.filter { baseDist[it].isNullOrEmpty() }
         if (unknown.size != 1) return
@@ -496,6 +486,132 @@ class Planner(
             guess[uCell] = l
             guessP[uCell] = 1.0
             CoreLog.i("Planner", "raf elemesi (güvercin yuvası): tek bilgisiz hücre ${cellLabel(uCell)} → $l (rafta ${rackCounts[l]} adet, diğer hücrelerde en fazla $possibleElsewhere)")
+        }
+    }
+
+    private fun isTrustedLockedCell(c: CellPos): Boolean {
+        val d = baseDist[c] ?: return false
+        val best = d.maxByOrNull { it.value } ?: return false
+        if (best.value < 0.99) return false
+        if (c in rackInferred || c in st.cellNotes) return true
+        return st.slotsAt(c).any { s ->
+            st.cands[s].orEmpty().any { it.fromDb || it.fromNote }
+        }
+    }
+
+    /**
+     * Torbada/rakipte az sayıda harf kaldığında (outside = boş - raf ∈ 1..3), güvenilir kilitli
+     * hücreler tüm dış harfleri tüketiyorsa kalan belirsiz hücreler raf harflerinin sözlükle
+     * uyumlu permütasyonlarıyla kesinleştirilir (hatalı TDK tahminlerini de düzeltir).
+     */
+    private fun solveRackBagConservation(rack: List<Char>) {
+        val outside = empties.size - rack.size
+        if (empties.size !in 2..12 || rack.isEmpty() || outside !in 1..3) return
+        val remRack = HashMap<Char, Int>()
+        for (l in rack) remRack[l] = (remRack[l] ?: 0) + 1
+        val locked = HashSet<CellPos>()
+        val simBoard = HashMap(st.known)
+        var usedOutside = 0
+        for (c in empties) {
+            if (!isTrustedLockedCell(c)) continue
+            val ch = baseDist[c]?.maxByOrNull { it.value }?.key ?: continue
+            locked.add(c)
+            simBoard[c] = ch
+            val avail = remRack[ch] ?: 0
+            if (avail > 0) {
+                if (avail <= 1) remRack.remove(ch) else remRack[ch] = avail - 1
+            } else {
+                usedOutside++
+            }
+        }
+        if (usedOutside != outside) return
+        val unlocked = empties.filter { it !in locked }
+        if (unlocked.size !in 1..5 || remRack.values.sum() != unlocked.size) return
+        if (!needsRackConservation(unlocked, remRack, simBoard)) return
+        val valid = findValidRackPermutations(unlocked, remRack, simBoard, ignoreUntrustedCands = true)
+        if (valid.isNotEmpty()) {
+            applyPermutationDistributions(unlocked, valid, locked, "raf-torba korunumu (dış=$outside)")
+        }
+    }
+
+    private fun needsRackConservation(
+        unlocked: List<CellPos>,
+        remRack: Map<Char, Int>,
+        simBoard: Map<CellPos, Char>
+    ): Boolean {
+        val fullGuess = HashMap(simBoard)
+        val guessCounts = HashMap<Char, Int>()
+        for (c in unlocked) {
+            val g = guess[c] ?: return true
+            if ((guessP[c] ?: 0.0) < ENDGAME_MIN_GUESS_P) return true
+            fullGuess[c] = g
+            guessCounts[g] = (guessCounts[g] ?: 0) + 1
+        }
+        if (guessCounts != remRack) return true
+        return unlocked.any { c ->
+            val g = fullGuess[c] ?: return@any true
+            !fitsDict(c, g, fullGuess, ignoreUntrustedCands = true)
+        }
+    }
+
+    private fun findValidRackPermutations(
+        unlocked: List<CellPos>,
+        remRack: MutableMap<Char, Int>,
+        simBoard: MutableMap<CellPos, Char>,
+        ignoreUntrustedCands: Boolean
+    ): List<CharArray> {
+        val valid = ArrayList<CharArray>()
+        val curAssign = CharArray(unlocked.size)
+        fun search(idx: Int) {
+            if (idx == unlocked.size) {
+                valid.add(curAssign.copyOf())
+                return
+            }
+            val uCell = unlocked[idx]
+            for (ch in remRack.keys.toList()) {
+                val cnt = remRack[ch] ?: 0
+                if (cnt <= 0) continue
+                if (!fitsDict(uCell, ch, simBoard, ignoreUntrustedCands)) continue
+                if (cnt == 1) remRack.remove(ch) else remRack[ch] = cnt - 1
+                simBoard[uCell] = ch
+                curAssign[idx] = ch
+                search(idx + 1)
+                simBoard.remove(uCell)
+                remRack[ch] = cnt
+            }
+        }
+        search(0)
+        return valid
+    }
+
+    private fun applyPermutationDistributions(
+        unlocked: List<CellPos>,
+        valid: List<CharArray>,
+        locked: MutableSet<CellPos>,
+        logLabel: String
+    ) {
+        val total = valid.size.toDouble()
+        for (i in unlocked.indices) {
+            val uCell = unlocked[i]
+            val counts = HashMap<Char, Int>()
+            for (a in valid) counts[a[i]] = (counts[a[i]] ?: 0) + 1
+            val dist = counts.mapValues { it.value / total }
+            baseDist[uCell] = dist
+            if (counts.size == 1) {
+                val l = counts.keys.first()
+                rackInferred[uCell] = l
+                guess[uCell] = l
+                guessP[uCell] = 1.0
+                locked.add(uCell)
+                CoreLog.i("Planner", "$logLabel: ${cellLabel(uCell)} → $l (geçerli=${valid.size})")
+            } else {
+                val best = dist.maxByOrNull { it.value }
+                if (best != null && best.value >= 0.6) {
+                    guess[uCell] = best.key; guessP[uCell] = best.value
+                } else {
+                    guess.remove(uCell); guessP.remove(uCell)
+                }
+            }
         }
     }
 

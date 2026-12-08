@@ -213,3 +213,181 @@ object StructuredEventSerializer {
         }
     }
 }
+
+/**
+ * Tek bir analiz turunun aşama sürelerini ve çözüm çıktılarını taşıyan parametre nesnesi.
+ */
+data class SessionAnalysisSample(
+    val gridMs: Long,
+    val letterMs: Long,
+    val scoreMs: Long,
+    val clueMs: Long,
+    val planMs: Long,
+    val totalMs: Long,
+    val dbHits: Int,
+    val tdkHits: Int,
+    val iconHits: Int,
+    val unsolvedSlots: Int,
+    val endgameEligible: Boolean,
+    val endgameExact: Boolean
+)
+
+/**
+ * Oturum boyu aşama gecikmelerini, ipucu başarı oranlarını, gruplanmış uyarıları ve
+ * maç denetim doğruluğunu biriktirip özetleyen saf Kotlin toplayıcısı.
+ */
+class SessionHealthAccumulator {
+    private val gridSamples = ArrayList<Long>()
+    private val letterSamples = ArrayList<Long>()
+    private val scoreSamples = ArrayList<Long>()
+    private val clueSamples = ArrayList<Long>()
+    private val planSamples = ArrayList<Long>()
+    private val totalSamples = ArrayList<Long>()
+
+    private var dbHits = 0
+    private var tdkHits = 0
+    private var iconHits = 0
+    private var unsolvedSlots = 0
+    private var endgameEligible = 0
+    private var endgameExact = 0
+    private var auditRecommended = 0
+    private var auditCorrect = 0
+    private var scoreDrifts = 0
+    private var animGuards = 0
+    private var rackEmptyCount = 0
+    private var rackOnBoardCount = 0
+    private val warningBuckets = HashMap<String, Int>()
+
+    @Synchronized
+    fun recordAnalysisSample(sample: SessionAnalysisSample) {
+        gridSamples.add(sample.gridMs)
+        letterSamples.add(sample.letterMs)
+        scoreSamples.add(sample.scoreMs)
+        clueSamples.add(sample.clueMs)
+        planSamples.add(sample.planMs)
+        totalSamples.add(sample.totalMs)
+        dbHits += sample.dbHits
+        tdkHits += sample.tdkHits
+        iconHits += sample.iconHits
+        unsolvedSlots += sample.unsolvedSlots
+        if (sample.endgameEligible) {
+            endgameEligible++
+            if (sample.endgameExact) endgameExact++
+        }
+    }
+
+    @Synchronized
+    fun recordWarning(tag: String, msg: String) {
+        val key = "$tag:${normalizeWarningReason(msg)}"
+        warningBuckets[key] = (warningBuckets[key] ?: 0) + 1
+    }
+
+    @Synchronized
+    fun recordEventCounter(type: String) {
+        when (type) {
+            "score_drift" -> scoreDrifts++
+            "score_animation_guarded" -> animGuards++
+            "rack_empty" -> rackEmptyCount++
+            "rack_on_board" -> rackOnBoardCount++
+        }
+    }
+
+    @Synchronized
+    fun recordMatchAudit(recommended: Int, correct: Int) {
+        auditRecommended += recommended
+        auditCorrect += correct
+    }
+
+    @Synchronized
+    fun formatDigest(matches: Int, analyses: Int, warns: Int, errors: Int): String {
+        val (p50, p95) = SessionLatencySummary.percentiles(totalSamples)
+        val sb = StringBuilder()
+        sb.append("oturum bitti: maç=").append(matches)
+            .append(" analiz=").append(analyses)
+            .append(" P50=").append(p50).append("ms")
+            .append(" P95=").append(p95).append("ms")
+            .append(" uyarı=").append(warns)
+            .append(" hata=").append(errors)
+        if (totalSamples.isNotEmpty()) {
+            val (g50, g95) = SessionLatencySummary.percentiles(gridSamples)
+            val (l50, l95) = SessionLatencySummary.percentiles(letterSamples)
+            val (s50, s95) = SessionLatencySummary.percentiles(scoreSamples)
+            val (c50, c95) = SessionLatencySummary.percentiles(clueSamples)
+            val (pl50, pl95) = SessionLatencySummary.percentiles(planSamples)
+            sb.append("\naşamalar(P50/P95): ızgara=").append(g50).append('/').append(g95)
+                .append("ms harf=").append(l50).append('/').append(l95)
+                .append("ms skor=").append(s50).append('/').append(s95)
+                .append("ms ipucu=").append(c50).append('/').append(c95)
+                .append("ms plan=").append(pl50).append('/').append(pl95).append("ms")
+            val auditPct = if (auditRecommended == 0) 100 else (auditCorrect * 100) / auditRecommended
+            val auditTxt = if (auditRecommended > 0) " denetim=$auditCorrect/$auditRecommended (%$auditPct)" else ""
+            sb.append("\nipucu/oyun: db=").append(dbHits)
+                .append(" tdk=").append(tdkHits)
+                .append(" ikon=").append(iconHits)
+                .append(" çözülemedi=").append(unsolvedSlots)
+                .append(" son4Kesin=").append(endgameExact).append('/').append(endgameEligible)
+                .append(auditTxt)
+        }
+        val topWarns = warningBuckets.entries
+            .sortedByDescending { it.value }
+            .take(4)
+            .joinToString(", ") { "${it.key}×${it.value}" }
+        if (scoreDrifts > 0 || animGuards > 0 || rackEmptyCount > 0 || rackOnBoardCount > 0 || topWarns.isNotEmpty()) {
+            sb.append("\nolaylar: skorSapması=").append(scoreDrifts)
+                .append(" animKoruma=").append(animGuards)
+                .append(" rafBoş=").append(rackEmptyCount)
+                .append(" tahtaTaslak=").append(rackOnBoardCount)
+            if (topWarns.isNotEmpty()) sb.append(" | uyarılar=[").append(topWarns).append(']')
+        }
+        return sb.toString()
+    }
+
+    @Synchronized
+    fun toEventMap(matches: Int, analyses: Int, warns: Int, errors: Int): Map<String, Any?> {
+        val (p50, p95) = SessionLatencySummary.percentiles(totalSamples)
+        return linkedMapOf(
+            "matches" to matches,
+            "analyses" to analyses,
+            "p50Ms" to p50,
+            "p95Ms" to p95,
+            "warns" to warns,
+            "errors" to errors,
+            "dbHits" to dbHits,
+            "tdkHits" to tdkHits,
+            "iconHits" to iconHits,
+            "unsolvedSlots" to unsolvedSlots,
+            "endgameEligible" to endgameEligible,
+            "endgameExact" to endgameExact,
+            "auditRecommended" to auditRecommended,
+            "auditCorrect" to auditCorrect,
+            "scoreDrifts" to scoreDrifts,
+            "animGuards" to animGuards,
+            "rackEmpty" to rackEmptyCount,
+            "rackOnBoard" to rackOnBoardCount
+        )
+    }
+
+    @Synchronized
+    fun reset() {
+        gridSamples.clear(); letterSamples.clear(); scoreSamples.clear()
+        clueSamples.clear(); planSamples.clear(); totalSamples.clear()
+        dbHits = 0; tdkHits = 0; iconHits = 0; unsolvedSlots = 0
+        endgameEligible = 0; endgameExact = 0
+        auditRecommended = 0; auditCorrect = 0
+        scoreDrifts = 0; animGuards = 0; rackEmptyCount = 0; rackOnBoardCount = 0
+        warningBuckets.clear()
+    }
+
+    companion object {
+        internal fun normalizeWarningReason(msg: String): String {
+            val noTrace = msg.replace(Regex("^\\[[^\\]]+]\\s*"), "")
+            val head = noTrace.substringBefore('\n').substringBefore(':').trim()
+            val normalized = head
+                .replace(Regex("@\\(\\d+,\\d+\\)"), "@(#,#)")
+                .replace(Regex("raf#\\d+"), "raf#")
+                .replace(Regex("\\b\\d+\\b"), "#")
+                .trim()
+            return normalized.take(44)
+        }
+    }
+}

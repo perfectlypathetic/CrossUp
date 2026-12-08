@@ -116,5 +116,21 @@ class ClueSolverTest {
         assertEquals(listOf("İJ"), solver.solvePicAffix("P_AMA", 2, "??").candidates?.map { it.word })
         assertNull(solver.solve("BULUNCA DENEN", 4, "????").candidates)
         assertEquals("HAT", solver.solve("ÇİZCİ", 3, "???").candidates?.firstOrNull()?.word)
+
+        // Alfabe komşuluk ve 1-2 harflik CrossUp kural ipuçları
+        assertEquals("GE", solver.solve("F'DEN SONRA", 2, "??").candidates?.single()?.word)
+        assertEquals("KE", solver.solve("J'DEN SONRA", 2, "??").candidates?.single()?.word)
+        assertEquals("K", solver.solve("J'DEN SONRA", 1, "?").candidates?.single()?.word)
+        assertEquals("LE", solver.solve("ME'DEN ÖNCE", 2, "??").candidates?.single()?.word)
+        assertEquals("M", solver.solve("N'DEN ÖNCE", 1, "?").candidates?.single()?.word)
+        assertEquals("K", solver.solve("JİLE L ARASI", 1, "?").candidates?.single()?.word)
+        assertEquals("K", solver.solve("J İLE L ARASI", 1, "?").candidates?.single()?.word)
+        assertEquals("N", solver.solve("KUVVET BİRİMİ", 1, "?").candidates?.single()?.word)
+        assertEquals("P", solver.solve("BASINÇ HARFİ", 1, "?").candidates?.single()?.word)
+        assertEquals("Z", solver.solve("ÜÇÜNCÜ EKSEN", 1, "?").candidates?.single()?.word)
+        assertEquals("H", solver.solve("RAGBİ KALESİ", 1, "?").candidates?.single()?.word)
+        assertEquals("E", solver.solve("CİLT VİTAMİNİ", 1, "?").candidates?.single()?.word)
+        assertEquals("HG", solver.solve("100 GRAM", 2, "??").candidates?.single()?.word)
+        assertEquals("PR", solver.solve("LANSMAN İŞİ", 2, "??").candidates?.single()?.word)
     }
 }

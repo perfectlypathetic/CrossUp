@@ -47,6 +47,10 @@ class GameController(
     val turns = TurnTracker()
     private val scoreTracker = ScoreTracker()
     private val noteManager = BoardNoteManager()
+    private val matchTurnAudits = ArrayList<TurnAuditEntry>()
+    private var matchScoreDrifts = 0
+    private var matchAnimGuards = 0
+    private var matchAuditDone = false
 
     /** Kullanıcının kalem notları (tahmin harfleri). */
     val notes: NoteBook get() = noteManager.notes
@@ -273,6 +277,10 @@ class GameController(
                 noteManager.reset()
                 gameClues.clear()
                 matchTracker.reset()
+                matchTurnAudits.clear()
+                matchScoreDrifts = 0
+                matchAnimGuards = 0
+                matchAuditDone = false
                 startNextMatchTrace()
             } else if (wasInitial && matchSeq == 0) {
                 startNextMatchTrace()
@@ -429,7 +437,13 @@ class GameController(
             val w = if (complete) userPat.joinToString("") else ""
             val dictBad = complete && s.length >= 3 && tdk.ready && !tdk.isWord(w)
             if (hasDb && match.isNotEmpty()) {
-                st.cands[s] = cur.map { if (fits(basePat, userPat, it.word)) Candidate(it.word, it.weight * NOTE_BOOST, it.fromDb) else it }
+                st.cands[s] = cur.map {
+                    if (fits(basePat, userPat, it.word)) {
+                        Candidate(it.word, it.weight * NOTE_BOOST, it.fromDb, fromNote = complete || it.fromNote)
+                    } else {
+                        it
+                    }
+                }
                 boosted++
                 GameLog.i("Notes", "${slotName(s)} notla uyan ${match.size} DB adayı güçlendirildi (desen=${userPat.joinToString("")})")
             } else if (dictBad) {
@@ -467,13 +481,13 @@ class GameController(
                     // Kısmi notla süzülen DB-dışı TDK adayını NOTE_BOOST (3.0) ile büyütme; yoksa
                     // Inference bunu kesin/DB kaynak (weight > 1.0) sanıp kesişen yuvadaki harfi ezer.
                     val mult = if (complete) NOTE_BOOST else 1.0
-                    st.cands[s] = match.map { Candidate(it.word, it.weight * mult, it.fromDb) }
+                    st.cands[s] = match.map { Candidate(it.word, it.weight * mult, it.fromDb, fromNote = complete || it.fromNote) }
                     boosted++
                     GameLog.i("Notes", "${slotName(s)} notla uyan ${match.size}/${cur.size} aday süzüldü" +
                         (if (complete) " ve güçlendirildi" else "") + " (desen=${userPat.joinToString("")})")
                 }
             } else if (complete) {
-                st.cands[s] = listOf(Candidate(w, NOTE_BOOST))
+                st.cands[s] = listOf(Candidate(w, NOTE_BOOST, fromNote = true))
                 added++
                 val why = if (hasDb) "sözlükte var → DB adaylarının (${cur.joinToString(",") { it.word }}) yerine tek aday yapıldı"
                 else "tek aday yapıldı (ağırlık=${GameLog.f(NOTE_BOOST)})"
@@ -637,8 +651,12 @@ class GameController(
             }
         }
         if (board.cellsOf(CellKind.EMPTY).isEmpty() || summaryBars.isSummaryScreen) {
-            val (scrMy, scrOpp) = AnalysisFrameHelper.readReconciledScores(tdk, bmp, null, board, scoreTracker)
-            matchTracker.maybeRecord(appCtx, scrMy ?: scoreTracker.myScore, scrOpp ?: scoreTracker.oppScore, complete = true)
+            val scr = AnalysisFrameHelper.readReconciledScores(tdk, bmp, null, board, scoreTracker)
+            matchTracker.maybeRecord(appCtx, scr.my ?: scoreTracker.myScore, scr.opp ?: scoreTracker.oppScore, complete = true)
+            if (!matchAuditDone && matchTurnAudits.isNotEmpty()) {
+                matchAuditDone = true
+                AnalysisFrameHelper.logMatchAudit(matchSeq, matchTurnAudits, known, matchScoreDrifts, matchAnimGuards)
+            }
         }
 
         if (confirmMode) {
@@ -718,6 +736,13 @@ class GameController(
 
         // Raf tamamen okunamadıysa plan yapılamaz. Bir kısmı okunduysa kalan harflerle devam edilir.
         if (reading.rack.isEmpty()) {
+            if (letters.lastRackAllDraftsOnBoard || board.orangeSkipped > 0) {
+                GameLog.i("Game", "raf boş (tüm taşlar tahtada taslak: ${board.orangeSkipped}) → analiz için Onayla gerekli")
+                throw BoardReadException(
+                    BoardReadReason.RACK_ON_BOARD,
+                    "Raftaki harfler tahtaya yerleştirilmiş (Onayla'ya basılmamış) — onaylayıp tekrar dene."
+                )
+            }
             GameLog.w("Game", "RAF OKUNAMADI: ${letters.lastRackInfo}")
             throw BoardReadException(
                 BoardReadReason.RACK_EMPTY,
@@ -731,11 +756,15 @@ class GameController(
         // Skor takibi: önceki analizden bu yana tahtaya eklenenler (üst bardaki gerçek skorlarla da desteklenir).
         val tScoreStart = System.currentTimeMillis()
         val prevPlanBeforeTrack = scoreTracker.prevPlan
-        val (scrMy, scrOpp) = AnalysisFrameHelper.readReconciledScores(
+        val scr = AnalysisFrameHelper.readReconciledScores(
             tdk, bmp, frameCtx?.secondaryBmp?.let { prep(it) }, board, scoreTracker
         )
+        val scrMy = scr.my
+        val scrOpp = scr.opp
         val swapPendingBefore = scoreTracker.oppSwapPending
-        val scoreMsg = scoreTracker.track(board, st, reading.rack, rackUnread, scrMy, scrOpp)
+        val scoreMsg = scoreTracker.track(board, st, reading.rack, rackUnread, scrMy, scrOpp, oppScoreStable = scr.stable)
+        if (scoreTracker.lastOppAnimGuarded) matchAnimGuards++
+        matchScoreDrifts += scoreTracker.lastScoreDriftCount
         scoreTracker.applyPendingOppSwap()
         val scoreMs = System.currentTimeMillis() - tScoreStart
 
@@ -748,7 +777,7 @@ class GameController(
             filledCount = filled.size,
             lastIPlayed = scoreTracker.lastIPlayed,
             oppCellsNow = scoreTracker.oppCellsNow,
-            wrongAdded = newlyWrong.size,
+            wrongAdded = maxOf(newlyWrong.size, scoreTracker.lastWrongFromScore),
             oppSwapPending = swapPendingBefore,
             oppSwapApplied = scoreTracker.oppSwapApplied,
             screenMy = scrMy,
@@ -836,8 +865,8 @@ class GameController(
         val heldEst = scoreTracker.estimateOppHeld()
         val oppHeld: Int       // rakibin şu an elinde tuttuğu harf sayısı
         val pool: Int          // torbada kalan harf sayısı
-        if (myTiles < 6 && rest <= 6) {
-            // Rafım dolmadıysa ve kalan harf <= 6 ise torba bitmiştir; kalan her harf rakipte.
+        if (scr.son4Banner || (myTiles < 6 && rest <= 6)) {
+            // "Son 4 hamle!" bildirimi göründüyse veya raf dolmadıysa ve kalan harf <= 6 ise torba bitmiştir; kalan her harf rakipte.
             oppHeld = rest; pool = 0
         } else if (histKnown) {
             oppHeld = minOf(heldEst, rest); pool = rest - oppHeld
@@ -846,18 +875,19 @@ class GameController(
             oppHeld = 0; pool = maxOf(0, rest - 6)
         }
         val oppFresh = minOf(6 - oppHeld, pool)                    // rakibin sırası gelince çekeceği yeni harf
-        val bagAfterOppDraw = maxOf(0, rest - 6)
+        val bagAfterOppDraw = if (scr.son4Banner) 0 else maxOf(0, rest - 6)
         GameLog.i(
             "Game",
             "torba/rakip eli tahmini: boşHücre=$emptyCount benimTaş=$myTiles (okunamayan=$rackUnread) " +
-                "kalan=$rest geçmiş=$histKnown → rakipEl=$oppHeld torba=$pool kalanTorba=$bagAfterOppDraw yeni=$oppFresh"
+                "kalan=$rest geçmiş=$histKnown son4Bildirim=${scr.son4Banner} → rakipEl=$oppHeld torba=$pool kalanTorba=$bagAfterOppDraw yeni=$oppFresh"
         )
         if (emptyCount < ENDGAME_EMPTY_LIMIT && !turns.endgame) {
             GameLog.i("Game", "not: boş hücre ($emptyCount) < $ENDGAME_EMPTY_LIMIT (son4 takibi kapalı → sezgisel mod)")
         }
 
-        val oppMovesAfter = if ((histKnown || myTiles < 6) && rest == 0) 0 else 1
-        val autoEndgameEligible = !turns.endgame && board.orangeSkipped == 0 && emptyCount in 1..12 && bagAfterOppDraw == 0 && (histKnown || myTiles <= 6)
+        val oppMovesAfter = if ((histKnown || myTiles < 6 || scr.son4Banner) && rest == 0) 0 else 1
+        val autoEndgameEligible = !turns.endgame && board.orangeSkipped == 0 && emptyCount in 1..12 &&
+            (scr.son4Banner || (bagAfterOppDraw == 0 && (histKnown || myTiles <= 6)))
         val ctx = if (turns.endgame) {
             TurnContext(true, turns.myTurnsLeft.coerceAtLeast(1), turns.oppAfterNextMine,
                 scoreTracker.myScore, scoreTracker.oppScore, pool, 6, turns.seqFromMyNext, oppHeld)
@@ -882,6 +912,12 @@ class GameController(
         val autoEndgameUsed = autoEndgameEligible && plan.lines.any { it.startsWith("SON4 KESİN HESAP") }
         GameLog.i("Game", "PLAN (${planMs}ms): $plan\nsatırlar:\n" + plan.lines.joinToString("\n"))
         scoreTracker.recordPlan(plan)
+        if (plan.placements.isNotEmpty()) {
+            val audited = plan.placements
+                .filter { it.p >= 0.60 }
+                .map { TurnAuditPlacement(it.cell, it.letter, (it.p * 100).toInt()) }
+            if (audited.isNotEmpty()) matchTurnAudits.add(TurnAuditEntry(runNo, audited))
+        }
 
         noteManager.applyPlanGuesses(board, plan.guesses)
         GameLog.i("Game", "planlı tahta görünümü (*=hamle, n=kullanıcı notu, ~=yeşil tahmin, !=bilgisiz):\n" +
@@ -894,7 +930,7 @@ class GameController(
                 scoreLabel(), scoreMsg, emptyCount, bagAfterOppDraw, histKnown, myTiles,
                 oppHeld, oppFresh, scoreTracker.oppSwapApplied, turns, autoEndgameUsed,
                 board.orangeSkipped, reading.rack.size, newlyWrong, noteInfo, rackUnread,
-                DEBUG_TDK, tdk.ready, tdk.loadError, tdkDebug, missingInfoHeld
+                DEBUG_TDK, tdk.ready, tdk.loadError, tdkDebug, missingInfoHeld, autoEndgameEligible
             )
         )
         val totalMs = System.currentTimeMillis() - tAll
@@ -918,7 +954,8 @@ class GameController(
             emptyCount = emptyCount,
             myScore = scoreTracker.myScore,
             oppScore = scoreTracker.oppScore,
-            planEv = plan.expectedValue
+            planEv = plan.expectedValue,
+            endgameEligible = turns.endgame || autoEndgameEligible
         )
         GameLog.i("Game", "ANALİZ tamam: ${totalMs}ms | çözülen yuva=$solved/${board.slots.size} | ${GameLog.mem()}")
         AnalysisTrace.clear()

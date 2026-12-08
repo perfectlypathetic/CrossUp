@@ -108,11 +108,12 @@ class ClueTextJoiner(private val db: TdkDb) {
             val tokens = ArrayList<String>()
             for (ln in ls) {
                 for (tok in ln.text.trim().split(Regex("\\s+"))) {
-                    if (tok.isNotEmpty()) tokens.add(fixZeroAsO(tok.uppercase(TR)))
+                    val clean = fixZeroAsO(tok.uppercase(TR)).trim(',', '.', ';', ':', '!', '?', '(', ')')
+                    if (clean.isNotEmpty()) tokens.add(clean)
                 }
             }
             for (tok in joinedUpper.trim().split(Regex("\\s+"))) {
-                val clean = fixZeroAsO(tok.uppercase(TR))
+                val clean = fixZeroAsO(tok.uppercase(TR)).trim(',', '.', ';', ':', '!', '?', '(', ')')
                 if (clean.isNotEmpty() && clean !in tokens) tokens.add(clean)
             }
             val prefRx = Regex("^(\\p{L}+)-$")

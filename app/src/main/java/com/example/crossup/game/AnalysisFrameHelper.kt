@@ -5,6 +5,7 @@ import com.example.crossup.GameLog
 import com.example.crossup.ai.IconClassifier
 import com.example.crossup.ai.TdkMatcher
 import com.example.crossup.logging.PerfSample
+import com.example.crossup.logging.SessionAnalysisSample
 import com.example.crossup.logging.TelemetryStore
 import com.example.crossup.parser.BitmapPixelSource
 import com.example.crossup.parser.CellKind
@@ -38,6 +39,13 @@ internal data class CaptureFrameContext(
     val frameStable: Boolean
 )
 
+internal data class ReconciledScores(
+    val my: Int?,
+    val opp: Int?,
+    val stable: Boolean = true,
+    val son4Banner: Boolean = false
+)
+
 internal data class NoteDisplayContext(
     val scoreLabel: String,
     val scoreMsg: String,
@@ -59,7 +67,8 @@ internal data class NoteDisplayContext(
     val tdkReady: Boolean,
     val tdkLoadError: String,
     val tdkDebug: List<String>,
-    val heldDueToMissingInfo: Int = 0
+    val heldDueToMissingInfo: Int = 0,
+    val autoEndgameEligible: Boolean = false
 )
 
 /**
@@ -96,15 +105,7 @@ internal object AnalysisFrameHelper {
         } else {
             append(" · rakip eli bilinmiyor (ilk analiz; bir sonraki turdan itibaren takip edilir)")
         }
-        if (d.turns.endgame) append("\n").append(d.turns.label)
-        else if (d.autoEndgameUsed) append("\n⚡ Otomatik Son 4 kesin hesap (torba boş)")
-        else if (d.emptyCount < ENDGAME_EMPTY_LIMIT) {
-            append("\n⚡ Son 4 tur (<$ENDGAME_EMPTY_LIMIT boş): ⚙ menüsünden Son4 (Ben/Rakip) seçerek kesin hesap aç.")
-        }
-        if (d.emptyCount in 6..14 && d.heldDueToMissingInfo > 0 && d.orangeSkipped == 0) {
-            append("\n💡 ${d.heldDueToMissingInfo} harf bilgi eksikliği nedeniyle bekliyor — ")
-            append("bilinmeyen hücreye ✏ Not girerek +6 bonusu kurtarabilirsin.")
-        }
+        appendTurnPhaseNote(this, d)
         if (d.orangeSkipped > 0) {
             append("\nTahtada ${d.orangeSkipped} taslak karo var — kalan ${d.rackSize} harf planlandı.")
         }
@@ -125,6 +126,19 @@ internal object AnalysisFrameHelper {
             else append("YÜKLÜ DEĞİL (${d.tdkLoadError.ifEmpty { "sebep bilinmiyor" }})")
             for (line in d.tdkDebug.take(8)) append("\n").append(line)
             if (d.tdkDebug.size > 8) append("\n… +${d.tdkDebug.size - 8} ipucu daha")
+        }
+    }
+
+    private fun appendTurnPhaseNote(sb: StringBuilder, d: NoteDisplayContext) {
+        if (d.turns.endgame) sb.append("\n").append(d.turns.label)
+        else if (d.autoEndgameUsed) sb.append("\n⚡ Otomatik Son 4 kesin hesap (torba boş)")
+        else if (d.autoEndgameEligible) sb.append("\n⚡ Son 4 fazı aktif (belirsiz hücreler nedeniyle sezgisel mod)")
+        else if (d.emptyCount < ENDGAME_EMPTY_LIMIT) {
+            sb.append("\n⚡ Son 4 tur (<$ENDGAME_EMPTY_LIMIT boş): ⚙ menüsünden Son4 (Ben/Rakip) seçerek kesin hesap aç.")
+        }
+        if (d.emptyCount in 6..14 && d.heldDueToMissingInfo > 0 && d.orangeSkipped == 0) {
+            sb.append("\n💡 ${d.heldDueToMissingInfo} harf bilgi eksikliği nedeniyle bekliyor — ")
+            sb.append("bilinmeyen hücreye ✏ Not girerek +6 bonusu kurtarabilirsin.")
         }
     }
 
@@ -168,20 +182,32 @@ internal object AnalysisFrameHelper {
         secondaryBmp: Bitmap?,
         board: ParsedBoard,
         scoreTracker: ScoreTracker
-    ): Pair<Int?, Int?> {
-        val primary = tdk.readScreenScores(primaryBmp, board)
-        if (secondaryBmp == null) return primary
-        val secondary = tdk.readScreenScores(secondaryBmp, board)
+    ): ReconciledScores {
+        val primary = tdk.readScreenScoresDetailed(primaryBmp, board)
+        if (secondaryBmp == null) {
+            return ReconciledScores(
+                my = primary.my,
+                opp = primary.opp,
+                stable = !primary.bannerBlocked,
+                son4Banner = primary.son4Banner
+            )
+        }
+        val secondary = tdk.readScreenScoresDetailed(secondaryBmp, board)
         val consensus = FrameStabilizer.reconcileScores(
-            primary = primary,
-            secondary = secondary,
+            primary = primary.my to primary.opp,
+            secondary = secondary.my to secondary.opp,
             prevMy = scoreTracker.myScore,
             prevOpp = scoreTracker.oppScore
         )
         if (consensus.note.isNotEmpty()) {
             GameLog.i("Frame", "skor çoklu-kare doğrulama: ${consensus.note} (kararlı=${consensus.stable})")
         }
-        return consensus.myScore to consensus.oppScore
+        return ReconciledScores(
+            my = consensus.myScore,
+            opp = consensus.oppScore,
+            stable = consensus.stable,
+            son4Banner = primary.son4Banner || secondary.son4Banner
+        )
     }
 
     fun classifyPictureIcon(
@@ -202,11 +228,48 @@ internal object AnalysisFrameHelper {
         )
         if (preds.isEmpty()) return null
         val cands = preds.map { Candidate(it.word, it.confidence) }
-        val summary = preds.joinToString(",") { "${it.word}(${GameLog.f(it.confidence)})" }
+        val summary = preds.joinToString(",") { "${it.word}(${GameLog.f(it.confidence)}/${it.source})" }
         val slotLabel = "${if (s.dir == com.example.crossup.parser.Dir.ACROSS) "→" else "↓"}(${s.clueCell.r + 1},${s.clueCell.c + 1})"
         GameLog.i("Clue", "$slotLabel desen=$pattern ipucu=${com.example.crossup.ai.ClueDb.shortId(ckey)} → İkon: $summary")
+        GameLog.event(
+            "icon_predict",
+            mapOf(
+                "slot" to slotLabel,
+                "top" to preds.first().word,
+                "conf" to GameLog.f(preds.first().confidence),
+                "source" to preds.first().source,
+                "count" to preds.size
+            )
+        )
         val dbg = if (debugEnabled) "${s.length}h <ikon> → $summary" else null
         return cands to dbg
+    }
+
+    fun logMatchAudit(
+        matchNo: Int,
+        turns: List<TurnAuditEntry>,
+        truthBoard: Map<CellPos, Char>,
+        scoreDrifts: Int,
+        animGuards: Int
+    ) {
+        if (turns.isEmpty() || truthBoard.isEmpty()) return
+        val audit = MatchAuditEvaluator.evaluate(turns, truthBoard, scoreDrifts, animGuards)
+        if (audit.totalRecommended == 0) return
+        GameLog.section("MAÇ DENETİMİ M#$matchNo")
+        GameLog.i("Audit", audit.formatLogBlock(matchNo))
+        GameLog.recordSessionAudit(audit.totalRecommended, audit.correctRecommended)
+        GameLog.event(
+            "match_audit",
+            mapOf(
+                "match" to matchNo,
+                "recommended" to audit.totalRecommended,
+                "correct" to audit.correctRecommended,
+                "accuracyPct" to audit.accuracyPct,
+                "wrong" to audit.wrongRecommendations.size,
+                "drifts" to audit.scoreDrifts,
+                "animGuards" to audit.animGuards
+            )
+        )
     }
 
     fun recordAnalysisMetrics(
@@ -217,9 +280,26 @@ internal object AnalysisFrameHelper {
         emptyCount: Int,
         myScore: Int,
         oppScore: Int,
-        planEv: Double
+        planEv: Double,
+        endgameEligible: Boolean = false
     ) {
         recordTelemetry(timings, frameCtx, outcome)
+        GameLog.recordSessionAnalysisDetail(
+            SessionAnalysisSample(
+                gridMs = timings.gridMs,
+                letterMs = timings.letterMs,
+                scoreMs = timings.scoreMs,
+                clueMs = timings.clueMs,
+                planMs = timings.planMs,
+                totalMs = timings.totalMs,
+                dbHits = outcome.dbHits,
+                tdkHits = outcome.tdkHits,
+                iconHits = outcome.iconHits,
+                unsolvedSlots = (outcome.totalSlots - outcome.solvedSlots).coerceAtLeast(0),
+                endgameEligible = endgameEligible,
+                endgameExact = outcome.endgameUsed
+            )
+        )
         GameLog.i(
             "Perf",
             "analiz süreleri: ızgara=${timings.gridMs}ms harf=${timings.letterMs}ms " +

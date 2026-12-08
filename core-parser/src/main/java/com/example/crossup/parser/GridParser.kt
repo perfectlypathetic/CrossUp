@@ -378,7 +378,7 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             val rc = rects[r][c]
             val h = rc.y1 - rc.y0
             val w = rc.x1 - rc.x0
-            if (isOrangeTile(src, rc)) {
+            if (isOrangeTile(src, rc) || isOpponentLiveTile(src, rc)) {
                 kinds[r][c] = CellKind.EMPTY
                 orangeCells.add(CellPos(r, c))
                 orangeSkipped++
@@ -869,6 +869,53 @@ private fun hasVerticalBorder(
         y += 4
     }
     return tot > 0 && hits * 100 >= tot * 15
+}
+
+/** Rakip oynarken canlı koyduğu harflerin etrafındaki doygun turuncu çerçeveyi tanır. */
+private fun isOpponentLiveTile(src: PixelSource, rc: Rect): Boolean {
+    val w = rc.x1 - rc.x0
+    val h = rc.y1 - rc.y0
+    val len = minOf(w, h)
+    if (len < 16) return false
+    val band = maxOf(5, (len * 0.07).roundToInt())
+    val mx = maxOf(4, (w * 0.14).roundToInt())
+    val my = maxOf(4, (h * 0.14).roundToInt())
+
+    fun isOrangeBorderPx(p: Int): Boolean {
+        val r = (p shr 16) and 0xFF
+        val g = (p shr 8) and 0xFF
+        val b = p and 0xFF
+        return r >= 185 && g in 105..215 && r - b >= 50
+    }
+
+    fun rowOrangeFrac(y0: Int, y1: Int): Double {
+        var hit = 0; var tot = 0
+        for (x in rc.x0 + mx until rc.x1 - mx step 2) {
+            tot++
+            for (y in y0 until y1) {
+                if (isOrangeBorderPx(src.rgb(x, y))) { hit++; break }
+            }
+        }
+        return if (tot == 0) 0.0 else hit.toDouble() / tot
+    }
+
+    fun colOrangeFrac(x0: Int, x1: Int): Double {
+        var hit = 0; var tot = 0
+        for (y in rc.y0 + my until rc.y1 - my step 2) {
+            tot++
+            for (x in x0 until x1) {
+                if (isOrangeBorderPx(src.rgb(x, y))) { hit++; break }
+            }
+        }
+        return if (tot == 0) 0.0 else hit.toDouble() / tot
+    }
+
+    val topHit = rowOrangeFrac(rc.y0, minOf(rc.y1, rc.y0 + band)) >= 0.45
+    val botHit = rowOrangeFrac(maxOf(rc.y0, rc.y1 - band), rc.y1) >= 0.45
+    val leftHit = colOrangeFrac(rc.x0, minOf(rc.x1, rc.x0 + band)) >= 0.45
+    val rightHit = colOrangeFrac(maxOf(rc.x0, rc.x1 - band), rc.x1) >= 0.45
+    val edges = (if (topHit) 1 else 0) + (if (botHit) 1 else 0) + (if (leftHit) 1 else 0) + (if (rightHit) 1 else 0)
+    return edges >= 2
 }
 
 /**

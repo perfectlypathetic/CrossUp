@@ -1,5 +1,6 @@
 package com.example.crossup.game
 
+import com.example.crossup.parser.CellPos
 import java.util.Locale
 
 enum class MatchOutcome { WIN, LOSS, DRAW }
@@ -212,5 +213,87 @@ class MatchHistoryEngine(private val maxRecords: Int = 100) {
             out[k] = v
         }
         return out
+    }
+}
+
+data class TurnAuditPlacement(
+    val cell: CellPos,
+    val letter: Char,
+    val probPct: Int
+)
+
+data class TurnAuditEntry(
+    val runNo: Int,
+    val placements: List<TurnAuditPlacement>
+)
+
+data class WrongRecommendation(
+    val runNo: Int,
+    val cell: CellPos,
+    val predicted: Char,
+    val probPct: Int,
+    val actual: Char
+)
+
+data class MatchAuditReport(
+    val totalRecommended: Int,
+    val correctRecommended: Int,
+    val wrongRecommendations: List<WrongRecommendation>,
+    val scoreDrifts: Int,
+    val animGuards: Int
+) {
+    val accuracyPct: Int
+        get() = if (totalRecommended == 0) 100 else (correctRecommended * 100) / totalRecommended
+
+    fun formatLogBlock(matchNo: Int): String = buildString {
+        append("M#").append(matchNo).append(" Denetim: önerilen=")
+            .append(correctRecommended).append('/').append(totalRecommended)
+            .append(" (%").append(accuracyPct).append(')')
+            .append(" hatalı=").append(wrongRecommendations.size)
+            .append(" skorSapması=").append(scoreDrifts)
+            .append(" animKoruma=").append(animGuards)
+        for (w in wrongRecommendations) {
+            append("\n  YANLIŞ A#").append(w.runNo).append(" (")
+                .append(w.cell.r + 1).append(',').append(w.cell.c + 1)
+                .append("): öneri=").append(w.predicted).append(" (%").append(w.probPct)
+                .append(") gerçek=").append(w.actual)
+        }
+    }
+}
+
+/**
+ * Maç boyunca önerilen hamleleri oyun sonu doğrulanmış tahtayla karşılaştırarak
+ * tahmin doğruluğu ve hata raporu üretir (saf Kotlin).
+ */
+object MatchAuditEvaluator {
+    fun evaluate(
+        turns: List<TurnAuditEntry>,
+        truthBoard: Map<CellPos, Char>,
+        scoreDrifts: Int = 0,
+        animGuards: Int = 0
+    ): MatchAuditReport {
+        var total = 0
+        var correct = 0
+        val wrong = ArrayList<WrongRecommendation>()
+        for (t in turns) {
+            for (p in t.placements) {
+                val actual = truthBoard[p.cell] ?: continue
+                total++
+                if (actual.uppercaseChar() == p.letter.uppercaseChar()) {
+                    correct++
+                } else {
+                    wrong.add(
+                        WrongRecommendation(
+                            t.runNo,
+                            p.cell,
+                            p.letter.uppercaseChar(),
+                            p.probPct,
+                            actual.uppercaseChar()
+                        )
+                    )
+                }
+            }
+        }
+        return MatchAuditReport(total, correct, wrong, scoreDrifts, animGuards)
     }
 }

@@ -57,6 +57,18 @@ class ScoreTracker {
     var lastIPlayed = false
         private set
 
+    /** Ekran skoru hesaplanandan küçük geldiğinde tahmin edilen yanlış harf cezası (1..5). */
+    var lastWrongFromScore = 0
+        private set
+
+    /** Rakibin 6/6 harfli kesin hesabı mid-animasyon düşük ekran skoruna karşı korundu mu. */
+    var lastOppAnimGuarded = false
+        private set
+
+    /** Bu analizde ekran skoru ile hesaplanan skor arasında sapma (eşitleme) sayısı. */
+    var lastScoreDriftCount = 0
+        private set
+
     val histKnown: Boolean
         get() = oppLastPlayed >= 0 || oppSwapApplied > 0
 
@@ -86,6 +98,8 @@ class ScoreTracker {
         prevScreenMyScore = null; prevScreenOppScore = null
         oppLastPlayed = -1; oppSwapPending = 0; oppSwapApplied = 0
         turnChanged = false; oppCellsNow = 0; lastMineCells = emptySet(); lastIPlayed = false
+        lastWrongFromScore = 0; lastOppAnimGuarded = false
+        lastScoreDriftCount = 0
     }
 
     fun applyPendingOppSwap() {
@@ -114,32 +128,20 @@ class ScoreTracker {
         if (!lastWasMidTurnDraft) prevPlan = plan
     }
 
-    /**
-     * İki analiz arasında tahtaya eklenen hücrelerden puanları günceller.
-     * Raf değiştiyse ve önceki planımdaki hücreler dolduysa onlar benimdir; kalanlar rakibindir.
-     * Rakibin yanlış koyduğu (geri giden) harfler görünmez, gerekirse elle düzelt.
-     */
-    fun track(
-        board: ParsedBoard,
-        st: GameState,
-        rack: List<Char>,
-        rackUnread: Int = 0,
-        scrMy: Int? = null,
-        scrOpp: Int? = null
-    ): String {
-        val filledNow: Set<CellPos> = board.cellsOf(CellKind.FILLED).toSet()
-        val pf = prevFilled
-        val oldPlan = prevPlan
-        val rackNow = rack.map { it.uppercaseChar() }.sorted().joinToString("")
-        var msg = ""
-        turnChanged = false
-        oppCellsNow = 0
-        lastMineCells = emptySet()
-        lastIPlayed = false
-        val psm = prevScreenMyScore
-        val pso = prevScreenOppScore
-        // Ekran skoru OCR'ının imkansız bir sıçrama (ör. "34" -> "344") üretmesini engelle:
-        // her yeni harf en fazla +3 (harf + 2 kelime bitirme) ve her 6 harf +BONUS_6_LETTERS getirebilir.
+    private data class SafeScreenScores(
+        val scrMy: Int?,
+        val scrOpp: Int?,
+        val oppScoredZero: Boolean
+    )
+
+    private fun validateScreenScores(
+        filledNow: Set<CellPos>,
+        pf: Set<CellPos>?,
+        scrMy: Int?,
+        scrOpp: Int?,
+        psm: Int?,
+        pso: Int?
+    ): SafeScreenScores {
         val newCountEst = if (pf == null) filledNow.size else filledNow.count { it !in pf }
         val maxPossibleGain = if (newCountEst > 0) {
             newCountEst * 3 + ((newCountEst + 5) / 6) * BONUS_6_LETTERS + 6
@@ -159,15 +161,319 @@ class ScoreTracker {
         val safeScrMy = if (scrMyJumpBad) null else scrMy
         val safeScrOpp = if (scrOppJumpBad) null else scrOpp
         val oppScoredZero = safeScrOpp != null && pso != null && safeScrOpp == pso
-        CoreLog.i("Score", "skor takibi: önceki doluluk=${pf?.size ?: "yok (ilk analiz)"} şimdi=${filledNow.size} raf=$rackNow önceki raf=${prevRack.ifEmpty { "yok" }} önceki plan=${oldPlan ?: "yok"} | ekranSkor=${safeScrMy ?: "?"}-${safeScrOpp ?: "?"} (önceki=${psm ?: "?"}-${pso ?: "?"})")
-        if (pf == null) {
-            if (filledNow.isEmpty()) {
-                myScore = 0
-                oppScore = 0
-            } else {
-                if (safeScrMy != null) myScore = safeScrMy
-                if (safeScrOpp != null) oppScore = safeScrOpp
+        return SafeScreenScores(safeScrMy, safeScrOpp, oppScoredZero)
+    }
+
+    private fun handleNewCells(
+        board: ParsedBoard,
+        st: GameState,
+        filledNow: Set<CellPos>,
+        newCells: List<CellPos>,
+        rackNow: String,
+        rackUnread: Int,
+        oldPlan: Plan?,
+        safe: SafeScreenScores,
+        psm: Int?,
+        pso: Int?,
+        oppScoreStable: Boolean
+    ): String {
+        val safeScrMy = safe.scrMy
+        val safeScrOpp = safe.scrOpp
+        val oppScoredZero = safe.oppScoredZero
+        val iPlayed = detectWhetherIPlayed(newCells, rackNow, oldPlan, safeScrMy, psm, oppScoredZero)
+        lastIPlayed = iPlayed
+        val mine = HashSet<CellPos>()
+        val mineLetters = ArrayList<Char>()
+        if (iPlayed) {
+            collectPlannedMineCells(oldPlan, newCells, st, mine, mineLetters)
+            val myScoredOnScreen = safeScrMy != null && psm != null && safeScrMy > psm
+            if ((mine.isNotEmpty() || oppScoredZero || myScoredOnScreen) && rackUnread == 0 && prevRack.isNotEmpty() && mine.size < 6) {
+                collectRackDiffCells(newCells, rackNow, st, mine, mineLetters)
+                collectRedrawnCells(newCells, st, oppScoredZero, safeScrOpp, mine, mineLetters)
             }
+        }
+        val opp = newCells.filterTo(HashSet()) { it !in mine }
+        if (canReconcileRedrawn(iPlayed, mine.size, rackUnread, prevRack, safeScrMy, psm, safeScrOpp, pso)) {
+            reconcileRedrawnMineCells(
+                board = board,
+                st = st,
+                filledNow = filledNow,
+                prevRack = prevRack,
+                mine = mine,
+                opp = opp,
+                actualMyDelta = safeScrMy!! - psm!!,
+                actualOppDelta = safeScrOpp!! - pso!!
+            )
+        }
+        lastMineCells = mine
+        logOwnership(st, mine, opp)
+        val deltas = calcDeltas(board, st, filledNow, mine, opp, logCompleted = true)
+        val prevMy = myScore
+        val prevOpp = oppScore
+        myScore += deltas.dMine
+        oppScore += deltas.dOpp
+        syncScoresWithScreen(mine.size, opp.size, prevOpp, safeScrMy, psm, safeScrOpp, pso, oppScoreStable)
+        val shownMine = myScore - prevMy
+        val shownOpp = oppScore - prevOpp
+        CoreLog.i(
+            "Score",
+            "SKOR GÜNCELLENDİ: ben ${fmtSigned(shownMine)} (hesap=+${deltas.dMine}, harf=${mine.size}, bitiren harf=${deltas.finMineCount}), " +
+                "rakip ${fmtSigned(shownOpp)} (hesap=+${deltas.dOpp}, harf=${opp.size}, bitiren harf=${deltas.finOppCount}) → " +
+                "ben=$myScore rakip=$oppScore | rakibin son turda koyduğu harf=${opp.size}"
+        )
+        oppLastPlayed = opp.size
+        oppCellsNow = opp.size
+        turnChanged = true
+        return "son hamleler: ben ${fmtSigned(shownMine)}, rakip ${fmtSigned(shownOpp)}"
+    }
+
+    private fun fmtSigned(d: Int): String = if (d >= 0) "+$d" else "$d"
+
+    private fun detectWhetherIPlayed(
+        newCells: List<CellPos>,
+        rackNow: String,
+        oldPlan: Plan?,
+        safeScrMy: Int?,
+        psm: Int?,
+        oppScoredZero: Boolean
+    ): Boolean {
+        val myScoredOnScreen = safeScrMy != null && psm != null && safeScrMy > psm
+        val myScoredZero = safeScrMy != null && psm != null && safeScrMy == psm
+        val rackChanged = rackNow != prevRack
+        val hasOldPlan = oldPlan != null && oldPlan.placements.isNotEmpty()
+        val byScreen = (oppScoredZero || myScoredOnScreen) && (newCells.size <= 6 || myScoredOnScreen)
+        val iPlayed = !myScoredZero && rackChanged && (hasOldPlan || byScreen)
+        CoreLog.i(
+            "Score",
+            "ben oynadım mı=$iPlayed (önceki plan yerleştirme=${oldPlan?.placements?.size ?: 0}, raf değişti=$rackChanged, " +
+                "ekranRakipSıfırFark=$oppScoredZero, ekranBenSıfırFark=$myScoredZero, ekranBenArtış=$myScoredOnScreen)"
+        )
+        return iPlayed
+    }
+
+    private fun logOwnership(st: GameState, mine: Set<CellPos>, opp: Set<CellPos>) {
+        val mineTxt = mine.joinToString(" ") { "(${it.r + 1},${it.c + 1})=${st.known[it] ?: '?'}" }
+        val oppTxt = opp.joinToString(" ") { "(${it.r + 1},${it.c + 1})=${st.known[it] ?: '?'}" }
+        CoreLog.i("Score", "hücre sahipliği: benim=[$mineTxt] rakibin=[$oppTxt]")
+    }
+
+    private fun collectPlannedMineCells(
+        oldPlan: Plan?,
+        newCells: List<CellPos>,
+        st: GameState,
+        mine: MutableSet<CellPos>,
+        mineLetters: MutableList<Char>
+    ) {
+        if (oldPlan == null) return
+        for (pl in oldPlan.placements) {
+            if (pl.cell !in newCells) continue
+            val k = st.known[pl.cell]
+            if (k == null || k.uppercaseChar() == pl.letter.uppercaseChar()) {
+                mine.add(pl.cell)
+                mineLetters.add(k?.uppercaseChar() ?: pl.letter.uppercaseChar())
+            }
+        }
+    }
+
+    private fun collectRackDiffCells(
+        newCells: List<CellPos>,
+        rackNow: String,
+        st: GameState,
+        mine: MutableSet<CellPos>,
+        mineLetters: MutableList<Char>
+    ) {
+        val need = HashMap<Char, Int>()
+        for (ch in prevRack) need[ch] = (need[ch] ?: 0) + 1
+        for (ch in rackNow) decrementChar(need, ch)
+        for (ch in mineLetters) decrementChar(need, ch)
+        for ((ch, count) in need) {
+            var rem = count
+            for (c in newCells) {
+                if (rem <= 0 || mine.size >= 6) break
+                if (c in mine || st.known[c]?.uppercaseChar() != ch) continue
+                mine.add(c); mineLetters.add(ch); rem--
+                CoreLog.i("Score", "plan dışı kendi harfim raf farkından eşlendi: $ch→(${c.r + 1},${c.c + 1})")
+            }
+        }
+    }
+
+    private fun collectRedrawnCells(
+        newCells: List<CellPos>,
+        st: GameState,
+        oppScoredZero: Boolean,
+        safeScrOpp: Int?,
+        mine: MutableSet<CellPos>,
+        mineLetters: MutableList<Char>
+    ) {
+        if (mine.size >= 6) return
+        val remCells = newCells.filter { it !in mine }
+        if (remCells.isEmpty() || remCells.size > 6 - mine.size) return
+        val remPool = remainingRackPool(prevRack, mine, st).toMutableMap()
+        val temp = HashMap(remPool)
+        val allFit = remCells.all { c ->
+            val ch = st.known[c]?.uppercaseChar() ?: return@all false
+            decrementChar(temp, ch)
+        }
+        val allowRedrawn = oppScoredZero || (safeScrOpp == null && newCells.size == 6 && prevRack.length == 6 && allFit)
+        if (!allowRedrawn) return
+        for (c in remCells) {
+            if (mine.size >= 6) break
+            val ch = st.known[c]?.uppercaseChar() ?: continue
+            if (decrementChar(remPool, ch)) {
+                mine.add(c); mineLetters.add(ch)
+                CoreLog.i("Score", "plan dışı kendi harfim (aynı harf torbadan yeniden çekilmiş) eşlendi: $ch→(${c.r + 1},${c.c + 1})")
+            }
+        }
+    }
+
+    private fun decrementChar(map: MutableMap<Char, Int>, ch: Char): Boolean {
+        val v = map[ch] ?: 0
+        if (v <= 0) return false
+        if (v == 1) map.remove(ch) else map[ch] = v - 1
+        return true
+    }
+
+    private fun shouldSyncSide(screen: Int?, prevScreen: Int?, calc: Int, tileCount: Int): Boolean {
+        if (screen == null || screen == calc) return false
+        if (prevScreen != null && screen > prevScreen) return true
+        return tileCount > 0 && screen >= (prevScreen ?: 0) && screen < calc
+    }
+
+    private fun syncScoresWithScreen(
+        mineCount: Int,
+        oppCount: Int,
+        prevOpp: Int,
+        safeScrMy: Int?,
+        psm: Int?,
+        safeScrOpp: Int?,
+        pso: Int?,
+        oppScoreStable: Boolean
+    ) {
+        val myRegressed = safeScrMy != null && psm != null && safeScrMy < psm
+        val oppRegressed = safeScrOpp != null && pso != null && safeScrOpp < pso
+        if (myRegressed || oppRegressed) {
+            CoreLog.w("Score", "ekran skoru geriledi (bildirim örtmesi?): ekran=${safeScrMy ?: "?"}-${safeScrOpp ?: "?"} < önceki=${psm ?: "?"}-${pso ?: "?"} → eşitleme atlandı")
+            return
+        }
+        if (shouldSyncSide(safeScrMy, psm, myScore, mineCount)) {
+            syncMySide(safeScrMy!!, mineCount)
+        }
+        if (shouldSyncSide(safeScrOpp, pso, oppScore, oppCount)) {
+            syncOppSide(safeScrOpp!!, oppCount, prevOpp, oppScoreStable)
+        }
+        if ((safeScrMy != null && safeScrMy != myScore) || (safeScrOpp != null && safeScrOpp != oppScore)) {
+            CoreLog.d("Score", "ekran skoru eşitlenmedi: benim(tahmin=$myScore,ekran=${safeScrMy ?: "?"}) rakip(tahmin=$oppScore,ekran=${safeScrOpp ?: "?"})")
+        }
+    }
+
+    private fun syncMySide(screenMy: Int, mineCount: Int) {
+        val diff = myScore - screenMy
+        if (mineCount > 0 && screenMy < myScore && diff in 1..maxOf(1, 6 - mineCount)) {
+            lastWrongFromScore = diff
+        }
+        lastScoreDriftCount++
+        CoreLog.i("Score", "benim skor ekran skoruyla eşitlendi: tahmin=$myScore → ekran=$screenMy")
+        CoreLog.event(
+            "score_drift",
+            mapOf("side" to "me", "calc" to myScore, "screen" to screenMy, "action" to "synced", "wrongEst" to lastWrongFromScore)
+        )
+        myScore = screenMy
+    }
+
+    private fun syncOppSide(screenOpp: Int, oppCount: Int, prevOpp: Int, oppScoreStable: Boolean) {
+        val animGuard = screenOpp < oppScore && screenOpp >= prevOpp && (oppCount >= 6 || !oppScoreStable)
+        if (animGuard) {
+            lastOppAnimGuarded = true
+            CoreLog.i(
+                "Score",
+                "rakip ekran skoru animasyon halinde (ekran=$screenOpp < kesinHesap=$oppScore, " +
+                    "harf=$oppCount/6, kararlı=$oppScoreStable) → hesap korundu"
+            )
+            CoreLog.event(
+                "score_animation_guarded",
+                mapOf("calc" to oppScore, "screen" to screenOpp, "oppTiles" to oppCount, "stable" to oppScoreStable)
+            )
+            return
+        }
+        lastScoreDriftCount++
+        CoreLog.i("Score", "rakip skoru ekran skoruyla eşitlendi: tahmin=$oppScore → ekran=$screenOpp")
+        CoreLog.event(
+            "score_drift",
+            mapOf("side" to "opp", "calc" to oppScore, "screen" to screenOpp, "action" to "synced")
+        )
+        oppScore = screenOpp
+    }
+
+    private fun handleRackOnlyChange(board: ParsedBoard, rackNow: String, oldPlan: Plan?): Boolean {
+        val isSubRack = board.orangeSkipped > 0 && rackNow.length + board.orangeSkipped <= prevRack.length && run {
+            val counts = HashMap<Char, Int>()
+            for (ch in prevRack) counts[ch] = (counts[ch] ?: 0) + 1
+            rackNow.all { ch -> decrementChar(counts, ch) }
+        }
+        return when {
+            isSubRack -> {
+                CoreLog.i("Score", "tahtada ${board.orangeSkipped} onaylanmamış turuncu taş var → raf farkı aynı tur içi yerleştirme, tur değişmedi")
+                true
+            }
+            oldPlan != null && oldPlan.swap.isNotEmpty() -> {
+                CoreLog.i("Score", "tahtaya yeni harf yok, rafım değişti ve planım HARF DEĞİŞTİRMEKTİ → kendi değiştirmem (hamlem bitti, sıra rakipte)")
+                false
+            }
+            else -> {
+                CoreLog.i("Score", "tahtaya yeni harf yok ama rafım değişti → rakip harf koymadı (pas/değiştirme)")
+                oppLastPlayed = 0
+                turnChanged = true
+                false
+            }
+        }
+    }
+
+    private fun syncWhenBoardUnchanged(safeScrMy: Int?, psm: Int?, safeScrOpp: Int?, pso: Int?) {
+        val myRegressed = safeScrMy != null && psm != null && safeScrMy < psm
+        val oppRegressed = safeScrOpp != null && pso != null && safeScrOpp < pso
+        if (myRegressed || oppRegressed) return
+        if (safeScrMy != null && safeScrMy > myScore) {
+            CoreLog.i("Score", "benim skor ekran skoruyla eşitlendi (tahta değişmedi): tahmin=$myScore → ekran=$safeScrMy")
+            myScore = safeScrMy
+        }
+        if (safeScrOpp != null && safeScrOpp > oppScore) {
+            CoreLog.i("Score", "rakip skoru ekran skoruyla eşitlendi (tahta değişmedi): tahmin=$oppScore → ekran=$safeScrOpp")
+            oppScore = safeScrOpp
+        }
+    }
+
+    /**
+     * İki analiz arasında tahtaya eklenen hücrelerden puanları günceller.
+     * Raf değiştiyse ve önceki planımdaki hücreler dolduysa onlar benimdir; kalanlar rakibindir.
+     * Rakibin yanlış koyduğu (geri giden) harfler görünmez, gerekirse elle düzelt.
+     */
+    fun track(
+        board: ParsedBoard,
+        st: GameState,
+        rack: List<Char>,
+        rackUnread: Int = 0,
+        scrMy: Int? = null,
+        scrOpp: Int? = null,
+        oppScoreStable: Boolean = true
+    ): String {
+        val filledNow: Set<CellPos> = board.cellsOf(CellKind.FILLED).toSet()
+        val pf = prevFilled
+        val oldPlan = prevPlan
+        val rackNow = rack.map { it.uppercaseChar() }.sorted().joinToString("")
+        var msg = ""
+        turnChanged = false; oppCellsNow = 0; lastMineCells = emptySet()
+        lastIPlayed = false; lastWrongFromScore = 0; lastOppAnimGuarded = false; lastScoreDriftCount = 0
+        val psm = prevScreenMyScore
+        val pso = prevScreenOppScore
+        val safe = validateScreenScores(filledNow, pf, scrMy, scrOpp, psm, pso)
+        CoreLog.i(
+            "Score",
+            "skor takibi: önceki doluluk=${pf?.size ?: "yok (ilk analiz)"} şimdi=${filledNow.size} raf=$rackNow " +
+                "önceki raf=${prevRack.ifEmpty { "yok" }} önceki plan=${oldPlan ?: "yok"} | " +
+                "ekranSkor=${safe.scrMy ?: "?"}-${safe.scrOpp ?: "?"} (önceki=${psm ?: "?"}-${pso ?: "?"})"
+        )
+        if (pf == null) {
+            applyInitialScores(filledNow, safe.scrMy, safe.scrOpp)
         }
         var keepPrevRack = false
         if (pf != null) {
@@ -178,199 +484,47 @@ class ScoreTracker {
             val newCells = filledNow.filter { it !in pf }
             CoreLog.i("Score", "yeni dolan hücreler (${newCells.size}): ${newCells.joinToString(" ") { "(${it.r + 1},${it.c + 1})=${st.known[it] ?: '?'}" }}")
             if (newCells.isNotEmpty()) {
-                val myScoredOnScreen = safeScrMy != null && psm != null && safeScrMy > psm
-                val myScoredZero = safeScrMy != null && psm != null && safeScrMy == psm
-                val iPlayed = !myScoredZero && (
-                    (oldPlan != null && oldPlan.placements.isNotEmpty() && rackNow != prevRack) ||
-                    ((oppScoredZero || myScoredOnScreen) && rackNow != prevRack && (newCells.size <= 6 || myScoredOnScreen))
-                )
-                lastIPlayed = iPlayed
-                CoreLog.i("Score", "ben oynadım mı=$iPlayed (önceki plan yerleştirme=${oldPlan?.placements?.size ?: 0}, raf değişti=${rackNow != prevRack}, ekranRakipSıfırFark=$oppScoredZero, ekranBenSıfırFark=$myScoredZero, ekranBenArtış=$myScoredOnScreen)")
-                val mine = HashSet<CellPos>()
-                val mineLetters = ArrayList<Char>()
-                if (iPlayed) {
-                    if (oldPlan != null) {
-                        for (pl in oldPlan.placements) {
-                            if (pl.cell in newCells) {
-                                val k = st.known[pl.cell]
-                                if (k == null || k.uppercaseChar() == pl.letter.uppercaseChar()) {
-                                    mine.add(pl.cell)
-                                    mineLetters.add(k?.uppercaseChar() ?: pl.letter.uppercaseChar())
-                                }
-                            }
-                        }
-                    }
-                    // Planın öngörmediği ama kullanıcının kendi rafından koyduğu ek harfleri yakala:
-                    // 1) Önce raftan eksilen (yeni rafta olmayan) harfleri eşle.
-                    // 2) Rakip puan almadıysa (oppScoredZero) ya da 6 yeni hücrenin tamamı önceki raftan çıkıyorsa,
-                    //    oyuncu oynayıp torbadan aynı harfi yeniden çekmiş olabilir: rackNow çıkarmadan da eşle.
-                    if ((mine.isNotEmpty() || oppScoredZero || myScoredOnScreen) && rackUnread == 0 && prevRack.isNotEmpty() && mine.size < 6) {
-                        val need = HashMap<Char, Int>()
-                        for (ch in prevRack) need[ch] = (need[ch] ?: 0) + 1
-                        for (ch in rackNow) {
-                            val v = need[ch] ?: 0
-                            if (v > 1) need[ch] = v - 1 else need.remove(ch)
-                        }
-                        for (ch in mineLetters) {
-                            val v = need[ch] ?: 0
-                            if (v > 1) need[ch] = v - 1 else need.remove(ch)
-                        }
-                        for ((ch, count) in need) {
-                            var rem = count
-                            for (c in newCells) {
-                                if (rem <= 0 || mine.size >= 6) break
-                                if (c in mine) continue
-                                if (st.known[c]?.uppercaseChar() == ch) {
-                                    mine.add(c)
-                                    mineLetters.add(ch)
-                                    rem--
-                                    CoreLog.i("Score", "plan dışı kendi harfim raf farkından eşlendi: $ch→(${c.r + 1},${c.c + 1})")
-                                }
-                            }
-                        }
-                        if (mine.size < 6) {
-                            val remCells = newCells.filter { it !in mine }
-                            if (remCells.isNotEmpty() && remCells.size <= 6 - mine.size) {
-                                val remPool = HashMap<Char, Int>()
-                                for (ch in prevRack) remPool[ch] = (remPool[ch] ?: 0) + 1
-                                for (ch in mineLetters) {
-                                    val v = remPool[ch] ?: 0
-                                    if (v > 1) remPool[ch] = v - 1 else remPool.remove(ch)
-                                }
-                                val temp = HashMap(remPool)
-                                val allFit = remCells.all { c ->
-                                    val ch = st.known[c]?.uppercaseChar() ?: return@all false
-                                    val v = temp[ch] ?: 0
-                                    if (v > 0) { temp[ch] = v - 1; true } else false
-                                }
-                                val allowRedrawn = oppScoredZero || (safeScrOpp == null && newCells.size == 6 && prevRack.length == 6 && allFit)
-                                if (allowRedrawn) {
-                                    for (c in remCells) {
-                                        if (mine.size >= 6) break
-                                        val ch = st.known[c]?.uppercaseChar() ?: continue
-                                        val v = remPool[ch] ?: 0
-                                        if (v > 0) {
-                                            remPool[ch] = v - 1
-                                            mine.add(c)
-                                            mineLetters.add(ch)
-                                            CoreLog.i("Score", "plan dışı kendi harfim (aynı harf torbadan yeniden çekilmiş) eşlendi: $ch→(${c.r + 1},${c.c + 1})")
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                val opp = HashSet<CellPos>()
-                for (c in newCells) if (c !in mine) opp.add(c)
-                if (canReconcileRedrawn(iPlayed, mine.size, rackUnread, prevRack, safeScrMy, psm, safeScrOpp, pso)) {
-                    reconcileRedrawnMineCells(
-                        board = board,
-                        st = st,
-                        filledNow = filledNow,
-                        prevRack = prevRack,
-                        mine = mine,
-                        opp = opp,
-                        actualMyDelta = safeScrMy!! - psm!!,
-                        actualOppDelta = safeScrOpp!! - pso!!
-                    )
-                }
-                lastMineCells = mine
-                CoreLog.i("Score", "hücre sahipliği: benim=[${mine.joinToString(" ") { "(${it.r + 1},${it.c + 1})=${st.known[it] ?: '?'}" }}] rakibin=[${opp.joinToString(" ") { "(${it.r + 1},${it.c + 1})=${st.known[it] ?: '?'}" }}]")
-                // PUANLAMA: koyulan her harf +1; bir kelimeyi bitiren hamlede o kelimedeki
-                // harfler +2'şer (birden fazla kelimeyi bitiren harf her kelime için ayrı puan alır);
-                // tek turda 6 harf koyana +BONUS_6_LETTERS (=6).
-                // Kelimeyi bitiren: o kelimeye rakip dokunduysa rakip, yoksa ben.
-                val deltas = calcDeltas(board, st, filledNow, mine, opp, logCompleted = true)
-                val dMine = deltas.dMine
-                val dOpp = deltas.dOpp
-                val finMineCount = deltas.finMineCount
-                val finOppCount = deltas.finOppCount
-                val prevMy = myScore
-                val prevOpp = oppScore
-                myScore += dMine
-                oppScore += dOpp
-                val scrRegressed = (safeScrMy != null && psm != null && safeScrMy < psm) ||
-                    (safeScrOpp != null && pso != null && safeScrOpp < pso)
-                if (scrRegressed) {
-                    CoreLog.w("Score", "ekran skoru geriledi (bildirim örtmesi?): ekran=${safeScrMy ?: "?"}-${safeScrOpp ?: "?"} < önceki=${psm ?: "?"}-${pso ?: "?"} → eşitleme atlandı")
-                } else {
-                    if (safeScrMy != null && ((psm != null && safeScrMy > psm) || (mine.isNotEmpty() && safeScrMy >= (psm ?: 0) && safeScrMy < myScore)) && safeScrMy != myScore) {
-                        CoreLog.i("Score", "benim skor ekran skoruyla eşitlendi: tahmin=$myScore → ekran=$safeScrMy")
-                        myScore = safeScrMy
-                    }
-                    if (safeScrOpp != null && ((pso != null && safeScrOpp > pso) || (opp.isNotEmpty() && safeScrOpp >= (pso ?: 0) && safeScrOpp < oppScore)) && safeScrOpp != oppScore) {
-                        CoreLog.i("Score", "rakip skoru ekran skoruyla eşitlendi: tahmin=$oppScore → ekran=$safeScrOpp")
-                        oppScore = safeScrOpp
-                    }
-                    if ((safeScrMy != null && safeScrMy != myScore) || (safeScrOpp != null && safeScrOpp != oppScore)) {
-                        CoreLog.d("Score", "ekran skoru eşitlenmedi: benim(tahmin=$myScore,ekran=${safeScrMy ?: "?"}) rakip(tahmin=$oppScore,ekran=${safeScrOpp ?: "?"})")
-                    }
-                }
-                val shownMine = myScore - prevMy
-                val shownOpp = oppScore - prevOpp
-                fun fmtDelta(d: Int) = if (d >= 0) "+$d" else "$d"
-                msg = "son hamleler: ben ${fmtDelta(shownMine)}, rakip ${fmtDelta(shownOpp)}"
-                CoreLog.i("Score", "SKOR GÜNCELLENDİ: ben ${fmtDelta(shownMine)} (hesap=+$dMine, harf=${mine.size}, bitiren harf=$finMineCount), rakip ${fmtDelta(shownOpp)} (hesap=+$dOpp, harf=${opp.size}, bitiren harf=$finOppCount) → ben=$myScore rakip=$oppScore | rakibin son turda koyduğu harf=${opp.size}")
-                oppLastPlayed = opp.size       // rakibin elinde kalan harf = 6 - bu sayı
-                oppCellsNow = opp.size
-                turnChanged = true
+                msg = handleNewCells(board, st, filledNow, newCells, rackNow, rackUnread, oldPlan, safe, psm, pso, oppScoreStable)
             } else if (prevRack.isNotEmpty() && rackNow != prevRack) {
-                val isSubRack = board.orangeSkipped > 0 && rackNow.length + board.orangeSkipped <= prevRack.length && run {
-                    val counts = HashMap<Char, Int>()
-                    for (ch in prevRack) counts[ch] = (counts[ch] ?: 0) + 1
-                    rackNow.all { ch ->
-                        val v = counts[ch] ?: 0
-                        if (v > 0) { counts[ch] = v - 1; true } else false
-                    }
-                }
-                if (isSubRack) {
-                    // Kullanıcı raftan bazı harfleri tahtaya koymuş ama henüz onaylamamış (turuncu taş).
-                    // Aynı tur içindeyiz: tur değişmedi, önceki tam rafı koru.
-                    keepPrevRack = true
-                    CoreLog.i("Score", "tahtada ${board.orangeSkipped} onaylanmamış turuncu taş var → raf farkı aynı tur içi yerleştirme, tur değişmedi")
-                } else if (oldPlan != null && oldPlan.swap.isNotEmpty()) {
-                    // Ben harf değiştirdim: bu benim hamlemdi, sıra rakibe geçti. Rakibin ne yaptığı henüz bilinmiyor
-                    // (yeni harf yok); rakibin elini etkileyen bir şey değişmedi.
-                    CoreLog.i("Score", "tahtaya yeni harf yok, rafım değişti ve planım HARF DEĞİŞTİRMEKTİ → kendi değiştirmem (hamlem bitti, sıra rakipte)")
-                } else {
-                    // Tahtaya yeni harf gelmedi ama rafım değişti: yeni tur, rakip harf koymadı (pas/değiştirme).
-                    CoreLog.i("Score", "tahtaya yeni harf yok ama rafım değişti → rakip harf koymadı (pas/değiştirme)")
-                    oppLastPlayed = 0
-                    turnChanged = true
-                }
+                keepPrevRack = handleRackOnlyChange(board, rackNow, oldPlan)
             } else {
-                val scrRegressed = (safeScrMy != null && psm != null && safeScrMy < psm) ||
-                    (safeScrOpp != null && pso != null && safeScrOpp < pso)
-                if (!scrRegressed) {
-                    if (safeScrMy != null && safeScrMy > myScore) {
-                        CoreLog.i("Score", "benim skor ekran skoruyla eşitlendi (tahta değişmedi): tahmin=$myScore → ekran=$safeScrMy")
-                        myScore = safeScrMy
-                    }
-                    if (safeScrOpp != null && safeScrOpp > oppScore) {
-                        CoreLog.i("Score", "rakip skoru ekran skoruyla eşitlendi (tahta değişmedi): tahmin=$oppScore → ekran=$safeScrOpp")
-                        oppScore = safeScrOpp
-                    }
-                }
+                syncWhenBoardUnchanged(safe.scrMy, psm, safe.scrOpp, pso)
             }
         }
-        val scrValid = !((safeScrMy != null && psm != null && safeScrMy < psm) ||
-            (safeScrOpp != null && pso != null && safeScrOpp < pso))
-        if (filledNow.isEmpty()) {
-            prevScreenMyScore = 0
-            prevScreenOppScore = 0
-        } else if (scrValid) {
-            if (safeScrMy != null && safeScrMy >= (prevScreenMyScore ?: 0)) prevScreenMyScore = safeScrMy
-            if (safeScrOpp != null && safeScrOpp >= (prevScreenOppScore ?: 0)) prevScreenOppScore = safeScrOpp
-        }
+        updatePrevScreenScores(filledNow, safe.scrMy, psm, safe.scrOpp, pso)
         CoreLog.i("Score", "takip sonucu: turnChanged=$turnChanged skor ben=$myScore rakip=$oppScore rakipSonOynadığı=$oppLastPlayed")
         prevFilled = filledNow
         lastWasMidTurnDraft = keepPrevRack
-        if (!keepPrevRack) {
-            prevRack = rackNow
-            prevPlan = null
-        }
+        if (!keepPrevRack) { prevRack = rackNow; prevPlan = null }
         return msg
+    }
+
+    private fun applyInitialScores(filledNow: Set<CellPos>, scrMy: Int?, scrOpp: Int?) {
+        if (filledNow.isEmpty()) {
+            myScore = 0
+            oppScore = 0
+        } else {
+            if (scrMy != null) myScore = scrMy
+            if (scrOpp != null) oppScore = scrOpp
+        }
+    }
+
+    private fun updatePrevScreenScores(
+        filledNow: Set<CellPos>,
+        safeScrMy: Int?,
+        psm: Int?,
+        safeScrOpp: Int?,
+        pso: Int?
+    ) {
+        val myRegressed = safeScrMy != null && psm != null && safeScrMy < psm
+        val oppRegressed = safeScrOpp != null && pso != null && safeScrOpp < pso
+        if (filledNow.isEmpty()) {
+            prevScreenMyScore = 0
+            prevScreenOppScore = 0
+        } else if (!myRegressed && !oppRegressed) {
+            if (safeScrMy != null && safeScrMy >= (prevScreenMyScore ?: 0)) prevScreenMyScore = safeScrMy
+            if (safeScrOpp != null && safeScrOpp >= (prevScreenOppScore ?: 0)) prevScreenOppScore = safeScrOpp
+        }
     }
 
     private data class DeltaBreakdown(

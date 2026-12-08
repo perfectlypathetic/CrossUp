@@ -60,6 +60,10 @@ class LetterReader(ctx: Context) {
     @Volatile var lastRackInfo: String = ""
         private set
 
+    /** Son `read` çağrısında rafta 0 harf ama tahtada turuncu taslak karolar tespit edildi mi. */
+    @Volatile var lastRackAllDraftsOnBoard: Boolean = false
+        private set
+
     private class Item(val rackIdx: Int, val cell: CellPos?, val crop: Bitmap, val fp: Fp, val wide: Bitmap) {
         var ch: Char? = null
         var skipped = false
@@ -78,6 +82,7 @@ class LetterReader(ctx: Context) {
     ): Reading {
         // 29 harfin hepsi kayıtlıysa kullanıcıya ASLA harf sorulmaz.
         lastRelaxed = emptySet()
+        lastRackAllDraftsOnBoard = false
         val relaxedNow = HashSet<CellPos>()
         val complete = db.isComplete()
         val askFn: AskLetter? = if (complete) null else ask
@@ -90,23 +95,34 @@ class LetterReader(ctx: Context) {
             if (tiles.isEmpty()) rackMissing = 1
             GameLog.i(T, "raf karoları: ${tiles.size} adet " + tiles.joinToString(" ") { "[${it.x0},${it.y0}-${it.x1},${it.y1}]" } + " | $lastRackInfo")
             var noFp = 0
+            val rackItems = ArrayList<Item>(tiles.size)
+            val failedTiles = ArrayList<Pair<Int, Rect>>()
             tiles.forEachIndexed { i, r ->
                 val crop = inner(bmp, r, 0.075)
                 val wide = inner(bmp, r, 0.03)
                 val fp = LetterFp.of(crop)
                 if (fp != null) {
-                    items.add(Item(i, null, crop, fp, wide))
+                    rackItems.add(Item(i, null, crop, fp, wide))
                 } else {
                     val fpWide = LetterFp.of(wide)
                     if (fpWide != null) {
                         GameLog.d(T, "raf#${i + 1} dar kırpmada boş çıktı, geniş kırpma ile kurtarıldı")
-                        items.add(Item(i, null, wide, fpWide, wide))
+                        rackItems.add(Item(i, null, wide, fpWide, wide))
                     } else {
                         rackMissing++; noFp++
-                        GameLog.w(T, "raf#${i + 1} karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[${r.x0},${r.y0}-${r.x1},${r.y1}]")
+                        failedTiles.add(i to r)
                     }
                 }
             }
+            if (tiles.isNotEmpty() && noFp == tiles.size && board.orangeSkipped > 0) {
+                lastRackAllDraftsOnBoard = true
+                GameLog.i(T, "raftaki ${tiles.size} yuva boş (tahtada ${board.orangeSkipped} turuncu taslak karo var)")
+            } else if (failedTiles.isNotEmpty()) {
+                for ((i, r) in failedTiles) {
+                    GameLog.w(T, "raf#${i + 1} karosundan harf çıkarılamadı (kontrast/leke yok) kutu=[${r.x0},${r.y0}-${r.x1},${r.y1}]")
+                }
+            }
+            items.addAll(rackItems)
             lastRackInfo += "; harfi çıkarılamayan karo=$noFp"
             GameLog.i(T, "raf arama özeti: $lastRackInfo")
         } else {
