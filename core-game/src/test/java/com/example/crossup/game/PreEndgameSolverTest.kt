@@ -1,0 +1,203 @@
+package com.example.crossup.game
+
+import com.example.crossup.parser.CellKind
+import com.example.crossup.parser.CellPos
+import com.example.crossup.parser.Dir
+import com.example.crossup.parser.ParsedBoard
+import com.example.crossup.parser.Rect
+import com.example.crossup.parser.WordSlot
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PreEndgameSolverTest {
+
+    private fun buildM2Board(): Pair<ParsedBoard, Map<CellPos, Char>> {
+        val rowsStr = listOf(
+            "#######",
+            "#KASİDE",
+            "#ATAŞE#",
+            "#ÇAR#HA",
+            "#IŞIK#Ş",
+            "#R#KAZI",
+            "#MO#ÇOK",
+            "#ANCAK#",
+            "#KALKAN"
+        )
+        val rows = rowsStr.size
+        val cols = rowsStr[0].length
+        val truth = HashMap<CellPos, Char>()
+        val kinds = List(rows) { r ->
+            List(cols) { c ->
+                val ch = rowsStr[r][c]
+                if (ch == '#') {
+                    CellKind.CLUE
+                } else {
+                    truth[CellPos(r, c)] = ch
+                    CellKind.FILLED
+                }
+            }
+        }
+        val rects = List(rows) { r ->
+            List(cols) { c -> Rect(c * 10, r * 10, (c + 1) * 10, (r + 1) * 10) }
+        }
+        val slots = ArrayList<WordSlot>()
+        for (r in 0 until rows) {
+            for (c in 0 until cols) {
+                if (kinds[r][c] != CellKind.CLUE) continue
+                if (c + 1 < cols && kinds[r][c + 1] != CellKind.CLUE) {
+                    val cells = ArrayList<CellPos>()
+                    var cc = c + 1
+                    while (cc < cols && kinds[r][cc] != CellKind.CLUE) {
+                        cells.add(CellPos(r, cc))
+                        cc++
+                    }
+                    slots.add(WordSlot(Dir.ACROSS, CellPos(r, c), rects[r][c], cells))
+                }
+                if (r + 1 < rows && kinds[r + 1][c] != CellKind.CLUE) {
+                    val cells = ArrayList<CellPos>()
+                    var rr = r + 1
+                    while (rr < rows && kinds[rr][c] != CellKind.CLUE) {
+                        cells.add(CellPos(rr, c))
+                        rr++
+                    }
+                    slots.add(WordSlot(Dir.DOWN, CellPos(r, c), rects[r][c], cells))
+                }
+            }
+        }
+        return ParsedBoard(rows, cols, kinds, rects, slots) to truth
+    }
+
+    private fun boardWithEmpties(
+        rawBoard: ParsedBoard,
+        truth: Map<CellPos, Char>,
+        empties: Set<CellPos>
+    ): Pair<ParsedBoard, GameState> {
+        val kinds = List(rawBoard.rows) { r ->
+            List(rawBoard.cols) { c ->
+                val p = CellPos(r, c)
+                when {
+                    rawBoard.kinds[r][c] == CellKind.CLUE -> CellKind.CLUE
+                    p in empties -> CellKind.EMPTY
+                    else -> CellKind.FILLED
+                }
+            }
+        }
+        val board = ParsedBoard(rawBoard.rows, rawBoard.cols, kinds, rawBoard.cellRects, rawBoard.slots)
+        val st = GameState(board)
+        for ((p, ch) in truth) {
+            if (p !in empties) st.known[p] = ch
+        }
+        for (slot in board.slots) {
+            val word = slot.cells.joinToString("") { truth.getValue(it).toString() }
+            st.cands[slot] = listOf(Candidate(word, 1.0, fromDb = true))
+        }
+        return board to st
+    }
+
+    @Test
+    fun m2Turn10PreEndgameExpectimaxTurnsLossIntoGuaranteedWin() {
+        val (rawBoard, truth) = buildM2Board()
+        // A#10'daki 13 boş hücre (0-indeksli koordinatlar):
+        val emptiesA10 = setOf(
+            CellPos(1, 4), CellPos(2, 2), CellPos(2, 3), CellPos(3, 2), CellPos(3, 3),
+            CellPos(4, 1), CellPos(4, 3), CellPos(4, 4), CellPos(5, 5), CellPos(6, 4),
+            CellPos(6, 5), CellPos(8, 4), CellPos(8, 5)
+        )
+        val (_, st) = boardWithEmpties(rawBoard, truth, emptiesA10)
+
+        val plan = Planner(st).plan(
+            rack = listOf('Z', 'T', 'R', 'K', 'İ', 'Ç'),
+            ctx = TurnContext(
+                endgame = false,
+                myMovesLeft = 99,
+                opponentMovesAfterMe = 1,
+                myScore = 30,
+                oppScore = 37,
+                poolSize = 7,
+                oppRackSize = 6,
+                oppHeld = 0
+            )
+        )
+
+        assertFalse(plan.pass)
+        assertEquals("Expected 1 tile, got ${plan.placements} lines=${plan.lines}", 1, plan.placements.size)
+        assertEquals(CellPos(1, 4), plan.placements[0].cell) // (2,5)=İ
+        assertEquals('İ', plan.placements[0].letter)
+        // Beklenen son fark = (30 - 37) + expectedValue ≈ +4.71 > 0
+        assertTrue("Expected positive final lead, got ${-7.0 + plan.expectedValue}", -7.0 + plan.expectedValue > 4.0)
+        assertTrue(plan.lines.firstOrNull()?.contains("ÖN-SON4 KESİN HESAP") == true)
+    }
+
+    @Test
+    fun preEndgameWithFourteenEmptiesAndTwoBagTilesSavesSixTileFinish() {
+        val (rawBoard, truth) = buildM2Board()
+        // 14 boş hücre = 6 benim rafım + 6 rakip + 2 torba:
+        val empties14 = setOf(
+            CellPos(1, 4), CellPos(2, 2), CellPos(2, 3), CellPos(3, 2), CellPos(3, 3),
+            CellPos(4, 1), CellPos(4, 3), CellPos(4, 4), CellPos(5, 5), CellPos(6, 4),
+            CellPos(6, 5), CellPos(8, 4), CellPos(8, 5), CellPos(8, 6)
+        )
+        val (_, st) = boardWithEmpties(rawBoard, truth, empties14)
+
+        val plan = Planner(st).plan(
+            rack = listOf('Z', 'T', 'R', 'K', 'İ', 'Ç'),
+            ctx = TurnContext(
+                endgame = false,
+                myMovesLeft = 99,
+                opponentMovesAfterMe = 1,
+                myScore = 30,
+                oppScore = 37,
+                poolSize = 8,
+                oppRackSize = 6,
+                oppHeld = 0
+            )
+        )
+
+        assertFalse(plan.pass)
+        assertTrue(
+            "Should play <= 3 tiles to keep strong final hand, got ${plan.placements.size}: ${plan.placements}",
+            plan.placements.size <= 3
+        )
+        assertNotNull(plan.lines.firstOrNull { it.contains("ÖN-SON4") })
+    }
+
+    @Test
+    fun m2Turn9AvoidsOpeningAncakSlotWithKAt86() {
+        val (rawBoard, truth) = buildM2Board()
+        // A#9'daki 25 boş hücre:
+        val filledBeforeA9 = setOf(
+            CellPos(1, 1), CellPos(1, 2), CellPos(2, 1), CellPos(3, 1), CellPos(4, 2),
+            CellPos(3, 5), CellPos(3, 6), CellPos(4, 6), CellPos(1, 6), CellPos(5, 3), CellPos(6, 6),
+            CellPos(5, 6), CellPos(7, 2), CellPos(8, 3), CellPos(6, 2), CellPos(7, 3), CellPos(5, 4)
+        )
+        val emptiesA9 = truth.keys - filledBeforeA9
+        val (_, st) = boardWithEmpties(rawBoard, truth, emptiesA9)
+
+        val plan = Planner(st).plan(
+            rack = listOf('Ş', 'S', 'M', 'D', 'K', 'R'),
+            ctx = TurnContext(
+                endgame = false,
+                myMovesLeft = 99,
+                opponentMovesAfterMe = 1,
+                myScore = 16,
+                oppScore = 20,
+                poolSize = 19,
+                oppRackSize = 6,
+                oppHeld = 0
+            )
+        )
+
+        assertFalse(plan.pass)
+        assertEquals(6, plan.placements.size)
+        val kPlacement = plan.placements.firstOrNull { it.letter == 'K' }
+        assertNotNull(kPlacement)
+        // K@(8,6) [0-indeks (7,5)] ANCAK'ı %62 bitirme riskine açtığı için seçilmemeli; K@(9,2)/(5,5)/(9,5) tercih edilmeli.
+        assertTrue(
+            "Expected K at (8,1), (4,4) or (8,4) instead of (7,5) opening ANCAK, got ${kPlacement!!.cell}",
+            kPlacement.cell == CellPos(8, 1) || kPlacement.cell == CellPos(4, 4) || kPlacement.cell == CellPos(8, 4)
+        )
+    }
+}

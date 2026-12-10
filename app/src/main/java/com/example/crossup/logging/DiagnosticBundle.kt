@@ -152,7 +152,12 @@ object DiagnosticBundle {
     }
 
     private fun buildSyncStatus(ctx: Context): String = buildString {
-        val embedder = AppContainer.from(ctx).iconEmbedder
+        val c = AppContainer.from(ctx)
+        val embedder = c.iconEmbedder
+        appendLine(
+            "Yerel veritabanı: ${c.clueDb.peekSize()} kelime, ${c.letterDb.peekSize()} harf şablonu, " +
+                "${c.pendingStore.peekSessionCount()} bekleyen oturum (${c.pendingStore.peekItemCount()} yuva)"
+        )
         appendLine("GitHub eşitleme etkin: ${GitHubSync.isEnabled(ctx)}")
         appendLine("GitHub yedekleme aralığı: ${GitHubSync.getBackupInterval(ctx).labelTr}")
         appendLine("GitHub token tanımlı: ${GitHubSync.hasToken(ctx)}")

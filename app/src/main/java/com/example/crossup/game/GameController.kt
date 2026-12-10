@@ -51,6 +51,7 @@ class GameController(
     private var matchScoreDrifts = 0
     private var matchAnimGuards = 0
     private var matchAuditDone = false
+    private var lastProjectedFinalScore: Pair<Int, Int>? = null
 
     /** Kullanıcının kalem notları (tahmin harfleri). */
     val notes: NoteBook get() = noteManager.notes
@@ -71,7 +72,11 @@ class GameController(
     fun letterAt(p: CellPos): Char? = letterCache[p]
 
     init {
-        GameLog.i("Game", "GameController oluşturuldu: DEBUG_TDK=$DEBUG_TDK | kayıtlı kelime=${db.size()} | harf şablonu=${letterDb.size()} | TDK yüklü=${tdk.ready}")
+        GameLog.i(
+            "Game",
+            "GameController oluşturuldu: DEBUG_TDK=$DEBUG_TDK | önbellek kelime=${db.peekSize()} | " +
+                "harf şablonu=${letterDb.peekSize()} | TDK yüklü=${tdk.ready}"
+        )
     }
 
     private var signature = ""
@@ -139,7 +144,14 @@ class GameController(
             matchAuditDone = true
             AnalysisFrameHelper.logMatchAudit(matchSeq, matchTurnAudits, HashMap(letterCache), matchScoreDrifts, matchAnimGuards)
         }
-        matchTracker.maybeRecord(appCtx, scoreTracker.myScore, scoreTracker.oppScore, complete = false)
+        val proj = lastProjectedFinalScore
+        if (proj != null) {
+            GameLog.i("Game", "son hamle projeksiyonuyla maç tamamlandı sayıldı: ${proj.first}-${proj.second}")
+            matchTracker.maybeRecord(appCtx, proj.first, proj.second, complete = true)
+        } else {
+            matchTracker.maybeRecord(appCtx, scoreTracker.myScore, scoreTracker.oppScore, complete = false)
+        }
+        lastProjectedFinalScore = null
         scoreTracker.reset()
         turns.reset()
         noteManager.reset()
@@ -164,9 +176,37 @@ class GameController(
 
     /** Servis kapanırken yarım kalan aktif maç varsa kaydeder ve oturum özetini loglar. */
     fun onServiceStopping() {
-        matchTracker.maybeRecord(appCtx, scoreTracker.myScore, scoreTracker.oppScore, complete = false)
+        val proj = lastProjectedFinalScore
+        if (proj != null) {
+            GameLog.i("Game", "son hamle projeksiyonuyla maç tamamlandı sayıldı: ${proj.first}-${proj.second}")
+            matchTracker.maybeRecord(appCtx, proj.first, proj.second, complete = true)
+        } else {
+            matchTracker.maybeRecord(appCtx, scoreTracker.myScore, scoreTracker.oppScore, complete = false)
+        }
+        lastProjectedFinalScore = null
         GameLog.logSessionSummary()
         AnalysisTrace.resetMatch()
+    }
+
+    private fun computeProjectedFinalScore(
+        board: ParsedBoard,
+        known: Map<CellPos, Char>,
+        emptyCount: Int,
+        plan: Plan
+    ): Pair<Int, Int>? {
+        if (emptyCount !in 1..6 || plan.placements.size != emptyCount) return null
+        if (plan.placements.any { it.p < 0.90 }) return null
+        val placed = plan.placements.map { it.cell }.toSet()
+        var pts = placed.size
+        for (slot in board.slots) {
+            val hadEmpty = slot.cells.any { it !in known }
+            val allFilledNow = slot.cells.all { it in known || it in placed }
+            if (hadEmpty && allFilledNow) {
+                pts += slot.cells.count { it in placed } * (FINISH_LETTER_POINTS - 1)
+            }
+        }
+        if (placed.size >= 6) pts += BONUS_6_LETTERS
+        return (scoreTracker.myScore + pts) to scoreTracker.oppScore
     }
 
     private fun slotKey(s: WordSlot) = "${s.dir}${s.clueCell.r},${s.clueCell.c}:${s.length}"
@@ -177,9 +217,9 @@ class GameController(
     /** Tahtayı okumadan önce hafif renk sapmalarını normalize eder. Filtre kontrolü başlatma sırasında yapılır. */
     private fun prep(bmp: Bitmap): Bitmap = bmp.normalizeTint()
 
-    private fun parseBoard(bmp: Bitmap): ParsedBoard {
+    private fun parseBoard(bmp: Bitmap, includeOrangeAsFilled: Boolean = false): ParsedBoard {
         val t0 = System.currentTimeMillis()
-        val board = parser.parse(BitmapPixelSource(bmp))
+        val board = parser.parse(BitmapPixelSource(bmp), includeOrangeAsFilled)
         if (board == null) {
             GameLog.w("Game", "IZGARA BULUNAMADI (ekran ${bmp.width}x${bmp.height}) - oyun ekranı açık mı?")
             throw BoardReadException(BoardReadReason.GRID_NOT_FOUND, "Izgara bulunamadı (oyun ekranı açık mı?)")
@@ -195,14 +235,14 @@ class GameController(
         return board
     }
 
-    private fun parseWithRawFallback(rawBmp: Bitmap): Pair<Bitmap, ParsedBoard> {
+    private fun parseWithRawFallback(rawBmp: Bitmap, includeOrangeAsFilled: Boolean = false): Pair<Bitmap, ParsedBoard> {
         val tinted = prep(rawBmp)
         return try {
-            tinted to parseBoard(tinted)
+            tinted to parseBoard(tinted, includeOrangeAsFilled)
         } catch (e: BoardReadException) {
             if (e.reason == BoardReadReason.GRID_NOT_FOUND && tinted !== rawBmp) {
                 GameLog.w("Game", "tint sonrası ızgara bulunamadı → ham görüntüyle yeniden deneniyor")
-                rawBmp to parseBoard(rawBmp)
+                rawBmp to parseBoard(rawBmp, includeOrangeAsFilled)
             } else {
                 throw e
             }
@@ -270,12 +310,19 @@ class GameController(
             val wasInitial = signature.isEmpty()
             signature = sig; lastSlotKeys = keys; canonicalBoard = board
             if (newGame) {
-                matchTracker.maybeRecord(
-                    appCtx,
-                    scoreTracker.myScore,
-                    scoreTracker.oppScore,
-                    complete = (pf?.size ?: 0) >= 28
-                )
+                val proj = lastProjectedFinalScore
+                if (proj != null) {
+                    GameLog.i("Game", "yeni tahta öncesi son hamle projeksiyonu kaydedildi: ${proj.first}-${proj.second}")
+                    matchTracker.maybeRecord(appCtx, proj.first, proj.second, complete = true)
+                } else {
+                    matchTracker.maybeRecord(
+                        appCtx,
+                        scoreTracker.myScore,
+                        scoreTracker.oppScore,
+                        complete = (pf?.size ?: 0) >= 28
+                    )
+                }
+                lastProjectedFinalScore = null
             }
             letterCache.clear(); relaxedCells.clear(); ocrEmpty.clear()
             picAffixCache.clear(); picAffixFallbackCache.clear(); picSubClues.clear()
@@ -628,7 +675,7 @@ class GameController(
     suspend fun learn(rawBmp: Bitmap, ask: AskLetter?, progress: (String) -> Unit = {}): LearnResult {
         GameLog.section("ÖĞREN (GameController)")
         progress("Izgara aranıyor…")
-        val (bmp, parsed) = parseWithRawFallback(rawBmp)
+        val (bmp, parsed) = parseWithRawFallback(rawBmp, includeOrangeAsFilled = true)
         val board = syncSignature(bmp, parsed)
         captureClues(bmp, board)
 
@@ -673,6 +720,17 @@ class GameController(
             val fullSlots = board.slots.count { s -> s.cells.all { it in known } }
             val unreadCells = filled.count { it !in known }
             GameLog.i("Learn", "ÖĞREN (onay modu): dolu yuva=$fullSlots onay bekleyen=${pr.words} çözülmemiş=${pr.unsolved} okunamayan hücre=$unreadCells")
+            GameLog.event(
+                "learn_complete",
+                mapOf(
+                    "fullSlots" to fullSlots,
+                    "totalSlots" to board.slots.size,
+                    "pendingWords" to pr.words,
+                    "unsolved" to pr.unsolved,
+                    "unreadCells" to unreadCells,
+                    "summaryScreen" to summaryBars.isSummaryScreen
+                )
+            )
             return LearnResult(fullSlots, 0, unreadCells, db.size(), true, pr.words, pr.unsolved)
         }
 
@@ -695,6 +753,17 @@ class GameController(
         val after = db.size()
         val unread = filled.count { it !in known }
         GameLog.i("Learn", "ÖĞREN sonucu: dolu yuva=$full yeni kelime=${after - before} okunamayan hücre=$unread toplam kayıt=$after")
+        GameLog.event(
+            "learn_complete",
+            mapOf(
+                "fullSlots" to full,
+                "totalSlots" to board.slots.size,
+                "pendingWords" to 0,
+                "unsolved" to (board.slots.size - full),
+                "unreadCells" to unread,
+                "summaryScreen" to summaryBars.isSummaryScreen
+            )
+        )
         return LearnResult(full, after - before, unread, after)
     }
 
@@ -917,6 +986,7 @@ class GameController(
             hasDictMatch = if (tdk.ready) tdk::hasMatch else null
         ).plan(reading.rack, ctx)
         val planMs = System.currentTimeMillis() - tPlan
+        lastProjectedFinalScore = computeProjectedFinalScore(board, st.known, emptyCount, plan)
         val autoEndgameUsed = autoEndgameEligible && plan.lines.any { it.startsWith("SON4 KESİN HESAP") }
         GameLog.i("Game", "PLAN (${planMs}ms): $plan\nsatırlar:\n" + plan.lines.joinToString("\n"))
         scoreTracker.recordPlan(plan)
@@ -1046,7 +1116,7 @@ class GameController(
             val merged = if ('_' in text && tdk.ready) {
                 val extra = tdk.solve(text, s.length, pattern).candidates.orEmpty()
                     .filter { e -> hit.none { it.equals(e.word, ignoreCase = true) } }
-                    .map { Candidate(it.word, it.weight * 0.6) }
+                    .map { Candidate(it.word, it.weight * 0.90, fromDb = true) }
                 dbCands + extra
             } else dbCands
             candCache[key] = merged

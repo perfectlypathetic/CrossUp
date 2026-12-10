@@ -8,6 +8,7 @@ import com.example.crossup.AppScope
 import com.example.crossup.BuildConfig
 import com.example.crossup.GameLog
 import com.example.crossup.Updater
+import com.example.crossup.ai.AndroidTdkDb
 import com.example.crossup.ai.BackupInterval
 import com.example.crossup.ai.ClueDb
 import com.example.crossup.ai.ClueRecord
@@ -137,8 +138,13 @@ class MainViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            AndroidTdkDb.readyFlow.collect { ready ->
+                if (ready) refreshInfo(fastOnly = true)
+            }
+        }
+        viewModelScope.launch {
             iconEmbedder.readyFlow.collect { ready ->
-                if (ready) refreshInfo()
+                if (ready) refreshInfo(fastOnly = false)
             }
         }
         viewModelScope.launch {
@@ -180,7 +186,21 @@ class MainViewModel @Inject constructor(
         _uiState.update { it.copy(pendingReminderSessions = 0) }
     }
 
-    fun refreshInfo() {
+    fun refreshInfo(fastOnly: Boolean = false) {
+        val tdkLineFast = when {
+            tdkDb.isLoaded -> "TDK: yüklendi (${tdkDb.wordCount} madde)"
+            tdkDb.lastError.isNotEmpty() -> "TDK: yüklenemedi (${tdkDb.lastError})"
+            else -> "TDK: yükleniyor…"
+        }
+        _uiState.update { cur ->
+            cur.copy(
+                tdkLine = tdkLineFast,
+                tdkLoaded = tdkDb.isLoaded,
+                visionLine = iconEmbedder.peekStatusSummary(),
+                visionModelAvailable = iconEmbedder.isModelAvailable
+            )
+        }
+        if (fastOnly) return
         val ctx = getApplication<Application>()
         viewModelScope.launch {
             val snap = withContext(Dispatchers.IO) {
@@ -201,11 +221,12 @@ class MainViewModel @Inject constructor(
                 val cloudLine = if (!cloudConnected) "Bulut: bağlı değil"
                 else "Bulut: bağlı\n" + CloudSync.lastMessage(ctx)
                 val hist = MatchHistoryStore.observe(ctx, 15).value
+                val cur = _uiState.value
                 MainUiState(
-                    clueCount = clueDb.size(),
-                    letterCount = letterDb.size(),
-                    pendingSessions = pendingStore.sessionCount(),
-                    pendingItems = pendingStore.itemCount(),
+                    clueCount = clueDb.peekSize().takeIf { it > 0 } ?: cur.clueCount,
+                    letterCount = letterDb.peekSize().takeIf { it > 0 } ?: cur.letterCount,
+                    pendingSessions = pendingStore.peekSessionCount().takeIf { it > 0 } ?: cur.pendingSessions,
+                    pendingItems = pendingStore.peekItemCount().takeIf { it > 0 } ?: cur.pendingItems,
                     tdkLine = tdkLine,
                     visionLine = visionLine,
                     visionLearnedCount = visionLearnedCount,
@@ -264,12 +285,15 @@ class MainViewModel @Inject constructor(
         refreshInfo()
         if (!tdkDb.isLoaded) {
             viewModelScope.launch(Dispatchers.IO) {
-                tdkDb.ensureLoaded()
+                val ok = tdkDb.ensureLoaded()
+                AndroidTdkDb.notifyReady(ok)
                 refreshInfo()
             }
         }
         if (CloudSync.uri(ctx) != null) {
             viewModelScope.launch(Dispatchers.IO) {
+                clueDb.ensureLoaded()
+                letterDb.ensureLoaded()
                 CloudSync.sync(ctx)
                 refreshInfo()
             }

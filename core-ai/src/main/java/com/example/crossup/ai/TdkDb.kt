@@ -34,6 +34,7 @@ class TdkDb(private val loader: ((TdkDb) -> Boolean)? = null) {
     private var idf: DoubleArray = DoubleArray(0)
     /** Başlık kelimelerin aksansız küçük harfli hali -> TDK kanonik büyük harfli yazımı (O(1) arama). */
     private var canonicalMap: HashMap<String, String> = HashMap()
+    private val loadedListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
 
     @Volatile var isLoaded = false; private set
     @Volatile var wordCount = 0; private set
@@ -179,6 +180,16 @@ class TdkDb(private val loader: ((TdkDb) -> Boolean)? = null) {
         }
     }
 
+    /** Sözlük yüklendiğinde tetiklenecek dinleyici ekler (zaten yüklüyse anında çağrılır). */
+    fun addOnLoadedListener(listener: () -> Unit) {
+        loadedListeners.add(listener)
+        if (isLoaded) listener()
+    }
+
+    private fun notifyLoadedListeners() {
+        for (listener in loadedListeners) listener()
+    }
+
     /** Sözlüğü yükler (ilk çağrıda); Android veya özel yükleyici geri çağrısına devreder. */
     @Synchronized
     fun ensureLoaded(): Boolean {
@@ -307,6 +318,7 @@ class TdkDb(private val loader: ((TdkDb) -> Boolean)? = null) {
         wordCount = n
         isLoaded = true
         lastError = ""
+        notifyLoadedListeners()
         return sc
     }
 
@@ -390,6 +402,7 @@ class TdkDb(private val loader: ((TdkDb) -> Boolean)? = null) {
         wordCount = n
         isLoaded = true
         lastError = ""
+        notifyLoadedListeners()
         return dfList.size
     }
 

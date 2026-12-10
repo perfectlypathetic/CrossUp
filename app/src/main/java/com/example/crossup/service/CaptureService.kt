@@ -122,7 +122,8 @@ class CaptureService : Service() {
     private suspend fun finishStartupOk() {
         val (ctrl, waiting) = withContext(Dispatchers.IO) {
             val c = gameControllerFactory.create()
-            val w = pendingStore.sessionCount()
+            pendingStore.ensureLoaded()
+            val w = pendingStore.peekSessionCount()
             c to w
         }
         controller = ctrl
@@ -474,6 +475,15 @@ class CaptureService : Service() {
             } catch (e: CancellationException) {
                 progressGen++
                 throw e
+            } catch (e: BoardReadException) {
+                progressGen++
+                if (e.reason == BoardReadReason.GRID_NOT_FOUND) {
+                    GameLog.w("Learn", "ÖĞREN: ızgara görünmüyor")
+                    overlay?.setStatus("Izgara görünmüyor — Maç Özeti ekranını açıp Öğren'e bas.")
+                } else {
+                    GameLog.w("Learn", "ÖĞREN okunamadı (${e.reason}): ${e.message}")
+                    overlay?.setStatus(e.message ?: "Izgara okunamadı")
+                }
             } catch (e: Throwable) {
                 progressGen++
                 android.util.Log.e("CrossUp", "learn", e)

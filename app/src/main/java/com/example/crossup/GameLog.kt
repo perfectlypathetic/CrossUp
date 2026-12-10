@@ -252,6 +252,15 @@ object GameLog {
     fun event(type: String, fields: Map<String, Any?> = emptyMap()) {
         runCatching {
             sessionHealth.recordEventCounter(type)
+            when (type) {
+                "startup_db_loaded" -> (fields["loadMs"] as? Number)?.toLong()?.let { sessionHealth.recordStartupDb(it) }
+                "cloud_sync_complete" -> sessionHealth.recordCloudSync(fields["skippedBySha"] == true)
+                "learn_complete" -> {
+                    val full = (fields["fullSlots"] as? Number)?.toInt() ?: 0
+                    val tot = (fields["totalSlots"] as? Number)?.toInt() ?: 0
+                    sessionHealth.recordLearnSample(full, tot)
+                }
+            }
             val ts = System.currentTimeMillis()
             val trace = AnalysisTrace.currentId
             val line = StructuredEventSerializer.formatJsonLine(ts, type, trace, fields)

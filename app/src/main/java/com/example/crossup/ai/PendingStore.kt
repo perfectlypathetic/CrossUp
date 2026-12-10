@@ -3,6 +3,7 @@ package com.example.crossup.ai
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.os.Looper
 import com.example.crossup.GameLog
 import com.example.crossup.data.CrossUpDatabase
 import com.example.crossup.data.PendingItemEntity
@@ -66,10 +67,19 @@ class PendingStore private constructor(
     ctx: Context,
     database: CrossUpDatabase
 ) {
-    private val dir = File(ctx.filesDir, "pending").also { it.mkdirs() }
+    private val dir = ctx.filesDir.let { File(it, "pending").also { d -> d.mkdirs() } }
     private val dao = database.pendingDao()
     private val storage = AtomicJsonFile(File(dir, "pending.json"), TAG)
     private val sessions = ArrayList<PendingSession>()
+
+    @Volatile
+    private var loaded = false
+
+    @Volatile
+    private var cachedSessionCount = 0
+
+    @Volatile
+    private var cachedItemCount = 0
 
     companion object {
         private const val TAG = "Pending"
@@ -96,13 +106,23 @@ class PendingStore private constructor(
         private fun safe(id: String) = id.map { if (it.isLetterOrDigit()) it else '_' }.joinToString("")
     }
 
-    init {
-        val dbSessions = runCatching { dao.getAllSessions() }.getOrDefault(emptyList())
+    /** Arka plan iş parçacığında Room/JSON bekleyen oturumları tembel olarak yükler. */
+    @Synchronized
+    fun ensureLoaded() {
+        if (loaded) return
+        val dbRes = runCatching { dao.getAllSessions() }
+        if (dbRes.isFailure) {
+            GameLog.e(TAG, "Room okuma hatası (thread=${Thread.currentThread().name})", dbRes.exceptionOrNull())
+            if (Looper.myLooper() == Looper.getMainLooper()) return
+        }
+        val dbSessions = dbRes.getOrDefault(emptyList())
         if (dbSessions.isNotEmpty()) {
             loadFromRoom(dbSessions, runCatching { dao.getAllItems() }.getOrDefault(emptyList()))
-            GameLog.i(TAG, "yüklendi (Room): ${sessions.size} bekleyen bulmaca, ${sessions.sumOf { it.items.size }} yuva")
+            updateCounts()
+            loaded = true
+            GameLog.i(TAG, "yüklendi (Room): $cachedSessionCount bekleyen bulmaca, $cachedItemCount yuva")
         } else {
-            val loaded = storage.read { text -> load(text); true }
+            val loadedJson = storage.read { text -> load(text); true }
             if (sessions.isNotEmpty()) {
                 persistAllToRoom()
                 runCatching {
@@ -111,18 +131,42 @@ class PendingStore private constructor(
                     }
                 }
             }
-            GameLog.i(TAG, "yüklendi (JSON→Room): ${sessions.size} bekleyen bulmaca, ${sessions.sumOf { it.items.size }} yuva (ana dosya ok=${loaded.primaryOk}, yedekten=${loaded.fromBackup})")
+            updateCounts()
+            loaded = true
+            GameLog.i(
+                TAG,
+                "yüklendi (JSON→Room): $cachedSessionCount bekleyen bulmaca, $cachedItemCount yuva " +
+                    "(ana dosya ok=${loadedJson.primaryOk}, yedekten=${loadedJson.fromBackup})"
+            )
         }
+    }
+
+    private fun updateCounts() {
+        cachedSessionCount = sessions.size
+        cachedItemCount = sessions.sumOf { it.items.size }
     }
 
     // ---------- okuma ----------
 
-    @Synchronized fun sessionCount(): Int = sessions.size
-    @Synchronized fun itemCount(): Int = sessions.sumOf { it.items.size }
+    fun peekSessionCount(): Int = cachedSessionCount
+    fun peekItemCount(): Int = cachedItemCount
+
+    @Synchronized fun sessionCount(): Int {
+        ensureLoaded()
+        return sessions.size
+    }
+
+    @Synchronized fun itemCount(): Int {
+        ensureLoaded()
+        return sessions.sumOf { it.items.size }
+    }
 
     /** Kopya döner (başka iş parçacığı değiştirse de güvenle gezilir). Eskiden yeniye sıralı. */
     @Synchronized
-    fun snapshot(): List<PendingSession> = sessions.sortedBy { it.createdAt }.map { copyOf(it) }
+    fun snapshot(): List<PendingSession> {
+        ensureLoaded()
+        return sessions.sortedBy { it.createdAt }.map { copyOf(it) }
+    }
 
     fun shotFile(s: PendingSession): File = File(dir, s.shotFile)
 
@@ -149,6 +193,7 @@ class PendingStore private constructor(
         shot: Bitmap?,
         boardClues: Map<String, String> = emptyMap()
     ): Int {
+        ensureLoaded()
         val m = findMatch(slotIds, entriesIn, boardClues)
         val entries = if (m == null) entriesIn else entriesIn.filter { it.id !in m.dismissed }
         if (entries.isEmpty()) {
@@ -162,7 +207,23 @@ class PendingStore private constructor(
         for (e in entries) {
             val ex = old[e.id]
             if (ex != null) {
-                ex.key = e.key; ex.pattern = e.pattern; ex.word = e.word
+                ex.key = e.key
+                val mergedPattern = if (ex.pattern.length == e.pattern.length) {
+                    buildString(e.pattern.length) {
+                        for (i in e.pattern.indices) {
+                            val ch = if (e.pattern[i] != '_') e.pattern[i] else ex.pattern[i]
+                            append(ch)
+                        }
+                    }
+                } else {
+                    e.pattern
+                }
+                ex.pattern = mergedPattern
+                if (e.word.isNotEmpty()) {
+                    ex.word = e.word
+                } else if (ex.word.isEmpty() && mergedPattern.length == e.length && '_' !in mergedPattern) {
+                    ex.word = mergedPattern
+                }
                 if (!File(dir, ex.clueFile).exists()) writeClue(ex.clueFile, e.clue)
                 fresh.add(ex)
             } else {
@@ -183,6 +244,7 @@ class PendingStore private constructor(
             s.shotFile = "shot_${s.id}.jpg"
             writeShot(s.shotFile, shot)
         }
+        updateCounts()
         saveSessionToRoom(s)
         GameLog.i(TAG, "kayıt güncellendi: bulmaca=${s.id} yuva=${fresh.size} (kelime=${fresh.count { it.word.isNotEmpty() }}, çözülmemiş=${fresh.count { it.word.isEmpty() }})")
         return fresh.size
@@ -191,18 +253,21 @@ class PendingStore private constructor(
     /** Bir yuvayı listeden çıkarır (kaydedildi veya atıldı). dismiss=true ise aynı bulmacada tekrar sorulmaz. */
     @Synchronized
     fun removeItem(sessionId: String, itemId: String, dismiss: Boolean) {
+        ensureLoaded()
         val s = sessions.firstOrNull { it.id == sessionId } ?: return
         val it = s.items.firstOrNull { x -> x.id == itemId } ?: return
         File(dir, it.clueFile).delete()
         s.items.remove(it)
         if (dismiss) s.dismissed.add(itemId)
         GameLog.d(TAG, "öğe çıkarıldı: bulmaca=$sessionId yuva=$itemId atıldı=$dismiss kalan=${s.items.size}")
+        updateCounts()
         if (s.items.isEmpty()) removeSession(s) else saveSessionToRoom(s)
     }
 
     /** Bulmacanın kaydını, ekran görüntüsünü ve ipucu resimlerini tamamen siler. */
     @Synchronized
     fun finishSession(sessionId: String) {
+        ensureLoaded()
         val s = sessions.firstOrNull { it.id == sessionId } ?: return
         GameLog.i(TAG, "bulmaca oturumu kapatılıyor: $sessionId (kalan=${s.items.size})")
         removeSession(s)
@@ -211,6 +276,7 @@ class PendingStore private constructor(
     /** Kullanıcının yarım bıraktığı yazıları saklar (ekran kapansa kaybolmasın). */
     @Synchronized
     fun updateDrafts(sessionId: String, drafts: List<Triple<String, String, Boolean>>) {
+        ensureLoaded()
         val s = sessions.firstOrNull { it.id == sessionId } ?: return
         for ((id, typed, checked) in drafts) {
             val it = s.items.firstOrNull { x -> x.id == id } ?: continue
@@ -267,6 +333,7 @@ class PendingStore private constructor(
         for (it in s.items) File(dir, it.clueFile).delete()
         if (s.shotFile.isNotEmpty()) File(dir, s.shotFile).delete()
         sessions.remove(s)
+        updateCounts()
         runCatching { dao.deleteSession(s.id) }
             .onFailure { GameLog.e(TAG, "oturum Room'dan silinemedi", it) }
         GameLog.i(TAG, "bulmaca kaydı silindi: ${s.id} (ekran görüntüsü ve ipucu resimleri de silindi)")
@@ -275,7 +342,9 @@ class PendingStore private constructor(
     /** Bekleyen tüm bulmaca kayıtlarını ve geçici görselleri siler. */
     @Synchronized
     fun clear() {
+        ensureLoaded()
         sessions.clear()
+        updateCounts()
         runCatching { dao.deleteAllSessions() }
             .onFailure { GameLog.e(TAG, "bekleyen onaylar Room'dan silinemedi", it) }
         runCatching { dir.listFiles()?.forEach { it.delete() } }

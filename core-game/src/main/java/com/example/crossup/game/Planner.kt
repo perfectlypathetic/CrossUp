@@ -231,7 +231,17 @@ class Planner(
             if (g == null) unknown++ else need[g] = (need[g] ?: 0) + 1
         }
         var p = 1.0
-        for ((l, n) in need) p *= atLeast(pop, minOf(unseen[l] ?: 0, pop), draws, n)
+        var remPop = pop
+        var remDraws = draws
+        // Bir harf grubu çekildikten sonra kalan çekiliş hakkı ve havuz azalır (koşullu hipergeometrik yaklaşım).
+        val ordered = need.entries.sortedBy { unseen[it.key] ?: 0 }
+        for ((l, n) in ordered) {
+            if (remDraws < n || remPop < n) return 0.0
+            val avail = minOf(unseen[l] ?: 0, remPop)
+            p *= atLeast(remPop, avail, remDraws, n)
+            remDraws -= n
+            remPop -= n
+        }
         if (unknown > 0) p *= Math.pow(cfg.unknownHold, unknown.toDouble())
         return p * cfg.oppKnows
     }
@@ -276,8 +286,11 @@ class Planner(
             if (rem.isEmpty() || rem.size > total) continue
             val pRand = oppCompleteProb(rem, unseen, u, total)
             val pFresh = if (rem.size <= fresh && pool > 0) oppCompleteProb(rem, unseen, pool, fresh) else 0.0
-            // Rakip kelimeyi bitirirse koyduğu her harf +1 yerine +2 alır: fazladan kazancı = kalan hücre sayısı.
-            val sr = rem.size * (FINISH_LETTER_POINTS - 1) * (w * pRand + (1.0 - w) * pFresh)
+            val pMix = w * pRand + (1.0 - w) * pFresh
+            // Rakip kelimeyi bitirirse koyduğu her harf +1 yerine +2 alır; 1-2 boşluk kalıp olasılık >= %45 olan
+            // hazır bitirme fırsatları ("bedava +2/+4") daha yüksek tehlike taşır.
+            val threatMul = if (rem.size <= 2 && pMix >= 0.45) 1.25 else 1.0
+            val sr = rem.size * (FINISH_LETTER_POINTS - 1) * pMix * threatMul
             risk += sr
             if (slotRisks != null && sr >= 0.01) {
                 slotRisks.add("${slotLabel(slot)}(kalan=${rem.size},pRand=${(pRand * 100).toInt()}%,pYeni=${(pFresh * 100).toInt()}%)=${CoreLog.f(sr)}" to sr)
@@ -296,7 +309,7 @@ class Planner(
         return risk
     }
 
-    /** Öndeysen savunmacı, gerideysen cesur ol (son turlarda farka duyarlı). */
+    /** Öndeysen savunmacı, gerideysen cesur ol (geç oyunda gerideyken rakibe açık verme). */
     private fun riskMul(ctx: TurnContext): Double {
         val lead = ctx.myScore - ctx.oppScore
         val lateAdj = if (empties.size <= 14) {
@@ -306,7 +319,9 @@ class Planner(
                 else -> 0.0
             }
         } else 0.0
-        return (1.0 + lead / 40.0 + lateAdj).coerceIn(0.68, 1.45)
+        val minMul = if (empties.size <= 16) 0.95 else 0.72
+        val maxMul = if (empties.size <= 16) 1.35 else 1.45
+        return (1.0 + lead / 40.0 + lateAdj).coerceIn(minMul, maxMul)
     }
 
     private fun jointProbOf(items: List<Placement>): Double {
@@ -398,7 +413,7 @@ class Planner(
         val riskBefore = totalRisk(emptySet<CellPos>(), rack, ctx)
         val risk = riskMul(ctx) * (riskAfter - riskBefore)
         ev -= risk
-        // Son 4 ele önde girmek önemli.
+        // Son 4 ele önde girmek önemli (13..14 boş ise PreEndgameSolver zaten kesin hesaplar).
         if (!ctx.endgame && pl.isNotEmpty()) {
             val e0 = empties.size
             if (e0 >= ENDGAME_EMPTY_LIMIT && e0 - pl.size < ENDGAME_EMPTY_LIMIT) {
@@ -729,51 +744,57 @@ class Planner(
             if (ep != null) return ep
             CoreLog.i("Planner", "Son4 kesin hesap sonuç vermedi → sezgisel plana geçiliyor")
         }
+        if (empties.size in (ENDGAME_EMPTY_LIMIT + 1)..14) {
+            val bagAfterOpp = empties.size - r.size - ctx.oppRackSize
+            if (bagAfterOpp in 1..2) {
+                val pre = planPreEndgame(r, ctx, bagAfterOpp)
+                if (pre != null) return pre
+            }
+        }
         return planHeuristic(r, ctx)
     }
 
-    // ------------------------------------------------------------------ SON 4: kesin hesap
+    // ------------------------------------------------------------------ SON 4 & ÖN-SON4: kesin hesap
 
-    /** Torba, rakibin bir sonraki çekilişinde boşalmıyorsa kesin (tam bilgili) hesap geçerli değildir. */
-    private fun poolBlocksExact(ctx: TurnContext): Boolean =
-        ctx.poolSize > maxOf(0, ctx.oppRackSize - ctx.oppHeld)
+    private class ExactBoardData(
+        val letterOf: CharArray,
+        val slotMasks: IntArray,
+        val slotLens: IntArray,
+        val have: Map<Char, Int>
+    )
 
-    private fun endNull(msg: String, isEndgame: Boolean = true): Plan? {
-        if (isEndgame) CoreLog.i("Planner", "SON4 kesin hesap YAPILAMADI: $msg")
-        else CoreLog.d("Planner", "SON4 kesin hesap YAPILAMADI: $msg")
-        return null
-    }
-
-    private fun planEndgame(rack: List<Char>, ctx: TurnContext): Plan? {
+    private fun buildExactBoardData(rack: List<Char>, logLabel: String, isEndgame: Boolean): ExactBoardData? {
         val e = empties.size
-        CoreLog.d("Planner", "SON4 kesin hesap kontrolü: boş=$e torba=${ctx.poolSize} rakipEl=${ctx.oppHeld}")
-        if (e == 0 || e > 14 || rack.isEmpty() || !ctx.seq[0])
-            return endNull("boş hücre=$e (1..14 olmalı), raf boş mu=${rack.isEmpty()}, sıra bende mi=${ctx.seq[0]}", ctx.endgame)
-        // Kesin hesap için torba rakibin sıradaki çekilişinde tamamen boşalmalı (rakip kalan her harfi görür).
-        if (poolBlocksExact(ctx))
-            return endNull("torba boşalmıyor: torba=${ctx.poolSize} > rakibin çekeceği=${maxOf(0, ctx.oppRackSize - ctx.oppHeld)}")
-
         val letterOf = CharArray(e)
         for (i in 0 until e) {
             val c = empties[i]
-            val g = guess[c] ?: return endNull("hücre ${cellLabel(c)} harfi belirsiz (tahmin yok)")
-            if ((guessP[c] ?: 0.0) < ENDGAME_MIN_GUESS_P)
-                return endNull("hücre ${cellLabel(c)} tahmini %${((guessP[c] ?: 0.0) * 100).toInt()} < %${(ENDGAME_MIN_GUESS_P * 100).toInt()}")
+            val g = guess[c]
+            if (g == null) {
+                endNull("$logLabel: hücre ${cellLabel(c)} harfi belirsiz (tahmin yok)", isEndgame)
+                return null
+            }
+            val gp = guessP[c] ?: 0.0
+            if (gp < ENDGAME_MIN_GUESS_P) {
+                endNull("$logLabel: hücre ${cellLabel(c)} tahmini %${(gp * 100).toInt()} < %${(ENDGAME_MIN_GUESS_P * 100).toInt()}", isEndgame)
+                return null
+            }
             letterOf[i] = g
         }
         val fullGuess = HashMap<CellPos, Char>(st.known)
         for (i in 0 until e) fullGuess[empties[i]] = letterOf[i]
         for (i in 0 until e) {
-            if (!fitsDict(empties[i], letterOf[i], fullGuess))
-                return endNull("hücre ${cellLabel(empties[i])} tahmini (${letterOf[i]}) sözlükle uyumsuz")
+            if (!fitsDict(empties[i], letterOf[i], fullGuess)) {
+                endNull("$logLabel: hücre ${cellLabel(empties[i])} tahmini (${letterOf[i]}) sözlükle uyumsuz", isEndgame)
+                return null
+            }
         }
-        // Rafım, boş hücrelerin harfleriyle tutarlı olmalı (rakibin harfleri = kalanlar).
         val need = HashMap<Char, Int>()
         for (ch in letterOf) need[ch] = (need[ch] ?: 0) + 1
         val have = HashMap<Char, Int>()
         for (ch in rack) have[ch] = (have[ch] ?: 0) + 1
         for ((ch, n) in have) if (n > (need[ch] ?: 0)) {
-            return endNull("rafımdaki '$ch' harfi ($n adet) boş hücrelerin harf tahminleriyle tutarsız (beklenen: ${need[ch] ?: 0})")
+            endNull("$logLabel: rafımdaki '$ch' harfi ($n adet) boş hücrelerin harf tahminleriyle tutarsız (beklenen: ${need[ch] ?: 0})", isEndgame)
+            return null
         }
 
         val cellIdx = HashMap<CellPos, Int>()
@@ -788,16 +809,102 @@ class Planner(
             }
             if (m != 0) { sm.add(m); sl.add(slot.length) }
         }
+        return ExactBoardData(letterOf, sm.toIntArray(), sl.toIntArray(), have)
+    }
+
+    /** Torba, rakibin bir sonraki çekilişinde boşalmıyorsa kesin (tam bilgili) hesap geçerli değildir. */
+    private fun poolBlocksExact(ctx: TurnContext): Boolean =
+        ctx.poolSize > maxOf(0, ctx.oppRackSize - ctx.oppHeld)
+
+    private fun endNull(msg: String, isEndgame: Boolean = true): Plan? {
+        if (isEndgame) CoreLog.i("Planner", "SON4 kesin hesap YAPILAMADI: $msg")
+        else CoreLog.d("Planner", "SON4 kesin hesap YAPILAMADI: $msg")
+        return null
+    }
+
+    private fun planPreEndgame(rack: List<Char>, ctx: TurnContext, bagAfterOpp: Int): Plan? {
+        val e = empties.size
+        val data = buildExactBoardData(rack, "Ön-Son4", isEndgame = false) ?: return null
+        val diffNow = ctx.myScore - ctx.oppScore
+        val res = PreEndgameSolver(
+            data.letterOf, data.slotMasks, data.slotLens,
+            rack, bagAfterOpp, diffNow, cfg.bonus5, cfg.bonus6
+        ).solve() ?: return null
+
+        val best = res.best
+        val bestFinal = diffNow + best.expectedValue
+        val fullFinal = res.bestFullRack?.let { diffNow + it.expectedValue }
+        val swing = if (fullFinal != null) bestFinal - fullFinal else 0.0
+        val winPct = (best.winRate * 100.0).toInt()
+        CoreLog.i(
+            "Planner",
+            "ÖN-SON4 Expectimax (boş=$e, torba=$bagAfterOpp): enİyi=${best.n}h anlık=${best.gain} " +
+                "beklenenFark=${CoreLog.f(bestFinal)} enKötü=${diffNow + best.worstValue} kazanma=%$winPct " +
+                (if (fullFinal != null) "vs 6h=${CoreLog.f(fullFinal)} (fark=+${CoreLog.f(swing)})" else "")
+        )
+        CoreLog.event(
+            "pre_endgame_decision",
+            mapOf(
+                "empty" to e,
+                "bag" to bagAfterOpp,
+                "chosenN" to best.n,
+                "chosenGain" to best.gain,
+                "chosenFinal" to CoreLog.f(bestFinal),
+                "fullRackFinal" to (fullFinal?.let { CoreLog.f(it) } ?: ""),
+                "swing" to CoreLog.f(swing),
+                "winPct" to winPct
+            )
+        )
+
+        val placements = ArrayList<Placement>()
+        for (i in 0 until e) {
+            if (((best.taken shr i) and 1) == 1) placements.add(Placement(data.letterOf[i], empties[i], 1.0))
+        }
+        val usedBy = HashMap<Char, Int>()
+        for (pl in placements) usedBy[pl.letter] = (usedBy[pl.letter] ?: 0) + 1
+        val held = ArrayList<HeldLetter>()
+        for ((ch, n) in data.have) {
+            val left = n - (usedBy[ch] ?: 0)
+            repeat(left.coerceAtLeast(0)) {
+                held.add(HeldLetter(ch, "STRATEJİK SAKLA: son turda 6'lı bonus (+6) ve kelime bitirme dalgası için saklanıyor"))
+            }
+        }
+        val sign = if (bestFinal > 0) "+" else ""
+        val verdict = if (bestFinal > 0) "KAZANIRSIN" else if (bestFinal < 0) "GERİDE" else "BERABERE"
+        val cmpNote = if (fullFinal != null && swing >= 1.0) {
+            " (6h oynamak=${CoreLog.f(fullFinal)}, +${CoreLog.f(swing)}p avantaj)"
+        } else ""
+        val lines = ArrayList<String>()
+        lines.add(
+            "ÖN-SON4 KESİN HESAP (torbada $bagAfterOpp harf): ${best.n} harf koy → ort. fark " +
+                "$sign${CoreLog.f(bestFinal)} (%$winPct kazanma → $verdict)$cmpNote"
+        )
+        for (h in held) lines.add("  ${h.letter}: ${h.reason}")
+        return Plan(placements, best.expectedValue, placements.isEmpty(), emptyList(), held, emptyList(), lines, HashMap(guess))
+    }
+
+    private fun planEndgame(rack: List<Char>, ctx: TurnContext): Plan? {
+        val e = empties.size
+        CoreLog.d("Planner", "SON4 kesin hesap kontrolü: boş=$e torba=${ctx.poolSize} rakipEl=${ctx.oppHeld}")
+        if (e == 0 || e > 14 || rack.isEmpty() || !ctx.seq[0])
+            return endNull("boş hücre=$e (1..14 olmalı), raf boş mu=${rack.isEmpty()}, sıra bende mi=${ctx.seq[0]}", ctx.endgame)
+        // Kesin hesap için torba rakibin sıradaki çekilişinde tamamen boşalmalı (rakip kalan her harfi görür).
+        if (poolBlocksExact(ctx))
+            return endNull("torba boşalmıyor: torba=${ctx.poolSize} > rakibin çekeceği=${maxOf(0, ctx.oppRackSize - ctx.oppHeld)}")
+
+        val data = buildExactBoardData(rack, "Son4", ctx.endgame) ?: return null
+        val letterOf = data.letterOf
+        val have = data.have
 
         val solver = EndgameSolver(
-            letterOf, sm.toIntArray(), sl.toIntArray(), ctx.seq.toBooleanArray(),
+            letterOf, data.slotMasks, data.slotLens, ctx.seq.toBooleanArray(),
             rack, cfg.bonus5, cfg.bonus6
         )
         solver.solveRoot((1 shl e) - 1)
         val best = solver.bestRoot() ?: return endNull("kök hamle bulunamadı")
         val diffNow = ctx.myScore - ctx.oppScore
         val finalDiff = diffNow + best.value
-        CoreLog.i("Planner", "SON4 kesin hesap: boş=$e raf=${rack.joinToString("")} rakipEl=${solver.oppSummary().ifEmpty { "-" }} sıra=${ctx.seq.joinToString("") { if (it) "B" else "R" }} aktifYuva=${sm.size} kökHamle=${solver.rootMoves.size} beklenenSonFark=$finalDiff\n            hücre harfleri: ${(0 until e).joinToString(" ") { "${cellLabel(empties[it])}=${letterOf[it]}" }}\n" +
+        CoreLog.i("Planner", "SON4 kesin hesap: boş=$e raf=${rack.joinToString("")} rakipEl=${solver.oppSummary().ifEmpty { "-" }} sıra=${ctx.seq.joinToString("") { if (it) "B" else "R" }} aktifYuva=${data.slotMasks.size} kökHamle=${solver.rootMoves.size} beklenenSonFark=$finalDiff\n            hücre harfleri: ${(0 until e).joinToString(" ") { "${cellLabel(empties[it])}=${letterOf[it]}" }}\n" +
             solver.rootMoves.sortedByDescending { it.value }.take(8).joinToString("\n") { m ->
                 "  değer=${m.value} anlıkPuan=${m.gain} harf=${m.n} hamle=" +
                     (0 until e).filter { ((m.taken shr it) and 1) == 1 }.joinToString(" ") { i -> "${letterOf[i]}→${cellLabel(empties[i])}" }
@@ -905,8 +1012,8 @@ class Planner(
     private fun planHeuristic(rack: List<Char>, ctx: TurnContext): Plan {
         // 1) Beam Search (genişlik=6): tek yollu açgözlü zincir yerine en iyi kısmi hamleleri paralel
         //    izler; 6 harf bonusu (+6) ve çapraz kelime tamamlama sinerjilerini yakalar.
-        val beamWidth = 6
-        val branchPerBeam = 4
+        val beamWidth = 8
+        val branchPerBeam = 6
         val base = HashMap<CellPos, Char>(st.known)
         val dictRejects = LinkedHashMap<String, String>()
         var stopReason = "raf bitti"
@@ -1144,7 +1251,7 @@ class Planner(
             evals.add(sub.joinToString(" ") { "${it.letter}→${cellLabel(it.cell)}" } to ev)
             if (ev.total > bestEv) { bestEv = ev.total; bestSub = sub }
         }
-        if (empties.size <= ENDGAME_EMPTY_LIMIT) {
+        if (empties.size <= PRE_ENDGAME_EMPTY_LIMIT) {
             for (m in 1 until (1 shl k)) evalSubset(m)
         } else if (chosen.isNotEmpty()) {
             // Normal fazda kesin/güçlü harfleri (koşulsuz p >= minUsefulP) oyna; düşük ihtimalli eklemeler

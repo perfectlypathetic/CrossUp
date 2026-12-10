@@ -3,6 +3,9 @@ package com.example.crossup.ai
 import android.content.Context
 import android.util.Log
 import com.example.crossup.GameLog
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.IOException
@@ -18,6 +21,13 @@ object AndroidTdkDb {
     @Volatile
     private var inst: TdkDb? = null
 
+    private val _readyFlow = MutableStateFlow(false)
+    val readyFlow: StateFlow<Boolean> = _readyFlow.asStateFlow()
+
+    fun notifyReady(ready: Boolean) {
+        if (ready) _readyFlow.value = true
+    }
+
     fun get(ctx: Context): TdkDb =
         inst ?: synchronized(this) {
             inst ?: create(ctx.applicationContext).also { inst = it }
@@ -25,7 +35,9 @@ object AndroidTdkDb {
 
     fun create(ctx: Context): TdkDb {
         val app = ctx.applicationContext
-        return TdkDb { db -> loadFromAndroid(app, db) }
+        return TdkDb { db -> loadFromAndroid(app, db) }.also { db ->
+            db.addOnLoadedListener { _readyFlow.value = true }
+        }
     }
 
     private fun localFile(ctx: Context): File = File(ctx.filesDir, TdkDb.ASSET)

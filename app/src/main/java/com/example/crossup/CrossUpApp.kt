@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.os.StrictMode
 import android.os.SystemClock
+import com.example.crossup.ai.AndroidTdkDb
 import com.example.crossup.ai.ClueDb
 import com.example.crossup.ai.LetterDb
 import com.example.crossup.ai.PendingStore
@@ -18,6 +19,7 @@ import com.example.crossup.logging.TelemetryStore
 import com.example.crossup.security.AppIntegrityChecker
 import com.example.crossup.service.BackupSyncScheduler
 import dagger.hilt.android.HiltAndroidApp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -80,19 +82,30 @@ class CrossUpApp : Application() {
                 Updater.pruneOldCachedApks(this@CrossUpApp)
                 BackupSyncScheduler.scheduleIfNeeded(this@CrossUpApp)
             }
-            val tdkJob = async {
+            val tdkJob = async(Dispatchers.IO) {
                 val s = SystemClock.elapsedRealtime()
-                tdkDb.ensureLoaded()
+                val ok = tdkDb.ensureLoaded()
+                AndroidTdkDb.notifyReady(ok)
                 SystemClock.elapsedRealtime() - s
             }
-            val dbJob = async {
+            val dbJob = async(Dispatchers.IO) {
                 val s = SystemClock.elapsedRealtime()
-                clueDb.size()
-                letterDb.size()
-                pendingStore.sessionCount()
-                SystemClock.elapsedRealtime() - s
+                clueDb.ensureLoaded()
+                letterDb.ensureLoaded()
+                pendingStore.ensureLoaded()
+                val elapsedDb = SystemClock.elapsedRealtime() - s
+                GameLog.event(
+                    "startup_db_loaded",
+                    mapOf(
+                        "clueCount" to clueDb.peekSize(),
+                        "letterCount" to letterDb.peekSize(),
+                        "pendingSessions" to pendingStore.peekSessionCount(),
+                        "loadMs" to elapsedDb
+                    )
+                )
+                elapsedDb
             }
-            val visionJob = async {
+            val visionJob = async(Dispatchers.IO) {
                 val s = SystemClock.elapsedRealtime()
                 iconEmbedder.ensureInitialized()
                 SystemClock.elapsedRealtime() - s

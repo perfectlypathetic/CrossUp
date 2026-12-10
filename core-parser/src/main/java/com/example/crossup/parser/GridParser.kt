@@ -69,6 +69,8 @@ class ParserConfig(
 class GridParser(private val cfg: ParserConfig = ParserConfig()) {
     private val GP = "GridParser"
 
+    private val slotResolver = GridSlotResolver(cfg.cols, ::isArrowPx, ::isGreen)
+
     private data class GridBounds(val top: Int, val left: Int, val right: Int, val bottom: Int, val cw: Double, val rows: Int)
 
     private fun oldGreenCount3(src: PixelSource, y: Int): Int {
@@ -340,7 +342,10 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
     }
 
     /** Izgara bulunamazsa null döner (ör. oyun ekranı açık değil). */
-    fun parse(src: PixelSource): ParsedBoard? {
+    fun parse(src: PixelSource): ParsedBoard? = parse(src, includeOrangeAsFilled = false)
+
+    /** Izgara bulunamazsa null döner; [includeOrangeAsFilled] Maç Özeti ekranında turuncu karoları dolu sayar. */
+    fun parse(src: PixelSource, includeOrangeAsFilled: Boolean): ParsedBoard? {
         CoreLog.d(GP, "parse başladı: ekran ${src.width}x${src.height}")
         // Önce yeni tasarımın ızgara çizgilerinden bul; olmazsa eski tasarım yeşil taramasına düş.
         val bounds = findGridBoundsByBorders(src)
@@ -352,142 +357,74 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
         }
         val (top, left, _, _, cw, rows) = bounds
         val ch = cw                                    // hücreler kare
-
-        fun rect(r: Int, c: Int) = Rect(
-            (left + c * cw).roundToInt(), (top + r * ch).roundToInt(),
-            (left + (c + 1) * cw).roundToInt(), (top + (r + 1) * ch).roundToInt()
-        )
-        val rects = List(rows) { r -> List(cfg.cols) { c -> rect(r, c) } }
-
-        // 3) Hücre türleri.
-        val kinds = List(rows) { r -> MutableList(cfg.cols) { c -> classify(src, rects[r][c]) } }
-
-        // 3a) İlk satır ve ilk sütun her zaman ipucu hücresidir (resimli olsalar bile).
-        for (r in 0 until rows) for (c in 0 until cfg.cols) {
-            if (r == 0 || c == 0) kinds[r][c] = CellKind.CLUE
-        }
-
-        // 3b) Ortadaki resimli ipucu hücrelerini (FILLED sanılanları) CLUE yap.
-        //     Ölçüt: yanında/altında üçgen gibi sivrileren bir ok var ve ok açık bir hücreye bakıyor.
-        //     Turuncu taslak harf karoları onaylanmamış taslaktır: EMPTY sayılır ve asla CLUE olmaz.
-        var orangeSkipped = 0
-        val orangeCells = HashSet<CellPos>()
-        val greenTileCells = HashSet<CellPos>()
-        for (r in 0 until rows) for (c in 0 until cfg.cols) {
-            if (kinds[r][c] != CellKind.FILLED) continue
-            val rc = rects[r][c]
-            val h = rc.y1 - rc.y0
-            val w = rc.x1 - rc.x0
-            if (isOrangeTile(src, rc) || isOpponentLiveTile(src, rc)) {
-                kinds[r][c] = CellKind.EMPTY
-                orangeCells.add(CellPos(r, c))
-                orangeSkipped++
-                continue
-            }
-            if (isGreenTile(src, rc)) {
-                greenTileCells.add(CellPos(r, c))
-                continue
-            }
-
-            val rightOpen = c + 1 < cfg.cols && kinds[r][c + 1] != CellKind.CLUE
-            val downOpen = r + 1 < rows && kinds[r + 1][c] != CellKind.CLUE
-
-            val hasRight = rightOpen && isArrowSize(rightArrowRows(src, rc), h) && rightArrowTapers(src, rc)
-            val hasDown = downOpen && isArrowSize(downArrowCols(src, rc), w) && downArrowTapers(src, rc)
-
-            if (hasRight || hasDown) {
-                kinds[r][c] = CellKind.CLUE
-                CoreLog.d(GP, "resimli ipucu hücresi bulundu: (${r + 1},${c + 1}) sağOk=$hasRight aşağıOk=$hasDown")
+        val rects = List(rows) { r ->
+            List(cfg.cols) { c ->
+                Rect(
+                    (left + c * cw).roundToInt(),
+                    (top + r * ch).roundToInt(),
+                    (left + (c + 1) * cw).roundToInt(),
+                    (top + (r + 1) * ch).roundToInt()
+                )
             }
         }
+        val cl = classifyBoardCells(src, rects, rows, includeOrangeAsFilled)
+        val slots = slotResolver.collectBoardSlots(src, rects, rows, cl)
 
-        // 4) Oklar ve kelime yuvaları.
-        val slots = ArrayList<WordSlot>()
-        for (r in 0 until rows) for (c in 0 until cfg.cols) {
-            if (kinds[r][c] != CellKind.CLUE) continue
-            val rc = rects[r][c]
-
-            val rightNonClue = c + 1 < cfg.cols && kinds[r][c + 1] != CellKind.CLUE
-            val downNonClue = r + 1 < rows && kinds[r + 1][c] != CellKind.CLUE
-            val rightIsOrange = rightNonClue && CellPos(r, c + 1) in orangeCells
-            val downIsOrange = downNonClue && CellPos(r + 1, c) in orangeCells
-            val rightIsGreenTile = rightNonClue && CellPos(r, c + 1) in greenTileCells
-            val downIsGreenTile = downNonClue && CellPos(r + 1, c) in greenTileCells
-            val rightOpen = rightNonClue && !rightIsOrange
-            val downOpen = downNonClue && !downIsOrange
-            var ratioRight = if (rightOpen) rightArrowRatio(src, rc) else null
-            var ratioDown = if (downOpen) downArrowPresent(src, rc) else false
-            var orangeCoveredNote = ""
-            if (rightOpen && ratioRight == null && isRightEdgeOrangeCovered(src, rc)) {
-                if (!downOpen) {
-                    ratioRight = 0.5
-                    orangeCoveredNote = " (sağ ok turuncu çerçeveyle örtülü → eklendi)"
-                } else if (ratioDown && hasHorizontalDivider(src, rc)) {
-                    ratioRight = 0.25
-                    orangeCoveredNote = " (sağ ok turuncu çerçeveyle örtülü + bölünmüş ipucu → eklendi)"
-                }
-            }
-            if (downOpen && !ratioDown && isBottomEdgeOrangeCovered(src, rc)) {
-                if (!rightOpen) {
-                    ratioDown = true
-                    orangeCoveredNote += " (aşağı ok turuncu çerçeveyle örtülü → eklendi)"
-                } else if (ratioRight != null && (ratioRight < 0.4 || ratioRight > 0.6)) {
-                    ratioDown = true
-                    orangeCoveredNote += " (aşağı ok turuncu çerçeveyle örtülü + bölünmüş ipucu → eklendi)"
-                }
-            }
-            // Taslak (turuncu) karo veya Maç Özeti'ndeki siyah çerçeveli yeşil karo komşu oka bastığında yönü yapısal olarak kurtar.
-            val rightCovered = rightIsOrange || rightIsGreenTile
-            val downCovered = downIsOrange || downIsGreenTile
-            if (rightCovered && ratioRight == null) {
-                if (!downNonClue || (c == 0 && r > 0)) {
-                    ratioRight = 0.5
-                    orangeCoveredNote += " (sağda örtücü karo → sağ yuva korundu)"
-                } else if ((ratioDown || downCovered) && hasHorizontalDivider(src, rc)) {
-                    ratioRight = 0.25
-                    orangeCoveredNote += " (sağda örtücü karo + bölünmüş ipucu → sağ yuva korundu)"
-                }
-            }
-            if (downCovered && !ratioDown) {
-                if (!rightNonClue || (r == 0 && c > 0)) {
-                    ratioDown = true
-                    orangeCoveredNote += " (altta örtücü karo → aşağı yuva korundu)"
-                } else if (ratioRight != null && (ratioRight < 0.4 || ratioRight > 0.6)) {
-                    ratioDown = true
-                    orangeCoveredNote += " (altta örtücü karo + bölünmüş ipucu → aşağı yuva korundu)"
-                }
-            }
-            CoreLog.d(GP, "ipucu hücresi (${r + 1},${c + 1}): sağAçık=$rightOpen sağOkOranı=${if (ratioRight == null) "yok" else CoreLog.f(ratioRight)} aşağıAçık=$downOpen aşağıOk=$ratioDown$orangeCoveredNote")
-
-            // İki ipucu üst üste mi? Sağ okun yüksekliğinden anlaşılır.
-            val (acrossRect, downRect) = when {
-                ratioRight != null && ratioDown && ratioRight < 0.4 -> halves(rc).let { it.first to it.second }
-                ratioRight != null && ratioDown && ratioRight > 0.6 -> halves(rc).let { it.second to it.first }
-                else -> inset(rc) to inset(rc)
-            }
-
-            if (ratioRight != null) {
-                val cells = ArrayList<CellPos>()
-                var cc = c + 1
-                while (cc < cfg.cols && kinds[r][cc] != CellKind.CLUE) { cells.add(CellPos(r, cc)); cc++ }
-                if (cells.isNotEmpty()) slots.add(WordSlot(Dir.ACROSS, CellPos(r, c), acrossRect, cells))
-            }
-            if (ratioDown) {
-                val cells = ArrayList<CellPos>()
-                var rr = r + 1
-                while (rr < rows && kinds[rr][c] != CellKind.CLUE) { cells.add(CellPos(rr, c)); rr++ }
-                if (cells.isNotEmpty()) slots.add(WordSlot(Dir.DOWN, CellPos(r, c), downRect, cells))
-            }
-        }
         var clueCnt = 0; var emptyCnt = 0; var filledCnt = 0
-        for (r in 0 until rows) for (c in 0 until cfg.cols) when (kinds[r][c]) {
+        for (r in 0 until rows) for (c in 0 until cfg.cols) when (cl.kinds[r][c]) {
             CellKind.CLUE -> clueCnt++
             CellKind.EMPTY -> emptyCnt++
             CellKind.FILLED -> filledCnt++
         }
-        val pb = ParsedBoard(rows, cfg.cols, kinds, rects, slots, orangeSkipped, orangeCells)
-        CoreLog.i(GP, "Izgara okundu: $rows satır x ${cfg.cols} sütun, ${slots.size} yuva (ipucu=$clueCnt boş=$emptyCnt dolu=$filledCnt turuncuAtlanan=$orangeSkipped)\n" + pb.dump() + "\n" + pb.describeSlots())
+        val pb = ParsedBoard(rows, cfg.cols, cl.kinds, rects, slots, cl.orangeSkipped, cl.orangeCells)
+        CoreLog.i(
+            GP,
+            "Izgara okundu: $rows satır x ${cfg.cols} sütun, ${slots.size} yuva " +
+                "(ipucu=$clueCnt boş=$emptyCnt dolu=$filledCnt turuncuAtlanan=${cl.orangeSkipped} ozetMod=${cl.summaryMode})\n" +
+                pb.dump() + "\n" + pb.describeSlots()
+        )
         return pb
+    }
+
+    private fun classifyBoardCells(
+        src: PixelSource,
+        rects: List<List<Rect>>,
+        rows: Int,
+        includeOrangeAsFilled: Boolean
+    ): ClassifiedBoardCells {
+        val kinds = List(rows) { r -> MutableList(cfg.cols) { c -> classify(src, rects[r][c]) } }
+        // İlk satır ve ilk sütun her zaman ipucu hücresidir (resimli olsalar bile).
+        for (r in 0 until rows) for (c in 0 until cfg.cols) {
+            if (r == 0 || c == 0) kinds[r][c] = CellKind.CLUE
+        }
+        val greenTileCells = HashSet<CellPos>()
+        for (r in 0 until rows) for (c in 0 until cfg.cols) {
+            if (kinds[r][c] == CellKind.FILLED && isGreenTile(src, rects[r][c])) {
+                greenTileCells.add(CellPos(r, c))
+            }
+        }
+        val summaryMode = includeOrangeAsFilled || greenTileCells.isNotEmpty()
+        var orangeSkipped = 0
+        val orangeCells = HashSet<CellPos>()
+        val summaryOrangeCells = HashSet<CellPos>()
+        for (r in 0 until rows) for (c in 0 until cfg.cols) {
+            if (kinds[r][c] != CellKind.FILLED) continue
+            val pos = CellPos(r, c)
+            if (pos in greenTileCells) continue
+            val rc = rects[r][c]
+            if (isOrangeTile(src, rc) || isOpponentLiveTile(src, rc)) {
+                if (summaryMode) {
+                    summaryOrangeCells.add(pos)
+                } else {
+                    kinds[r][c] = CellKind.EMPTY
+                    orangeCells.add(pos)
+                    orangeSkipped++
+                }
+                continue
+            }
+            slotResolver.promoteMiddlePictureClue(src, rc, kinds, r, c, rows)
+        }
+        return ClassifiedBoardCells(kinds, orangeCells, greenTileCells, summaryOrangeCells, orangeSkipped, summaryMode)
     }
 
     // ---- hücre sınıflandırma ----
@@ -550,15 +487,7 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
         return total > 0 && ink >= minInk && ink * 50 >= total
     }
 
-    // ---- ok algılama ----
-
-    /** Köşelerdeki yuvarlak karo kenarlarını atlamak için kenar payı (%15). */
-    private fun edgeMargin(len: Int) = maxOf(minOf(8, len / 6), (len * 0.15).toInt())
-
-    /** Hücre kenarından dışarı ok tarama mesafeleri (hücre boyutuna orantılı; 150px'de 2..15, min=6). */
-    private fun arrowStart(len: Int) = maxOf(1, (len * 0.015).roundToInt())
-    private fun arrowEnd(len: Int) = maxOf(6, (len * 0.10).roundToInt())
-    private fun arrowMinPx(len: Int) = maxOf(3, (len * 0.04).roundToInt())
+    // ---- yardımcılar ----
 
     /** Hücre turuncu (taslak) harf karosu mu? Kenar halkası düz şeftali/turuncuysa true. */
     private fun isOrangeTile(src: PixelSource, rc: Rect): Boolean {
@@ -610,190 +539,6 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
         sample(rc.x0 + m0, rc.y0 + m0, rc.x0 + m1, rc.y1 - m0)
         sample(rc.x1 - m1, rc.y0 + m0, rc.x1 - m0, rc.y1 - m0)
         return n > 0 && gr * 2 > n
-    }
-
-    /** Hücrenin sağ kenarının hemen dışındaki ok üçgeninin dikey konumu (0..1); yoksa null. */
-    private fun rightArrowRatio(src: PixelSource, rc: Rect): Double? {
-        val h = rc.y1 - rc.y0
-        val m = edgeMargin(h)
-        val a0 = arrowStart(h); val a1 = arrowEnd(h)
-        var sum = 0.0; var count = 0
-        for (y in rc.y0 + m until rc.y1 - m) {
-            var hit = false
-            for (x in rc.x1 + a0..rc.x1 + a1) if (isArrowPx(src.rgb(x, y))) { hit = true; break }
-            if (hit) { sum += (y - rc.y0); count++ }
-        }
-        return if (count < arrowMinPx(h)) null else (sum / count) / h
-    }
-
-    private fun downArrowPresent(src: PixelSource, rc: Rect): Boolean {
-        val w = rc.x1 - rc.x0
-        val m = edgeMargin(w)
-        val a0 = arrowStart(w); val a1 = arrowEnd(w)
-        var count = 0
-        for (x in rc.x0 + m until rc.x1 - m) {
-            var hit = false
-            for (y in rc.y1 + a0..rc.y1 + a1) if (isArrowPx(src.rgb(x, y))) { hit = true; break }
-            if (hit) count++
-        }
-        return count >= arrowMinPx(w)
-    }
-
-    /** Rakip son hamle vurgusu (turuncu çerçeve) sağ ok şeridini örtüyor mu? */
-    private fun isRightEdgeOrangeCovered(src: PixelSource, rc: Rect): Boolean {
-        val h = rc.y1 - rc.y0
-        val m = edgeMargin(h)
-        val a0 = arrowStart(h); val a1 = arrowEnd(h)
-        var orangeRows = 0; var total = 0
-        for (y in rc.y0 + m until rc.y1 - m) {
-            total++
-            for (x in rc.x1 + a0..rc.x1 + a1) if (isOrangeHighlight(src.rgb(x, y))) { orangeRows++; break }
-        }
-        return total > 0 && orangeRows * 2 >= total
-    }
-
-    /** Rakip son hamle vurgusu (turuncu çerçeve) alt ok şeridini örtüyor mu? */
-    private fun isBottomEdgeOrangeCovered(src: PixelSource, rc: Rect): Boolean {
-        val w = rc.x1 - rc.x0
-        val m = edgeMargin(w)
-        val a0 = arrowStart(w); val a1 = arrowEnd(w)
-        var orangeCols = 0; var total = 0
-        for (x in rc.x0 + m until rc.x1 - m) {
-            total++
-            for (y in rc.y1 + a0..rc.y1 + a1) if (isOrangeHighlight(src.rgb(x, y))) { orangeCols++; break }
-        }
-        return total > 0 && orangeCols * 2 >= total
-    }
-
-    private fun isOrangeHighlight(p: Int): Boolean {
-        val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
-        return r >= 185 && g in 105..215 && r - b >= 50
-    }
-
-    /** İpucu hücresi ortadan yatay ince çizgiyle ikiye bölünmüş mü? */
-    private fun hasHorizontalDivider(src: PixelSource, rc: Rect): Boolean {
-        val w = rc.x1 - rc.x0
-        if (w < 20) return false
-        val mid = (rc.y0 + rc.y1) / 2
-        val x0 = rc.x0 + maxOf(4, (w * 0.08).roundToInt())
-        val x1 = rc.x1 - maxOf(4, (w * 0.08).roundToInt())
-        val span = x1 - x0
-        if (span <= 0) return false
-        for (y in (mid - 3)..(mid + 3)) {
-            var linePx = 0
-            for (x in x0 until x1) {
-                val p = src.rgb(x, y)
-                val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
-                if (!isGreen(p) && r in 115..235 && abs(r - g) <= 24 && abs(g - b) <= 20) linePx++
-            }
-            if (linePx * 10 >= span * 8) return true
-        }
-        return false
-    }
-
-    /** Sağ kenarın dışında ok pikseli içeren satır sayısı. */
-    private fun rightArrowRows(src: PixelSource, rc: Rect): Int {
-        val h = rc.y1 - rc.y0
-        val m = edgeMargin(h)
-        val a0 = arrowStart(h); val a1 = arrowEnd(h)
-        var count = 0
-        for (y in rc.y0 + m until rc.y1 - m) {
-            for (x in rc.x1 + a0..rc.x1 + a1) if (isArrowPx(src.rgb(x, y))) { count++; break }
-        }
-        return count
-    }
-
-    /** Alt kenarın dışında ok pikseli içeren sütun sayısı. */
-    private fun downArrowCols(src: PixelSource, rc: Rect): Int {
-        val w = rc.x1 - rc.x0
-        val m = edgeMargin(w)
-        val a0 = arrowStart(w); val a1 = arrowEnd(w)
-        var count = 0
-        for (x in rc.x0 + m until rc.x1 - m) {
-            for (y in rc.y1 + a0..rc.y1 + a1) if (isArrowPx(src.rgb(x, y))) { count++; break }
-        }
-        return count
-    }
-
-    /**
-     * Sağdaki ok şekli üçgen gibi sivriliyor ve bitişik bir küme oluşturuyor mu?
-     * Karo çerçevesi/köşesi ise ya uzun bir çizgi olur, ya iki uçta kopuk kalır, ya da ucu dışarı taşmaz.
-     */
-    private fun rightArrowTapers(src: PixelSource, rc: Rect): Boolean {
-        val h = rc.y1 - rc.y0
-        val m = edgeMargin(h)
-        val s0 = arrowStart(h)
-        val s1 = maxOf(s0 + 1, (h * 0.027).roundToInt())
-        val s2 = maxOf(s1 + 2, (h * 0.067).roundToInt())
-        val s3 = maxOf(s2 + 2, arrowEnd(h))
-        var base = 0; var mid = 0; var far = 0; var count = 0
-        var firstY = Int.MAX_VALUE; var lastY = -1
-        for (y in rc.y0 + m until rc.y1 - m) {
-            var b = false; var md = false; var f = false
-            for (x in rc.x1 + s0..rc.x1 + s1) if (isArrowPx(src.rgb(x, y))) { b = true; break }
-            for (x in rc.x1 + s1 + 1..rc.x1 + s2) if (isArrowPx(src.rgb(x, y))) { md = true; break }
-            for (x in rc.x1 + s2 + 1..rc.x1 + s3) if (isArrowPx(src.rgb(x, y))) { f = true; break }
-            if (b || md || f) {
-                count++
-                if (y < firstY) firstY = y
-                lastY = y
-            }
-            if (b) base++
-            if (md) mid++
-            if (f) far++
-        }
-        val span = if (count > 0) lastY - firstY + 1 else 0
-        val minBase = arrowMinPx(h)
-        val minMid = maxOf(2, (h * 0.02).roundToInt())
-        return base >= minBase && mid >= minMid && far * 2 <= base && count >= minBase &&
-            span <= h * 0.45 && count * 2 >= span
-    }
-
-    /** Alttaki ok şekli üçgen gibi sivriliyor ve bitişik bir küme oluşturuyor mu? */
-    private fun downArrowTapers(src: PixelSource, rc: Rect): Boolean {
-        val w = rc.x1 - rc.x0
-        val m = edgeMargin(w)
-        val s0 = arrowStart(w)
-        val s1 = maxOf(s0 + 1, (w * 0.027).roundToInt())
-        val s2 = maxOf(s1 + 2, (w * 0.067).roundToInt())
-        val s3 = maxOf(s2 + 2, arrowEnd(w))
-        var base = 0; var mid = 0; var far = 0; var count = 0
-        var firstX = Int.MAX_VALUE; var lastX = -1
-        for (x in rc.x0 + m until rc.x1 - m) {
-            var b = false; var md = false; var f = false
-            for (y in rc.y1 + s0..rc.y1 + s1) if (isArrowPx(src.rgb(x, y))) { b = true; break }
-            for (y in rc.y1 + s1 + 1..rc.y1 + s2) if (isArrowPx(src.rgb(x, y))) { md = true; break }
-            for (y in rc.y1 + s2 + 1..rc.y1 + s3) if (isArrowPx(src.rgb(x, y))) { f = true; break }
-            if (b || md || f) {
-                count++
-                if (x < firstX) firstX = x
-                lastX = x
-            }
-            if (b) base++
-            if (md) mid++
-            if (f) far++
-        }
-        val span = if (count > 0) lastX - firstX + 1 else 0
-        val minBase = arrowMinPx(w)
-        val minMid = maxOf(2, (w * 0.02).roundToInt())
-        return base >= minBase && mid >= minMid && far * 2 <= base && count >= minBase &&
-            span <= w * 0.45 && count * 2 >= span
-    }
-
-    /** Üçgen boyutunda mı? Çok küçük (gürültü) veya çok büyük (karo çerçevesi/yazı) olmamalı. */
-    private fun isArrowSize(count: Int, len: Int) = count >= arrowMinPx(len) && count <= len * 0.4
-
-    // ---- yardımcılar ----
-
-    private fun halves(rc: Rect): Pair<Rect, Rect> {
-        val p = maxOf(2, ((rc.x1 - rc.x0) * 0.02).roundToInt())
-        val mid = (rc.y0 + rc.y1) / 2
-        return Rect(rc.x0 + p, rc.y0 + p, rc.x1 - p, mid - 1) to Rect(rc.x0 + p, mid + 1, rc.x1 - p, rc.y1 - p)
-    }
-
-    private fun inset(rc: Rect): Rect {
-        val p = maxOf(2, ((rc.x1 - rc.x0) * 0.02).roundToInt())
-        return Rect(rc.x0 + p, rc.y0 + p, rc.x1 - p, rc.y1 - p)
     }
 
     /** Yeni tasarım ızgara çerçeve/bölücü çizgisi (#ADC4B2 / #B2C1B6). */

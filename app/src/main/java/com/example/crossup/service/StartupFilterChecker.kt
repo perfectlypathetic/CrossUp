@@ -17,14 +17,15 @@ object StartupFilterChecker {
      * gösterilecek uyarı metnini döner.
      */
     suspend fun check(calRects: IntArray, capturer: ScreenCapturer): String? {
-        delay(250) // Ekran yakalama izin penceresinin kapanma animasyonu bitsin.
+        delay(400) // Android 14 MediaProjection izin penceresinin karartma/kapanma animasyonu bitsin.
         val screenW = calRects[8]
         val screenH = calRects[9]
         var lastBmp: Bitmap? = null
         var lastWhite: Triple<Int, Int, Int>? = null
         var lastBlue: Triple<Int, Int, Int>? = null
 
-        for (attempt in 1..8) {
+        val maxAttempts = 10
+        for (attempt in 1..maxAttempts) {
             val bmp = capturer.latestBitmap()
             if (bmp != null) {
                 val sx = if (screenW > 0) bmp.width.toFloat() / screenW else 1f
@@ -49,7 +50,7 @@ object StartupFilterChecker {
                     GameLog.d("Filter", "başlangıç renk kontrolü deneme #$attempt: beyaz=($wr,$wg,$wb) [sapma=$wMaxDiff ton=$wTint] mavi=($cr,$cg,$cb) [sapma=$cMaxDiff]")
                 }
             }
-            if (attempt < 8) delay(150)
+            if (attempt < maxAttempts) delay(150)
         }
 
         val wRgb = lastWhite

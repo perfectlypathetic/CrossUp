@@ -2,6 +2,7 @@ package com.example.crossup.ai
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.os.Looper
 import com.example.crossup.GameLog
 import com.example.crossup.data.CrossUpDatabase
 import com.example.crossup.data.LetterEntity
@@ -178,7 +179,7 @@ object LetterFp {
             if (g > r + 35 && g > b + 20 && g in 100..215 && r < 120) greenTilePx++
         }
         val ink: BooleanArray
-        if (greenTilePx * 3 >= px.size && mx >= 220) {
+        if (greenTilePx * 4 >= px.size && mx >= 220) {
             // Maç Özeti'ndeki yeşil karo üzerinde beyaz harf: parlak mürekkep modu.
             val p50Target = px.size / 2
             var acc = 0; var bg = 134
@@ -320,6 +321,12 @@ class LetterDb private constructor(
     private val storage = AtomicJsonFile(File(dir, "letters.json"), "LetterDb")
     private val list = ArrayList<T>()
 
+    @Volatile
+    private var loaded = false
+
+    @Volatile
+    private var cachedSize = 0
+
     companion object {
         /** Bu farktan (256 bit + en/boy cezası) büyükse eşleşme sayılmaz. */
         const val MAX_DIST = 22
@@ -339,17 +346,27 @@ class LetterDb private constructor(
         }
     }
 
-    init {
-        val rows = runCatching { dao.getAll() }.getOrDefault(emptyList())
+    /** Arka plan iş parçacığında Room/JSON şablonlarını tembel olarak yükler. */
+    @Synchronized
+    fun ensureLoaded() {
+        if (loaded) return
+        val dbRes = runCatching { dao.getAll() }
+        if (dbRes.isFailure) {
+            GameLog.e("LetterDb", "Room okuma hatası (thread=${Thread.currentThread().name})", dbRes.exceptionOrNull())
+            if (Looper.myLooper() == Looper.getMainLooper()) return
+        }
+        val rows = dbRes.getOrDefault(emptyList())
         if (rows.isNotEmpty()) {
             for (r in rows) {
                 if (r.letter.isNotEmpty()) list.add(T(Fp(r.bits, r.aspect), r.letter[0]))
             }
             val pruned = pruneConflictingDuplicates()
+            cachedSize = list.size
             if (pruned > 0) save()
+            loaded = true
             GameLog.i("LetterDb", "yüklendi (Room): ${list.size} harf şablonu (${counts()})")
         } else {
-            val loaded = storage.read { text ->
+            val loadedJson = storage.read { text ->
                 val a = JSONArray(text)
                 val parsed = ArrayList<T>(a.length())
                 for (i in 0 until a.length()) {
@@ -358,8 +375,9 @@ class LetterDb private constructor(
                 }
                 parsed
             }
-            loaded.value?.let { list.addAll(it) }
+            loadedJson.value?.let { list.addAll(it) }
             val pruned = pruneConflictingDuplicates()
+            cachedSize = list.size
             if (list.isNotEmpty()) {
                 save()
                 runCatching {
@@ -370,13 +388,19 @@ class LetterDb private constructor(
             } else if (pruned > 0) {
                 save()
             }
-            GameLog.i("LetterDb", "yüklendi (JSON→Room): ${list.size} harf şablonu (ana dosya ok=${loaded.primaryOk}, yedekten=${loaded.fromBackup}) (${counts()})")
+            loaded = true
+            GameLog.i(
+                "LetterDb",
+                "yüklendi (JSON→Room): ${list.size} harf şablonu " +
+                    "(ana dosya ok=${loadedJson.primaryOk}, yedekten=${loadedJson.fromBackup}) (${counts()})"
+            )
         }
     }
 
     /** Teşhis: hangi harften kaç şablon var. */
     @Synchronized
     fun counts(): String {
+        ensureLoaded()
         val m = java.util.TreeMap<Char, Int>()
         for (t in list) m[t.ch] = (m[t.ch] ?: 0) + 1
         return m.entries.joinToString(" ") { "${it.key}:${it.value}" }
@@ -385,6 +409,7 @@ class LetterDb private constructor(
     /** Teşhis: bu parmak izine en yakın 3 FARKLI harf ve mesafeleri. */
     @Synchronized
     fun explain(fp: Fp): String {
+        ensureLoaded()
         if (list.isEmpty()) return "şablon yok"
         val per = HashMap<Char, Int>()
         for (t in list) {
@@ -398,6 +423,7 @@ class LetterDb private constructor(
     /** Eşleşen harfi döner; emin değilse null. */
     @Synchronized
     fun match(fp: Fp, maxDist: Int = MAX_DIST, margin: Int = MARGIN): Char? {
+        ensureLoaded()
         if (list.isEmpty()) return null
         val per = HashMap<Char, Int>()
         for (t in list) {
@@ -420,6 +446,7 @@ class LetterDb private constructor(
      */
     @Synchronized
     fun matchMasked(fp: Fp, occluded: BooleanArray, maxDist: Int = 20, margin: Int = 6): Char? {
+        ensureLoaded()
         if (list.isEmpty()) return null
         var visible = 0
         val n = minOf(fp.bits.length, occluded.size)
@@ -446,6 +473,7 @@ class LetterDb private constructor(
      */
     @Synchronized
     fun nearest(fp: Fp, maxDist: Int): Char? {
+        ensureLoaded()
         var bestCh: Char? = null
         var best = Int.MAX_VALUE
         for (t in list) {
@@ -461,6 +489,7 @@ class LetterDb private constructor(
     /** Verilen alfabenin TÜM harfleri için en az bir şablon kayıtlı mı? */
     @Synchronized
     fun hasAll(alphabet: String): Boolean {
+        ensureLoaded()
         val have = HashSet<Char>()
         for (t in list) have.add(t.ch)
         return alphabet.all { it in have }
@@ -469,8 +498,12 @@ class LetterDb private constructor(
     /** Doğrulanmış harfi şablon olarak kaydeder (çok benzer şablon varsa eklemez). */
     @Synchronized
     fun learn(fp: Fp, ch: Char) {
+        ensureLoaded()
         val added = add(fp, ch)
-        if (added) save()
+        if (added) {
+            cachedSize = list.size
+            save()
+        }
         GameLog.i("LetterDb", "öğrenildi: '$ch' ${if (added) "YENİ şablon eklendi" else "(çok benzer şablon zaten var, eklenmedi)"} | toplam=${list.size}")
     }
 
@@ -480,17 +513,28 @@ class LetterDb private constructor(
         return true
     }
 
+    /** Kilitsiz önbellek şablon sayısı (UI bloklamaz). */
+    fun peekSize(): Int = cachedSize
+
     @Synchronized
-    fun size(): Int = list.size
+    fun size(): Int {
+        ensureLoaded()
+        return list.size
+    }
 
     /** Yerel değişiklik sürüm sayacını döner (artımlı senkronizasyon için). */
     @Synchronized
-    fun localRevision(): Long = runCatching { metaDao.get("letters")?.revision ?: 0L }.getOrDefault(0L)
+    fun localRevision(): Long {
+        ensureLoaded()
+        return runCatching { metaDao.get("letters")?.revision ?: 0L }.getOrDefault(0L)
+    }
 
     /** Kayıtlı tüm harf şablonlarını hem bellekten hem diskten siler. */
     @Synchronized
     fun clear() {
+        ensureLoaded()
         list.clear()
+        cachedSize = 0
         runCatching {
             dao.deleteAll()
             metaDao.bumpRevision("letters")
@@ -501,7 +545,10 @@ class LetterDb private constructor(
 
     /** Bulut eşitleme için tüm şablonları JSON olarak verir. */
     @Synchronized
-    fun snapshot(): JSONArray = toJsonArray()
+    fun snapshot(): JSONArray {
+        ensureLoaded()
+        return toJsonArray()
+    }
 
     /**
      * Yanlış etiketlenmiş kopya şablonları temizler: farklı iki harfin neredeyse özdeş
@@ -545,6 +592,7 @@ class LetterDb private constructor(
     /** JSON'daki şablonları birleştirerek ekler. Yeni eklenen şablon sayısını döner. */
     @Synchronized
     fun mergeJson(a: JSONArray): Int {
+        ensureLoaded()
         val before = list.size
         var added = 0
         for (i in 0 until a.length()) {
@@ -555,6 +603,7 @@ class LetterDb private constructor(
             }
         }
         val pruned = pruneConflictingDuplicates()
+        cachedSize = list.size
         if (added > 0 || pruned > 0) save()
         val netAdded = (list.size - before).coerceAtLeast(0)
         GameLog.i("LetterDb", "buluttan birleştirme: +$netAdded şablon (toplam ${list.size})")

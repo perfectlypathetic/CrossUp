@@ -250,6 +250,13 @@ class SessionHealthAccumulator {
     private var unsolvedSlots = 0
     private var endgameEligible = 0
     private var endgameExact = 0
+    private var preEndgameActivations = 0
+    private var learnCalls = 0
+    private var learnFullSlots = 0
+    private var learnTotalSlots = 0
+    private var startupDbMs = 0L
+    private var cloudSyncCount = 0
+    private var cloudSyncSkippedBySha = 0
     private var auditRecommended = 0
     private var auditCorrect = 0
     private var scoreDrifts = 0
@@ -291,7 +298,26 @@ class SessionHealthAccumulator {
             "rack_empty" -> rackEmptyCount++
             "rack_on_board" -> rackOnBoardCount++
             "plan_deviation" -> planDeviations++
+            "pre_endgame_decision" -> preEndgameActivations++
         }
+    }
+
+    @Synchronized
+    fun recordLearnSample(fullSlots: Int, totalSlots: Int) {
+        learnCalls++
+        learnFullSlots += fullSlots.coerceAtLeast(0)
+        learnTotalSlots += totalSlots.coerceAtLeast(0)
+    }
+
+    @Synchronized
+    fun recordStartupDb(loadMs: Long) {
+        startupDbMs = loadMs.coerceAtLeast(0L)
+    }
+
+    @Synchronized
+    fun recordCloudSync(skippedBySha: Boolean) {
+        cloudSyncCount++
+        if (skippedBySha) cloudSyncSkippedBySha++
     }
 
     @Synchronized
@@ -328,7 +354,20 @@ class SessionHealthAccumulator {
                 .append(" ikon=").append(iconHits)
                 .append(" çözülemedi=").append(unsolvedSlots)
                 .append(" son4Kesin=").append(endgameExact).append('/').append(endgameEligible)
+                .append(" onSon4=").append(preEndgameActivations)
                 .append(auditTxt)
+        }
+        if (learnCalls > 0) {
+            val learnPct = if (learnTotalSlots == 0) 0 else (learnFullSlots * 100) / learnTotalSlots
+            sb.append("\nogren: cagri=").append(learnCalls)
+                .append(" doluYuva=").append(learnFullSlots).append('/').append(learnTotalSlots)
+                .append(" (%").append(learnPct).append(')')
+        }
+        if (startupDbMs > 0L || cloudSyncCount > 0) {
+            sb.append("\nsistem: dbYukleme=").append(startupDbMs).append("ms")
+            if (cloudSyncCount > 0) {
+                sb.append(" bulut=").append(cloudSyncSkippedBySha).append('/').append(cloudSyncCount).append(" hizliAtlama")
+            }
         }
         val topWarns = warningBuckets.entries
             .sortedByDescending { it.value }
@@ -363,6 +402,13 @@ class SessionHealthAccumulator {
             "unsolvedSlots" to unsolvedSlots,
             "endgameEligible" to endgameEligible,
             "endgameExact" to endgameExact,
+            "preEndgameActivations" to preEndgameActivations,
+            "learnCalls" to learnCalls,
+            "learnFullSlots" to learnFullSlots,
+            "learnTotalSlots" to learnTotalSlots,
+            "startupDbMs" to startupDbMs,
+            "cloudSyncCount" to cloudSyncCount,
+            "cloudSyncSkippedBySha" to cloudSyncSkippedBySha,
             "auditRecommended" to auditRecommended,
             "auditCorrect" to auditCorrect,
             "scoreDrifts" to scoreDrifts,
@@ -378,7 +424,9 @@ class SessionHealthAccumulator {
         gridSamples.clear(); letterSamples.clear(); scoreSamples.clear()
         clueSamples.clear(); planSamples.clear(); totalSamples.clear()
         dbHits = 0; tdkHits = 0; iconHits = 0; unsolvedSlots = 0
-        endgameEligible = 0; endgameExact = 0
+        endgameEligible = 0; endgameExact = 0; preEndgameActivations = 0
+        learnCalls = 0; learnFullSlots = 0; learnTotalSlots = 0
+        startupDbMs = 0L; cloudSyncCount = 0; cloudSyncSkippedBySha = 0
         auditRecommended = 0; auditCorrect = 0
         scoreDrifts = 0; animGuards = 0; rackEmptyCount = 0; rackOnBoardCount = 0; planDeviations = 0
         warningBuckets.clear()

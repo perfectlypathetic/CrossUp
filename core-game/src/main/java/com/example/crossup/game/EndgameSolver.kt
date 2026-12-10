@@ -36,6 +36,7 @@ class EndgameSolver(
     private val oppCnt = IntArray(nl)
     /** Transposition table: key -> (value << 2) | boundFlag (EXACT/LOWER/UPPER). */
     private val tt = HashMap<Long, Long>()
+    private var collectRootMoves = false
     val rootMoves = ArrayList<RootMove>()
 
     init {
@@ -120,7 +121,7 @@ class EndgameSolver(
         if (pos == nc) {
             val gain = points(taken, n, mask)
             val nextMask = mask and taken.inv()
-            val child = if (idx == 0) {
+            val child = if (idx == 0 && collectRootMoves) {
                 // Kök hamlelerin her biri için tam minimax değeri gerekir (valueOf / stratejik sakla açıklaması).
                 solve(nextMask, idx + 1, NEG_INF, POS_INF)
             } else {
@@ -129,7 +130,7 @@ class EndgameSolver(
                 solve(nextMask, idx + 1, cAlpha, cBeta)
             }
             val v = (if (isMe) gain else -gain) + child
-            if (idx == 0) rootMoves.add(RootMove(taken, v, gain, n))
+            if (idx == 0 && collectRootMoves) rootMoves.add(RootMove(taken, v, gain, n))
             return if (isMe) maxOf(best0, v) else minOf(best0, v)
         }
 
@@ -145,7 +146,7 @@ class EndgameSolver(
                 cnt[li]--
                 best = search(pos + 1, mask, idx, taken or (1 shl pos), n + 1, isMe, best, alpha, beta)
                 cnt[li]++
-                if (idx > 0) {
+                if (idx > 0 || !collectRootMoves) {
                     if (isMe) {
                         if (best > alpha) alpha = best
                         if (alpha >= beta) return best
@@ -163,7 +164,18 @@ class EndgameSolver(
     /** Sıra bende (seq[0] = true) iken tüm hamleleri dener; rootMoves dolar. */
     fun solveRoot(mask: Int): Int {
         rootMoves.clear()
-        return search(0, mask, 0, 0, 0, true, NEG_INF, NEG_INF, POS_INF)
+        collectRootMoves = true
+        return try {
+            search(0, mask, 0, 0, 0, true, NEG_INF, NEG_INF, POS_INF)
+        } finally {
+            collectRootMoves = false
+        }
+    }
+
+    /** seq[0] oyuncusundan (true=ben, false=rakip) itibaren tam alpha-beta minimax değerini döner. */
+    fun solveAt(mask: Int): Int {
+        collectRootMoves = false
+        return solve(mask, 0, NEG_INF, POS_INF)
     }
 
     /** En iyi hamle: önce değer, eşitse anlık puan, eşitse çok harf. */

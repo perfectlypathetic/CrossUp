@@ -5,6 +5,9 @@ import com.example.crossup.parser.CellPos
 /** Boş hücre sayısı bunun altına inince "son 4 tur" başlar. */
 const val ENDGAME_EMPTY_LIMIT = 12
 
+/** Ön-Son4 alt küme araması ve torba-parite değerlendirmesinin üst boş hücre sınırı. */
+const val PRE_ENDGAME_EMPTY_LIMIT = 18
+
 /**
  * Son 4 kesin hesap için hücre başına en düşük kabul edilebilir harf tahmini güveni.
  * [Inference] içindeki `UNTRUSTED_SINGLE_CAP` (0.72) ile uyumludur: tek yuvalı baskın

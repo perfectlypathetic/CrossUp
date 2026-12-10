@@ -43,4 +43,21 @@ class SyncSecurityAndPolicyTest {
         assertFalse(ClueDb.isVisualKey("TXT:damali kumas"))
         assertTrue(ClueDb.isVisualKey(visualKey))
     }
+
+    @Test
+    fun tdkDbNotifiesListenersImmediatelyAndAfterLoad() {
+        val tdk = TdkDb.fromLinesForTest(listOf("ELMA\tarmut meyve"))
+        var calls = 0
+        tdk.addOnLoadedListener { calls++ }
+        assertEquals(1, calls)
+
+        val deferred = TdkDb { db ->
+            db.loadTextStream("KALE\thisar burc".byteInputStream(Charsets.UTF_8)) > 0
+        }
+        var deferredCalls = 0
+        deferred.addOnLoadedListener { deferredCalls++ }
+        assertEquals(0, deferredCalls)
+        assertTrue(deferred.ensureLoaded())
+        assertEquals(1, deferredCalls)
+    }
 }

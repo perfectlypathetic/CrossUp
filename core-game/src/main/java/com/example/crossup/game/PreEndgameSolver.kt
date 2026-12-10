@@ -1,0 +1,201 @@
+package com.example.crossup.game
+
+/**
+ * Ön-Son4 (Pre-Endgame) kesin Expectimax çözücüsü.
+ *
+ * Torbada rakibin çekilişinden sonra yalnızca 1 veya 2 harf kaldığı durumlarda
+ * (ör. 13 boş hücre = 6 benim rafım + 6 rakip eli + 1 torba), oyuncunun koyduğu
+ * her geçerli alt küme için:
+ *  - rakibe 6 rastgele harflik el kalma olasılıklarını ağırlıklandırır,
+ *  - oyuncunun torbadan çekeceği harf(ler)i simüle ederek torbayı 0'a indirir,
+ *  - ardından oluşan tam bilgili Son 4 (EndgameSolver) ağacını kesin olarak çözer.
+ *
+ * Böylece "6 harf koyup son tura 1 harfle girmek ve rakibe +22 vermek" yerine
+ * "1 harf koyup 6'lı final elini korumak" gibi +15..+20 puanlık hamleleri yakalar.
+ */
+class PreEndgameSolver(
+    private val letterOf: CharArray,
+    private val slotMasks: IntArray,
+    private val slotLens: IntArray,
+    private val myTiles: List<Char>,
+    private val bagAfterOppDraw: Int,
+    private val diffNow: Int,
+    private val bonus5: Int,
+    private val bonus6: Int
+) {
+    data class CandidateMove(
+        val taken: Int,
+        val n: Int,
+        val gain: Int,
+        val expectedValue: Double,
+        val worstValue: Int,
+        val winCount: Int,
+        val totalWeight: Int
+    ) {
+        val winRate: Double
+            get() = if (totalWeight == 0) 0.0 else winCount.toDouble() / totalWeight
+    }
+
+    data class SolveResult(
+        val best: CandidateMove,
+        val bestFullRack: CandidateMove?,
+        val topMoves: List<CandidateMove>
+    )
+
+    companion object {
+        private const val MAX_TILES_PER_TURN = 6
+        private const val MAX_BAG_OUTCOMES = 16
+        private const val TIME_BUDGET_MS = 600L
+        private val SON4_OPP_FIRST_SEQ = booleanArrayOf(false, true, false, true)
+    }
+
+    private val nc = letterOf.size
+    private val fullMask = (1 shl nc) - 1
+    private val letters: List<Char> = letterOf.toList().distinct()
+    private val nl = letters.size
+    private val lidx = IntArray(nc) { letters.indexOf(letterOf[it]) }
+
+    fun solve(): SolveResult? {
+        if (nc !in 13..14 || bagAfterOppDraw !in 1..2 || myTiles.isEmpty()) return null
+        val unseenPool = buildUnseenPool() ?: return null
+        if (unseenPool.size != nc - myTiles.size) return null
+        val bagOutcomes = buildBagOutcomes(unseenPool, bagAfterOppDraw)
+        if (bagOutcomes.isEmpty()) return null
+
+        val myMoves = generateMyMoves()
+        if (myMoves.isEmpty()) return null
+
+        val t0 = System.currentTimeMillis()
+        val evaluated = ArrayList<CandidateMove>(myMoves.size)
+        for ((taken, n, remRack) in myMoves) {
+            if (System.currentTimeMillis() - t0 > TIME_BUDGET_MS && evaluated.isNotEmpty()) break
+            evaluated.add(evaluateMove(taken, n, remRack, bagOutcomes))
+        }
+        if (evaluated.isEmpty()) return null
+
+        evaluated.sortWith(
+            compareByDescending<CandidateMove> { it.expectedValue }
+                .thenByDescending { it.winRate }
+                .thenByDescending { it.worstValue }
+                .thenByDescending { it.gain }
+        )
+        val best = evaluated.first()
+        val bestFull = evaluated.firstOrNull { it.n == myTiles.size.coerceAtMost(MAX_TILES_PER_TURN) }
+        return SolveResult(best, bestFull, evaluated.take(6))
+    }
+
+    private fun buildUnseenPool(): List<Char>? {
+        val counts = IntArray(nl)
+        for (i in 0 until nc) counts[lidx[i]]++
+        for (ch in myTiles) {
+            val k = letters.indexOf(ch)
+            if (k < 0 || counts[k] <= 0) return null
+            counts[k]--
+        }
+        val pool = ArrayList<Char>(nc - myTiles.size)
+        for (k in 0 until nl) {
+            repeat(counts[k]) { pool.add(letters[k]) }
+        }
+        return pool
+    }
+
+    private fun buildBagOutcomes(pool: List<Char>, bagCount: Int): List<Pair<List<Char>, Int>> {
+        val grouped = LinkedHashMap<List<Char>, Int>()
+        if (bagCount == 1) {
+            for (ch in pool) {
+                val key = listOf(ch)
+                grouped[key] = (grouped[key] ?: 0) + 1
+            }
+        } else {
+            for (i in pool.indices) {
+                for (j in (i + 1) until pool.size) {
+                    val a = pool[i]
+                    val b = pool[j]
+                    val key = if (a <= b) listOf(a, b) else listOf(b, a)
+                    grouped[key] = (grouped[key] ?: 0) + 1
+                }
+            }
+        }
+        return grouped.entries
+            .sortedByDescending { it.value }
+            .take(MAX_BAG_OUTCOMES)
+            .map { it.key to it.value }
+    }
+
+    private data class RootChoice(val taken: Int, val n: Int, val remRack: List<Char>)
+
+    private fun generateMyMoves(): List<RootChoice> {
+        val rackCounts = IntArray(nl)
+        for (ch in myTiles) {
+            val k = letters.indexOf(ch)
+            if (k >= 0) rackCounts[k]++
+        }
+        val moves = ArrayList<RootChoice>()
+        fun dfs(pos: Int, taken: Int, n: Int) {
+            if (pos == nc || n == MAX_TILES_PER_TURN) {
+                if (n >= bagAfterOppDraw) {
+                    val rem = ArrayList<Char>()
+                    for (k in 0 until nl) repeat(rackCounts[k]) { rem.add(letters[k]) }
+                    moves.add(RootChoice(taken, n, rem))
+                }
+                return
+            }
+            val li = lidx[pos]
+            if (rackCounts[li] > 0) {
+                rackCounts[li]--
+                dfs(pos + 1, taken or (1 shl pos), n + 1)
+                rackCounts[li]++
+            }
+            dfs(pos + 1, taken, n)
+        }
+        dfs(0, 0, 0)
+        moves.sortBy { it.n }
+        return moves
+    }
+
+    private fun evaluateMove(
+        taken: Int,
+        n: Int,
+        remRack: List<Char>,
+        bagOutcomes: List<Pair<List<Char>, Int>>
+    ): CandidateMove {
+        val gain = points(taken, n, fullMask)
+        val nextMask = fullMask and taken.inv()
+        var weightedSum = 0.0
+        var totalWeight = 0
+        var worst = Int.MAX_VALUE
+        var wins = 0
+
+        for ((drawn, w) in bagOutcomes) {
+            val myAfter = ArrayList<Char>(remRack.size + drawn.size)
+            myAfter.addAll(remRack)
+            myAfter.addAll(drawn)
+            val solver = EndgameSolver(
+                letterOf, slotMasks, slotLens, SON4_OPP_FIRST_SEQ, myAfter, bonus5, bonus6
+            )
+            val v = gain + solver.solveAt(nextMask)
+            weightedSum += v.toDouble() * w
+            totalWeight += w
+            if (v < worst) worst = v
+            if (diffNow + v > 0) wins += w
+        }
+        val expected = if (totalWeight == 0) 0.0 else weightedSum / totalWeight
+        return CandidateMove(taken, n, gain, expected, worst, wins, totalWeight)
+    }
+
+    private fun points(taken: Int, n: Int, mask: Int): Int {
+        if (n == 0) return 0
+        var pts = n
+        val after = mask and taken.inv()
+        var finCount = 0
+        for (s in slotMasks.indices) {
+            val sm = slotMasks[s]
+            if ((sm and taken) != 0 && (sm and after) == 0) {
+                finCount += (sm and taken).countOneBits()
+            }
+        }
+        pts += finCount * (FINISH_LETTER_POINTS - 1)
+        if (n >= 6) pts += bonus6 else if (n == 5) pts += bonus5
+        return pts
+    }
+}
