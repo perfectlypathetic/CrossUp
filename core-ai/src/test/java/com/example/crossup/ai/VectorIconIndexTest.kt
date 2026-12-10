@@ -89,4 +89,30 @@ class VectorIconIndexTest {
         assertTrue(preds.any { it.word == "KUVARS" })
         assertTrue(fakeEmbedder.learned.size == 1)
     }
+
+    @Test
+    fun linearJsonParserHandlesLargeVectorsAndMergeDeduplicates() {
+        val index = VectorIconIndex()
+        val v1 = FloatArray(1000) { i -> if (i == 0) 1f else 0.001f }
+        val v2 = FloatArray(1000) { i -> if (i == 10) 1f else 0f }
+        assertTrue(index.add("a\"b\\c", v1))
+        assertTrue(index.add("elma", v2))
+
+        val json = index.toJson()
+        val restored = VectorIconIndex()
+        assertEquals(2, restored.loadJson(json))
+        assertEquals(1000, restored.dim)
+
+        // Neredeyse özdeş vektör yinelenmemeli, yeni vektör eklenmeli
+        val other = VectorIconIndex()
+        val v1Near = FloatArray(1000) { i -> if (i == 0) 1f else 0.0011f }
+        val v3 = FloatArray(1000) { i -> if (i == 25) 1f else 0f }
+        other.add("elma", v2)
+        other.add("a\"b\\c", v1Near)
+        other.add("armut", v3)
+
+        val merged = restored.mergeJson(other.toJson())
+        assertEquals(1, merged)
+        assertEquals(3, restored.size)
+    }
 }

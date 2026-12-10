@@ -86,6 +86,25 @@ object MatchHistoryStore {
         ensureLoaded(ctx)
         return engine.toJson()
     }
+
+    fun localRevision(ctx: Context): Long {
+        ensureLoaded(ctx)
+        val rec = engine.recent(1).firstOrNull()
+        val s = engine.stats()
+        return (s.total + s.incompleteCount).toLong() * 1_000_003L + (rec?.timestampMs ?: 0L)
+    }
+
+    fun mergeJson(ctx: Context, raw: String): Int {
+        ensureLoaded(ctx)
+        val added = engine.mergeFromJson(raw)
+        if (added > 0) {
+            runCatching { store(ctx).write(engine.toJson()) }
+                .onFailure { GameLog.w("Match", "birleştirilen maç geçmişi yazılamadı: ${it.message}") }
+            publishSnapshot()
+            GameLog.i("Match", "maç geçmişi birleştirildi: +$added maç")
+        }
+        return added
+    }
 }
 
 /**
@@ -187,8 +206,7 @@ internal class MatchSessionTracker {
     }
 
     fun maybeRecord(ctx: Context, myScore: Int, oppScore: Int, complete: Boolean = true) {
-        if (recorded || (myScore == 0 && oppScore == 0)) return
-        if (!complete && analysisCount == 0) return
+        if (recorded || analysisCount == 0 || (myScore == 0 && oppScore == 0)) return
         recorded = true
         val avgMs = if (analysisCount > 0) totalMs / analysisCount else 0L
         val rec = MatchRecord(

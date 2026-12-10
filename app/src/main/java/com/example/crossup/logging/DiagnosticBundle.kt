@@ -12,6 +12,9 @@ import android.os.Looper
 import android.provider.MediaStore
 import com.example.crossup.BuildConfig
 import com.example.crossup.GameLog
+import com.example.crossup.ai.CloudSync
+import com.example.crossup.ai.GitHubSync
+import com.example.crossup.di.AppContainer
 import com.example.crossup.game.MatchHistoryStore
 import com.example.crossup.security.AppIntegrityChecker
 import java.io.ByteArrayOutputStream
@@ -112,6 +115,7 @@ object DiagnosticBundle {
         }
         entries["telemetry.json"] = TelemetryStore.exportJson(ctx).toByteArray(Charsets.UTF_8)
         entries["integrity.json"] = AppIntegrityChecker.check(ctx).toJson().toByteArray(Charsets.UTF_8)
+        entries["sync_status.txt"] = buildSyncStatus(ctx).toByteArray(Charsets.UTF_8)
         entries["summary.txt"] = buildSummary(ctx, extraSummary).toByteArray(Charsets.UTF_8)
 
         val zipBytes = buildZipBytes(entries)
@@ -144,6 +148,24 @@ object DiagnosticBundle {
         if (extraSummary.isNotBlank()) {
             appendLine("---")
             appendLine(extraSummary.trim())
+        }
+    }
+
+    private fun buildSyncStatus(ctx: Context): String = buildString {
+        val embedder = AppContainer.from(ctx).iconEmbedder
+        appendLine("GitHub eşitleme etkin: ${GitHubSync.isEnabled(ctx)}")
+        appendLine("GitHub yedekleme aralığı: ${GitHubSync.getBackupInterval(ctx).labelTr}")
+        appendLine("GitHub token tanımlı: ${GitHubSync.hasToken(ctx)}")
+        appendLine("GitHub son durum: ${GitHubSync.lastMessage(ctx).ifBlank { "henüz yok" }}")
+        appendLine("Bulut bağlı: ${CloudSync.uri(ctx) != null}")
+        appendLine("Bulut son durum: ${CloudSync.lastMessage(ctx).ifBlank { "henüz yok" }}")
+        appendLine("Görsel AI: ${embedder.peekStatusSummary()}")
+        if (embedder.isReady) {
+            appendLine("Görsel AI öğrenilen sayı: ${embedder.learnedCount}")
+        }
+        val st = StartupMetrics.latest
+        if (st != null) {
+            appendLine("Açılış ön-ısıtma: toplam=${st.totalMs}ms (tdk=${st.tdkMs}ms db=${st.dbMs}ms görselAI=${st.visionMs}ms)")
         }
     }
 }

@@ -56,6 +56,25 @@ class VectorIconIndex(
     }
 
     @Synchronized
+    fun addIfDistinct(
+        label: String,
+        rawVec: FloatArray,
+        normalize: Boolean = true,
+        dupCosineThreshold: Float = DEFAULT_DUP_COSINE_THRESHOLD
+    ): Boolean {
+        val clean = label.trim().uppercase(TR)
+        if (clean.length < 2 || rawVec.isEmpty()) return false
+        if (dim != 0 && rawVec.size != dim) return false
+        val norm = if (normalize) l2Normalize(rawVec) ?: return false else rawVec.copyOf()
+        for (entry in entries) {
+            if (entry.label == clean && dot(norm, entry.vec) >= dupCosineThreshold) {
+                return false
+            }
+        }
+        return add(clean, norm, normalize = false)
+    }
+
+    @Synchronized
     fun clear() {
         entries.clear()
         dim = 0
@@ -141,16 +160,22 @@ class VectorIconIndex(
 
     @Synchronized
     fun loadJson(raw: String): Int {
-        val trimmed = raw.trim()
-        if (trimmed.isEmpty() || !trimmed.startsWith("{")) return 0
+        val parsed = parseJsonEntries(raw)
         var added = 0
-        for (match in ITEM_REGEX.findAll(trimmed)) {
-            val label = unescapeJson(match.groupValues[1])
-            val vec = match.groupValues[2]
-                .split(',')
-                .mapNotNull { it.trim().toFloatOrNull() }
-                .toFloatArray()
-            if (add(label, vec, normalize = true)) added++
+        for (entry in parsed) {
+            if (add(entry.label, entry.vec, normalize = true)) added++
+        }
+        return added
+    }
+
+    @Synchronized
+    fun mergeJson(raw: String, dupCosineThreshold: Float = DEFAULT_DUP_COSINE_THRESHOLD): Int {
+        val parsed = parseJsonEntries(raw)
+        var added = 0
+        for (entry in parsed) {
+            if (addIfDistinct(entry.label, entry.vec, normalize = true, dupCosineThreshold = dupCosineThreshold)) {
+                added++
+            }
         }
         return added
     }
@@ -158,8 +183,83 @@ class VectorIconIndex(
     companion object {
         const val FORMAT_VERSION = 1
         const val DEFAULT_MAX_PER_LABEL = 6
+        const val DEFAULT_DUP_COSINE_THRESHOLD = 0.995f
         private val TR = Locale.forLanguageTag("tr-TR")
-        private val ITEM_REGEX = Regex("\\{\"label\":\"((?:\\\\.|[^\"\\\\])*)\",\"vec\":\\[([^\\]]*)\\]\\}")
+
+        internal fun parseJsonEntries(raw: String): List<IconEmbeddingEntry> {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty() || !trimmed.startsWith("{")) return emptyList()
+            val out = ArrayList<IconEmbeddingEntry>()
+            var pos = 0
+            while (pos < trimmed.length) {
+                val next = parseNextEntry(trimmed, pos) ?: break
+                out.add(next.first)
+                pos = next.second
+            }
+            return out
+        }
+
+        private fun parseNextEntry(src: String, startPos: Int): Pair<IconEmbeddingEntry, Int>? {
+            val labelKey = src.indexOf("\"label\"", startPos)
+            if (labelKey < 0) return null
+            val colon1 = src.indexOf(':', labelKey + 7)
+            if (colon1 < 0) return null
+            val qOpen = src.indexOf('"', colon1 + 1)
+            if (qOpen < 0) return null
+            val (label, afterLabel) = readJsonString(src, qOpen + 1) ?: return null
+            val vecKey = src.indexOf("\"vec\"", afterLabel)
+            if (vecKey < 0) return null
+            val arrOpen = src.indexOf('[', vecKey + 5)
+            if (arrOpen < 0) return null
+            val arrClose = src.indexOf(']', arrOpen + 1)
+            if (arrClose < 0) return null
+            val vec = parseFloatArraySlice(src, arrOpen + 1, arrClose)
+            return IconEmbeddingEntry(label, vec) to (arrClose + 1)
+        }
+
+        private fun readJsonString(src: String, start: Int): Pair<String, Int>? {
+            val sb = StringBuilder()
+            var i = start
+            while (i < src.length) {
+                val c = src[i++]
+                if (c == '"') return sb.toString() to i
+                if (c == '\\' && i < src.length) {
+                    val esc = src[i++]
+                    sb.append(
+                        when (esc) {
+                            '"', '\\', '/' -> esc
+                            'n' -> '\n'
+                            'r' -> '\r'
+                            't' -> '\t'
+                            else -> esc
+                        }
+                    )
+                } else {
+                    sb.append(c)
+                }
+            }
+            return null
+        }
+
+        private fun parseFloatArraySlice(src: String, start: Int, end: Int): FloatArray {
+            if (start >= end) return FloatArray(0)
+            var cap = 1
+            for (k in start until end) if (src[k] == ',') cap++
+            val tmp = FloatArray(cap)
+            var count = 0
+            var tokStart = start
+            var i = start
+            while (i <= end) {
+                if (i == end || src[i] == ',') {
+                    val piece = src.substring(tokStart, i).trim()
+                    val f = piece.toFloatOrNull()
+                    if (f != null) tmp[count++] = f
+                    tokStart = i + 1
+                }
+                i++
+            }
+            return if (count == tmp.size) tmp else tmp.copyOf(count)
+        }
 
         fun l2Normalize(raw: FloatArray): FloatArray? {
             if (raw.isEmpty()) return null
@@ -182,8 +282,5 @@ class VectorIconIndex(
 
         private fun escapeJson(s: String): String =
             s.replace("\\", "\\\\").replace("\"", "\\\"")
-
-        private fun unescapeJson(s: String): String =
-            s.replace("\\\"", "\"").replace("\\\\", "\\")
     }
 }

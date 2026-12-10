@@ -354,4 +354,88 @@ class PlannerTest {
         assertEquals('R', plan.guesses[CellPos(0, 3)])
         assertEquals('D', plan.guesses[CellPos(1, 2)])
     }
+
+    @Test
+    fun correlatedSingleCandidateSlotPrefersWordCompletionOverOneLetterCell() {
+        // M#4 A#11 senaryosu: MİNÖR tek TDK adayı (fromDb=false -> 4 boş hücre M,N,Ö,R %72 tavanlı).
+        // 1 harfli M@(0,5) (%100) yerine MİNÖR'ü tamamlamak için M@(1,1) seçilmeli (ortak yuva
+        // olasılığı 0.72^4 yerine min=0.72 korunur ve 5 harfli kelime tamamlanır).
+        val kinds = listOf(
+            listOf(CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.EMPTY, CellKind.CLUE),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE),
+            listOf(CellKind.CLUE, CellKind.FILLED, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE)
+        )
+        val oneM = WordSlot(Dir.ACROSS, CellPos(0, 4), Rect(40, 0, 50, 10), listOf(CellPos(0, 5)))
+        val minor = WordSlot(
+            Dir.DOWN, CellPos(0, 1), Rect(10, 0, 20, 10),
+            listOf(CellPos(1, 1), CellPos(2, 1), CellPos(3, 1), CellPos(4, 1), CellPos(5, 1))
+        )
+        val filler = WordSlot(Dir.ACROSS, CellPos(6, 0), Rect(0, 60, 10, 70), listOf(CellPos(6, 1), CellPos(6, 2)))
+        val pad1 = WordSlot(
+            Dir.ACROSS, CellPos(7, 0), Rect(0, 70, 10, 80),
+            listOf(CellPos(7, 1), CellPos(7, 2), CellPos(7, 3), CellPos(7, 4), CellPos(7, 5), CellPos(7, 6))
+        )
+        val pad2 = WordSlot(Dir.ACROSS, CellPos(8, 0), Rect(0, 80, 10, 90), listOf(CellPos(8, 1), CellPos(8, 2)))
+        val board = simpleBoard(9, 7, kinds, listOf(oneM, minor, filler, pad1, pad2))
+        val st = GameState(board).apply {
+            known[CellPos(2, 1)] = 'İ'
+        }
+        st.cands[oneM] = listOf(Candidate("M", 1.0, fromDb = true))
+        st.cands[minor] = listOf(Candidate("MİNÖR", 1.0, fromDb = false))
+        st.cands[filler] = listOf(Candidate("AB", 1.0, fromDb = true))
+
+        val dict = setOf("M", "MİNÖR", "AB")
+        val plan = Planner(st, isDictWord = { it in dict }, hasDictMatch = { true }).plan(
+            rack = listOf('M', 'N', 'Ö', 'R', 'A', 'B'),
+            ctx = TurnContext(endgame = false, myMovesLeft = 99, opponentMovesAfterMe = 1, poolSize = 15)
+        )
+        assertTrue("MİNÖR için M@(1,1) seçilmeli: ${plan.placements}", plan.placements.any { it.cell == CellPos(1, 1) && it.letter == 'M' })
+        assertFalse("1 harfli M@(0,5) tercih edilmemeli", plan.placements.any { it.cell == CellPos(0, 5) })
+    }
+
+    @Test
+    fun endgamePigeonholeDeductionUnlocksExactSon4FromRack() {
+        // M#1 A#4 senaryosu: 8 boş hücre, torba=0, rakipEl=2, rafta Ö var ve Ö yalnızca (1,5)'te %62 ile uyumlu.
+        val kinds = listOf(
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.CLUE, CellKind.CLUE, CellKind.EMPTY)
+        )
+        val top5 = WordSlot(
+            Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10),
+            listOf(CellPos(0, 1), CellPos(0, 2), CellPos(0, 3), CellPos(0, 4), CellPos(0, 5))
+        )
+        val crossA = WordSlot(Dir.DOWN, CellPos(0, 1), Rect(10, 0, 20, 10), listOf(CellPos(0, 1), CellPos(1, 1)))
+        val crossB = WordSlot(Dir.DOWN, CellPos(0, 2), Rect(20, 0, 30, 10), listOf(CellPos(0, 2), CellPos(1, 2)))
+        val singleEnd = WordSlot(Dir.ACROSS, CellPos(1, 4), Rect(40, 10, 50, 20), listOf(CellPos(1, 5)))
+        val board = simpleBoard(2, 6, kinds, listOf(top5, crossA, crossB, singleEnd))
+        val st = GameState(board)
+        st.cands[top5] = listOf(Candidate("KALEM", 1.0, fromDb = true))
+        st.cands[crossA] = listOf(Candidate("KT", 1.0, fromDb = false))
+        st.cands[crossB] = listOf(Candidate("AZ", 1.0, fromDb = false))
+        st.cands[singleEnd] = listOf(Candidate("Ö", 1.0, fromDb = false), Candidate("İ", 0.6, fromDb = false))
+
+        val dict = setOf("KALEM", "KT", "AZ", "Ö", "İ")
+        val plan = Planner(st, isDictWord = { it in dict }, hasDictMatch = { true }).plan(
+            rack = listOf('K', 'A', 'L', 'T', 'Z', 'Ö'),
+            ctx = TurnContext(
+                endgame = true,
+                myMovesLeft = 2,
+                opponentMovesAfterMe = 2,
+                myScore = 37,
+                oppScore = 46,
+                poolSize = 0,
+                oppRackSize = 6,
+                seq = listOf(true, false, true, false),
+                oppHeld = 2
+            )
+        )
+        assertTrue("Güvercin-deliği çıkarımıyla SON4 kesin hesap açılmalı: ${plan.lines}", plan.lines.any { it.startsWith("SON4 KESİN HESAP") })
+        assertEquals('Ö', plan.guesses[CellPos(1, 5)])
+    }
 }

@@ -9,6 +9,7 @@ import com.example.crossup.AppScope
 import com.example.crossup.GameLog
 import com.example.crossup.ai.ClueDb
 import com.example.crossup.ai.CloudSync
+import com.example.crossup.ai.GitHubSync
 import com.example.crossup.ai.IconClassifier
 import com.example.crossup.ai.PendingItem
 import com.example.crossup.ai.PendingSession
@@ -277,7 +278,7 @@ class ReviewViewModel @Inject constructor(
                 continue
             }
             toSave.add(r.item.key to w)
-            if (!r.item.key.startsWith("txt:")) {
+            if (ClueDb.isVisualKey(r.item.key)) {
                 val bmp = r.clueBitmap ?: clueBmpCache[r.item.clueFile]
                 if (bmp != null) {
                     iconClassifier.registerLearnedExample(BitmapPixelSource(bmp), w)
@@ -289,8 +290,9 @@ class ReviewViewModel @Inject constructor(
         }
         if (toSave.isNotEmpty()) db.putAll(toSave)
         val app = getApplication<Application>()
-        if (saved > 0 && CloudSync.uri(app) != null) {
-            AppScope.launch { CloudSync.sync(app) }
+        if (saved > 0) {
+            if (CloudSync.uri(app) != null) AppScope.launch { CloudSync.sync(app) }
+            if (GitHubSync.hasToken(app)) AppScope.launch { GitHubSync.syncIfDue(app) }
         }
         return Triple(saved, bad, errors)
     }

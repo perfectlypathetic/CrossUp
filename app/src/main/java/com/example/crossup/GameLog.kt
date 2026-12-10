@@ -112,7 +112,7 @@ object GameLog {
 
     @Volatile var minLevel = LogLevel.DEBUG
         private set
-    private val ring = LogRingBuffer(300)
+    private val ring = LogRingBuffer(1000)
     private const val PREFS = "crossup_log"
     private const val KEY_ON = "enabled"
     private const val KEY_LEVEL = "min_level"
@@ -138,7 +138,7 @@ object GameLog {
     }
 
     fun recentEntries(
-        limit: Int = 250,
+        limit: Int = 500,
         minLevel: LogLevel = LogLevel.DEBUG,
         query: String = ""
     ): List<LogEntry> = ring.snapshot(minLevel, query, limit)
@@ -712,7 +712,7 @@ object GameLog {
                 }
                 val existing = queryOwn(a, EVENTS_DL_NAME).maxByOrNull { it.first }
                     ?: queryOwn(a, null).filter {
-                        Regex("^crossup_events(?: \\(\\d+\\))?\\.jsonl$").matches(it.second)
+                        Regex("^crossup_events(?: \\(\\d+\\))?\\.jsonl(?:\\.txt)?$").matches(it.second)
                     }.maxByOrNull { it.first }
                 val uri = if (existing != null) {
                     ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, existing.first)

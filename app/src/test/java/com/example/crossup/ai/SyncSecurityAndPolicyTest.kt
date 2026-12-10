@@ -1,5 +1,6 @@
 package com.example.crossup.ai
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -24,5 +25,22 @@ class SyncSecurityAndPolicyTest {
         assertFalse(GitHubSync.isTrustedHost("https://api.github.com@evil.example.com/path"))
         assertFalse(GitHubSync.isTrustedHost("https://fakeapi.github.com/repos/a/b"))
         assertFalse(GitHubSync.isTrustedHost(""))
+    }
+
+    @Test
+    fun backupCodecGzipRoundTripAndVisualKeyFilter() {
+        val sample = "{\"v\":5,\"clues\":{\"TXT:deneme\":[\"TEST\"]}}"
+        val gz = BackupSnapshotCodec.gzip(sample.toByteArray(Charsets.UTF_8))
+        assertTrue(BackupSnapshotCodec.isGzip(gz))
+        assertFalse(BackupSnapshotCodec.isGzip(sample.toByteArray(Charsets.UTF_8)))
+        assertEquals(sample, BackupSnapshotCodec.decodeBytesToText(gz))
+        assertEquals(sample, BackupSnapshotCodec.decodeBytesToText(sample.toByteArray(Charsets.UTF_8)))
+
+        assertEquals(BackupInterval.HOURS_6, BackupInterval.fromHours(6L))
+        assertEquals(BackupInterval.DAILY, BackupInterval.fromHours(999L))
+
+        val visualKey = "0".repeat(256) + "@100"
+        assertFalse(ClueDb.isVisualKey("TXT:damali kumas"))
+        assertTrue(ClueDb.isVisualKey(visualKey))
     }
 }

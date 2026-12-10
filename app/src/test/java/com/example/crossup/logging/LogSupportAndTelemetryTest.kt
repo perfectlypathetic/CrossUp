@@ -184,12 +184,14 @@ class LogSupportAndTelemetryTest {
         acc.recordWarning("LetterReader", "[M#2 A#7] raf#1 karosundan harf çıkarılamadı")
         acc.recordEventCounter("score_animation_guarded")
         acc.recordEventCounter("rack_on_board")
+        acc.recordEventCounter("plan_deviation")
         acc.recordMatchAudit(recommended = 135, correct = 134)
 
         val digest = acc.formatDigest(matches = 5, analyses = 2, warns = 3, errors = 0)
         assertTrue(digest.contains("aşamalar(P50/P95):"))
         assertTrue(digest.contains("db=7 tdk=9 ikon=1 çözülemedi=5 son4Kesin=1/2 denetim=134/135 (%99)"))
         assertTrue(digest.contains("animKoruma=1"))
+        assertTrue(digest.contains("planDışı=1"))
         assertTrue(digest.contains("tahtaTaslak=1"))
         assertTrue(digest.contains("Inference:hücre çelişkisi @(#,#)×2"))
 
@@ -198,9 +200,16 @@ class LogSupportAndTelemetryTest {
         assertEquals(135, map["auditRecommended"])
         assertEquals(1, map["endgameExact"])
         assertEquals(2, map["endgameEligible"])
+        assertEquals(1, map["planDeviations"])
 
         acc.reset()
         val cleared = acc.formatDigest(matches = 0, analyses = 0, warns = 0, errors = 0)
         assertFalse(cleared.contains("aşamalar"))
+
+        val ring = LogRingBuffer()
+        for (i in 1..450) {
+            ring.add(LogEntry(i.toLong(), "t", LogLevel.DEBUG, "Test", "", "msg$i"))
+        }
+        assertEquals(450, ring.size())
     }
 }

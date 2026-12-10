@@ -4,11 +4,17 @@ import android.graphics.Bitmap
 import com.example.crossup.GameLog
 
 class BitmapPixelSource(private val bmp: Bitmap) : PixelSource {
-    override val width get() = bmp.width
-    override val height get() = bmp.height
+    override val width = bmp.width
+    override val height = bmp.height
+    private val pixels: IntArray = if (width > 0 && height > 0) {
+        IntArray(width * height).also { bmp.getPixels(it, 0, width, 0, 0, width, height) }
+    } else {
+        IntArray(0)
+    }
+
     override fun rgb(x: Int, y: Int): Int {
-        if (x < 0 || y < 0 || x >= bmp.width || y >= bmp.height) return 0xFFFFFF
-        return bmp.getPixel(x, y) and 0xFFFFFF
+        if (x < 0 || y < 0 || x >= width || y >= height) return 0xFFFFFF
+        return pixels[y * width + x] and 0xFFFFFF
     }
 }
 

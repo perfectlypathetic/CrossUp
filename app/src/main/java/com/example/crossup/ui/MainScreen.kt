@@ -2,6 +2,7 @@ package com.example.crossup.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.crossup.Updater
+import com.example.crossup.ai.BackupInterval
 import com.example.crossup.ai.VisionModelDownloader
 import com.example.crossup.game.MatchOutcome
 import com.example.crossup.game.MatchRecord
@@ -70,6 +72,7 @@ fun MainScreen(
     onAcceptUpdate: (Updater.Release) -> Unit,
     onDeclineUpdate: (Int) -> Unit,
     onSyncGitHub: () -> Unit,
+    onGitHubIntervalChange: (BackupInterval) -> Unit,
     onCloudCreate: () -> Unit,
     onCloudPick: () -> Unit,
     onSyncCloudNow: () -> Unit,
@@ -77,6 +80,7 @@ fun MainScreen(
     onConfirmDisconnectCloud: () -> Unit,
     onDismissDisconnectCloud: () -> Unit,
     onExportDb: () -> Unit,
+    onImportDb: () -> Unit,
     onLogEnabledChange: (Boolean) -> Unit,
     onLogMinLevelChange: (LogLevel) -> Unit,
     onTelemetryEnabledChange: (Boolean) -> Unit,
@@ -154,13 +158,17 @@ fun MainScreen(
             }
             SyncUpdateCard(
                 isCloudConnected = state.isCloudConnected,
+                hasGitHubToken = state.hasGitHubToken,
+                ghBackupInterval = state.ghBackupInterval,
                 onCheckUpdate = onCheckUpdate,
                 onSyncGitHub = onSyncGitHub,
+                onGitHubIntervalChange = onGitHubIntervalChange,
                 onSyncCloudNow = onSyncCloudNow,
                 onOpenDisconnectCloud = onOpenDisconnectCloud,
                 onCloudCreate = onCloudCreate,
                 onCloudPick = onCloudPick,
-                onExportDb = onExportDb
+                onExportDb = onExportDb,
+                onImportDb = onImportDb
             )
             DiagnosticsCard(
                 logEnabled = state.logEnabled,
@@ -458,20 +466,48 @@ private fun MatchReportDialog(
 @Composable
 private fun SyncUpdateCard(
     isCloudConnected: Boolean,
+    hasGitHubToken: Boolean,
+    ghBackupInterval: BackupInterval,
     onCheckUpdate: () -> Unit,
     onSyncGitHub: () -> Unit,
+    onGitHubIntervalChange: (BackupInterval) -> Unit,
     onSyncCloudNow: () -> Unit,
     onOpenDisconnectCloud: () -> Unit,
     onCloudCreate: () -> Unit,
     onCloudPick: () -> Unit,
-    onExportDb: () -> Unit
+    onExportDb: () -> Unit,
+    onImportDb: () -> Unit
 ) {
     Card {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Eşitleme ve Güncelleme", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(onClick = onCheckUpdate, modifier = Modifier.weight(1f)) { Text("Güncelle") }
-                FilledTonalButton(onClick = onSyncGitHub, modifier = Modifier.weight(1f)) { Text("Ortak GitHub") }
+                FilledTonalButton(onClick = onSyncGitHub, modifier = Modifier.weight(1f)) { Text("GitHub yedekle") }
+            }
+            if (hasGitHubToken) {
+                Text(
+                    "Otomatik çift yönlü GitHub yedeği:",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    for (iv in BackupInterval.entries) {
+                        FilterChip(
+                            selected = ghBackupInterval == iv,
+                            onClick = { onGitHubIntervalChange(iv) },
+                            label = {
+                                Text(
+                                    if (iv == BackupInterval.DAILY) "Günlük" else iv.labelTr,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                        )
+                    }
+                }
             }
             if (isCloudConnected) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -485,7 +521,10 @@ private fun SyncUpdateCard(
             }
             OutlinedButton(onClick = onCloudCreate, modifier = Modifier.fillMaxWidth()) { Text("Bulut: yeni dosya oluştur (ilk cihaz)") }
             OutlinedButton(onClick = onCloudPick, modifier = Modifier.fillMaxWidth()) { Text("Bulut: mevcut dosyayı seç (diğer cihaz)") }
-            OutlinedButton(onClick = onExportDb, modifier = Modifier.fillMaxWidth()) { Text("Veritabanını farklı kaydet (yedek)") }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onExportDb, modifier = Modifier.weight(1f)) { Text("Yedek kaydet") }
+                OutlinedButton(onClick = onImportDb, modifier = Modifier.weight(1f)) { Text("Yedekten yükle") }
+            }
         }
     }
 }

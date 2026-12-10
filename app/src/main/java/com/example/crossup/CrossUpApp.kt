@@ -3,6 +3,7 @@ package com.example.crossup
 import android.app.Application
 import android.content.Context
 import android.os.StrictMode
+import android.os.SystemClock
 import com.example.crossup.ai.ClueDb
 import com.example.crossup.ai.LetterDb
 import com.example.crossup.ai.PendingStore
@@ -11,9 +12,13 @@ import com.example.crossup.ai.TfliteIconEmbedder
 import com.example.crossup.di.AppContainer
 import com.example.crossup.logging.CoreLog
 import com.example.crossup.logging.CoreLogSink
+import com.example.crossup.logging.StartupMetrics
+import com.example.crossup.logging.StartupTimingSnapshot
 import com.example.crossup.logging.TelemetryStore
 import com.example.crossup.security.AppIntegrityChecker
+import com.example.crossup.service.BackupSyncScheduler
 import dagger.hilt.android.HiltAndroidApp
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -68,14 +73,41 @@ class CrossUpApp : Application() {
         }
         TelemetryStore.init(this)
         AppScope.launch {
-            val integrity = AppIntegrityChecker.check(this@CrossUpApp)
-            GameLog.i("Integrity", integrity.summaryLabel())
-            Updater.pruneOldCachedApks(this@CrossUpApp)
-            tdkDb.ensureLoaded()
-            clueDb.size()
-            letterDb.size()
-            pendingStore.sessionCount()
-            iconEmbedder.ensureInitialized()
+            val t0 = SystemClock.elapsedRealtime()
+            val integrityJob = async {
+                val integrity = AppIntegrityChecker.check(this@CrossUpApp)
+                GameLog.i("Integrity", integrity.summaryLabel())
+                Updater.pruneOldCachedApks(this@CrossUpApp)
+                BackupSyncScheduler.scheduleIfNeeded(this@CrossUpApp)
+            }
+            val tdkJob = async {
+                val s = SystemClock.elapsedRealtime()
+                tdkDb.ensureLoaded()
+                SystemClock.elapsedRealtime() - s
+            }
+            val dbJob = async {
+                val s = SystemClock.elapsedRealtime()
+                clueDb.size()
+                letterDb.size()
+                pendingStore.sessionCount()
+                SystemClock.elapsedRealtime() - s
+            }
+            val visionJob = async {
+                val s = SystemClock.elapsedRealtime()
+                iconEmbedder.ensureInitialized()
+                SystemClock.elapsedRealtime() - s
+            }
+            val tdkMs = tdkJob.await()
+            val dbMs = dbJob.await()
+            val visionMs = visionJob.await()
+            integrityJob.await()
+            val totalMs = SystemClock.elapsedRealtime() - t0
+            StartupMetrics.latest = StartupTimingSnapshot(totalMs, tdkMs, dbMs, visionMs)
+            GameLog.i("Startup", "ön-ısıtma tamam: toplam=${totalMs}ms (tdk=${tdkMs}ms db=${dbMs}ms görselAI=${visionMs}ms)")
+            GameLog.event(
+                "startup_ready",
+                mapOf("totalMs" to totalMs, "tdkMs" to tdkMs, "dbMs" to dbMs, "visionMs" to visionMs)
+            )
         }
     }
 }

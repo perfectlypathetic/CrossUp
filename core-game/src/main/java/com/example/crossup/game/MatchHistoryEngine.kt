@@ -203,6 +203,32 @@ class MatchHistoryEngine(private val maxRecords: Int = 100) {
         }
     }
 
+    @Synchronized
+    fun mergeFromJson(raw: String): Int {
+        val temp = MatchHistoryEngine(maxRecords)
+        temp.loadFromJson(raw)
+        if (temp.records.isEmpty()) return 0
+        var added = 0
+        for (incoming in temp.records) {
+            val dup = records.any { cur ->
+                cur.myScore == incoming.myScore &&
+                    cur.oppScore == incoming.oppScore &&
+                    kotlin.math.abs(cur.timestampMs - incoming.timestampMs) <= 2_000L
+            }
+            if (!dup) {
+                records.addLast(incoming)
+                added++
+            }
+        }
+        if (added > 0) {
+            val sorted = records.sortedBy { it.timestampMs }
+            records.clear()
+            val keepFrom = (sorted.size - maxRecords).coerceAtLeast(0)
+            for (i in keepFrom until sorted.size) records.addLast(sorted[i])
+        }
+        return added
+    }
+
     private fun parseFlatObject(body: String): Map<String, String> {
         val out = HashMap<String, String>()
         for (part in body.split(',')) {

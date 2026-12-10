@@ -140,4 +140,44 @@ class MatchHistoryTest {
         assertTrue(block.contains("M#5 Denetim: önerilen=2/3 (%66)"))
         assertTrue(block.contains("YANLIŞ A#23 (8,6): öneri=M (%100) gerçek=L"))
     }
+
+    @Test
+    fun mergeFromJsonDeduplicatesAndOrdersByTimestamp() {
+        val engine = MatchHistoryEngine(maxRecords = 10)
+        engine.record(
+            MatchRecord(
+                timestampMs = 5_000L, myScore = 58, oppScore = 52, wentFirst = true,
+                myTurns = 4, wrongPlacements = 0, endgameActivations = 0, avgAnalysisMs = 900L,
+                rows = 9, cols = 7
+            )
+        )
+        val other = MatchHistoryEngine(maxRecords = 10)
+        // Aynı maç (1 saniye farkla) tekilleştirilmeli
+        other.record(
+            MatchRecord(
+                timestampMs = 5_800L, myScore = 58, oppScore = 52, wentFirst = true,
+                myTurns = 4, wrongPlacements = 0, endgameActivations = 0, avgAnalysisMs = 900L,
+                rows = 9, cols = 7
+            )
+        )
+        // Daha eski ve daha yeni farklı maçlar eklenip sıralanmalı
+        other.record(
+            MatchRecord(
+                timestampMs = 2_000L, myScore = 49, oppScore = 24, wentFirst = true,
+                myTurns = 4, wrongPlacements = 0, endgameActivations = 1, avgAnalysisMs = 800L,
+                rows = 9, cols = 7
+            )
+        )
+        other.record(
+            MatchRecord(
+                timestampMs = 9_000L, myScore = 67, oppScore = 44, wentFirst = true,
+                myTurns = 4, wrongPlacements = 0, endgameActivations = 1, avgAnalysisMs = 850L,
+                rows = 9, cols = 7
+            )
+        )
+
+        val added = engine.mergeFromJson(other.toJson())
+        assertEquals(2, added)
+        assertEquals(listOf(67, 58, 49), engine.recent(5).map { it.myScore })
+    }
 }

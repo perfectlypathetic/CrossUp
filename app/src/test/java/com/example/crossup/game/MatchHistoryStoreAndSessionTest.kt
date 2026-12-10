@@ -33,4 +33,15 @@ class MatchHistoryStoreAndSessionTest {
         val flow = MatchHistoryStore.snapshotFlow
         assertEquals(flow.value?.recent?.size ?: 0, flow.value?.recent?.size ?: 0)
     }
+
+    @Test
+    fun ignoresZeroTurnPhantomMatchEvenWhenComplete() {
+        val tracker = MatchSessionTracker()
+        // Analiz yapılmadan Öğren'e basıldığında 0 turlu hayalet maç kaydedilmemeli
+        val field = MatchSessionTracker::class.java.getDeclaredField("recorded")
+        field.isAccessible = true
+        val fakeCtx = android.app.Application()
+        tracker.maybeRecord(fakeCtx, myScore = 58, oppScore = 52, complete = true)
+        assertEquals(false, field.getBoolean(tracker))
+    }
 }

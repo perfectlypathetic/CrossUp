@@ -4,15 +4,16 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import com.example.crossup.GameLog
+import com.example.crossup.di.AppContainer
 import org.json.JSONException
-import org.json.JSONObject
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * Bulut eşitleme: kullanıcının seçtiği tek bir dosyaya (ör. Google Drive'da) kelimeleri ve harf şablonlarını yazar.
+ * Bulut eşitleme: kullanıcının seçtiği tek bir dosyaya (ör. Google Drive'da) kelimeleri,
+ * harf şablonlarını, görsel AI gömülerini ve maç geçmişini v5 biçiminde yazar.
  * Hep birleştirir: önce dosyayı okuyup yerel veriye ekler, yerel değişiklik veya eksik kayıt varsa geri yazar.
  * Sürüm sayacı (`rev`) ve SHA-256 ile gereksiz tam yazımları atlar (delta-farkındalıklı).
  */
@@ -66,20 +67,14 @@ object CloudSync {
     }
 
     private fun buildJson(ctx: Context, rev: Long): String =
-        JSONObject()
-            .put("v", 4)
-            .put("rev", rev)
-            .put("updatedAt", System.currentTimeMillis())
-            .put("clues", ClueDb.get(ctx).snapshot())
-            .put("letters", LetterDb.get(ctx).snapshot())
-            .toString()
+        BackupSnapshotCodec.buildJson(ctx, rev)
 
     fun defaultExportName(): String {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
         return "crossup_yedek_$stamp.json"
     }
 
-    /** Veritabanını (kelimeler + harf şablonları) seçilen konuma tek seferlik kaydeder; bulut bağlantısını değiştirmez. */
+    /** Tüm veritabanını (kelime + harf + görsel AI + maç geçmişi) seçilen konuma tek seferlik kaydeder. */
     @Synchronized
     fun exportSnapshot(ctx: Context, uri: Uri): String {
         val app = ctx.applicationContext
@@ -87,15 +82,40 @@ object CloudSync {
         val letterDb = LetterDb.get(app)
         val clueCount = clueDb.size()
         val letterCount = letterDb.size()
-        GameLog.i("CloudSync", "farklı kaydet başladı: $uri | $clueCount kelime, $letterCount harf şablonu")
+        val icons = AppContainer.from(app).iconEmbedder
+        val iconCount = if (icons.isReady) icons.learnedCount else 0
+        GameLog.i("CloudSync", "farklı kaydet başladı: $uri | $clueCount kelime, $letterCount harf, $iconCount görsel AI")
         return try {
-            val rev = clueDb.localRevision() + letterDb.localRevision()
+            val rev = BackupSnapshotCodec.localRevision(app)
             val (size, _) = writeSnapshot(app, uri, rev)
             GameLog.i("CloudSync", "farklı kaydet tamamlandı: $size bayt")
-            "Veritabanı kaydedildi ($clueCount kelime, $letterCount harf şablonu)"
+            "Tam yedek kaydedildi ($clueCount kelime, $letterCount harf, $iconCount görsel AI)"
         } catch (e: Exception) {
             GameLog.e("CloudSync", "farklı kaydet HATASI", e)
             "Kaydetme hatası: ${e.message ?: e.javaClass.simpleName}"
+        }
+    }
+
+    /** Seçilen JSON veya `.json.gz` yedek dosyasından yerel veritabanıyla birleştirerek içe aktarır. */
+    @Synchronized
+    fun importSnapshot(ctx: Context, uri: Uri): String {
+        val app = ctx.applicationContext
+        GameLog.i("CloudSync", "yedekten içe aktarma başladı: $uri")
+        return try {
+            val bytes = app.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: return "Dosya okunamadı"
+            if (bytes.isEmpty()) return "Seçilen yedek dosyası boş"
+            val text = BackupSnapshotCodec.decodeBytesToText(bytes)
+            val stats = BackupSnapshotCodec.mergeJson(app, text)
+            GameLog.i("CloudSync", "yedekten içe aktarma tamamlandı: ${stats.formatTr()}")
+            if (stats.totalAdded > 0) {
+                "İçe aktarıldı: ${stats.formatTr()}"
+            } else {
+                "Yedekte yeni kayıt yok (yerel veriler zaten güncel)"
+            }
+        } catch (e: Exception) {
+            GameLog.e("CloudSync", "içe aktarma HATASI", e)
+            "İçe aktarma hatası: ${e.message ?: e.javaClass.simpleName}"
         }
     }
 
@@ -115,14 +135,9 @@ object CloudSync {
         return bytes.size to sha256(bytes)
     }
 
-    /** Metni yerel veriye birleştirir. Eski yedek biçimini (sadece kelimeler) de tanır. Eklenen kayıt sayısını döner. */
-    private fun mergeText(ctx: Context, text: String): Int {
-        val o = JSONObject(text)
-        val clues = if (o.has("clues")) o.getJSONObject("clues") else o
-        var added = ClueDb.get(ctx).mergeJson(clues)
-        o.optJSONArray("letters")?.let { added += LetterDb.get(ctx).mergeJson(it) }
-        return added
-    }
+    /** Metni yerel veriye birleştirir (v1..v5 uyumlu). Eklenen kayıt sayısını döner. */
+    private fun mergeText(ctx: Context, text: String): Int =
+        BackupSnapshotCodec.mergeJson(ctx, text).totalAdded
 
     internal fun shouldSkipWrite(remoteNotBlank: Boolean, lastRev: Long, localRevBefore: Long): Boolean =
         remoteNotBlank && lastRev >= 0L && localRevBefore == lastRev
@@ -136,11 +151,11 @@ object CloudSync {
         val letterDb = LetterDb.get(app)
         val p = prefs(app)
         val lastRev = p.getLong(KEY_LAST_REV, -1L)
-        val localRevBefore = clueDb.localRevision() + letterDb.localRevision()
+        val localRevBefore = BackupSnapshotCodec.localRevision(app)
         GameLog.i("CloudSync", "eşitleme başladı: $uri | yerel: ${clueDb.size()} kelime, ${letterDb.size()} harf şablonu")
         val msg = try {
             val bytes = app.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
-            val text = bytes.toString(Charsets.UTF_8)
+            val text = if (bytes.isNotEmpty()) BackupSnapshotCodec.decodeBytesToText(bytes) else ""
             val remoteSha = if (bytes.isNotEmpty()) sha256(bytes) else ""
             val added = try {
                 if (text.isNotBlank()) mergeText(app, text) else 0
@@ -153,7 +168,7 @@ object CloudSync {
             }
             GameLog.i("CloudSync", "buluttan okundu: ${text.length} karakter, yeni kayıt=$added")
 
-            val currentRev = clueDb.localRevision() + letterDb.localRevision()
+            val currentRev = BackupSnapshotCodec.localRevision(app)
             if (shouldSkipWrite(text.isNotBlank(), lastRev, localRevBefore)) {
                 p.edit()
                     .putLong(KEY_LAST_REV, currentRev)

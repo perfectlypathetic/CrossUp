@@ -6,6 +6,7 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import com.example.crossup.BuildConfig
 import com.example.crossup.GameLog
+import com.example.crossup.service.BackupSyncScheduler
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URI
@@ -23,11 +24,26 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Haftalık GitHub ortak kelime eşitlemesi.
+ * Otomatik çift yönlü GitHub yedekleme sıklığı.
+ */
+enum class BackupInterval(val hours: Long, val labelTr: String) {
+    HOURS_6(6L, "6 saat"),
+    HOURS_12(12L, "12 saat"),
+    DAILY(24L, "Günlük (24s)"),
+    WEEKLY(168L, "Haftalık");
+
+    companion object {
+        fun fromHours(hours: Long): BackupInterval =
+            entries.firstOrNull { it.hours == hours } ?: DAILY
+    }
+}
+
+/**
+ * GitHub ortak kelime eşitlemesi ve çift yönlü tam cihaz yedeklemesi.
  *
- * - İndirme (herkes, şifresiz): `community/clues.json` dosyasını haftada bir çekip yerel [ClueDb] ile birleştirir.
- * - Yükleme (isteğe bağlı token ile): Fine-grained PAT girilmiş cihazlar haftada bir kendi [ClueDb] verisini
- *   `community/submissions/<deviceId>.json` olarak GitHub'a gönderir. GitHub Actions bunları ortak dosyada birleştirir.
+ * - Ortak sözlük: `community/clues.json` haftalık çekilir; token varsa haftalık katkı gönderilir.
+ * - Çift yönlü tam yedek (`community/backups/crossup_backup.json.gz`): kelimeler, harf şablonları,
+ *   görsel AI gömüleri ve maç geçmişini seçilen aralıkla (varsayılan günlük) birleştirip yedekler.
  */
 object GitHubSync {
     private const val TAG = "GitHubSync"
@@ -39,11 +55,16 @@ object GitHubSync {
     private const val KEY_LAST_PULL = "last_pull_ms"
     private const val KEY_LAST_PULL_BUILD = "last_pull_build"
     private const val KEY_LAST_PUSH = "last_push_ms"
+    private const val KEY_LAST_BACKUP_PULL = "last_backup_pull_ms"
+    private const val KEY_LAST_BACKUP_PUSH = "last_backup_push_ms"
+    private const val KEY_LAST_BACKUP_REV = "last_backup_rev"
+    private const val KEY_BACKUP_HOURS = "backup_hours"
     private const val KEY_ETAG = "last_etag"
     private const val KEY_MSG = "last_msg"
     private const val KEY_ENABLED = "enabled"
+    private const val BACKUP_PATH = "community/backups/crossup_backup.json.gz"
 
-    /** Otomatik eşitleme aralığı: 7 gün. */
+    /** Otomatik ortak liste eşitleme aralığı: 7 gün. */
     const val WEEK_MS = 7L * 24 * 60 * 60 * 1000L
 
     /** Ağ hatası / çevrimdışı durumda arka arkaya denemeyi engellemek için kısa bekleme (10 dk). */
@@ -59,7 +80,17 @@ object GitHubSync {
 
     fun setEnabled(ctx: Context, on: Boolean) {
         prefs(ctx).edit().putBoolean(KEY_ENABLED, on).apply()
-        GameLog.i(TAG, "haftalık GitHub eşitleme: ${if (on) "AÇIK" else "KAPALI"}")
+        GameLog.i(TAG, "GitHub eşitleme: ${if (on) "AÇIK" else "KAPALI"}")
+        BackupSyncScheduler.scheduleIfNeeded(ctx, forceReschedule = true)
+    }
+
+    fun getBackupInterval(ctx: Context): BackupInterval =
+        BackupInterval.fromHours(prefs(ctx).getLong(KEY_BACKUP_HOURS, BackupInterval.DAILY.hours))
+
+    fun setBackupInterval(ctx: Context, interval: BackupInterval) {
+        prefs(ctx).edit().putLong(KEY_BACKUP_HOURS, interval.hours).apply()
+        GameLog.i(TAG, "GitHub yedekleme sıklığı: ${interval.labelTr}")
+        BackupSyncScheduler.scheduleIfNeeded(ctx, forceReschedule = true)
     }
 
     fun hasToken(ctx: Context): Boolean = !readToken(ctx).isNullOrBlank()
@@ -161,7 +192,7 @@ object GitHubSync {
     }
 
     /**
-     * Haftalık zamanı geldiyse arka planda eşitleme yapar (indirme + token varsa yükleme).
+     * Zamanı geldiyse arka planda eşitleme yapar (ortak liste + çift yönlü tam yedek).
      * Zamanı gelmediyse ağ çağrısı yapmadan `false` döner.
      */
     fun syncIfDue(ctx: Context): Boolean {
@@ -171,24 +202,39 @@ object GitHubSync {
         if (now - lastAutoAttemptMs < RETRY_COOLDOWN_MS) return false
 
         val p = prefs(app)
-        val dbEmpty = ClueDb.get(app).size() == 0
+        val clueCount = ClueDb.get(app).size()
+        val dbEmpty = clueCount == 0
         val appUpdated = BuildConfig.BUILD_NUMBER > 0 && p.getInt(KEY_LAST_PULL_BUILD, 0) != BuildConfig.BUILD_NUMBER
-        val pullDue = dbEmpty || appUpdated || (now - p.getLong(KEY_LAST_PULL, 0L) >= WEEK_MS)
-        val pushDue = hasToken(app) && ClueDb.get(app).size() > 0 &&
-            (now - p.getLong(KEY_LAST_PUSH, 0L) >= WEEK_MS)
-        if (!pullDue && !pushDue) return false
+        val intervalMs = getBackupInterval(app).hours * 3_600_000L
+        val hasTok = hasToken(app)
+
+        val communityPullDue = dbEmpty || appUpdated || (now - p.getLong(KEY_LAST_PULL, 0L) >= WEEK_MS)
+        val communityPushDue = hasTok && clueCount > 0 && (now - p.getLong(KEY_LAST_PUSH, 0L) >= WEEK_MS)
+        val backupPullDue = dbEmpty || p.getLong(KEY_LAST_BACKUP_PULL, 0L) == 0L ||
+            (now - p.getLong(KEY_LAST_BACKUP_PULL, 0L) >= intervalMs)
+        val backupPushDue = hasTok && BackupSnapshotCodec.localRevision(app) > 0L &&
+            (now - p.getLong(KEY_LAST_BACKUP_PUSH, 0L) >= intervalMs)
+        if (!communityPullDue && !communityPushDue && !backupPullDue && !backupPushDue) return false
 
         if (!running.compareAndSet(false, true)) return false
         lastAutoAttemptMs = now
-        try {
-            runSync(app, doPull = pullDue, doPush = pushDue, useEtag = !dbEmpty)
-            return true
+        return try {
+            runSync(
+                ctx = app,
+                doCommunityPull = communityPullDue,
+                doCommunityPush = communityPushDue,
+                doBackupPull = backupPullDue || backupPushDue,
+                doBackupPush = backupPushDue,
+                useEtag = !dbEmpty,
+                forceBackupPush = false
+            )
+            true
         } finally {
             running.set(false)
         }
     }
 
-    /** Kullanıcının elle tetiklediği tam eşitleme (7 gün beklemeden indirir ve token varsa yükler). */
+    /** Kullanıcının elle tetiklediği tam eşitleme (ortak liste + çift yönlü tam yedek). */
     fun syncNow(ctx: Context): String {
         val app = ctx.applicationContext
         if (BuildConfig.GH_REPO.isBlank()) {
@@ -199,18 +245,43 @@ object GitHubSync {
         }
         return try {
             val dbSize = ClueDb.get(app).size()
-            val canPush = hasToken(app) && dbSize > 0
-            runSync(app, doPull = true, doPush = canPush, useEtag = dbSize > 0)
+            val canPush = hasToken(app)
+            runSync(
+                ctx = app,
+                doCommunityPull = true,
+                doCommunityPush = canPush && dbSize > 0,
+                doBackupPull = true,
+                doBackupPush = canPush,
+                useEtag = dbSize > 0,
+                forceBackupPush = false
+            )
         } finally {
             running.set(false)
         }
     }
 
-    private fun runSync(ctx: Context, doPull: Boolean, doPush: Boolean, useEtag: Boolean): String {
-        val parts = ArrayList<String>(2)
-        if (doPull) parts += pull(ctx, useEtag)
-        if (doPush) parts += push(ctx)
-        val msg = parts.joinToString(" | ").ifBlank { "İşlem yok" }
+    private fun runSync(
+        ctx: Context,
+        doCommunityPull: Boolean,
+        doCommunityPush: Boolean,
+        doBackupPull: Boolean,
+        doBackupPush: Boolean,
+        useEtag: Boolean,
+        forceBackupPush: Boolean
+    ): String {
+        val parts = ArrayList<String>(4)
+        if (doCommunityPull) parts += pull(ctx, useEtag)
+        var backupSha: String? = null
+        if (doBackupPull) {
+            val (sha, msg) = pullBackup(ctx)
+            backupSha = sha
+            if (msg.isNotEmpty()) parts += msg
+        }
+        if (doBackupPush) {
+            parts += pushBackup(ctx, force = forceBackupPush, initialSha = backupSha)
+        }
+        if (doCommunityPush) parts += push(ctx)
+        val msg = parts.filter { it.isNotBlank() }.joinToString(" | ").ifBlank { "İşlem yok" }
         val time = SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date())
         prefs(ctx).edit().putString(KEY_MSG, "$time — $msg").apply()
         GameLog.i(TAG, "sonuç: $msg")
@@ -349,6 +420,124 @@ object GitHubSync {
             GameLog.e(TAG, "yükleme HATASI", e)
             "Yükleme hatası: ${e.message ?: e.javaClass.simpleName}"
         }
+    }
+
+    private fun pullBackup(ctx: Context): Pair<String?, String> {
+        val repo = BuildConfig.GH_REPO
+        val token = readToken(ctx)?.trim().orEmpty()
+        val apiUrl = "https://api.github.com/repos/$repo/contents/$BACKUP_PATH"
+        val rawUrl = "https://raw.githubusercontent.com/$repo/main/$BACKUP_PATH"
+        return try {
+            val conn = if (token.isNotEmpty()) open(apiUrl, token = token, json = true) else open(rawUrl)
+            try {
+                when (val code = conn.responseCode) {
+                    404 -> {
+                        prefs(ctx).edit().putLong(KEY_LAST_BACKUP_PULL, System.currentTimeMillis()).apply()
+                        null to ""
+                    }
+                    200 -> {
+                        val (sha, backupBytes) = parseBackupResponse(conn.inputStream.use { it.readBytes() }, token)
+                        if (backupBytes.isEmpty()) return sha to ""
+                        val text = BackupSnapshotCodec.decodeBytesToText(backupBytes)
+                        val stats = BackupSnapshotCodec.mergeJson(ctx, text)
+                        prefs(ctx).edit().putLong(KEY_LAST_BACKUP_PULL, System.currentTimeMillis()).apply()
+                        GameLog.i(TAG, "tam yedek indirildi: ${stats.formatTr()}")
+                        val msg = if (stats.totalAdded > 0) "Yedekten ${stats.formatTr()}" else ""
+                        sha to msg
+                    }
+                    else -> {
+                        GameLog.w(TAG, "tam yedek indirme HTTP $code")
+                        null to ""
+                    }
+                }
+            } finally {
+                conn.disconnect()
+            }
+        } catch (e: Exception) {
+            GameLog.w(TAG, "tam yedek indirme hatası: ${e.message}")
+            null to ""
+        }
+    }
+
+    private fun pushBackup(ctx: Context, force: Boolean, initialSha: String?): String {
+        val repo = BuildConfig.GH_REPO
+        val token = readToken(ctx)?.trim().orEmpty()
+        if (token.isEmpty()) return ""
+        val p = prefs(ctx)
+        val revNow = BackupSnapshotCodec.localRevision(ctx)
+        val lastRev = p.getLong(KEY_LAST_BACKUP_REV, -1L)
+        if (!force && initialSha != null && revNow == lastRev) {
+            p.edit().putLong(KEY_LAST_BACKUP_PUSH, System.currentTimeMillis()).apply()
+            GameLog.i(TAG, "tam yedek güncel (rev=$revNow) → yazım atlandı")
+            return "Tam yedek güncel"
+        }
+        val devId = deviceId(ctx)
+        val apiUrl = "https://api.github.com/repos/$repo/contents/$BACKUP_PATH"
+        var sha = initialSha
+        return try {
+            for (attempt in 0..1) {
+                val curRev = BackupSnapshotCodec.localRevision(ctx)
+                val gzBytes = BackupSnapshotCodec.gzip(
+                    BackupSnapshotCodec.buildJson(ctx, curRev, devId).toByteArray(Charsets.UTF_8)
+                )
+                val reqBody = JSONObject()
+                    .put("message", "backup: bidirectional sync from $devId (${gzBytes.size / 1024}KB) [skip ci]")
+                    .put("content", Base64.encodeToString(gzBytes, Base64.NO_WRAP))
+                if (sha != null) reqBody.put("sha", sha)
+                val putConn = open(apiUrl, token = token, json = true).apply {
+                    requestMethod = "PUT"
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                }
+                val code = try {
+                    putConn.outputStream.use { it.write(reqBody.toString().toByteArray(Charsets.UTF_8)) }
+                    putConn.responseCode
+                } finally {
+                    putConn.disconnect()
+                }
+                when (code) {
+                    200, 201 -> {
+                        p.edit()
+                            .putLong(KEY_LAST_BACKUP_PUSH, System.currentTimeMillis())
+                            .putLong(KEY_LAST_BACKUP_REV, curRev)
+                            .apply()
+                        GameLog.i(TAG, "tam yedek yüklendi: ${gzBytes.size} bayt (rev=$curRev)")
+                        return "Tam yedek GitHub'a kaydedildi (${(gzBytes.size / 1024).coerceAtLeast(1)} KB)"
+                    }
+                    409 -> {
+                        if (attempt != 0) return "Tam yedek çakışma hatası"
+                        GameLog.i(TAG, "tam yedek çakışma (409) → birleştirilip tekrar deneniyor")
+                        sha = pullBackup(ctx).first
+                    }
+                    401, 403 -> return "Yedekleme yetkisiz (HTTP $code)"
+                    else -> {
+                        GameLog.w(TAG, "tam yedek yükleme HTTP $code")
+                        return "Tam yedek hatası (HTTP $code)"
+                    }
+                }
+            }
+            "Tam yedek çakışma hatası"
+        } catch (e: Exception) {
+            GameLog.e(TAG, "tam yedek yükleme HATASI", e)
+            "Tam yedek hatası: ${e.message ?: e.javaClass.simpleName}"
+        }
+    }
+
+    private fun parseBackupResponse(rawBytes: ByteArray, token: String): Pair<String?, ByteArray> {
+        if (token.isEmpty()) return null to rawBytes
+        val meta = JSONObject(rawBytes.toString(Charsets.UTF_8))
+        val sha = meta.optString("sha").ifBlank { null }
+        val b64 = meta.optString("content").replace(Regex("\\s+"), "")
+        if (b64.isNotEmpty()) return sha to Base64.decode(b64, Base64.DEFAULT)
+        val dl = meta.optString("download_url")
+        if (dl.isBlank() || !isTrustedHost(dl)) return sha to ByteArray(0)
+        val dlConn = open(dl)
+        val downloaded = try {
+            if (dlConn.responseCode == 200) dlConn.inputStream.use { it.readBytes() } else ByteArray(0)
+        } finally {
+            dlConn.disconnect()
+        }
+        return sha to downloaded
     }
 
     internal fun isTrustedHost(url: String): Boolean {

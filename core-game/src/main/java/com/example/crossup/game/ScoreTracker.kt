@@ -69,6 +69,10 @@ class ScoreTracker {
     var lastScoreDriftCount = 0
         private set
 
+    /** Kullanıcının önceki plandan farklı yerleştirdiği hamleler (ör. M→(5,3) yerine M→(5,7)). */
+    var lastPlanDeviations: List<String> = emptyList()
+        private set
+
     val histKnown: Boolean
         get() = oppLastPlayed >= 0 || oppSwapApplied > 0
 
@@ -100,6 +104,7 @@ class ScoreTracker {
         turnChanged = false; oppCellsNow = 0; lastMineCells = emptySet(); lastIPlayed = false
         lastWrongFromScore = 0; lastOppAnimGuarded = false
         lastScoreDriftCount = 0
+        lastPlanDeviations = emptyList()
     }
 
     fun applyPendingOppSwap() {
@@ -205,6 +210,17 @@ class ScoreTracker {
                 actualOppDelta = safeScrOpp!! - pso!!
             )
         }
+        if (canReconcileSameLetterSwap(iPlayed, mine, opp, safeScrMy, psm, safeScrOpp, pso)) {
+            reconcileSameLetterSwaps(
+                board = board,
+                st = st,
+                filledNow = filledNow,
+                mine = mine,
+                opp = opp,
+                actualMyDelta = safeScrMy!! - psm!!,
+                actualOppDelta = safeScrOpp!! - pso!!
+            )
+        }
         lastMineCells = mine
         logOwnership(st, mine, opp)
         val deltas = calcDeltas(board, st, filledNow, mine, opp, logCompleted = true)
@@ -215,6 +231,7 @@ class ScoreTracker {
         syncScoresWithScreen(mine.size, opp.size, prevOpp, safeScrMy, psm, safeScrOpp, pso, oppScoreStable)
         val shownMine = myScore - prevMy
         val shownOpp = oppScore - prevOpp
+        recordPlanDeviations(iPlayed, oldPlan, mine, st, shownMine, deltas.dMine)
         CoreLog.i(
             "Score",
             "SKOR GÜNCELLENDİ: ben ${fmtSigned(shownMine)} (hesap=+${deltas.dMine}, harf=${mine.size}, bitiren harf=${deltas.finMineCount}), " +
@@ -463,6 +480,7 @@ class ScoreTracker {
         var msg = ""
         turnChanged = false; oppCellsNow = 0; lastMineCells = emptySet()
         lastIPlayed = false; lastWrongFromScore = 0; lastOppAnimGuarded = false; lastScoreDriftCount = 0
+        lastPlanDeviations = emptyList()
         val psm = prevScreenMyScore
         val pso = prevScreenOppScore
         val safe = validateScreenScores(filledNow, pf, scrMy, scrOpp, psm, pso)
@@ -630,6 +648,93 @@ class ScoreTracker {
             if (v > 1) remPool[ch] = v - 1 else remPool.remove(ch)
         }
         return remPool
+    }
+
+    private fun canReconcileSameLetterSwap(
+        iPlayed: Boolean,
+        mine: Set<CellPos>,
+        opp: Set<CellPos>,
+        safeScrMy: Int?,
+        psm: Int?,
+        safeScrOpp: Int?,
+        pso: Int?
+    ): Boolean {
+        if (!iPlayed || mine.isEmpty() || opp.isEmpty()) return false
+        if (safeScrMy == null || psm == null || safeScrOpp == null || pso == null) return false
+        return safeScrMy >= psm && safeScrOpp >= pso
+    }
+
+    private fun reconcileSameLetterSwaps(
+        board: ParsedBoard,
+        st: GameState,
+        filledNow: Set<CellPos>,
+        mine: MutableSet<CellPos>,
+        opp: MutableSet<CellPos>,
+        actualMyDelta: Int,
+        actualOppDelta: Int
+    ) {
+        val base = calcDeltas(board, st, filledNow, mine, opp, logCompleted = false)
+        val curMyErr = kotlin.math.abs(base.dMine - actualMyDelta)
+        val curErr = curMyErr + kotlin.math.abs(base.dOpp - actualOppDelta)
+        if (curErr < 2) return
+
+        var bestSwap: Pair<CellPos, CellPos>? = null
+        var bestErr = curErr
+        var bestMyErr = curMyErr
+        for (mCell in mine) {
+            val mCh = st.known[mCell]?.uppercaseChar() ?: continue
+            for (oCell in opp) {
+                val oCh = st.known[oCell]?.uppercaseChar() ?: continue
+                if (mCh != oCh) continue
+                val trialMine = mine - mCell + oCell
+                val trialOpp = opp - oCell + mCell
+                val d = calcDeltas(board, st, filledNow, trialMine, trialOpp, logCompleted = false)
+                val myErr = kotlin.math.abs(d.dMine - actualMyDelta)
+                val err = myErr + kotlin.math.abs(d.dOpp - actualOppDelta)
+                if (err < bestErr || (err == bestErr && myErr < bestMyErr)) {
+                    bestErr = err
+                    bestMyErr = myErr
+                    bestSwap = mCell to oCell
+                }
+            }
+        }
+        val swap = bestSwap ?: return
+        if (bestErr < curErr && (bestErr <= 1 || curErr - bestErr >= 2) && bestMyErr <= curMyErr) {
+            mine.remove(swap.first)
+            mine.add(swap.second)
+            opp.remove(swap.second)
+            opp.add(swap.first)
+            val ch = st.known[swap.second]?.uppercaseChar() ?: '?'
+            val desc = "$ch@(${swap.first.r + 1},${swap.first.c + 1})↔(${swap.second.r + 1},${swap.second.c + 1})"
+            CoreLog.i("Score", "ekran skoru farkıyla aynı-harf sahiplik takası: $desc (hata $curErr → $bestErr)")
+            CoreLog.event(
+                "score_reconciled",
+                mapOf("swapped" to desc, "errBefore" to curErr, "errAfter" to bestErr, "myDelta" to actualMyDelta, "oppDelta" to actualOppDelta)
+            )
+        }
+    }
+
+    private fun recordPlanDeviations(
+        iPlayed: Boolean,
+        oldPlan: Plan?,
+        mine: Set<CellPos>,
+        st: GameState,
+        shownMine: Int,
+        calcMine: Int
+    ) {
+        if (!iPlayed || oldPlan == null || oldPlan.placements.isEmpty()) return
+        val plannedCells = oldPlan.placements.map { it.cell }.toSet()
+        val offPlan = mine.filter { it !in plannedCells }
+        if (offPlan.isEmpty()) return
+        val skipped = oldPlan.placements.filter { it.cell !in mine }
+        val actualTxt = offPlan.joinToString(" ") { "${st.known[it] ?: '?'}@(${it.r + 1},${it.c + 1})" }
+        val plannedTxt = skipped.joinToString(" ") { "${it.letter}@(${it.cell.r + 1},${it.cell.c + 1})" }
+        lastPlanDeviations = offPlan.map { "${st.known[it] ?: '?'}→(${it.r + 1},${it.c + 1})" }
+        CoreLog.i("Score", "plan dışı hamle: oynanan=[$actualTxt] önerilen=[$plannedTxt] (puan=$shownMine hesap=$calcMine)")
+        CoreLog.event(
+            "plan_deviation",
+            mapOf("planned" to plannedTxt, "actual" to actualTxt, "myDelta" to shownMine, "calcDelta" to calcMine)
+        )
     }
 
     private fun findBestRedrawnPick(

@@ -115,6 +115,9 @@ class ClueDb private constructor(
 
         fun get(ctx: Context): ClueDb = AppContainer.from(ctx).clueDb
 
+        fun isTextKey(k: String) = isText(k)
+        fun isVisualKey(k: String) = isVisual(k)
+
         private fun isText(k: String) = k.startsWith("TXT:") && k.length > 4
         private fun isVisual(k: String) = k.length > BITS + 1 && k[BITS] == '@'
         private fun isValid(k: String) = isText(k) || isVisual(k)

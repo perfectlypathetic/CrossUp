@@ -87,6 +87,12 @@ class MainActivity : ComponentActivity() {
         if (uri != null) vm.exportSnapshot(uri)
     }
 
+    private val importDbLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) vm.importSnapshot(uri)
+    }
+
     private val notifPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { /* Reddedilse de indirme/kurulum sürer. */ }
@@ -138,11 +144,12 @@ class MainActivity : ComponentActivity() {
                         vm.checkUpdate(manual = true)
                     },
                     onAcceptUpdate = { rel ->
-                        vm.clearUpdatePrompt()
+                        vm.dismissUpdatePrompt()
                         startUpdate(rel)
                     },
-                    onDeclineUpdate = vm::declineUpdate,
+                    onDeclineUpdate = vm::dismissUpdatePrompt,
                     onSyncGitHub = vm::syncGitHubNow,
+                    onGitHubIntervalChange = vm::setGitHubBackupInterval,
                     onCloudCreate = {
                         GameLog.i("Main", "BUTON: Bulut yeni dosya")
                         cloudNewLauncher.launch(cloudDocumentIntent(Intent.ACTION_CREATE_DOCUMENT, "crossup_bulut.json"))
@@ -159,12 +166,16 @@ class MainActivity : ComponentActivity() {
                         GameLog.i("Main", "BUTON: Veritabanını farklı kaydet")
                         exportDbLauncher.launch(CloudSync.defaultExportName())
                     },
+                    onImportDb = {
+                        GameLog.i("Main", "BUTON: Yedekten yükle")
+                        importDbLauncher.launch(arrayOf("*/*"))
+                    },
                     onLogEnabledChange = vm::setLogEnabled,
                     onLogMinLevelChange = vm::setLogMinLevel,
                     onTelemetryEnabledChange = vm::setTelemetryEnabled,
                     onOpenLogViewer = vm::openLogViewer,
                     onDismissLogViewer = vm::dismissLogViewer,
-                    onRefreshLogViewer = vm::refreshLogViewer,
+                    onRefreshLogViewer = vm::openLogViewer,
                     onShareDiagBundle = ::shareDiagBundle,
                     onShareLog = {
                         GameLog.i("Main", "BUTON: Logu paylaş")

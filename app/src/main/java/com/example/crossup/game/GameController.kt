@@ -135,6 +135,10 @@ class GameController(
     fun resetGame(): String {
         GameLog.section("YENİ OYUN (elle sıfırlama)")
         GameLog.i("Game", "sıfırlanmadan önce: ${scoreLabel()} | ${turns.label}")
+        if (!matchAuditDone && matchTurnAudits.isNotEmpty() && letterCache.isNotEmpty()) {
+            matchAuditDone = true
+            AnalysisFrameHelper.logMatchAudit(matchSeq, matchTurnAudits, HashMap(letterCache), matchScoreDrifts, matchAnimGuards)
+        }
         matchTracker.maybeRecord(appCtx, scoreTracker.myScore, scoreTracker.oppScore, complete = false)
         scoreTracker.reset()
         turns.reset()
@@ -150,6 +154,10 @@ class GameController(
         letterCache.clear(); relaxedCells.clear(); ocrEmpty.clear()
         picAffixCache.clear(); picAffixFallbackCache.clear(); picSubClues.clear()
         matchTracker.reset()
+        matchTurnAudits.clear()
+        matchScoreDrifts = 0
+        matchAnimGuards = 0
+        matchAuditDone = false
         startNextMatchTrace()
         return "Sıfırlandı. " + scoreLabel()
     }

@@ -42,18 +42,40 @@ fun LogViewerDialog(
 ) {
     var minLevel by remember { mutableStateOf(LogLevel.DEBUG) }
     var selectedTag by remember { mutableStateOf("") }
+    var selectedMatch by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     var copiedNotice by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
     val timeFmt = remember { SimpleDateFormat("HH:mm:ss.SSS", Locale.US) }
-    val tagChips =
-        remember { listOf("" to "Tümü", "Perf" to "Perf", "Score" to "Score", "Planner" to "Planner", "Clue" to "Clue", "Game" to "Game") }
+    val tagChips = remember {
+        listOf(
+            "" to "Tümü",
+            "Perf" to "Perf",
+            "Score" to "Score",
+            "Planner" to "Planner",
+            "Audit" to "Audit",
+            "Clue" to "Clue",
+            "Vision" to "Vision",
+            "TfliteIcon" to "GörselAI",
+            "GitHubSync" to "GitHub",
+            "CloudSync" to "Bulut",
+            "Notes" to "Notes",
+            "Frame" to "Frame",
+            "Game" to "Game"
+        )
+    }
+    val matchChips = remember(entries) {
+        val rx = Regex("M#\\d+")
+        val ids = entries.mapNotNull { rx.find(it.traceId)?.value }.distinct()
+        listOf("" to "Tüm maçlar") + ids.map { it to it }
+    }
 
-    val filtered = remember(entries, minLevel, selectedTag, query) {
+    val filtered = remember(entries, minLevel, selectedTag, selectedMatch, query) {
         val needle = query.trim().lowercase()
         entries.filter { e ->
             e.level.priority >= minLevel.priority &&
                 (selectedTag.isEmpty() || e.tag.equals(selectedTag, ignoreCase = true)) &&
+                (selectedMatch.isEmpty() || e.traceId.contains(selectedMatch)) &&
                 (needle.isEmpty() ||
                     e.tag.lowercase().contains(needle) ||
                     e.message.lowercase().contains(needle) ||
@@ -76,44 +98,13 @@ fun LogViewerDialog(
                     tagChips = tagChips,
                     selectedTag = selectedTag,
                     onTagChange = { selectedTag = it },
+                    matchChips = matchChips,
+                    selectedMatch = selectedMatch,
+                    onMatchChange = { selectedMatch = it },
                     query = query,
                     onQueryChange = { query = it }
                 )
-                Surface(
-                    tonalElevation = 1.dp,
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 200.dp, max = 380.dp)
-                ) {
-                    if (filtered.isEmpty()) {
-                        Text(
-                            "Eşleşen log kaydı yok.",
-                            modifier = Modifier.padding(12.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.padding(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            items(filtered) { entry ->
-                                val line = entry.formatLine(timeFmt.format(Date(entry.timestampMs)))
-                                val color = when (entry.level) {
-                                    LogLevel.ERROR -> MaterialTheme.colorScheme.error
-                                    LogLevel.WARN -> MaterialTheme.colorScheme.tertiary
-                                    LogLevel.INFO -> MaterialTheme.colorScheme.onSurface
-                                    LogLevel.DEBUG -> MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                                Text(
-                                    text = line,
-                                    color = color,
-                                    fontFamily = FontFamily.Monospace,
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            }
-                        }
-                    }
-                }
+                LogViewerEntryList(filtered = filtered, timeFmt = timeFmt)
                 if (copiedNotice) {
                     Text(
                         "Filtrelenmiş log panoya kopyalandı.",
@@ -143,12 +134,57 @@ fun LogViewerDialog(
 }
 
 @Composable
+private fun LogViewerEntryList(
+    filtered: List<LogEntry>,
+    timeFmt: SimpleDateFormat
+) {
+    Surface(
+        tonalElevation = 1.dp,
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 200.dp, max = 380.dp)
+    ) {
+        if (filtered.isEmpty()) {
+            Text(
+                "Eşleşen log kaydı yok.",
+                modifier = Modifier.padding(12.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier.padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                items(filtered) { entry ->
+                    val line = entry.formatLine(timeFmt.format(Date(entry.timestampMs)))
+                    val color = when (entry.level) {
+                        LogLevel.ERROR -> MaterialTheme.colorScheme.error
+                        LogLevel.WARN -> MaterialTheme.colorScheme.tertiary
+                        LogLevel.INFO -> MaterialTheme.colorScheme.onSurface
+                        LogLevel.DEBUG -> MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    Text(
+                        text = line,
+                        color = color,
+                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun LogViewerFilterBar(
     minLevel: LogLevel,
     onMinLevelChange: (LogLevel) -> Unit,
     tagChips: List<Pair<String, String>>,
     selectedTag: String,
     onTagChange: (String) -> Unit,
+    matchChips: List<Pair<String, String>>,
+    selectedMatch: String,
+    onMatchChange: (String) -> Unit,
     query: String,
     onQueryChange: (String) -> Unit
 ) {
@@ -174,6 +210,20 @@ private fun LogViewerFilterBar(
                 onClick = { onTagChange(tag) },
                 label = { Text(label, style = MaterialTheme.typography.labelSmall) }
             )
+        }
+    }
+    if (matchChips.size > 1) {
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            items(matchChips) { (mId, label) ->
+                FilterChip(
+                    selected = selectedMatch == mId,
+                    onClick = { onMatchChange(mId) },
+                    label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                )
+            }
         }
     }
     OutlinedTextField(

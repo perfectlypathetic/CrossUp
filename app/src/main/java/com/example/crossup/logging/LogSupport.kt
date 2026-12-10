@@ -62,7 +62,7 @@ object LogRedactor {
  * Sabit kapasiteli, iş parçacığı güvenli dairesel bellek içi log tamponu.
  * Dosya loglama kapalıyken bile son hatalar ve çökme ekmek kırıntıları için tutulur.
  */
-class LogRingBuffer(private val capacity: Int = 300) {
+class LogRingBuffer(private val capacity: Int = 1000) {
     private val entries = ArrayDeque<LogEntry>(capacity.coerceAtLeast(16))
 
     @Synchronized
@@ -256,6 +256,7 @@ class SessionHealthAccumulator {
     private var animGuards = 0
     private var rackEmptyCount = 0
     private var rackOnBoardCount = 0
+    private var planDeviations = 0
     private val warningBuckets = HashMap<String, Int>()
 
     @Synchronized
@@ -289,6 +290,7 @@ class SessionHealthAccumulator {
             "score_animation_guarded" -> animGuards++
             "rack_empty" -> rackEmptyCount++
             "rack_on_board" -> rackOnBoardCount++
+            "plan_deviation" -> planDeviations++
         }
     }
 
@@ -332,9 +334,12 @@ class SessionHealthAccumulator {
             .sortedByDescending { it.value }
             .take(4)
             .joinToString(", ") { "${it.key}×${it.value}" }
-        if (scoreDrifts > 0 || animGuards > 0 || rackEmptyCount > 0 || rackOnBoardCount > 0 || topWarns.isNotEmpty()) {
+        val hasEventStats = scoreDrifts > 0 || animGuards > 0 || rackEmptyCount > 0 ||
+            rackOnBoardCount > 0 || planDeviations > 0
+        if (hasEventStats || topWarns.isNotEmpty()) {
             sb.append("\nolaylar: skorSapması=").append(scoreDrifts)
                 .append(" animKoruma=").append(animGuards)
+                .append(" planDışı=").append(planDeviations)
                 .append(" rafBoş=").append(rackEmptyCount)
                 .append(" tahtaTaslak=").append(rackOnBoardCount)
             if (topWarns.isNotEmpty()) sb.append(" | uyarılar=[").append(topWarns).append(']')
@@ -363,7 +368,8 @@ class SessionHealthAccumulator {
             "scoreDrifts" to scoreDrifts,
             "animGuards" to animGuards,
             "rackEmpty" to rackEmptyCount,
-            "rackOnBoard" to rackOnBoardCount
+            "rackOnBoard" to rackOnBoardCount,
+            "planDeviations" to planDeviations
         )
     }
 
@@ -374,7 +380,7 @@ class SessionHealthAccumulator {
         dbHits = 0; tdkHits = 0; iconHits = 0; unsolvedSlots = 0
         endgameEligible = 0; endgameExact = 0
         auditRecommended = 0; auditCorrect = 0
-        scoreDrifts = 0; animGuards = 0; rackEmptyCount = 0; rackOnBoardCount = 0
+        scoreDrifts = 0; animGuards = 0; rackEmptyCount = 0; rackOnBoardCount = 0; planDeviations = 0
         warningBuckets.clear()
     }
 
@@ -390,4 +396,22 @@ class SessionHealthAccumulator {
             return normalized.take(44)
         }
     }
+}
+
+/**
+ * Uygulama açılış ön-ısıtma fazlarının süre ölçümü (ms).
+ */
+data class StartupTimingSnapshot(
+    val totalMs: Long,
+    val tdkMs: Long,
+    val dbMs: Long,
+    val visionMs: Long
+)
+
+/**
+ * Son açılış ön-ısıtma sürelerini bellek içinde tutar (Teşhis paketi ve log özetleri için).
+ */
+object StartupMetrics {
+    @Volatile
+    var latest: StartupTimingSnapshot? = null
 }

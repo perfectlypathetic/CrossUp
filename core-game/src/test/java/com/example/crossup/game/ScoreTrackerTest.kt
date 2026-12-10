@@ -239,4 +239,70 @@ class ScoreTrackerTest {
         assertEquals(4, tracker.myScore)
         assertEquals(1, tracker.lastWrongFromScore)
     }
+
+    @Test
+    fun reconcilesSameLetterSwapWhenUserDeviatesFromPlanWithSixTiles() {
+        // M#4 A#12 senaryosu: plan M@(1,5) önermiş, kullanıcı plan dışı M@(1,3) koyarak MİNÖR'ü tamamlamış,
+        // rakip ise (1,5)'e kendi M'sini koymuş olsun (toplam 6 harf -> mine.size==6).
+        val minor = WordSlot(
+            Dir.DOWN, CellPos(1, 3), Rect(30, 10, 40, 20),
+            listOf(CellPos(2, 3), CellPos(3, 3), CellPos(4, 3), CellPos(5, 3), CellPos(6, 3))
+        )
+        val oneLetter = WordSlot(
+            Dir.ACROSS, CellPos(1, 4), Rect(40, 10, 50, 20),
+            listOf(CellPos(1, 5), CellPos(1, 6))
+        )
+        val preFilled = setOf(CellPos(3, 3), CellPos(4, 3), CellPos(5, 3), CellPos(6, 3))
+        val b0 = makeBoard(7, 7, preFilled, listOf(minor, oneLetter))
+        val st0 = GameState(b0).apply {
+            known[CellPos(3, 3)] = 'İ'
+            known[CellPos(4, 3)] = 'N'
+            known[CellPos(5, 3)] = 'Ö'
+            known[CellPos(6, 3)] = 'R'
+        }
+        val tracker = ScoreTracker()
+        tracker.track(b0, st0, listOf('M', 'A', 'B', 'C', 'D', 'E'), scrMy = 10, scrOpp = 10)
+        tracker.recordPlan(
+            Plan(
+                placements = listOf(
+                    Placement('M', CellPos(1, 5), 1.0),
+                    Placement('A', CellPos(2, 1), 1.0),
+                    Placement('B', CellPos(3, 1), 1.0),
+                    Placement('C', CellPos(4, 1), 1.0),
+                    Placement('D', CellPos(5, 1), 1.0),
+                    Placement('E', CellPos(6, 1), 1.0)
+                ),
+                expectedValue = 12.0,
+                pass = false,
+                swap = emptyList(),
+                held = emptyList(),
+                unknownCells = emptyList(),
+                lines = emptyList()
+            )
+        )
+
+        val nowFilled = preFilled + setOf(
+            CellPos(2, 3), CellPos(1, 5),
+            CellPos(2, 1), CellPos(3, 1), CellPos(4, 1), CellPos(5, 1), CellPos(6, 1)
+        )
+        val b1 = makeBoard(7, 7, nowFilled, listOf(minor, oneLetter))
+        val st1 = GameState(b1).apply {
+            known.putAll(st0.known)
+            known[CellPos(2, 3)] = 'M'
+            known[CellPos(1, 5)] = 'M'
+            known[CellPos(2, 1)] = 'A'
+            known[CellPos(3, 1)] = 'B'
+            known[CellPos(4, 1)] = 'C'
+            known[CellPos(5, 1)] = 'D'
+            known[CellPos(6, 1)] = 'E'
+        }
+        // Kullanıcı 6 harf + MİNÖR tamamlama (1 harf x +1) + 6-harf bonusu (6) = +13 puan (10 -> 23)
+        // Rakip 1 harf + tamamlama yok ((1,6) boş) = +1 puan (10 -> 11)
+        tracker.track(b1, st1, listOf('K', 'L', 'N', 'O', 'P', 'R'), scrMy = 23, scrOpp = 11)
+        assertTrue(CellPos(2, 3) in tracker.lastMineCells)
+        assertFalse(CellPos(1, 5) in tracker.lastMineCells)
+        assertEquals(23, tracker.myScore)
+        assertEquals(11, tracker.oppScore)
+        assertTrue(tracker.lastPlanDeviations.isNotEmpty())
+    }
 }

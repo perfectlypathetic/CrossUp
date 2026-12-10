@@ -8,6 +8,7 @@ import com.example.crossup.AppScope
 import com.example.crossup.BuildConfig
 import com.example.crossup.GameLog
 import com.example.crossup.Updater
+import com.example.crossup.ai.BackupInterval
 import com.example.crossup.ai.ClueDb
 import com.example.crossup.ai.ClueRecord
 import com.example.crossup.ai.CloudSync
@@ -49,10 +50,12 @@ data class MainUiState(
     val pendingItems: Int = 0,
     val tdkLine: String = "TDK: yükleniyor…",
     val visionLine: String = "",
+    val visionLearnedCount: Int = 0,
     val visionModelAvailable: Boolean = false,
     val visionModelDownloading: Boolean = false,
     val visionDownloadProgress: Int = 0,
     val ghLine: String = "",
+    val ghBackupInterval: BackupInterval = BackupInterval.DAILY,
     val cloudLine: String = "",
     val logLine: String = "",
     val logEnabled: Boolean = false,
@@ -134,6 +137,11 @@ class MainViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            iconEmbedder.readyFlow.collect { ready ->
+                if (ready) refreshInfo()
+            }
+        }
+        viewModelScope.launch {
             val flow = withContext(Dispatchers.IO) { MatchHistoryStore.observe(getApplication(), 15) }
             flow.collect { snap ->
                 if (snap != null) {
@@ -181,12 +189,14 @@ class MainViewModel @Inject constructor(
                     tdkDb.lastError.isNotEmpty() -> "TDK: yüklenemedi (${tdkDb.lastError})"
                     else -> "TDK: yükleniyor…"
                 }
-                val visionLine = iconEmbedder.statusSummary()
+                val visionLine = iconEmbedder.peekStatusSummary()
+                val visionLearnedCount = if (iconEmbedder.isReady) iconEmbedder.learnedCount else 0
                 val visionModelAvailable = iconEmbedder.isModelAvailable
                 val hasToken = GitHubSync.hasToken(ctx)
-                val ghRole = if (hasToken) "indirme + yükleme" else "sadece indirme"
+                val backupInterval = GitHubSync.getBackupInterval(ctx)
+                val ghRole = if (hasToken) "çift yönlü yedek (${backupInterval.labelTr})" else "sadece indirme"
                 val ghLast = GitHubSync.lastMessage(ctx)
-                val ghLine = "Ortak GitHub ($ghRole): " + ghLast.ifBlank { "haftalık otomatik" }
+                val ghLine = "GitHub ($ghRole): " + ghLast.ifBlank { if (hasToken) "otomatik" else "haftalık otomatik" }
                 val cloudConnected = CloudSync.uri(ctx) != null
                 val cloudLine = if (!cloudConnected) "Bulut: bağlı değil"
                 else "Bulut: bağlı\n" + CloudSync.lastMessage(ctx)
@@ -198,9 +208,11 @@ class MainViewModel @Inject constructor(
                     pendingItems = pendingStore.itemCount(),
                     tdkLine = tdkLine,
                     visionLine = visionLine,
+                    visionLearnedCount = visionLearnedCount,
                     visionModelAvailable = visionModelAvailable,
                     tdkLoaded = tdkDb.isLoaded,
                     ghLine = ghLine,
+                    ghBackupInterval = backupInterval,
                     cloudLine = cloudLine,
                     isCloudConnected = cloudConnected,
                     logLine = GameLog.statusLine(),
@@ -224,9 +236,11 @@ class MainViewModel @Inject constructor(
                     pendingItems = snap.pendingItems,
                     tdkLine = snap.tdkLine,
                     visionLine = snap.visionLine,
+                    visionLearnedCount = snap.visionLearnedCount,
                     visionModelAvailable = snap.visionModelAvailable,
                     tdkLoaded = snap.tdkLoaded,
                     ghLine = snap.ghLine,
+                    ghBackupInterval = snap.ghBackupInterval,
                     cloudLine = snap.cloudLine,
                     isCloudConnected = snap.isCloudConnected,
                     logLine = snap.logLine,
@@ -297,12 +311,8 @@ class MainViewModel @Inject constructor(
 
     fun openLogViewer() {
         _uiState.update {
-            it.copy(showLogViewerDialog = true, logEntries = GameLog.recentEntries(250))
+            it.copy(showLogViewerDialog = true, logEntries = GameLog.recentEntries(500))
         }
-    }
-
-    fun refreshLogViewer() {
-        _uiState.update { it.copy(logEntries = GameLog.recentEntries(250)) }
     }
 
     fun dismissLogViewer() {
@@ -357,6 +367,14 @@ class MainViewModel @Inject constructor(
             _events.tryEmit(msg)
             refreshInfo()
         }
+    }
+
+    fun setGitHubBackupInterval(interval: BackupInterval) {
+        val ctx = getApplication<Application>()
+        GitHubSync.setBackupInterval(ctx, interval)
+        _uiState.update { it.copy(ghBackupInterval = interval) }
+        refreshInfo()
+        _events.tryEmit("Otomatik GitHub yedeği: ${interval.labelTr}")
     }
 
     fun syncCloudNow() {
@@ -443,10 +461,20 @@ class MainViewModel @Inject constructor(
 
     fun exportSnapshot(uri: Uri) {
         val ctx = getApplication<Application>()
-        _events.tryEmit("Veritabanı kaydediliyor…")
+        _events.tryEmit("Tam yedek kaydediliyor…")
         viewModelScope.launch {
             val msg = withContext(Dispatchers.IO) { CloudSync.exportSnapshot(ctx, uri) }
             _events.tryEmit(msg)
+        }
+    }
+
+    fun importSnapshot(uri: Uri) {
+        val ctx = getApplication<Application>()
+        _events.tryEmit("Yedekten içe aktarılıyor…")
+        viewModelScope.launch {
+            val msg = withContext(Dispatchers.IO) { CloudSync.importSnapshot(ctx, uri) }
+            _events.tryEmit(msg)
+            refreshInfo()
         }
     }
 
@@ -495,12 +523,8 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    fun declineUpdate(build: Int) {
-        declinedBuild = build
-        _uiState.update { it.copy(updatePrompt = null) }
-    }
-
-    fun clearUpdatePrompt() {
+    fun dismissUpdatePrompt(declineBuild: Int = 0) {
+        if (declineBuild > 0) declinedBuild = declineBuild
         _uiState.update { it.copy(updatePrompt = null) }
     }
 
@@ -538,8 +562,9 @@ class MainViewModel @Inject constructor(
             clueDb.clear()
             letterDb.clear()
             pendingStore.clear()
+            iconEmbedder.clearLearned()
             refreshInfo()
-            _events.tryEmit("Veritabanı sıfırlandı")
+            _events.tryEmit("Veritabanı ve öğrenilen görsel AI kayıtları sıfırlandı")
         }
     }
 

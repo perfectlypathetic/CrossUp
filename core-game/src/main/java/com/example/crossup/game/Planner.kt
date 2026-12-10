@@ -309,39 +309,86 @@ class Planner(
         return (1.0 + lead / 40.0 + lateAdj).coerceIn(0.68, 1.45)
     }
 
+    private fun jointProbOf(items: List<Placement>): Double {
+        if (items.isEmpty()) return 1.0
+        if (items.size == 1) return items[0].p
+        // Aynı tek-adaylı yuvaya ait hücreler birbirinden bağımsız değildir; tüm yuva
+        // tek adayda ya doğrudur ya yanlıştır (çarpım yerine min(p) alınır).
+        val groupCounts = HashMap<WordSlot, Int>()
+        val supportingSlots = arrayOfNulls<List<WordSlot>>(items.size)
+        for (i in items.indices) {
+            val x = items[i]
+            if (x.p >= 0.999) continue
+            var list: MutableList<WordSlot>? = null
+            for (s in st.slotsAt(x.cell)) {
+                val cands = st.cands[s] ?: continue
+                if (cands.size != 1) continue
+                val w = cands[0].word.uppercase(TR)
+                val idx = s.cells.indexOf(x.cell)
+                if (idx in w.indices && boardLetterFits(w[idx], x.letter)) {
+                    if (list == null) list = ArrayList(2)
+                    list.add(s)
+                    groupCounts[s] = (groupCounts[s] ?: 0) + 1
+                }
+            }
+            supportingSlots[i] = list
+        }
+        val groupMin = HashMap<WordSlot, Double>()
+        var prod = 1.0
+        for (i in items.indices) {
+            val x = items[i]
+            if (x.p >= 0.999) continue
+            val bestSlot = supportingSlots[i]
+                ?.filter { (groupCounts[it] ?: 0) >= 2 }
+                ?.maxByOrNull { groupCounts[it] ?: 0 }
+            if (bestSlot != null) {
+                val prev = groupMin[bestSlot]
+                if (prev == null || x.p < prev) groupMin[bestSlot] = x.p
+            } else {
+                prod *= x.p
+            }
+        }
+        for (p in groupMin.values) prod *= p
+        return prod
+    }
+
     private fun evalFull(pl: List<Placement>, rack: List<Char>, ctx: TurnContext, collectRiskSlots: Boolean = false): Ev {
         var letterPts = 0.0
-        var prefixJoint = 1.0
-        for (x in pl) {
+        for (i in pl.indices) {
+            val x = pl[i]
             val marg = baseDist[x.cell]?.get(x.letter) ?: 0.0
+            val prefixJoint = if (i == 0) 1.0 else jointProbOf(pl.subList(0, i))
             val effP = minOf(x.p, maxOf(marg, prefixJoint * x.p))
             letterPts += 2 * effP - 1
-            prefixJoint *= x.p
         }
         var finishBonus = 0.0
         val finishedSlots = ArrayList<String>()
         val cells = HashMap<CellPos, Placement>()
         for (x in pl) cells[x.cell] = x
         // Bir kelimeyi bitiren hamlede o kelimedeki harflerin her biri +1 yerine +2 (fazladan +1).
-        // Birden fazla kelimeyi bitiren harf her kelime için ayrı sayılır; kelimedeki TÜM harfler doğru olmalı (prod).
+        // Birden fazla kelimeyi bitiren harf her kelime için ayrı sayılır; kelimedeki TÜM harfler doğru olmalı.
         for (slot in st.board.slots) {
             val before = st.emptyIn(slot)
             if (before == 0) continue
-            var mineCount = 0
-            var prod = 1.0
+            val slotPlacements = ArrayList<Placement>(before)
             for (c in slot.cells) {
                 val x = cells[c]
-                if (x != null) { mineCount++; prod *= x.p }
+                if (x != null) slotPlacements.add(x)
             }
+            val mineCount = slotPlacements.size
             if (mineCount > 0 && mineCount == before) {
+                val prod = if (st.cands[slot]?.size == 1) {
+                    slotPlacements.minOf { it.p }
+                } else {
+                    jointProbOf(slotPlacements)
+                }
                 finishBonus += (FINISH_LETTER_POINTS - 1) * mineCount * prod
                 finishedSlots.add("${slotLabel(slot)}(+${mineCount}h,%${(prod * 100).toInt()})")
             }
         }
         var rackBonus = 0.0
         if (pl.size >= 5) {
-            var all = 1.0
-            for (x in pl) all *= x.p
+            val all = jointProbOf(pl)
             rackBonus = (if (pl.size >= 6) cfg.bonus6 else cfg.bonus5) * all
         }
         var ev = letterPts + finishBonus + rackBonus
@@ -494,8 +541,11 @@ class Planner(
         val best = d.maxByOrNull { it.value } ?: return false
         if (best.value < 0.99) return false
         if (c in rackInferred || c in st.cellNotes) return true
-        return st.slotsAt(c).any { s ->
-            st.cands[s].orEmpty().any { it.fromDb || it.fromNote }
+        if (st.slotsAt(c).any { s -> st.cands[s].orEmpty().any { it.fromDb || it.fromNote } }) return true
+        if (st.slotsAt(c).count { s -> !st.cands[s].isNullOrEmpty() } >= 2) return true
+        return empties.size <= 10 && st.slotsAt(c).any { s ->
+            val list = st.cands[s]
+            list != null && list.size == 1 && s.length <= 2
         }
     }
 
@@ -524,14 +574,69 @@ class Planner(
                 usedOutside++
             }
         }
-        if (usedOutside != outside) return
         val unlocked = empties.filter { it !in locked }
-        if (unlocked.size !in 1..5 || remRack.values.sum() != unlocked.size) return
-        if (!needsRackConservation(unlocked, remRack, simBoard)) return
-        val valid = findValidRackPermutations(unlocked, remRack, simBoard, ignoreUntrustedCands = true)
-        if (valid.isNotEmpty()) {
-            applyPermutationDistributions(unlocked, valid, locked, "raf-torba korunumu (dış=$outside)")
+        if (usedOutside == outside && unlocked.size in 1..5 && remRack.values.sum() == unlocked.size &&
+            needsRackConservation(unlocked, remRack, simBoard)
+        ) {
+            val strictValid = findValidRackPermutations(
+                unlocked, HashMap(remRack), HashMap(simBoard), ignoreUntrustedCands = false
+            )
+            val valid = if (strictValid.isNotEmpty()) {
+                strictValid
+            } else {
+                findValidRackPermutations(
+                    unlocked, HashMap(remRack), HashMap(simBoard), ignoreUntrustedCands = true
+                )
+            }
+            if (valid.isNotEmpty()) {
+                applyPermutationDistributions(unlocked, valid, locked, "raf-torba korunumu (dış=$outside)")
+            }
         }
+        if (usedOutside <= outside && empties.size <= 10) {
+            deduceUniqueRackCells(remRack, simBoard, locked)
+        }
+    }
+
+    private fun deduceUniqueRackCells(
+        remRack: MutableMap<Char, Int>,
+        simBoard: MutableMap<CellPos, Char>,
+        locked: MutableSet<CellPos>
+    ) {
+        while (remRack.isNotEmpty()) {
+            val unlocked = empties.filter { it !in locked }
+            if (unlocked.isEmpty()) break
+            val lockedLetter = remRack.keys.toList().firstOrNull { ch ->
+                tryLockUniqueLetter(ch, remRack[ch] ?: 0, unlocked, simBoard, locked)
+            } ?: break
+            remRack.remove(lockedLetter)
+        }
+    }
+
+    private fun tryLockUniqueLetter(
+        ch: Char,
+        cnt: Int,
+        unlocked: List<CellPos>,
+        simBoard: MutableMap<CellPos, Char>,
+        locked: MutableSet<CellPos>
+    ): Boolean {
+        if (cnt <= 0) return false
+        val matches = unlocked.filter { uCell ->
+            (baseDist[uCell]?.get(ch) ?: 0.0) >= 0.40 && fitsDict(uCell, ch, simBoard, ignoreUntrustedCands = false)
+        }
+        if (matches.size != cnt || matches.none { (guessP[it] ?: 0.0) < ENDGAME_MIN_GUESS_P }) return false
+        var changed = false
+        for (uCell in matches) {
+            if ((guessP[uCell] ?: 0.0) >= 0.99 && guess[uCell] == ch) continue
+            rackInferred[uCell] = ch
+            guess[uCell] = ch
+            guessP[uCell] = 1.0
+            baseDist[uCell] = mapOf(ch to 1.0)
+            locked.add(uCell)
+            simBoard[uCell] = ch
+            CoreLog.i("Planner", "raf güvercin-deliği çıkarımı: ${cellLabel(uCell)} → $ch")
+            changed = true
+        }
+        return changed
     }
 
     private fun needsRackConservation(
@@ -868,9 +973,9 @@ class Planner(
                     }
                 }
 
-                // Çok harfli kelime tamamlama paketleri (2..min(3, kalan): tek tek bakıldığında ara risk
-                // yüzünden elenen ama birlikte kelime bitiren çiftler/üçlüler, örn. ABİYE için İ+Y)
-                val maxBundle = minOf(3, 6 - beam.chosen.size, beam.left.size)
+                // Çok harfli kelime tamamlama paketleri (2..min(5, kalan): tek tek bakıldığında ara risk
+                // yüzünden elenen ama birlikte kelime bitiren çiftler/çoklular, örn. ABİYE için İ+Y veya MİNÖR)
+                val maxBundle = minOf(5, 6 - beam.chosen.size, beam.left.size)
                 if (maxBundle >= 2) {
                     for (slot in st.board.slots) {
                         val rem = slot.cells.filter { it !in base && it !in beam.assumed }

@@ -1,13 +1,19 @@
 package com.example.crossup.ai
 
 import android.content.Context
+import android.os.SystemClock
 import com.example.crossup.GameLog
 import com.example.crossup.parser.PixelSource
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.tensorflow.lite.DataType
 import org.tensorflow.lite.Interpreter
 import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.MappedByteBuffer
@@ -26,11 +32,18 @@ import java.nio.channels.FileChannel
 class TfliteIconEmbedder(ctx: Context) : LearnableIconEmbedder, AutoCloseable {
     private val appCtx = ctx.applicationContext
     private val modelsDir = File(appCtx.filesDir, "models")
+    private val learnedBinFile = File(modelsDir, LEARNED_BIN_FILE)
     private val learnedStore = AtomicJsonFile(File(modelsDir, LEARNED_FILE), TAG)
 
     private val baseIndex = VectorIconIndex()
     private val learnedIndex = VectorIconIndex()
     private val interpLock = Any()
+
+    private val _readyFlow = MutableStateFlow(false)
+    val readyFlow: StateFlow<Boolean> = _readyFlow.asStateFlow()
+
+    val isReady: Boolean
+        get() = _readyFlow.value
 
     @Volatile
     private var initialized = false
@@ -75,6 +88,7 @@ class TfliteIconEmbedder(ctx: Context) : LearnableIconEmbedder, AutoCloseable {
             interpreter = null
         }
         initialized = false
+        _readyFlow.value = false
         isModelAvailable = false
         embeddingDim = 0
         outputType = DataType.FLOAT32
@@ -101,9 +115,15 @@ class TfliteIconEmbedder(ctx: Context) : LearnableIconEmbedder, AutoCloseable {
     @Synchronized
     fun ensureInitialized() {
         if (initialized) return
+        val t0 = SystemClock.elapsedRealtime()
         initialized = true
         loadLearnedEmbeddings()
-        val buf = loadModelBuffer() ?: return
+        val buf = loadModelBuffer()
+        if (buf == null) {
+            _readyFlow.value = true
+            GameLog.i(TAG, "TFLite model yok (${SystemClock.elapsedRealtime() - t0}ms, öğrenilen=${learnedIndex.size})")
+            return
+        }
         runCatching {
             val opts = Interpreter.Options().apply { setNumThreads(2) }
             val interp = Interpreter(buf, opts)
@@ -135,9 +155,10 @@ class TfliteIconEmbedder(ctx: Context) : LearnableIconEmbedder, AutoCloseable {
                 if (baseIndex.size == 0 && embeddingDim == ImageNetTrLabels.CLASS_COUNT) {
                     loadClassifierLabels()
                 }
+                val elapsed = SystemClock.elapsedRealtime() - t0
                 GameLog.i(
                     TAG,
-                    "TFLite hazır: ${inputWidth}x$inputHeight ($inputType→$outputType) dim=$embeddingDim " +
+                    "TFLite hazır (${elapsed}ms): ${inputWidth}x$inputHeight ($inputType→$outputType) dim=$embeddingDim " +
                         "etiket=${baseIndex.size} sınıf=${classifierLabels?.wordCount ?: 0} öğrenilen=${learnedIndex.size}"
                 )
             } else {
@@ -150,6 +171,7 @@ class TfliteIconEmbedder(ctx: Context) : LearnableIconEmbedder, AutoCloseable {
         }.onFailure { err ->
             GameLog.w(TAG, "TFLite gömücü başlatılamadı: ${err.message}")
         }
+        _readyFlow.value = true
     }
 
     override fun predict(src: PixelSource): List<Pair<String, Double>> {
@@ -185,17 +207,50 @@ class TfliteIconEmbedder(ctx: Context) : LearnableIconEmbedder, AutoCloseable {
         val raw = runRawOutput(src) ?: return
         val emb = VectorIconIndex.l2Normalize(raw) ?: return
         if (learnedIndex.add(label, emb, normalize = false)) {
-            runCatching {
-                modelsDir.mkdirs()
-                learnedStore.write(learnedIndex.toJson())
-            }.onFailure { err ->
-                GameLog.w(TAG, "öğrenilen ikon gömüsü yazılamadı: ${err.message}")
-            }
+            saveLearnedEmbeddings()
         }
     }
 
+    fun localRevision(): Long =
+        appCtx.getSharedPreferences(META_PREF, Context.MODE_PRIVATE).getLong(KEY_LEARNED_REV, 0L)
+
+    @Synchronized
+    fun exportLearnedJson(): String {
+        ensureInitialized()
+        return learnedIndex.toJson()
+    }
+
+    @Synchronized
+    fun mergeLearnedJson(raw: String): Int {
+        ensureInitialized()
+        val added = learnedIndex.mergeJson(raw)
+        if (added > 0) {
+            saveLearnedEmbeddings()
+            _readyFlow.value = true
+            GameLog.i(TAG, "öğrenilen ikon gömüleri birleştirildi: +$added (toplam=${learnedIndex.size})")
+        }
+        return added
+    }
+
+    @Synchronized
+    fun clearLearned() {
+        ensureInitialized()
+        learnedIndex.clear()
+        runCatching { learnedBinFile.delete() }
+        learnedStore.deleteAll()
+        bumpRevision()
+        GameLog.i(TAG, "öğrenilen ikon gömüleri sıfırlandı")
+    }
+
+    fun peekStatusSummary(): String =
+        if (!_readyFlow.value) "Görsel AI: yükleniyor…" else formatStatusSummary()
+
     fun statusSummary(): String {
         ensureInitialized()
+        return formatStatusSummary()
+    }
+
+    private fun formatStatusSummary(): String {
         val cls = classifierLabels
         return when {
             !isModelAvailable -> "Görsel AI: pasif (model yok)"
@@ -278,9 +333,52 @@ class TfliteIconEmbedder(ctx: Context) : LearnableIconEmbedder, AutoCloseable {
     }
 
     private fun loadLearnedEmbeddings() {
+        if (learnedBinFile.isFile && learnedBinFile.length() > 0L) {
+            val loaded = runCatching {
+                learnedBinFile.inputStream().use { inp ->
+                    learnedIndex.loadBinary(BufferedInputStream(inp, 32 * 1024))
+                }
+            }
+            if (loaded.isSuccess) return
+            GameLog.w(TAG, "ikili öğrenilen gömü okunamadı, JSON'dan deneniyor: ${loaded.exceptionOrNull()?.message}")
+            learnedIndex.clear()
+        }
         val raw = learnedStore.read { it }.value ?: return
-        runCatching { learnedIndex.loadJson(raw) }
+        val cnt = runCatching { learnedIndex.loadJson(raw) }
             .onFailure { err -> GameLog.w(TAG, "öğrenilen ikon gömüleri okunamadı: ${err.message}") }
+            .getOrDefault(0)
+        if (cnt > 0) {
+            writeLearnedBinary()
+            GameLog.i(TAG, "öğrenilen ikon gömüleri ikili biçime geçirildi ($cnt adet)")
+        }
+    }
+
+    private fun saveLearnedEmbeddings() {
+        writeLearnedBinary()
+        bumpRevision()
+    }
+
+    private fun writeLearnedBinary() {
+        runCatching {
+            modelsDir.mkdirs()
+            val tmp = File(modelsDir, "$LEARNED_BIN_FILE.tmp")
+            BufferedOutputStream(FileOutputStream(tmp), 32 * 1024).use { out ->
+                learnedIndex.writeBinary(out)
+            }
+            if (learnedBinFile.exists()) learnedBinFile.delete()
+            if (!tmp.renameTo(learnedBinFile)) {
+                tmp.copyTo(learnedBinFile, overwrite = true)
+                tmp.delete()
+            }
+        }.onFailure { err ->
+            GameLog.w(TAG, "öğrenilen ikon gömüsü yazılamadı: ${err.message}")
+        }
+    }
+
+    private fun bumpRevision() {
+        val prefs = appCtx.getSharedPreferences(META_PREF, Context.MODE_PRIVATE)
+        val next = prefs.getLong(KEY_LEARNED_REV, 0L) + 1L
+        prefs.edit().putLong(KEY_LEARNED_REV, next).apply()
     }
 
     private fun encodeInput(src: PixelSource, w: Int, h: Int, type: DataType): ByteBuffer {
@@ -314,8 +412,11 @@ class TfliteIconEmbedder(ctx: Context) : LearnableIconEmbedder, AutoCloseable {
 
     companion object {
         private const val TAG = "TfliteIcon"
+        private const val META_PREF = "vision_meta"
+        private const val KEY_LEARNED_REV = "learned_rev"
         private const val MODEL_FILE = "icon_embedder.tflite"
         private const val EMBEDDINGS_FILE = "icon_embeddings.bin"
+        private const val LEARNED_BIN_FILE = "learned_icon_embeddings.bin"
         private const val LEARNED_FILE = "learned_icon_embeddings.json"
         private const val IMAGENET_LABELS_ASSET = "imagenet_tr.tsv"
         private const val DEFAULT_INPUT_SIZE = 224
