@@ -20,6 +20,9 @@ class Inference(private val st: GameState) {
         /** Çapraz doğrulaması olmayan tek yuva TDK tanım araması için tavan güven (%72). */
         private const val UNTRUSTED_SINGLE_CAP = 0.72
 
+        /** Başka bir hücrede veya bu hücrede çapraz çelişkisi olan güvenilmez TDK yuvası tavanı (%58). */
+        private const val UNTRUSTED_CONFLICT_CAP = 0.58
+
         /** Kesişen güvenilmez yuvaların ikisi de düşük güvenilirlikteyse tavan eşiği. */
         private const val LOW_SLOT_CONF_THRESHOLD = 0.35
 
@@ -306,7 +309,10 @@ class Inference(private val st: GameState) {
         if (dists.size == 1) {
             val (s, isTrusted, m) = dists[0]
             var sc = slotConf[s] ?: 1.0
-            if (!isTrusted) sc = minOf(sc, UNTRUSTED_SINGLE_CAP)
+            if (!isTrusted) {
+                sc = minOf(sc, UNTRUSTED_SINGLE_CAP)
+                if ((slotConf[s] ?: 1.0) < 0.999) sc = minOf(sc, UNTRUSTED_CONFLICT_CAP)
+            }
             return if (sc < 0.999) m.mapValues { it.value * sc } else m
         }
 
@@ -356,10 +362,12 @@ class Inference(private val st: GameState) {
                 .thenByDescending { slotConf[it.first] ?: 1.0 }
                 .thenByDescending { it.third.values.maxOrNull() ?: 0.0 }
         )
+        val winnerTrusted = sorted[0].second
         val winConf = slotConf[sorted[0].first] ?: 1.0
         val rivalConf = slotConf[sorted[1].first] ?: 1.0
         val rivalMax = (sorted[1].third.values.maxOrNull() ?: 0.0) * rivalConf
-        val f = minOf(winConf, 1.0 - 0.5 * rivalMax)
+        var f = minOf(winConf, 1.0 - 0.5 * rivalMax)
+        if (!winnerTrusted) f = minOf(f, UNTRUSTED_CONFLICT_CAP)
         if (logConflict) {
             val desc = sorted.joinToString(" vs ") { (s, db, m) ->
                 val top = m.entries.sortedByDescending { it.value }.take(2).joinToString(",") { "${it.key}:${(it.value * 100).toInt()}%" }
@@ -369,5 +377,51 @@ class Inference(private val st: GameState) {
             CoreLog.w("Inference", "hücre çelişkisi @(${p.r + 1},${p.c + 1}): $desc → kazanan=${slotLab(sorted[0].first)} indirim=${CoreLog.f(f)} (rakipTepe=${CoreLog.f(rivalMax)})")
         }
         return sorted[0].third.mapValues { it.value * f }
+    }
+
+    /**
+     * İki güvenilir (DB/not) yuvanın boş bir hücrede sıfır harf kesişimi verdiği çelişkili yuvaları döner.
+     * Birden fazla yuvayla çelişen hatalı kaydı izole eder; 1'e 1 çelişkide her iki yuvayı da döner.
+     */
+    fun findDbConflictSlots(refined: Map<WordSlot, List<Candidate>>): Set<WordSlot> {
+        val dbSlots = refined.filterValues { it.isNotEmpty() && isSlotTrusted(it) }
+        if (dbSlots.size < 2) return emptySet()
+        val cellLetters = HashMap<WordSlot, Array<Set<Char>>>(dbSlots.size * 2)
+        for ((s, list) in dbSlots) {
+            cellLetters[s] = Array(s.length) { i ->
+                list.mapTo(HashSet()) { it.word.uppercase(TR)[i] }
+            }
+        }
+        val conflictCounts = HashMap<WordSlot, Int>()
+        val pairs = ArrayList<Pair<WordSlot, WordSlot>>()
+        for (p in st.emptyCells()) {
+            val active = st.slotsAt(p).filter { it in cellLetters }
+            if (active.size < 2) continue
+            for (a in active.indices) {
+                val sa = active[a]
+                val la = cellLetters[sa]?.getOrNull(sa.cells.indexOf(p)) ?: continue
+                for (b in a + 1 until active.size) {
+                    val sb = active[b]
+                    val lb = cellLetters[sb]?.getOrNull(sb.cells.indexOf(p)) ?: continue
+                    if (la.none { it in lb }) {
+                        pairs.add(sa to sb)
+                        conflictCounts[sa] = (conflictCounts[sa] ?: 0) + 1
+                        conflictCounts[sb] = (conflictCounts[sb] ?: 0) + 1
+                    }
+                }
+            }
+        }
+        if (pairs.isEmpty()) return emptySet()
+        val out = HashSet<WordSlot>()
+        for ((sa, sb) in pairs) {
+            val ca = conflictCounts[sa] ?: 0
+            val cb = conflictCounts[sb] ?: 0
+            when {
+                ca > cb -> out.add(sa)
+                cb > ca -> out.add(sb)
+                else -> { out.add(sa); out.add(sb) }
+            }
+        }
+        return out
     }
 }

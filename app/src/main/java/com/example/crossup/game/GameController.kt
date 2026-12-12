@@ -707,7 +707,16 @@ class GameController(
         }
         if (board.cellsOf(CellKind.EMPTY).isEmpty() || summaryBars.isSummaryScreen) {
             val scr = AnalysisFrameHelper.readReconciledScores(tdk, bmp, null, board, scoreTracker)
-            matchTracker.maybeRecord(appCtx, scr.my ?: scoreTracker.myScore, scr.opp ?: scoreTracker.oppScore, complete = true)
+            val fullSlotsNow = board.slots.count { s -> s.cells.all { it in known } }
+            val boardComplete = board.cellsOf(CellKind.EMPTY).isEmpty() &&
+                fullSlotsNow == board.slots.size &&
+                filled.all { it in known }
+            matchTracker.maybeRecord(
+                appCtx,
+                scr.my ?: scoreTracker.myScore,
+                scr.opp ?: scoreTracker.oppScore,
+                complete = boardComplete
+            )
             if (!matchAuditDone && matchTurnAudits.isNotEmpty()) {
                 matchAuditDone = true
                 AnalysisFrameHelper.logMatchAudit(matchSeq, matchTurnAudits, known, matchScoreDrifts, matchAnimGuards)
@@ -786,6 +795,7 @@ class GameController(
         progress("Izgara aranıyor…")
         val (bmp, parsed) = parseWithRawFallback(rawBmp)
         val board = syncSignature(bmp, parsed)
+        AnalysisFrameHelper.guardLiveOpponent(board)
         matchTracker.onBoardSize(board.rows, board.cols)
         val gridMs = System.currentTimeMillis() - tGridStart
         progress("Harfler okunuyor…")
@@ -927,6 +937,12 @@ class GameController(
         if (tdkHits > 0) progress("TDK ile $tdkHits ipucu çözüldü, ${unsolved.size} ipucu çözülemedi")
         for ((s, c) in results) st.cands[s] = c
         val (noteInfo, noteWarn) = applyNotes(st, board)
+        val dbConflictCount = AnalysisFrameHelper.resolveDbConflictsWithTdk(
+            st,
+            clueInputs.associate { (s, pat, meta) -> s to (pat to meta.second) },
+            ocrCache,
+            tdk
+        )
         GameLog.i("Game", "yuva adayları (nihai):\n" + board.slots.joinToString("\n") { s ->
             "  ${slotName(s)} desen=${s.cells.map { st.known[it] ?: '?' }.joinToString("")} boş=${st.emptyIn(s)} → " + (if (st.emptyIn(s) == 0) "(dolu)" else candsText(st.cands[s]))
         })
@@ -984,7 +1000,7 @@ class GameController(
             st,
             isDictWord = if (tdk.ready) tdk::isWord else null,
             hasDictMatch = if (tdk.ready) tdk::hasMatch else null
-        ).plan(reading.rack, ctx)
+        ).plan(reading.rack, ctx, board.orangeSkipped)
         val planMs = System.currentTimeMillis() - tPlan
         lastProjectedFinalScore = computeProjectedFinalScore(board, st.known, emptyCount, plan)
         val autoEndgameUsed = autoEndgameEligible && plan.lines.any { it.startsWith("SON4 KESİN HESAP") }
@@ -1022,6 +1038,21 @@ class GameController(
             myScore = scoreTracker.myScore,
             oppScore = scoreTracker.oppScore,
             endgameActive = endgameActive
+        )
+        AnalysisFrameHelper.emitTurnPlanEvent(
+            plan,
+            TurnPlanSummaryMeta(
+                runNo = runNo,
+                rack = reading.rack.joinToString(""),
+                emptyCount = emptyCount,
+                bagAfterOppDraw = bagAfterOppDraw,
+                myScore = scoreTracker.myScore,
+                oppScore = scoreTracker.oppScore,
+                endgameActive = endgameActive,
+                drafts = board.orangeSkipped,
+                dbConflicts = dbConflictCount,
+                totalMs = totalMs
+            )
         )
         GameLog.recordSessionAnalysis(totalMs)
         AnalysisFrameHelper.recordAnalysisMetrics(

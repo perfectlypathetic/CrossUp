@@ -402,9 +402,10 @@ class Planner(
             }
         }
         var rackBonus = 0.0
-        if (pl.size >= 5) {
+        val turnTileCount = pl.size + currentDrafts
+        if (pl.isNotEmpty() && turnTileCount >= 5) {
             val all = jointProbOf(pl)
-            rackBonus = (if (pl.size >= 6) cfg.bonus6 else cfg.bonus5) * all
+            rackBonus = (if (turnTileCount >= 6) cfg.bonus6 else cfg.bonus5) * all
         }
         var ev = letterPts + finishBonus + rackBonus
         val placed: Set<CellPos> = cells.keys
@@ -503,7 +504,11 @@ class Planner(
                 if (unlocked.size == 1 && remRack.size == 1) {
                     val uCell = unlocked[0]
                     val l = remRack.keys.first()
-                    if (fitsDict(uCell, l, st.known) && (guessP[uCell] ?: 0.0) < 1.0) {
+                    val simBoard = HashMap(st.known)
+                    for (lc in locked) guess[lc]?.let { simBoard[lc] = it }
+                    val fits = fitsDict(uCell, l, simBoard, ignoreUntrustedCands = false) ||
+                        fitsDict(uCell, l, simBoard, ignoreUntrustedCands = true)
+                    if (fits && (guess[uCell] != l || (guessP[uCell] ?: 0.0) < 1.0)) {
                         rackInferred[uCell] = l
                         baseDist[uCell] = mapOf(l to 1.0)
                         guess[uCell] = l
@@ -518,7 +523,16 @@ class Planner(
                 if (unlocked.size in 2..4 && remRack.values.sum() == unlocked.size) {
                     val simBoard = HashMap(st.known)
                     for (lc in locked) guess[lc]?.let { simBoard[lc] = it }
-                    val valid = findValidRackPermutations(unlocked, remRack, simBoard, ignoreUntrustedCands = false)
+                    val strictValid = findValidRackPermutations(
+                        unlocked, HashMap(remRack), HashMap(simBoard), ignoreUntrustedCands = false
+                    )
+                    val valid = if (strictValid.isNotEmpty()) {
+                        strictValid
+                    } else {
+                        findValidRackPermutations(
+                            unlocked, HashMap(remRack), HashMap(simBoard), ignoreUntrustedCands = true
+                        )
+                    }
                     if (valid.isNotEmpty()) {
                         applyPermutationDistributions(unlocked, valid, locked, "raf permütasyonu (son el)")
                     }
@@ -735,7 +749,10 @@ class Planner(
         }
     }
 
-    fun plan(rack: List<Char>, ctx: TurnContext): Plan {
+    private var currentDrafts = 0
+
+    fun plan(rack: List<Char>, ctx: TurnContext, alreadyPlacedDrafts: Int = 0): Plan {
+        currentDrafts = alreadyPlacedDrafts.coerceAtLeast(0)
         val r = rack.map { it.uppercaseChar() }
         inferSingleUnknownFromRack(r, ctx)
         CoreLog.i("Planner", "plan() raf=${r.joinToString("")} endgame=${ctx.endgame} sıraUzunluğu=${ctx.seq.size} boşHücre=${empties.size} skor=${ctx.myScore}-${ctx.oppScore} torba=${ctx.poolSize} rakipElinde=${ctx.oppHeld}")
@@ -871,9 +888,7 @@ class Planner(
         }
         val sign = if (bestFinal > 0) "+" else ""
         val verdict = if (bestFinal > 0) "KAZANIRSIN" else if (bestFinal < 0) "GERİDE" else "BERABERE"
-        val cmpNote = if (fullFinal != null && swing >= 1.0) {
-            " (6h oynamak=${CoreLog.f(fullFinal)}, +${CoreLog.f(swing)}p avantaj)"
-        } else ""
+        val cmpNote = formatPreEndgameCompareNote(best.winRate, res.bestFullRack?.winRate, fullFinal, swing)
         val lines = ArrayList<String>()
         lines.add(
             "ÖN-SON4 KESİN HESAP (torbada $bagAfterOpp harf): ${best.n} harf koy → ort. fark " +
@@ -881,6 +896,22 @@ class Planner(
         )
         for (h in held) lines.add("  ${h.letter}: ${h.reason}")
         return Plan(placements, best.expectedValue, placements.isEmpty(), emptyList(), held, emptyList(), lines, HashMap(guess))
+    }
+
+    private fun formatPreEndgameCompareNote(
+        bestWinRate: Double,
+        fullWinRate: Double?,
+        fullFinal: Double?,
+        swing: Double
+    ): String {
+        if (fullFinal == null) return ""
+        val fullWinPct = ((fullWinRate ?: 1.0) * 100.0).toInt()
+        return when {
+            bestWinRate >= 0.999 && (fullWinRate ?: 1.0) < 0.5 ->
+                " (⚠️ 6h oynarsan %$fullWinPct kazanma, +${CoreLog.f(swing)}p avantaj)"
+            swing >= 1.0 -> " (6h oynamak=${CoreLog.f(fullFinal)}, +${CoreLog.f(swing)}p avantaj)"
+            else -> ""
+        }
     }
 
     private fun planEndgame(rack: List<Char>, ctx: TurnContext): Plan? {

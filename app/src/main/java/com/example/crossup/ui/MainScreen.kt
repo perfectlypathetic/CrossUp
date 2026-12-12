@@ -485,6 +485,15 @@ private fun SyncUpdateCard(
                 FilledTonalButton(onClick = onCheckUpdate, modifier = Modifier.weight(1f)) { Text("Güncelle") }
                 FilledTonalButton(onClick = onSyncGitHub, modifier = Modifier.weight(1f)) { Text("GitHub yedekle") }
             }
+            Text(
+                if (hasGitHubToken) {
+                    "Yedek: community/backups/crossup_backup.json.gz · Ortak sözlük: community/clues.json"
+                } else {
+                    "Token yok: yalnız ortak sözlük (community/clues.json) indirilir. Tam yedek yüklemek için aşağıdan GitHub tokenı ekle."
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             if (hasGitHubToken) {
                 Text(
                     "Otomatik çift yönlü GitHub yedeği:",

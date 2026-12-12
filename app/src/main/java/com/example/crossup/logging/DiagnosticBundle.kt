@@ -116,6 +116,7 @@ object DiagnosticBundle {
         entries["telemetry.json"] = TelemetryStore.exportJson(ctx).toByteArray(Charsets.UTF_8)
         entries["integrity.json"] = AppIntegrityChecker.check(ctx).toJson().toByteArray(Charsets.UTF_8)
         entries["sync_status.txt"] = buildSyncStatus(ctx).toByteArray(Charsets.UTF_8)
+        entries["session_digest.txt"] = GameLog.sessionDigest().toByteArray(Charsets.UTF_8)
         entries["summary.txt"] = buildSummary(ctx, extraSummary).toByteArray(Charsets.UTF_8)
 
         val zipBytes = buildZipBytes(entries)

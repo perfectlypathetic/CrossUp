@@ -398,7 +398,7 @@ class ScoreTracker {
     }
 
     private fun syncOppSide(screenOpp: Int, oppCount: Int, prevOpp: Int, oppScoreStable: Boolean) {
-        val animGuard = screenOpp < oppScore && screenOpp >= prevOpp && (oppCount >= 6 || !oppScoreStable)
+        val animGuard = screenOpp < oppScore && screenOpp >= prevOpp && (oppCount == 6 || !oppScoreStable)
         if (animGuard) {
             lastOppAnimGuarded = true
             CoreLog.i(

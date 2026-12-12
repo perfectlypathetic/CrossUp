@@ -305,4 +305,25 @@ class ScoreTrackerTest {
         assertEquals(11, tracker.oppScore)
         assertTrue(tracker.lastPlanDeviations.isNotEmpty())
     }
+
+    @Test
+    fun multiTurnOpponentDiffSyncsToStableScreenScoreInsteadOfAnimGuard() {
+        // M#1 A#5 / M#3 A#16 regresyonu: rakip > 6 harf (ör. 12 harf, 2 tur birikmiş) geldiğinde
+        // kararlı ekran skoru animGuard ile bastırılmamalı ve ekrana eşitlenmelidir.
+        val tracker = ScoreTracker()
+        val row1 = WordSlot(Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20), (1..6).map { CellPos(1, it) })
+        val row2 = WordSlot(Dir.ACROSS, CellPos(2, 0), Rect(0, 20, 10, 30), (1..6).map { CellPos(2, it) })
+        val b0 = makeBoard(3, 7, emptySet(), listOf(row1, row2))
+        tracker.track(b0, GameState(b0), listOf('A', 'B', 'C', 'D', 'E', 'F'), scrMy = 0, scrOpp = 0)
+
+        val filled = (row1.cells + row2.cells).toSet()
+        val b1 = makeBoard(3, 7, filled, listOf(row1, row2))
+        val st1 = GameState(b1).apply {
+            for (c in filled) known[c] = 'K'
+        }
+        // Hesap = 12 + 12 = 24, fakat gerçek ekran skoru = 20 (stabil) -> animGuard devreye girmemeli.
+        tracker.track(b1, st1, listOf('A', 'B', 'C', 'D', 'E', 'F'), scrMy = 0, scrOpp = 20, oppScoreStable = true)
+        assertEquals(20, tracker.oppScore)
+        assertFalse(tracker.lastOppAnimGuarded)
+    }
 }

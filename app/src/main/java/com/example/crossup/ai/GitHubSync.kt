@@ -246,7 +246,7 @@ object GitHubSync {
         return try {
             val dbSize = ClueDb.get(app).size()
             val canPush = hasToken(app)
-            runSync(
+            val msg = runSync(
                 ctx = app,
                 doCommunityPull = true,
                 doCommunityPush = canPush && dbSize > 0,
@@ -255,6 +255,7 @@ object GitHubSync {
                 useEtag = dbSize > 0,
                 forceBackupPush = false
             )
+            if (!canPush) "$msg (Tam yedek yüklemek için Ayarlar → GitHub tokenı ekle)" else msg
         } finally {
             running.set(false)
         }
@@ -269,6 +270,7 @@ object GitHubSync {
         useEtag: Boolean,
         forceBackupPush: Boolean
     ): String {
+        val t0 = System.currentTimeMillis()
         val parts = ArrayList<String>(4)
         if (doCommunityPull) parts += pull(ctx, useEtag)
         var backupSha: String? = null
@@ -281,10 +283,15 @@ object GitHubSync {
             parts += pushBackup(ctx, force = forceBackupPush, initialSha = backupSha)
         }
         if (doCommunityPush) parts += push(ctx)
+        val elapsedMs = System.currentTimeMillis() - t0
         val msg = parts.filter { it.isNotBlank() }.joinToString(" | ").ifBlank { "İşlem yok" }
         val time = SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date())
         prefs(ctx).edit().putString(KEY_MSG, "$time — $msg").apply()
-        GameLog.i(TAG, "sonuç: $msg")
+        GameLog.event(
+            "github_sync_complete",
+            mapOf("hasToken" to hasToken(ctx), "result" to msg.take(120), "durationMs" to elapsedMs)
+        )
+        GameLog.i(TAG, "sonuç: $msg (${elapsedMs}ms)")
         return msg
     }
 

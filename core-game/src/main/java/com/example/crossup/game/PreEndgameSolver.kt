@@ -74,8 +74,8 @@ class PreEndgameSolver(
         if (evaluated.isEmpty()) return null
 
         evaluated.sortWith(
-            compareByDescending<CandidateMove> { it.expectedValue }
-                .thenByDescending { it.winRate }
+            compareByDescending<CandidateMove> { it.winRate }
+                .thenByDescending { it.expectedValue }
                 .thenByDescending { it.worstValue }
                 .thenByDescending { it.gain }
         )

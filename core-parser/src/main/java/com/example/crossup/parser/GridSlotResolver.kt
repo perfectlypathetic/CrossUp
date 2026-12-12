@@ -7,6 +7,7 @@ import kotlin.math.roundToInt
 internal class ClassifiedBoardCells(
     val kinds: List<MutableList<CellKind>>,
     val orangeCells: Set<CellPos>,
+    val oppLiveCells: Set<CellPos>,
     val greenTileCells: Set<CellPos>,
     val summaryOrangeCells: Set<CellPos>,
     val orangeSkipped: Int,
@@ -109,8 +110,8 @@ internal class GridSlotResolver(
     ): ArrowOutcome {
         val rightNonClue = c + 1 < cols && cl.kinds[r][c + 1] != CellKind.CLUE
         val downNonClue = r + 1 < rows && cl.kinds[r + 1][c] != CellKind.CLUE
-        val rightIsOrange = rightNonClue && CellPos(r, c + 1) in cl.orangeCells
-        val downIsOrange = downNonClue && CellPos(r + 1, c) in cl.orangeCells
+        val rightIsOrange = rightNonClue && isDraftOrLive(r, c + 1, cl)
+        val downIsOrange = downNonClue && isDraftOrLive(r + 1, c, cl)
         val rightCovered = isNeighborCovered(rightNonClue, r, c + 1, cl)
         val downCovered = isNeighborCovered(downNonClue, r + 1, c, cl)
         val rightOpen = rightNonClue && !rightIsOrange
@@ -165,10 +166,15 @@ internal class GridSlotResolver(
         ratioRight: Double?
     ): Boolean = downCovered && !ratioDown && recoverCoveredDownFlag(rightNonClue, topBorderNonCorner, ratioRight)
 
+    private fun isDraftOrLive(r: Int, c: Int, cl: ClassifiedBoardCells): Boolean {
+        val pos = CellPos(r, c)
+        return pos in cl.orangeCells || pos in cl.oppLiveCells
+    }
+
     private fun isNeighborCovered(open: Boolean, r: Int, c: Int, cl: ClassifiedBoardCells): Boolean {
         if (!open) return false
         val pos = CellPos(r, c)
-        return pos in cl.orangeCells || pos in cl.greenTileCells || pos in cl.summaryOrangeCells
+        return pos in cl.orangeCells || pos in cl.oppLiveCells || pos in cl.greenTileCells || pos in cl.summaryOrangeCells
     }
 
     private fun recoverRightRatio(downOpen: Boolean, ratioDown: Boolean, split: Boolean): Double? = when {

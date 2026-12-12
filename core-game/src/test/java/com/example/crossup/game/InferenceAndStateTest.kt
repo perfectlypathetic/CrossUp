@@ -245,4 +245,57 @@ class InferenceAndStateTest {
         val dist01 = inf.cellDist(CellPos(0, 1), refined)
         assertEquals(1.0, dist01['E'] ?: 0.0, 1e-6)
     }
+
+    @Test
+    fun untrustedConflictingWinnerIsCappedAt58Percent() {
+        // M#10 A#19 (7,3) O:96% ve M#9 A#10 (2,4) K:72% regresyonları:
+        // Kesişen iki TDK yuvası çeliştiğinde güvenilmez kazanan %58'i aşmamalı;
+        // çelişen TDK yuvasının diğer hücredeki tek-yuva tahmini de %58 tavanına çekilmeli.
+        val kinds = listOf(
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.CLUE, CellKind.EMPTY, CellKind.CLUE)
+        )
+        val across = WordSlot(
+            Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10),
+            listOf(CellPos(0, 1), CellPos(0, 2), CellPos(0, 3))
+        )
+        val down = WordSlot(
+            Dir.DOWN, CellPos(0, 2), Rect(20, 0, 30, 10),
+            listOf(CellPos(0, 2), CellPos(1, 2))
+        )
+        val board = simpleBoard(2, 4, kinds, listOf(across, down))
+        val st = GameState(board)
+        st.cands[across] = listOf(Candidate("KÖL", 1.0, fromDb = false))
+        st.cands[down] = listOf(Candidate("AL", 0.5, fromDb = false), Candidate("AT", 0.5, fromDb = false))
+
+        val inf = Inference(st)
+        val refined = inf.refine(st.known)
+        val pConflictCell = inf.cellDist(CellPos(0, 2), refined)['Ö'] ?: 0.0
+        val pOtherCell = inf.cellDist(CellPos(0, 1), refined)['K'] ?: 0.0
+        assertTrue("Çelişkili güvenilmez kazanan <= 0.58 olmalı, got $pConflictCell", pConflictCell <= 0.581)
+        assertTrue("Çelişkili yuvanın diğer hücresi <= 0.58 olmalı, got $pOtherCell", pOtherCell <= 0.581)
+    }
+
+    @Test
+    fun findDbConflictSlotsIsolatesBadDbEntryConflictingWithTwoNeighbors() {
+        // M#8 A#4 (MOZOLE vs MEZE + B) regresyonu: 2 komşu DB yuvasıyla çelişen hatalı DB kaydını izole etmeli.
+        val kinds = listOf(
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY)
+        )
+        val badAcross = WordSlot(
+            Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10),
+            listOf(CellPos(0, 1), CellPos(0, 2), CellPos(0, 3))
+        )
+        val goodDown1 = WordSlot(Dir.DOWN, CellPos(0, 2), Rect(20, 0, 30, 10), listOf(CellPos(0, 2), CellPos(1, 2)))
+        val goodDown2 = WordSlot(Dir.DOWN, CellPos(0, 3), Rect(30, 0, 40, 10), listOf(CellPos(0, 3), CellPos(1, 3)))
+        val board = simpleBoard(2, 4, kinds, listOf(badAcross, goodDown1, goodDown2))
+        val st = GameState(board)
+        st.cands[badAcross] = listOf(Candidate("MOZ", 1.0, fromDb = true))
+        st.cands[goodDown1] = listOf(Candidate("ÜZ", 1.0, fromDb = true))
+        st.cands[goodDown2] = listOf(Candidate("BE", 1.0, fromDb = true))
+
+        val conflicts = Inference(st).findDbConflictSlots(st.cands)
+        assertEquals(setOf(badAcross), conflicts)
+    }
 }

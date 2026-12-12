@@ -8,7 +8,8 @@ enum class BoardReadReason {
     GRID_NOT_FOUND,
     GRID_PARTIAL,
     RACK_EMPTY,
-    RACK_ON_BOARD
+    RACK_ON_BOARD,
+    OPP_PLAYING
 }
 
 class BoardReadException(

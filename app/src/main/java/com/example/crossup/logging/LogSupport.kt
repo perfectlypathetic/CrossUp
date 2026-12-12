@@ -264,6 +264,9 @@ class SessionHealthAccumulator {
     private var rackEmptyCount = 0
     private var rackOnBoardCount = 0
     private var planDeviations = 0
+    private var dbConflictFallbacks = 0
+    private var oppLiveGuards = 0
+    private var githubSyncCount = 0
     private val warningBuckets = HashMap<String, Int>()
 
     @Synchronized
@@ -299,6 +302,9 @@ class SessionHealthAccumulator {
             "rack_on_board" -> rackOnBoardCount++
             "plan_deviation" -> planDeviations++
             "pre_endgame_decision" -> preEndgameActivations++
+            "db_conflict_fallback" -> dbConflictFallbacks++
+            "opp_live_guarded" -> oppLiveGuards++
+            "github_sync_complete" -> githubSyncCount++
         }
     }
 
@@ -363,10 +369,13 @@ class SessionHealthAccumulator {
                 .append(" doluYuva=").append(learnFullSlots).append('/').append(learnTotalSlots)
                 .append(" (%").append(learnPct).append(')')
         }
-        if (startupDbMs > 0L || cloudSyncCount > 0) {
+        if (startupDbMs > 0L || cloudSyncCount > 0 || githubSyncCount > 0) {
             sb.append("\nsistem: dbYukleme=").append(startupDbMs).append("ms")
             if (cloudSyncCount > 0) {
                 sb.append(" bulut=").append(cloudSyncSkippedBySha).append('/').append(cloudSyncCount).append(" hizliAtlama")
+            }
+            if (githubSyncCount > 0) {
+                sb.append(" github=").append(githubSyncCount)
             }
         }
         val topWarns = warningBuckets.entries
@@ -374,13 +383,15 @@ class SessionHealthAccumulator {
             .take(4)
             .joinToString(", ") { "${it.key}×${it.value}" }
         val hasEventStats = scoreDrifts > 0 || animGuards > 0 || rackEmptyCount > 0 ||
-            rackOnBoardCount > 0 || planDeviations > 0
+            rackOnBoardCount > 0 || planDeviations > 0 || dbConflictFallbacks > 0 || oppLiveGuards > 0
         if (hasEventStats || topWarns.isNotEmpty()) {
             sb.append("\nolaylar: skorSapması=").append(scoreDrifts)
                 .append(" animKoruma=").append(animGuards)
                 .append(" planDışı=").append(planDeviations)
                 .append(" rafBoş=").append(rackEmptyCount)
                 .append(" tahtaTaslak=").append(rackOnBoardCount)
+                .append(" dbÇelişkiYedek=").append(dbConflictFallbacks)
+                .append(" rakipCanlıKoruma=").append(oppLiveGuards)
             if (topWarns.isNotEmpty()) sb.append(" | uyarılar=[").append(topWarns).append(']')
         }
         return sb.toString()
@@ -415,7 +426,10 @@ class SessionHealthAccumulator {
             "animGuards" to animGuards,
             "rackEmpty" to rackEmptyCount,
             "rackOnBoard" to rackOnBoardCount,
-            "planDeviations" to planDeviations
+            "planDeviations" to planDeviations,
+            "dbConflictFallbacks" to dbConflictFallbacks,
+            "oppLiveGuards" to oppLiveGuards,
+            "githubSyncCount" to githubSyncCount
         )
     }
 
@@ -429,6 +443,7 @@ class SessionHealthAccumulator {
         startupDbMs = 0L; cloudSyncCount = 0; cloudSyncSkippedBySha = 0
         auditRecommended = 0; auditCorrect = 0
         scoreDrifts = 0; animGuards = 0; rackEmptyCount = 0; rackOnBoardCount = 0; planDeviations = 0
+        dbConflictFallbacks = 0; oppLiveGuards = 0; githubSyncCount = 0
         warningBuckets.clear()
     }
 

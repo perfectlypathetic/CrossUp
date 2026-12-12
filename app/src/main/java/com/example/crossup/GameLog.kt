@@ -169,6 +169,13 @@ object GameLog {
         sessionMatches.incrementAndGet()
     }
 
+    fun sessionDigest(): String = sessionHealth.formatDigest(
+        sessionMatches.get(),
+        sessionAnalyses.get(),
+        sessionWarns.get(),
+        sessionErrors.get()
+    )
+
     fun logSessionSummary() {
         val aCnt = sessionAnalyses.getAndSet(0)
         val mCnt = sessionMatches.getAndSet(0)
@@ -589,7 +596,7 @@ object GameLog {
 
     private fun startSession(a: Context) {
         try {
-            if (ready && internalOut != null) return
+            if (ready && (internalOut != null || dlOut != null)) return
             sessionStamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
             sessionName = LOG_NAME
             currentName = sessionName

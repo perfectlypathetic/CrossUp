@@ -60,7 +60,8 @@ class EndgameSolverTest {
             seq = booleanArrayOf(true, false, true),
             myTiles = listOf('A'),
             bonus5 = BONUS_5_LETTERS,
-            bonus6 = BONUS_6_LETTERS
+            bonus6 = BONUS_6_LETTERS,
+            allowPass = true
         )
         val bestVal = solver.solveRoot(0b11)
         val best = solver.bestRoot()
@@ -87,8 +88,8 @@ class EndgameSolverTest {
         val bestVal = solver.solveRoot(0b111111)
         val best = solver.bestRoot()
         assertNotNull(best)
-        // Kök hamlelerin tamamı (2^3 = 8 alt küme) değerlendirilmiş olmalı.
-        assertEquals(8, solver.rootMoves.size)
+        // Kök hamlelerin tamamı (boş hamle hariç 2^3 - 1 = 7 alt küme) değerlendirilmiş olmalı.
+        assertEquals(7, solver.rootMoves.size)
         assertEquals(bestVal, best?.value)
         // Her kök hamlenin değeri valueOf ile alınabilmeli.
         for (m in solver.rootMoves) {
@@ -123,5 +124,37 @@ class EndgameSolverTest {
         )
         solver.solveRoot((1 shl 13) - 1)
         assertTrue(solver.rootMoves.all { it.n <= 6 })
+    }
+
+    @Test
+    fun forbidsIllegalPassWhenPlayableTilesExistAndAllowsEmptyHandSkip() {
+        // 2 hücrelik bir kelime: 0='A' (bende), 1='B' (rakipte).
+        // Gerçek CrossUp kuralı (allowPass=false): elimde oynanabilir 'A' varken 0 harflik serbest pas YASAK.
+        val solver = EndgameSolver(
+            letterOf = charArrayOf('A', 'B'),
+            slotMasks = intArrayOf(0b11),
+            slotLens = intArrayOf(2),
+            seq = booleanArrayOf(true, false, true),
+            myTiles = listOf('A'),
+            bonus5 = BONUS_5_LETTERS,
+            bonus6 = BONUS_6_LETTERS
+        )
+        val bestVal = solver.solveRoot(0b11)
+        assertEquals(1, solver.rootMoves.size)
+        assertEquals(0b01, solver.bestRoot()?.taken)
+        assertEquals(-1, bestVal)
+
+        // Oynanacak harfim kalmadığında (myTiles boş) sıra zorunlu olarak rakibe geçebilmeli.
+        val skipSolver = EndgameSolver(
+            letterOf = charArrayOf('B'),
+            slotMasks = intArrayOf(0b1),
+            slotLens = intArrayOf(1),
+            seq = booleanArrayOf(true, false),
+            myTiles = emptyList(),
+            bonus5 = BONUS_5_LETTERS,
+            bonus6 = BONUS_6_LETTERS
+        )
+        assertEquals(-2, skipSolver.solveRoot(0b1))
+        assertEquals(0, skipSolver.bestRoot()?.taken)
     }
 }

@@ -33,6 +33,19 @@ internal data class AnalysisOutcome(
     val endgameUsed: Boolean
 )
 
+internal data class TurnPlanSummaryMeta(
+    val runNo: Int,
+    val rack: String,
+    val emptyCount: Int,
+    val bagAfterOppDraw: Int,
+    val myScore: Int,
+    val oppScore: Int,
+    val endgameActive: Boolean,
+    val drafts: Int,
+    val dbConflicts: Int,
+    val totalMs: Long
+)
+
 internal data class CaptureFrameContext(
     val secondaryBmp: Bitmap?,
     val stabilityRetries: Int,
@@ -92,7 +105,7 @@ internal object AnalysisFrameHelper {
                 }
             }
         }
-        return ParsedBoard(can.rows, can.cols, mergedKinds, cur.cellRects, can.slots, cur.orangeSkipped, cur.orangeCells)
+        return ParsedBoard(can.rows, can.cols, mergedKinds, cur.cellRects, can.slots, cur.orangeSkipped, cur.orangeCells, cur.oppLiveCells)
     }
 
     fun buildAnalysisNote(d: NoteDisplayContext): String = buildString {
@@ -107,7 +120,7 @@ internal object AnalysisFrameHelper {
         }
         appendTurnPhaseNote(this, d)
         if (d.orangeSkipped > 0) {
-            append("\nTahtada ${d.orangeSkipped} taslak karo var — kalan ${d.rackSize} harf planlandı.")
+            append("\nTahtada ${d.orangeSkipped} taslak harfin var — kalan ${d.rackSize} harf (6'lı bonus dahil) planlandı.")
         }
         if (d.newlyWrong.isNotEmpty()) {
             append("\nYanlış çıkan harf elendi: ")
@@ -382,5 +395,92 @@ internal object AnalysisFrameHelper {
             }
         }
         return sb.toString()
+    }
+
+    fun guardLiveOpponent(board: ParsedBoard) {
+        if (board.oppLiveCells.isEmpty()) return
+        GameLog.w("Game", "rakip canlı hamle yapıyor (${board.oppLiveCells.size} taş) — analiz durduruldu")
+        throw BoardReadException(
+            BoardReadReason.OPP_PLAYING,
+            "⏳ Rakip şu an hamle yapıyor (${board.oppLiveCells.size} taş) — hamlesi bitince Analiz'e bas."
+        )
+    }
+
+    fun resolveDbConflictsWithTdk(
+        st: GameState,
+        clueBySlot: Map<WordSlot, Pair<String, String>>,
+        ocrCache: Map<String, String>,
+        tdk: TdkMatcher
+    ): Int {
+        val conflictSlots = Inference(st).findDbConflictSlots(st.cands)
+        if (conflictSlots.isEmpty()) return 0
+        var resolvedCount = 0
+        for (s in conflictSlots) {
+            if (resolveSingleDbConflict(st, s, clueBySlot[s], ocrCache, tdk)) resolvedCount++
+        }
+        return resolvedCount
+    }
+
+    private fun resolveSingleDbConflict(
+        st: GameState,
+        s: WordSlot,
+        meta: Pair<String, String>?,
+        ocrCache: Map<String, String>,
+        tdk: TdkMatcher
+    ): Boolean {
+        val orig = st.cands[s].orEmpty()
+        if (orig.isEmpty() || meta == null) return false
+        val (pat, ckey) = meta
+        val ocrText = ocrCache[ckey] ?: ""
+        val demoted = orig.map { c ->
+            if (c.fromDb) Candidate(c.word, minOf(c.weight, 0.50), fromDb = false, fromNote = c.fromNote) else c
+        }.toMutableList()
+        var added = 0
+        if (tdk.ready && ocrText.isNotBlank()) {
+            val extra = tdk.candidates(ocrText, s.length, pat).orEmpty()
+            for (e in extra) {
+                if (demoted.none { it.word.equals(e.word, ignoreCase = true) }) {
+                    demoted.add(Candidate(e.word, minOf(0.75, e.weight), fromDb = false))
+                    added++
+                }
+            }
+        }
+        st.cands[s] = demoted
+        GameLog.w(
+            "Clue",
+            "DB çelişkisi TDK yedeği ${slotName(s)}: eski=[${orig.take(3).joinToString(",") { it.word }}] " +
+                "OCR=\"${ocrText.take(40)}\" eklenenTdk=$added"
+        )
+        GameLog.event(
+            "db_conflict_fallback",
+            mapOf("slot" to slotName(s), "ocr" to ocrText.take(40), "tdkCount" to added)
+        )
+        return true
+    }
+
+    fun emitTurnPlanEvent(plan: Plan, meta: TurnPlanSummaryMeta) {
+        val planMode = when {
+            meta.endgameActive -> "SON4"
+            plan.lines.firstOrNull()?.startsWith("ÖN-SON4") == true -> "ONSON4"
+            else -> "HEUR"
+        }
+        GameLog.event(
+            "turn_plan",
+            mapOf(
+                "run" to meta.runNo,
+                "rack" to meta.rack,
+                "empty" to meta.emptyCount,
+                "bag" to meta.bagAfterOppDraw,
+                "my" to meta.myScore,
+                "opp" to meta.oppScore,
+                "mode" to planMode,
+                "placed" to plan.placements.size,
+                "swap" to plan.swap.size,
+                "ev" to GameLog.f(plan.expectedValue),
+                "drafts" to meta.drafts,
+                "dbConflicts" to meta.dbConflicts,
+                "durationMs" to meta.totalMs
+            )
+        )
     }
 }

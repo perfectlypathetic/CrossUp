@@ -79,6 +79,23 @@ class MergeCommunityTests(unittest.TestCase):
         self.assertEqual(stats["quarantinedFiles"], 2)
         self.assertEqual(len(os.listdir(self.quar_dir)), 2)
 
+    def test_accepts_large_real_submission_over_old_500_limit(self) -> None:
+        large_sub = os.path.join(self.sub_dir, "real_device.json")
+        clues = {f"TXT:CLUE {i}": ["EV"] for i in range(6000)}
+        with open(large_sub, "w", encoding="utf-8") as f:
+            json.dump({"v": 3, "clues": clues}, f)
+
+        stats = mc.merge_directory(
+            main_path=self.main_path,
+            sub_glob=os.path.join(self.sub_dir, "*.json"),
+            quarantine_dir=self.quar_dir,
+            tdk_path=self.tdk_path,
+        )
+
+        self.assertEqual(stats["submissions"], 1)
+        self.assertEqual(stats["quarantinedFiles"], 0)
+        self.assertEqual(stats["clueCount"], 6000)
+
 
 if __name__ == "__main__":
     unittest.main()

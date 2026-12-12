@@ -46,7 +46,8 @@ class ParsedBoard(
     val cellRects: List<List<Rect>>,
     val slots: List<WordSlot>,
     val orangeSkipped: Int = 0,
-    val orangeCells: Set<CellPos> = emptySet()
+    val orangeCells: Set<CellPos> = emptySet(),
+    val oppLiveCells: Set<CellPos> = emptySet()
 ) {
     fun cellsOf(kind: CellKind): List<CellPos> =
         (0 until rows).flatMap { r -> (0 until cols).map { c -> CellPos(r, c) } }
@@ -376,11 +377,12 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             CellKind.EMPTY -> emptyCnt++
             CellKind.FILLED -> filledCnt++
         }
-        val pb = ParsedBoard(rows, cfg.cols, cl.kinds, rects, slots, cl.orangeSkipped, cl.orangeCells)
+        val pb = ParsedBoard(rows, cfg.cols, cl.kinds, rects, slots, cl.orangeSkipped, cl.orangeCells, cl.oppLiveCells)
         CoreLog.i(
             GP,
             "Izgara okundu: $rows satır x ${cfg.cols} sütun, ${slots.size} yuva " +
-                "(ipucu=$clueCnt boş=$emptyCnt dolu=$filledCnt turuncuAtlanan=${cl.orangeSkipped} ozetMod=${cl.summaryMode})\n" +
+                "(ipucu=$clueCnt boş=$emptyCnt dolu=$filledCnt turuncuAtlanan=${cl.orangeSkipped} " +
+                "rakipCanlı=${cl.oppLiveCells.size} ozetMod=${cl.summaryMode})\n" +
                 pb.dump() + "\n" + pb.describeSlots()
         )
         return pb
@@ -406,13 +408,14 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
         val summaryMode = includeOrangeAsFilled || greenTileCells.isNotEmpty()
         var orangeSkipped = 0
         val orangeCells = HashSet<CellPos>()
+        val oppLiveCells = HashSet<CellPos>()
         val summaryOrangeCells = HashSet<CellPos>()
         for (r in 0 until rows) for (c in 0 until cfg.cols) {
             if (kinds[r][c] != CellKind.FILLED) continue
             val pos = CellPos(r, c)
             if (pos in greenTileCells) continue
             val rc = rects[r][c]
-            if (isOrangeTile(src, rc) || isOpponentLiveTile(src, rc)) {
+            if (isOrangeTile(src, rc)) {
                 if (summaryMode) {
                     summaryOrangeCells.add(pos)
                 } else {
@@ -422,9 +425,20 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
                 }
                 continue
             }
+            if (isOpponentLiveTile(src, rc)) {
+                if (summaryMode) {
+                    summaryOrangeCells.add(pos)
+                } else {
+                    kinds[r][c] = CellKind.EMPTY
+                    oppLiveCells.add(pos)
+                }
+                continue
+            }
             slotResolver.promoteMiddlePictureClue(src, rc, kinds, r, c, rows)
         }
-        return ClassifiedBoardCells(kinds, orangeCells, greenTileCells, summaryOrangeCells, orangeSkipped, summaryMode)
+        return ClassifiedBoardCells(
+            kinds, orangeCells, oppLiveCells, greenTileCells, summaryOrangeCells, orangeSkipped, summaryMode
+        )
     }
 
     // ---- hücre sınıflandırma ----
@@ -489,17 +503,20 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
 
     // ---- yardımcılar ----
 
-    /** Hücre turuncu (taslak) harf karosu mu? Kenar halkası düz şeftali/turuncuysa true. */
+    /** Hücre oyuncunun ahşap turuncu (taslak) harf karosu mu? Kenar halkası VE iç köşeler ahşap turuncuysa true. */
     private fun isOrangeTile(src: PixelSource, rc: Rect): Boolean {
         var n = 0; var orange = 0
+        fun isWoodOrangePx(p: Int): Boolean {
+            val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
+            return r >= 220 && g in 170..235 && b in 120..198 && r - b >= 45
+        }
         fun sample(x0: Int, y0: Int, x1: Int, y1: Int) {
             var y = y0
             while (y < y1) {
                 var x = x0
                 while (x < x1) {
-                    val p = src.rgb(x, y); n++
-                    val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
-                    if (r >= 220 && g in 175..235 && b in 130..195 && r - b >= 35) orange++
+                    if (isWoodOrangePx(src.rgb(x, y))) orange++
+                    n++
                     x += 2
                 }
                 y += 2
@@ -512,7 +529,18 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
         sample(rc.x0 + m0, rc.y1 - m1, rc.x1 - m0, rc.y1 - m0)
         sample(rc.x0 + m0, rc.y0 + m0, rc.x0 + m1, rc.y1 - m0)
         sample(rc.x1 - m1, rc.y0 + m0, rc.x1 - m0, rc.y1 - m0)
-        return n > 0 && orange * 2 > n
+        if (n <= 0 || orange * 2 <= n) return false
+        val cw = rc.x1 - rc.x0
+        val ch = rc.y1 - rc.y0
+        val ix = maxOf(m1 + 2, (cw * 0.17).roundToInt())
+        val iy = maxOf(m1 + 2, (ch * 0.17).roundToInt())
+        val corners = listOf(
+            src.rgb(rc.x0 + ix, rc.y0 + iy),
+            src.rgb(rc.x1 - ix, rc.y0 + iy),
+            src.rgb(rc.x0 + ix, rc.y1 - iy),
+            src.rgb(rc.x1 - ix, rc.y1 - iy)
+        )
+        return corners.count(::isWoodOrangePx) >= 2
     }
 
     /** Maç Özeti ekranındaki kullanıcının koyduğu yeşil karo (#40B069, siyah çerçeveli, beyaz harfli). */

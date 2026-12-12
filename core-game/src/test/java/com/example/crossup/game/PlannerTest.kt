@@ -438,4 +438,77 @@ class PlannerTest {
         assertTrue("Güvercin-deliği çıkarımıyla SON4 kesin hesap açılmalı: ${plan.lines}", plan.lines.any { it.startsWith("SON4 KESİN HESAP") })
         assertEquals('Ö', plan.guesses[CellPos(1, 5)])
     }
+
+    @Test
+    fun lastRackEliminationOverridesWrongFullConfidenceTdkGuess() {
+        // M#5 A#28 (ARIY) regresyonu: boş=4, torba=0, rakipEl=0.
+        // (1,3) hücresinde güvenilmez TDK adayı %100 yanlış 'H' tahmini üretse bile,
+        // raftaki son harf 'Y' tek boş hücreye sözlük/aday fallback ile yerleşip Son4'ü açmalıdır.
+        val kinds = listOf(
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.EMPTY, CellKind.CLUE)
+        )
+        val row0 = WordSlot(
+            Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10),
+            listOf(CellPos(0, 1), CellPos(0, 2), CellPos(0, 3), CellPos(0, 4))
+        )
+        val col3 = WordSlot(
+            Dir.DOWN, CellPos(0, 3), Rect(30, 0, 40, 10),
+            listOf(CellPos(0, 3), CellPos(1, 3))
+        )
+        val board = simpleBoard(2, 5, kinds, listOf(row0, col3))
+        val st = GameState(board)
+        st.cands[row0] = listOf(Candidate("ARİA", 1.0, fromDb = true))
+        st.cands[col3] = listOf(Candidate("İH", 1.0, fromDb = false))
+
+        val dict = setOf("ARİA", "İY", "ARAY")
+        val plan = Planner(st, isDictWord = { it in dict }, hasDictMatch = { true }).plan(
+            rack = listOf('A', 'R', 'İ', 'Y'),
+            ctx = TurnContext(
+                endgame = true,
+                myMovesLeft = 1,
+                opponentMovesAfterMe = 0,
+                myScore = 46,
+                oppScore = 33,
+                poolSize = 0,
+                oppRackSize = 6,
+                seq = listOf(true),
+                oppHeld = 0
+            )
+        )
+        assertEquals(4, plan.placements.size)
+        assertTrue(plan.placements.any { it.cell == CellPos(1, 3) && it.letter == 'Y' })
+        assertTrue("Son4 kesin hesap çalışmalı: ${plan.lines}", plan.lines.any { it.startsWith("SON4 KESİN HESAP") })
+    }
+
+    @Test
+    fun partialDraftsOnBoardCountTowardSixTileBonus() {
+        // M#4 A#21 (AJKEYU) regresyonu: kullanıcı 5 ahşap taslağı tahtaya koymuş (alreadyPlacedDrafts=5),
+        // rafta sadece 1 harf 'A' kalmış -> son harf +6 bonusu tamamlayacağı için PAS yerine A oynamalı.
+        val kinds = listOf(
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY)
+        )
+        val across = WordSlot(Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10), listOf(CellPos(0, 1), CellPos(0, 2)))
+        val board = simpleBoard(1, 3, kinds, listOf(across))
+        val st = GameState(board)
+        st.cands[across] = listOf(Candidate("AK", 1.0, fromDb = true))
+
+        val plan = Planner(st).plan(
+            rack = listOf('A'),
+            ctx = TurnContext(
+                endgame = false,
+                myMovesLeft = 99,
+                opponentMovesAfterMe = 1,
+                myScore = 32,
+                oppScore = 41,
+                poolSize = 6,
+                oppRackSize = 6
+            ),
+            alreadyPlacedDrafts = 5
+        )
+        assertFalse(plan.pass)
+        assertEquals(1, plan.placements.size)
+        assertEquals('A', plan.placements[0].letter)
+        assertTrue("6'lı bonus dahil EV > 5 olmalı, got ${plan.expectedValue}", plan.expectedValue > 5.0)
+    }
 }

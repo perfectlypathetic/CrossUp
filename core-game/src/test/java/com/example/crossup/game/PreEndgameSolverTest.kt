@@ -126,8 +126,8 @@ class PreEndgameSolverTest {
         assertEquals("Expected 1 tile, got ${plan.placements} lines=${plan.lines}", 1, plan.placements.size)
         assertEquals(CellPos(1, 4), plan.placements[0].cell) // (2,5)=İ
         assertEquals('İ', plan.placements[0].letter)
-        // Beklenen son fark = (30 - 37) + expectedValue ≈ +4.71 > 0
-        assertTrue("Expected positive final lead, got ${-7.0 + plan.expectedValue}", -7.0 + plan.expectedValue > 4.0)
+        // Gerçek CrossUp kuralı (allowPass=false) ile beklenen son fark ≈ +0.43 > 0 (6 harf oynamak = -12.0)
+        assertTrue("Expected positive final lead, got ${-7.0 + plan.expectedValue}", -7.0 + plan.expectedValue > 0.0)
         assertTrue(plan.lines.firstOrNull()?.contains("ÖN-SON4 KESİN HESAP") == true)
     }
 
@@ -199,5 +199,40 @@ class PreEndgameSolverTest {
             "Expected K at (8,1), (4,4) or (8,4) instead of (7,5) opening ANCAK, got ${kPlacement!!.cell}",
             kPlacement.cell == CellPos(8, 1) || kPlacement.cell == CellPos(4, 4) || kPlacement.cell == CellPos(8, 4)
         )
+    }
+
+    @Test
+    fun preEndgameSortsWinProbabilityBeforeMarginalEvDifference() {
+        // 13 boş hücre = 6 benim + 6 rakip + 1 torba; iki seçenekten biri her torba sonucunda
+        // kazandırıyorsa (%100), düşük ortalama EV'ye göre bile önde sıralanmalı.
+        val (rawBoard, truth) = buildM2Board()
+        val emptiesA10 = setOf(
+            CellPos(1, 4), CellPos(2, 2), CellPos(2, 3), CellPos(3, 2), CellPos(3, 3),
+            CellPos(4, 1), CellPos(4, 3), CellPos(4, 4), CellPos(5, 5), CellPos(6, 4),
+            CellPos(6, 5), CellPos(8, 4), CellPos(8, 5)
+        )
+        val eList = emptiesA10.sortedWith(compareBy({ it.r }, { it.c }))
+        val letterOf = CharArray(eList.size) { truth.getValue(eList[it]) }
+        val idxMap = eList.withIndex().associate { it.value to it.index }
+        val masks = ArrayList<Int>()
+        val lens = ArrayList<Int>()
+        for (slot in rawBoard.slots) {
+            var m = 0
+            for (c in slot.cells) idxMap[c]?.let { m = m or (1 shl it) }
+            if (m != 0) { masks.add(m); lens.add(slot.length) }
+        }
+        val res = PreEndgameSolver(
+            letterOf = letterOf,
+            slotMasks = masks.toIntArray(),
+            slotLens = lens.toIntArray(),
+            myTiles = listOf('Z', 'T', 'R', 'K', 'İ', 'Ç'),
+            bagAfterOppDraw = 1,
+            diffNow = -5,
+            bonus5 = BONUS_5_LETTERS,
+            bonus6 = BONUS_6_LETTERS
+        ).solve()
+        assertNotNull(res)
+        assertTrue("Seçilen hamle en yüksek kazanma oranına sahip olmalı", res!!.best.winRate >= 0.999)
+        assertEquals(1, res.best.n)
     }
 }

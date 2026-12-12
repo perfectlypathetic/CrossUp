@@ -409,6 +409,7 @@ class CaptureService : Service() {
                 when (e.reason) {
                     BoardReadReason.RACK_EMPTY -> GameLog.event("rack_empty", mapOf("msg" to (e.message ?: "")))
                     BoardReadReason.RACK_ON_BOARD -> GameLog.event("rack_on_board", mapOf("msg" to (e.message ?: "")))
+                    BoardReadReason.OPP_PLAYING -> GameLog.event("opp_live_guarded", mapOf("msg" to (e.message ?: "")))
                     else -> Unit
                 }
                 overlay?.setStatus(e.message ?: "Izgara okunamadı.")
@@ -424,7 +425,6 @@ class CaptureService : Service() {
                     if (prev !== frame.primary) runCatching { prev.recycle() }
                 }
                 busy = false
-                cloudPush()
                 refreshOverlayUi()
             }
         }

@@ -307,7 +307,68 @@ class GridParserTest {
         assertEquals(CellKind.FILLED, board!!.kinds[1][1])
         assertEquals(CellKind.EMPTY, board.kinds[2][1])
         assertEquals(CellKind.EMPTY, board.kinds[2][2])
-        assertEquals(2, board.orangeSkipped)
+        assertEquals(0, board.orangeSkipped)
+        assertEquals(setOf(CellPos(2, 1), CellPos(2, 2)), board.oppLiveCells)
+    }
+
+    @Test
+    fun distinguishesMyWoodenDraftFromOpponentLiveTile() {
+        val w = 800
+        val h = 1100
+        val src = ArrayPixelSource(w, h, 0xDCE8DC)
+        val border = 0xADC4B2
+        val clueGreen = 0xDBEDDE
+        val emptyWhite = 0xFEFEFE
+        val woodDraft = 0xFFE0B9
+        val oppCream = 0xFEF1DF
+        val oppEdge = 0xF1AF2E
+
+        val left = 80
+        val top = 120
+        val cell = 90
+        val rows = 4
+        val cols = 7
+        val right = left + cols * cell
+        val bottom = top + rows * cell
+
+        fun cellRect(r: Int, c: Int) = Rect(
+            left + c * cell, top + r * cell,
+            left + (c + 1) * cell, top + (r + 1) * cell
+        )
+
+        for (r in 0 until rows) {
+            for (c in 0 until cols) {
+                val rc = cellRect(r, c)
+                src.fillRect(rc.x0, rc.y0, rc.x1, rc.y1, if (r == 0 || c == 0) clueGreen else emptyWhite)
+            }
+        }
+        for (r in 0..rows) {
+            val y = if (r == 0) top - 1 else top + r * cell
+            src.fillRect(left - 1, y, right + 1, y + 1, border)
+        }
+        for (c in 0..cols) {
+            val x = if (c == 0) left - 1 else if (c == cols) right else left + c * cell
+            src.fillRect(x, top - 1, x + 1, bottom + 1, border)
+        }
+        src.drawGreenRightArrow(cellRect(1, 0))
+        src.drawGreenDownArrow(cellRect(0, 1))
+
+        val draftRc = cellRect(1, 1)
+        src.fillRect(draftRc.x0 + 2, draftRc.y0 + 2, draftRc.x1 - 2, draftRc.y1 - 2, woodDraft)
+        src.fillRect(draftRc.x0 + 30, draftRc.y0 + 25, draftRc.x0 + 60, draftRc.y0 + 65, 0x202020)
+
+        val oppRc = cellRect(2, 2)
+        src.fillRect(oppRc.x0 + 2, oppRc.y0 + 2, oppRc.x1 - 2, oppRc.y1 - 2, oppCream)
+        src.fillRect(oppRc.x0 + 1, oppRc.y0 + 1, oppRc.x1 - 1, oppRc.y0 + 5, oppEdge)
+        src.fillRect(oppRc.x0 + 1, oppRc.y1 - 5, oppRc.x1 - 1, oppRc.y1 - 1, oppEdge)
+        src.fillRect(oppRc.x0 + 30, oppRc.y0 + 25, oppRc.x0 + 60, oppRc.y0 + 65, 0x202020)
+
+        val board = GridParser().parse(src)!!
+        assertEquals(CellKind.EMPTY, board.kinds[1][1])
+        assertEquals(CellKind.EMPTY, board.kinds[2][2])
+        assertEquals(1, board.orangeSkipped)
+        assertEquals(setOf(CellPos(1, 1)), board.orangeCells)
+        assertEquals(setOf(CellPos(2, 2)), board.oppLiveCells)
     }
 
     @Test

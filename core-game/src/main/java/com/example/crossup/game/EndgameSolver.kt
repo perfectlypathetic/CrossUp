@@ -15,7 +15,8 @@ class EndgameSolver(
     private val seq: BooleanArray,
     myTiles: List<Char>,
     private val bonus5: Int,
-    private val bonus6: Int
+    private val bonus6: Int,
+    private val allowPass: Boolean = false
 ) {
     class RootMove(val taken: Int, val value: Int, val gain: Int, val n: Int)
 
@@ -107,6 +108,14 @@ class EndgameSolver(
         return v
     }
 
+    private fun hasPlayableMove(mask: Int, isMe: Boolean): Boolean {
+        val cnt = if (isMe) myCnt else oppCnt
+        for (pos in 0 until nc) {
+            if (((mask shr pos) and 1) == 1 && cnt[lidx[pos]] > 0) return true
+        }
+        return false
+    }
+
     private fun search(
         pos: Int,
         mask: Int,
@@ -119,6 +128,7 @@ class EndgameSolver(
         beta0: Int
     ): Int {
         if (pos == nc) {
+            if (n == 0 && !allowPass && hasPlayableMove(mask, isMe)) return best0
             val gain = points(taken, n, mask)
             val nextMask = mask and taken.inv()
             val child = if (idx == 0 && collectRootMoves) {
