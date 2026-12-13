@@ -36,6 +36,9 @@ class EndgameSolver(
     private val lidx = IntArray(nc) { letters.indexOf(letterOf[it]) }
     private val myCnt = IntArray(nl)
     private val oppCnt = IntArray(nl)
+    private val cellTotals = IntArray(nl)
+    private var myTotal = 0
+    private var oppTotal = 0
     /** Transposition table: key -> (value << 2) | boundFlag (EXACT/LOWER/UPPER). */
     private val tt = HashMap<Long, Long>()
     private var collectRootMoves = false
@@ -43,15 +46,30 @@ class EndgameSolver(
 
     init {
         require(nc <= 14) { "EndgameSolver supports at most 14 empty cells, got $nc" }
-        val total = IntArray(nl)
         for (i in 0 until nc) {
-            if (((initialMask shr i) and 1) == 1) total[lidx[i]]++
+            if (((initialMask shr i) and 1) == 1) cellTotals[lidx[i]]++
         }
+        applyHand(myTiles)
+    }
+
+    private fun applyHand(myTiles: List<Char>) {
+        myCnt.fill(0)
+        var mt = 0
         for (t in myTiles) {
             val k = letters.indexOf(t)
-            if (k >= 0) myCnt[k]++
+            if (k >= 0) {
+                myCnt[k]++
+                mt++
+            }
         }
-        for (k in 0 until nl) oppCnt[k] = maxOf(0, total[k] - myCnt[k])
+        var ot = 0
+        for (k in 0 until nl) {
+            val oc = maxOf(0, cellTotals[k] - myCnt[k])
+            oppCnt[k] = oc
+            ot += oc
+        }
+        myTotal = mt
+        oppTotal = ot
     }
 
     fun oppSummary(): String =
@@ -81,6 +99,14 @@ class EndgameSolver(
 
     private fun solve(mask: Int, idx: Int, alpha0: Int, beta0: Int): Int {
         if (idx >= seq.size || mask == 0) return 0
+        val isMe = seq[idx]
+        val curTotal = if (isMe) myTotal else oppTotal
+        val otherTotal = if (isMe) oppTotal else myTotal
+        val remCount = mask.countOneBits()
+        if (otherTotal == 0 && curTotal == remCount && curTotal in 1..MAX_TILES_PER_TURN) {
+            val g = points(mask, curTotal, mask)
+            return if (isMe) g else -g
+        }
         var alpha = alpha0
         var beta = beta0
         val k = key(mask, idx)
@@ -99,9 +125,8 @@ class EndgameSolver(
                 }
             }
         }
-        val isMe = seq[idx]
         val start = if (isMe) NEG_INF else POS_INF
-        val v = if (mask.countOneBits() >= 5) {
+        val v = if (remCount >= 5) {
             searchOrdered(mask, idx, isMe, alpha, beta)
         } else {
             search(0, mask, idx, 0, 0, isMe, start, alpha, beta)
@@ -160,9 +185,11 @@ class EndgameSolver(
             val li = lidx[pos]
             val cnt = if (isMe) myCnt else oppCnt
             if (cnt[li] > 0) {
+                addTotal(isMe, -1)
                 cnt[li]--
                 best = search(pos + 1, mask, idx, taken or (1 shl pos), n + 1, isMe, best, alpha, beta)
                 cnt[li]++
+                addTotal(isMe, 1)
                 if (idx > 0 || !collectRootMoves) {
                     if (isMe) {
                         if (best > alpha) alpha = best
@@ -219,11 +246,11 @@ class EndgameSolver(
             val packed = moves[mi]
             val taken = (packed and 0xFFFFL).toInt()
             val gain = (packed shr 20).toInt()
-            adjustCounts(taken, -1, cnt)
+            adjustCounts(taken, -1, cnt, isMe)
             val nextMask = mask and taken.inv()
             val v = if (isMe) gain + solve(nextMask, idx + 1, alpha - gain, beta - gain)
             else -gain + solve(nextMask, idx + 1, alpha + gain, beta + gain)
-            adjustCounts(taken, 1, cnt)
+            adjustCounts(taken, 1, cnt, isMe)
             if (isMe) {
                 if (v > best) best = v
                 if (best > alpha) alpha = best
@@ -248,14 +275,21 @@ class EndgameSolver(
         }
     }
 
-    private fun adjustCounts(taken: Int, delta: Int, cnt: IntArray) {
+    private fun addTotal(isMe: Boolean, delta: Int) {
+        if (isMe) myTotal += delta else oppTotal += delta
+    }
+
+    private fun adjustCounts(taken: Int, delta: Int, cnt: IntArray, isMe: Boolean) {
         var t = taken
+        var changed = 0
         while (t != 0) {
             val lsb = t and -t
             val pos = lsb.countTrailingZeroBits()
             cnt[lidx[pos]] += delta
+            changed += delta
             t = t xor lsb
         }
+        if (isMe) myTotal += changed else oppTotal += changed
     }
 
     /** Sıra bende (seq[0] = true) iken tüm hamleleri dener; rootMoves dolar. */
@@ -273,6 +307,12 @@ class EndgameSolver(
     fun solveAt(mask: Int): Int {
         collectRootMoves = false
         return solve(mask, 0, NEG_INF, POS_INF)
+    }
+
+    /** Aynı alt tahtada farklı el dağılımlarıyla transposition table'ı koruyarak çözer. */
+    fun solveAtWithHand(mask: Int, myTiles: List<Char>): Int {
+        applyHand(myTiles)
+        return solveAt(mask)
     }
 
     /** En iyi hamle: önce değer, eşitse anlık puan, eşitse çok harf. */

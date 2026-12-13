@@ -21,7 +21,8 @@ class PreEndgameSolver(
     private val bagAfterOppDraw: Int,
     private val diffNow: Int,
     private val bonus5: Int,
-    private val bonus6: Int
+    private val bonus6: Int,
+    private val timeBudgetMs: Long = TIME_BUDGET_MS
 ) {
     data class CandidateMove(
         val taken: Int,
@@ -76,7 +77,7 @@ class PreEndgameSolver(
         val evaluated = ArrayList<CandidateMove>(myMoves.size)
         var timedOut = false
         for ((taken, n, remRack) in myMoves) {
-            if (System.currentTimeMillis() - t0 > TIME_BUDGET_MS && evaluated.isNotEmpty()) {
+            if (System.currentTimeMillis() - t0 > timeBudgetMs && evaluated.isNotEmpty()) {
                 timedOut = true
                 break
             }
@@ -243,14 +244,14 @@ class PreEndgameSolver(
         var worst = Int.MAX_VALUE
         var wins = 0
 
+        val solver = EndgameSolver(
+            subLetterOf, subSlotMasks, subSlotLens, SON4_OPP_FIRST_SEQ, emptyList(), bonus5, bonus6
+        )
         for ((drawn, w) in bagOutcomes) {
             val myAfter = ArrayList<Char>(remRack.size + drawn.size)
             myAfter.addAll(remRack)
             myAfter.addAll(drawn)
-            val solver = EndgameSolver(
-                subLetterOf, subSlotMasks, subSlotLens, SON4_OPP_FIRST_SEQ, myAfter, bonus5, bonus6
-            )
-            val v = gain + solver.solveAt(subFullMask)
+            val v = gain + solver.solveAtWithHand(subFullMask, myAfter)
             weightedSum += v.toDouble() * w
             totalWeight += w
             if (v < worst) worst = v

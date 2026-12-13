@@ -306,7 +306,8 @@ class PreEndgameSolverTest {
             bagAfterOppDraw = 2,
             diffNow = 0,
             bonus5 = BONUS_5_LETTERS,
-            bonus6 = BONUS_6_LETTERS
+            bonus6 = BONUS_6_LETTERS,
+            timeBudgetMs = 5_000L
         ).solve()
 
         assertNotNull(res)
