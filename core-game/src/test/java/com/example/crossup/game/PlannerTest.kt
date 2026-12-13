@@ -511,4 +511,38 @@ class PlannerTest {
         assertEquals('A', plan.placements[0].letter)
         assertTrue("6'lı bonus dahil EV > 5 olmalı, got ${plan.expectedValue}", plan.expectedValue > 5.0)
     }
+
+    @Test
+    fun occupiedDraftCellsAreNeverRecommendedAgain() {
+        // Maç 5 A#2 (K@(6,4) taslak üstüne K önerilmesi) regresyonu:
+        // Kullanıcı 1 hücreyi taslak koymuşsa (occupiedDrafts) Planner başka bir uygun hücreyi seçmeli,
+        // taslak hücreye tekrar taş önermemeli.
+        val kinds = listOf(
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY)
+        )
+        val across = WordSlot(Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10), listOf(CellPos(0, 1), CellPos(0, 2)))
+        val board = simpleBoard(1, 3, kinds, listOf(across))
+        val st = GameState(board)
+        st.cands[across] = listOf(Candidate("KK", 1.0, fromDb = true))
+
+        val draftCell = CellPos(0, 1)
+        val plan = Planner(st).plan(
+            rack = listOf('K'),
+            ctx = TurnContext(
+                endgame = false,
+                myMovesLeft = 99,
+                opponentMovesAfterMe = 1,
+                myScore = 0,
+                oppScore = 0,
+                poolSize = 20,
+                oppRackSize = 6
+            ),
+            alreadyPlacedDrafts = 1,
+            draftCells = mapOf(draftCell to 'K'),
+            occupiedDrafts = setOf(draftCell)
+        )
+        assertFalse(plan.pass)
+        assertEquals(1, plan.placements.size)
+        assertEquals(CellPos(0, 2), plan.placements[0].cell)
+    }
 }

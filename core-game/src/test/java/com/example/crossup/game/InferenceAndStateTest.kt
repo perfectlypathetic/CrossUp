@@ -298,4 +298,51 @@ class InferenceAndStateTest {
         val conflicts = Inference(st).findDbConflictSlots(st.cands)
         assertEquals(setOf(badAcross), conflicts)
     }
+
+    @Test
+    fun dbCorroboratedUntrustedSlotBeatsUncorroboratedRivalAboveSixtyFivePercent() {
+        // Maç 6 A#1 (BUKET vs EVAZE + düşük güvenli ikon SOLO) regresyonu:
+        // 2 DB yuvasıyla (PB ve STOPER) doğrulanan güvenilmez BUKET yuvası,
+        // doğrulamasız EVAZE ve düşük güvenli ikon adayı SOLO karşısında >= %65 güven üretmelidir.
+        val kinds = listOf(
+            listOf(CellKind.CLUE, CellKind.CLUE, CellKind.EMPTY, CellKind.CLUE),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY)
+        )
+        val downBuket = WordSlot(
+            Dir.DOWN, CellPos(0, 2), Rect(20, 0, 30, 10),
+            listOf(CellPos(1, 2), CellPos(2, 2), CellPos(3, 2), CellPos(4, 2))
+        )
+        val acrossPb = WordSlot(
+            Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20),
+            listOf(CellPos(1, 1), CellPos(1, 2))
+        )
+        val acrossEvaze = WordSlot(
+            Dir.ACROSS, CellPos(2, 0), Rect(0, 20, 10, 30),
+            listOf(CellPos(2, 1), CellPos(2, 2), CellPos(2, 3))
+        )
+        val acrossSolo = WordSlot(
+            Dir.ACROSS, CellPos(3, 0), Rect(0, 30, 10, 40),
+            listOf(CellPos(3, 1), CellPos(3, 2), CellPos(3, 3))
+        )
+        val acrossStoper = WordSlot(
+            Dir.ACROSS, CellPos(4, 0), Rect(0, 40, 10, 50),
+            listOf(CellPos(4, 1), CellPos(4, 2))
+        )
+
+        val board = simpleBoard(5, 4, kinds, listOf(downBuket, acrossPb, acrossEvaze, acrossSolo, acrossStoper))
+        val st = GameState(board)
+        st.cands[downBuket] = listOf(Candidate("BKET", 1.0, fromDb = false))
+        st.cands[acrossPb] = listOf(Candidate("PB", 1.0, fromDb = true))
+        st.cands[acrossEvaze] = listOf(Candidate("EVA", 1.0, fromDb = false))
+        st.cands[acrossSolo] = listOf(Candidate("OLO", 0.64, fromDb = false))
+        st.cands[acrossStoper] = listOf(Candidate("ST", 1.0, fromDb = true))
+
+        val inf = Inference(st)
+        val refined = inf.refine(st.known)
+        val distK = inf.cellDist(CellPos(2, 2), refined)['K'] ?: 0.0
+        assertTrue("DB destekli BUKET kesişiminde K >= 0.65 olmalı, got $distK", distK >= 0.65)
+    }
 }

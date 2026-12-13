@@ -157,4 +157,24 @@ class EndgameSolverTest {
         assertEquals(-2, skipSolver.solveRoot(0b1))
         assertEquals(0, skipSolver.bestRoot()?.taken)
     }
+
+    @Test
+    fun initialMaskExcludesAlreadyPlacedCellsFromOpponentCount() {
+        // 3 hücre: 0='A', 1='A', 2='B'. initialMask = 0b110 (0. hücre zaten oynanmış).
+        // Benim kalan rafım = ['A'] (1. hücre). Rakibin elinde sadece 2. hücre ('B') olmalı, hayalet 'A' olmamalı.
+        val solver = EndgameSolver(
+            letterOf = charArrayOf('A', 'A', 'B'),
+            slotMasks = intArrayOf(0b111),
+            slotLens = intArrayOf(3),
+            seq = booleanArrayOf(false, true),
+            myTiles = listOf('A'),
+            bonus5 = BONUS_5_LETTERS,
+            bonus6 = BONUS_6_LETTERS,
+            initialMask = 0b110
+        )
+        assertEquals("B", solver.oppSummary())
+        val valAtNext = solver.solveAt(0b110)
+        // Rakip 'B' koyar (1p, kelime bitmez) -> Ben 'A' koyup kelimeyi bitiririm (+2p) => fark = -1 + 2 = +1.
+        assertEquals(1, valAtNext)
+    }
 }

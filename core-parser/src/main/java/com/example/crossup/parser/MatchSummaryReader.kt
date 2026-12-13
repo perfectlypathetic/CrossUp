@@ -33,10 +33,12 @@ object MatchSummaryReader {
         val baselineY = findBaselineRow(src, xStart, xEnd, yStart, yEnd)
             ?: return MatchSummaryBars(false, null, 0, emptyList())
 
-        val owners = extractBarOwners(src, xStart, xEnd, baselineY, minSpan = maxOf(4, w / MIN_SPAN_DIVISOR))
-        if (owners.size < 2) {
+        val bars = extractBarOwners(src, xStart, xEnd, baselineY, minSpan = maxOf(4, w / MIN_SPAN_DIVISOR))
+        val singleWide = bars.size == 1 && bars[0].second >= ((xEnd - xStart) * 0.45).toInt()
+        if (bars.size < 2 && !singleWide) {
             return MatchSummaryBars(false, null, 0, emptyList())
         }
+        val owners = bars.map { it.first }
         return MatchSummaryBars(
             isSummaryScreen = true,
             wentFirst = owners.first(),
@@ -70,9 +72,9 @@ object MatchSummaryReader {
         xEnd: Int,
         baselineY: Int,
         minSpan: Int
-    ): List<Boolean> {
+    ): List<Pair<Boolean, Int>> {
         val y0 = maxOf(0, baselineY - 2)
-        val owners = ArrayList<Boolean>()
+        val bars = ArrayList<Pair<Boolean, Int>>()
         var cur: Boolean? = null
         var curX0 = 0
         for (x in xStart until xEnd) {
@@ -92,14 +94,16 @@ object MatchSummaryReader {
             }
             if (t != cur) {
                 val c = cur
-                if (c != null && x - curX0 >= minSpan) owners.add(c)
+                val span = x - curX0
+                if (c != null && span >= minSpan) bars.add(c to span)
                 cur = t
                 curX0 = x
             }
         }
         val last = cur
-        if (last != null && xEnd - curX0 >= minSpan) owners.add(last)
-        return owners
+        val lastSpan = xEnd - curX0
+        if (last != null && lastSpan >= minSpan) bars.add(last to lastSpan)
+        return bars
     }
 
     private fun classifyBarPixel(p: Int): Boolean? {

@@ -55,6 +55,24 @@ class MatchSummaryReaderTest {
     }
 
     @Test
+    fun detectsSingleTurnForfeitSummaryBar() {
+        val w = 720
+        val h = 1152
+        val src = ArrayPixelSource(w, h, 0xF7FAF8)
+        val greenBar = 0x6EC48A
+        val baseY = (h * 0.95).toInt()
+        val startX = (w * 0.22).toInt()
+        val endX = (w * 0.85).toInt()
+        src.fillRect(startX, baseY - 18, endX, baseY + 1, greenBar)
+
+        val info = MatchSummaryReader.read(src)
+        assertTrue(info.isSummaryScreen)
+        assertEquals(true, info.wentFirst)
+        assertEquals(1, info.moveCount)
+        assertEquals(listOf(true), info.turnOwners)
+    }
+
+    @Test
     fun returnsNonSummaryWhenNoTurnBarsExist() {
         val src = ArrayPixelSource(720, 1152, 0xEEF5EF)
         val info = MatchSummaryReader.read(src)

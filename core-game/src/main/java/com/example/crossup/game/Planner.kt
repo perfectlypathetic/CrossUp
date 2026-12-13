@@ -280,9 +280,10 @@ class Planner(
         lastRiskInfo = "u=$u elde=$held torba=$pool yeniÇekilecek=$fresh toplamEl=$total torbaTamamenRakipte=$absorbed w=${CoreLog.f(w)} görülmeyen=$unseen"
         var risk = 0.0
         val slotRisks = if (collectSlots) ArrayList<Pair<String, Double>>() else null
+        val placedOrDraft = placed + occupiedDraftCells
         for (slot in st.board.slots) {
             val rem = ArrayList<CellPos>()
-            for (c in slot.cells) if (!st.isFilled(c) && c !in placed) rem.add(c)
+            for (c in slot.cells) if (!st.isFilled(c) && c !in placedOrDraft) rem.add(c)
             if (rem.isEmpty() || rem.size > total) continue
             val pRand = oppCompleteProb(rem, unseen, u, total)
             val pFresh = if (rem.size <= fresh && pool > 0) oppCompleteProb(rem, unseen, pool, fresh) else 0.0
@@ -301,9 +302,9 @@ class Planner(
         }
         // Rakip sonraki turda >=6 boş hücre görüyorsa 6'lı bonus (+6) vurma riskini ekle.
         // Kalan boş hücreyi 6'nın altına indirmek bu bonusu rakibe tamamen kapatır.
-        val remAfterMove = empties.size - placed.size
+        val remAfterMove = empties.size - placedOrDraft.size
         if (remAfterMove >= 6 && total >= 6) {
-            val bonusWeight = if (remAfterMove <= 8) 0.85 else 0.70
+            val bonusWeight = 0.80
             risk += cfg.bonus6 * bonusWeight * cfg.oppKnows
         }
         return risk
@@ -386,19 +387,19 @@ class Planner(
             val before = st.emptyIn(slot)
             if (before == 0) continue
             val slotPlacements = ArrayList<Placement>(before)
+            var coveredByDraft = 0
             for (c in slot.cells) {
                 val x = cells[c]
-                if (x != null) slotPlacements.add(x)
+                if (x != null) slotPlacements.add(x) else if (c in occupiedDraftCells) coveredByDraft++
             }
             val mineCount = slotPlacements.size
-            if (mineCount > 0 && mineCount == before) {
-                val prod = if (st.cands[slot]?.size == 1) {
-                    slotPlacements.minOf { it.p }
-                } else {
-                    jointProbOf(slotPlacements)
-                }
-                finishBonus += (FINISH_LETTER_POINTS - 1) * mineCount * prod
-                finishedSlots.add("${slotLabel(slot)}(+${mineCount}h,%${(prod * 100).toInt()})")
+            if (mineCount + coveredByDraft == before) {
+                val prod = if (mineCount == 0) 1.0
+                else if (st.cands[slot]?.size == 1) slotPlacements.minOf { it.p }
+                else jointProbOf(slotPlacements)
+                val bonusLetters = mineCount + coveredByDraft
+                finishBonus += (FINISH_LETTER_POINTS - 1) * bonusLetters * prod
+                finishedSlots.add("${slotLabel(slot)}(+${bonusLetters}h,%${(prod * 100).toInt()})")
             }
         }
         var rackBonus = 0.0
@@ -414,13 +415,14 @@ class Planner(
         val riskBefore = totalRisk(emptySet<CellPos>(), rack, ctx)
         val risk = riskMul(ctx) * (riskAfter - riskBefore)
         ev -= risk
-        // Son 4 ele önde girmek önemli (13..14 boş ise PreEndgameSolver zaten kesin hesaplar).
+        // Son 4 ele önde girmek önemli (13..15 boş ise PreEndgameSolver zaten kesin hesaplar).
         if (!ctx.endgame && pl.isNotEmpty()) {
             val e0 = empties.size
             if (e0 >= ENDGAME_EMPTY_LIMIT && e0 - pl.size < ENDGAME_EMPTY_LIMIT) {
                 val leadAfter = ctx.myScore - ctx.oppScore + ev
                 if (leadAfter > 0) ev += cfg.leadEntryBonus else if (leadAfter < 0) ev -= cfg.leadEntryBonus
             }
+            ev -= PlannerLocalSearch.endgameParityPenalty(e0, pl.size, occupiedDraftCells.size, rack.size, ctx.oppRackSize)
         }
         return Ev(ev, risk, letterPts, finishBonus, rackBonus, riskBefore, riskAfter, finishedSlots)
     }
@@ -750,20 +752,38 @@ class Planner(
     }
 
     private var currentDrafts = 0
+    private var draftKnownCells: Map<CellPos, Char> = emptyMap()
+    private var occupiedDraftCells: Set<CellPos> = emptySet()
+    private val playableEmpties: List<CellPos>
+        get() = if (occupiedDraftCells.isEmpty()) empties else empties.filter { it !in occupiedDraftCells }
 
-    fun plan(rack: List<Char>, ctx: TurnContext, alreadyPlacedDrafts: Int = 0): Plan {
+    fun plan(
+        rack: List<Char>,
+        ctx: TurnContext,
+        alreadyPlacedDrafts: Int = 0,
+        draftCells: Map<CellPos, Char> = emptyMap(),
+        occupiedDrafts: Set<CellPos> = draftCells.keys
+    ): Plan {
         currentDrafts = alreadyPlacedDrafts.coerceAtLeast(0)
+        draftKnownCells = draftCells
+        occupiedDraftCells = occupiedDrafts
         val r = rack.map { it.uppercaseChar() }
         inferSingleUnknownFromRack(r, ctx)
-        CoreLog.i("Planner", "plan() raf=${r.joinToString("")} endgame=${ctx.endgame} sıraUzunluğu=${ctx.seq.size} boşHücre=${empties.size} skor=${ctx.myScore}-${ctx.oppScore} torba=${ctx.poolSize} rakipElinde=${ctx.oppHeld}")
+        val draftSuffix = if (occupiedDraftCells.isNotEmpty()) " taslak=${occupiedDraftCells.size}" else ""
+        CoreLog.i(
+            "Planner",
+            "plan() raf=${r.joinToString("")} endgame=${ctx.endgame} sıraUzunluğu=${ctx.seq.size} " +
+                "boşHücre=${empties.size} skor=${ctx.myScore}-${ctx.oppScore} torba=${ctx.poolSize} " +
+                "rakipElinde=${ctx.oppHeld}$draftSuffix"
+        )
         if (ctx.endgame && ctx.seq.isNotEmpty()) {
             val ep = planEndgame(r, ctx)
             if (ep != null) return ep
             CoreLog.i("Planner", "Son4 kesin hesap sonuç vermedi → sezgisel plana geçiliyor")
         }
-        if (empties.size in (ENDGAME_EMPTY_LIMIT + 1)..14) {
+        if (occupiedDraftCells.isEmpty() && empties.size in (ENDGAME_EMPTY_LIMIT + 1)..15) {
             val bagAfterOpp = empties.size - r.size - ctx.oppRackSize
-            if (bagAfterOpp in 1..2) {
+            if (bagAfterOpp in 1..3) {
                 val pre = planPreEndgame(r, ctx, bagAfterOpp)
                 if (pre != null) return pre
             }
@@ -853,11 +873,18 @@ class Planner(
         val fullFinal = res.bestFullRack?.let { diffNow + it.expectedValue }
         val swing = if (fullFinal != null) bestFinal - fullFinal else 0.0
         val winPct = (best.winRate * 100.0).toInt()
+        val topSummary = res.topMoves.take(4).joinToString(" | ") { m ->
+            "${m.n}h(anlık=${m.gain},ort=${CoreLog.f(diffNow + m.expectedValue)},min=${diffNow + m.worstValue},kaz=%${(m.winRate * 100).toInt()})"
+        }
+        val timeoutSuffix = if (res.timedOut) ", ZAMAN_AŞIMI" else ""
         CoreLog.i(
             "Planner",
-            "ÖN-SON4 Expectimax (boş=$e, torba=$bagAfterOpp): enİyi=${best.n}h anlık=${best.gain} " +
-                "beklenenFark=${CoreLog.f(bestFinal)} enKötü=${diffNow + best.worstValue} kazanma=%$winPct " +
-                (if (fullFinal != null) "vs 6h=${CoreLog.f(fullFinal)} (fark=+${CoreLog.f(swing)})" else "")
+            "ÖN-SON4 Expectimax (boş=$e, torba=$bagAfterOpp, dal=${res.evaluatedMoves}/${res.totalMoves}, " +
+                "torbaOlasılığı=${res.bagOutcomeCount}, süre=${res.elapsedMs}ms$timeoutSuffix): " +
+                "enİyi=${best.n}h anlık=${best.gain} beklenenFark=${CoreLog.f(bestFinal)} " +
+                "enKötü=${diffNow + best.worstValue} kazanma=%$winPct " +
+                (if (fullFinal != null) "vs 6h=${CoreLog.f(fullFinal)} (fark=+${CoreLog.f(swing)})" else "") +
+                "\n  adaylar: $topSummary"
         )
         CoreLog.event(
             "pre_endgame_decision",
@@ -869,7 +896,12 @@ class Planner(
                 "chosenFinal" to CoreLog.f(bestFinal),
                 "fullRackFinal" to (fullFinal?.let { CoreLog.f(it) } ?: ""),
                 "swing" to CoreLog.f(swing),
-                "winPct" to winPct
+                "winPct" to winPct,
+                "evaluatedMoves" to res.evaluatedMoves,
+                "totalMoves" to res.totalMoves,
+                "bagOutcomes" to res.bagOutcomeCount,
+                "timedOut" to res.timedOut,
+                "elapsedMs" to res.elapsedMs
             )
         )
 
@@ -1009,6 +1041,7 @@ class Planner(
         if (maxSeedLen < 2) return emptyList()
         val seeds = ArrayList<Beam>()
         for (slot in st.board.slots) {
+            if (slot.cells.any { it in occupiedDraftCells && it !in base }) continue
             val rem = slot.cells.filter { it !in base }
             if (rem.size !in 2..maxSeedLen) continue
             val avail = rack.toMutableList()
@@ -1045,7 +1078,12 @@ class Planner(
         //    izler; 6 harf bonusu (+6) ve çapraz kelime tamamlama sinerjilerini yakalar.
         val beamWidth = 8
         val branchPerBeam = 6
-        val base = HashMap<CellPos, Char>(st.known)
+        val base = HashMap<CellPos, Char>(st.known.size + draftKnownCells.size).apply {
+            putAll(st.known)
+            putAll(draftKnownCells)
+        }
+        val activeEmpties = playableEmpties
+        val maxAdditional = (6 - currentDrafts).coerceAtLeast(1)
         val dictRejects = LinkedHashMap<String, String>()
         var stopReason = "raf bitti"
         var anyAboveMinPGlobal = false
@@ -1072,7 +1110,7 @@ class Planner(
             val nextBySig = LinkedHashMap<String, Beam>()
             var expandedAny = false
             for (beam in beams) {
-                if (beam.left.isEmpty() || beam.chosen.size >= 6) continue
+                if (beam.left.isEmpty() || beam.chosen.size >= maxAdditional) continue
                 val boardNow = HashMap<CellPos, Char>(base.size + beam.assumed.size)
                 boardNow.putAll(base)
                 boardNow.putAll(beam.assumed)
@@ -1088,7 +1126,7 @@ class Planner(
                 }
 
                 // Tek harfli adaylar
-                for (cell in empties) {
+                for (cell in activeEmpties) {
                     if (cell in beam.assumed) continue
                     val d = rackInferred[cell]?.let { mapOf(it to 1.0) } ?: inf.cellDist(cell, refined)
                     val finishes = st.board.slots.any { slot ->
@@ -1116,6 +1154,7 @@ class Planner(
                 val maxBundle = minOf(5, 6 - beam.chosen.size, beam.left.size)
                 if (maxBundle >= 2) {
                     for (slot in st.board.slots) {
+                        if (slot.cells.any { it in occupiedDraftCells && it !in base }) continue
                         val rem = slot.cells.filter { it !in base && it !in beam.assumed }
                         if (rem.size !in 2..maxBundle) continue
                         val avail = beam.left.toMutableList()
@@ -1232,7 +1271,7 @@ class Planner(
                     val refPrefix = inf.refine(prefixBoard)
                     var bestNewChain: List<Placement>? = null
                     var bestNewEv = curEv
-                    for (altCell in empties) {
+                    for (altCell in activeEmpties) {
                         if (altCell == old.cell || altCell in others) continue
                         val d = rackInferred[altCell]?.let { mapOf(it to 1.0) } ?: inf.cellDist(altCell, refPrefix)
                         val p = d[old.letter] ?: 0.0
@@ -1256,6 +1295,16 @@ class Planner(
                     }
                 }
                 if (!improved) break
+            }
+            // 1c) 2-opt yerel iyileştirme: iki yerleştirilmiş harfi aynı anda alternatif hücrelere taşıyarak
+            //     1-opt ile yakalanamayan ortak risk düşüşü / eş zamanlı kelime bitirme sinerjilerini bul.
+            if (chosen.size >= 2) {
+                PlannerLocalSearch.runTwoOptRefinement(
+                    chosen, base, activeEmpties, rackInferred, baseDist,
+                    { c, l, b -> fitsDict(c, l, b) },
+                    ::recomputeChainProbs,
+                    { trial -> evalFull(trial, rack, ctx).total }
+                )
             }
         }
 

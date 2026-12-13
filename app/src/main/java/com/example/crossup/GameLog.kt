@@ -169,12 +169,15 @@ object GameLog {
         sessionMatches.incrementAndGet()
     }
 
-    fun sessionDigest(): String = sessionHealth.formatDigest(
-        sessionMatches.get(),
-        sessionAnalyses.get(),
-        sessionWarns.get(),
-        sessionErrors.get()
-    )
+    fun sessionDigest(): String {
+        sessionHealth.ensureStartupDbFromLatest()
+        return sessionHealth.formatDigest(
+            sessionMatches.get(),
+            sessionAnalyses.get(),
+            sessionWarns.get(),
+            sessionErrors.get()
+        )
+    }
 
     fun logSessionSummary() {
         val aCnt = sessionAnalyses.getAndSet(0)
@@ -183,6 +186,7 @@ object GameLog {
         val eCnt = sessionErrors.getAndSet(0)
         synchronized(sessionDurations) { sessionDurations.clear() }
         if (aCnt == 0 && mCnt == 0 && wCnt == 0 && eCnt == 0) return
+        sessionHealth.ensureStartupDbFromLatest()
         val digest = sessionHealth.formatDigest(mCnt, aCnt, wCnt, eCnt)
         val eventMap = sessionHealth.toEventMap(mCnt, aCnt, wCnt, eCnt)
         sessionHealth.reset()
@@ -266,6 +270,9 @@ object GameLog {
                     val full = (fields["fullSlots"] as? Number)?.toInt() ?: 0
                     val tot = (fields["totalSlots"] as? Number)?.toInt() ?: 0
                     sessionHealth.recordLearnSample(full, tot)
+                }
+                "pre_endgame_decision" -> {
+                    if (fields["timedOut"] == true) sessionHealth.recordPreEndgameTimeout()
                 }
             }
             val ts = System.currentTimeMillis()

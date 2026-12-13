@@ -235,4 +235,123 @@ class PreEndgameSolverTest {
         assertTrue("Seçilen hamle en yüksek kazanma oranına sahip olmalı", res!!.best.winRate >= 0.999)
         assertEquals(1, res.best.n)
     }
+
+    @Test
+    fun m3Turn4ExactBoardFindsWinningTwoTileHold() {
+        // Maç 3 A#4 (29-29, PAPMAÜ, 14 boş hücre, torba=2): eski çözücüde 600ms zaman aşımı ve hayalet taş hatası
+        // yüzünden hatalı M@(4,7)+Ü@(9,6) (+5.94) oynanmıştı; düzeltme sonrası A@(4,6)+A@(6,6) (+7.89, %100) seçilmeli.
+        val rowsStr = listOf(
+            "#######",
+            "#SARKAÇ",
+            "#İYİ#RA",
+            "#V#SPAM",
+            "#RAKAM#",
+            "#İM#SAP",
+            "#LİFT#U",
+            "#İGUANA",
+            "#KOL#ÜN"
+        )
+        val rows = rowsStr.size
+        val cols = rowsStr[0].length
+        val truth = HashMap<CellPos, Char>()
+        val kinds = List(rows) { r ->
+            List(cols) { c ->
+                val ch = rowsStr[r][c]
+                if (ch == '#') CellKind.CLUE else {
+                    truth[CellPos(r, c)] = ch
+                    CellKind.FILLED
+                }
+            }
+        }
+        val rects = List(rows) { r -> List(cols) { c -> Rect(c * 10, r * 10, (c + 1) * 10, (r + 1) * 10) } }
+        val slots = ArrayList<WordSlot>()
+        for (r in 0 until rows) {
+            for (c in 0 until cols) {
+                if (kinds[r][c] != CellKind.CLUE) continue
+                if (c + 1 < cols && kinds[r][c + 1] != CellKind.CLUE) {
+                    val cells = ArrayList<CellPos>(); var cc = c + 1
+                    while (cc < cols && kinds[r][cc] != CellKind.CLUE) { cells.add(CellPos(r, cc)); cc++ }
+                    slots.add(WordSlot(Dir.ACROSS, CellPos(r, c), rects[r][c], cells))
+                }
+                if (r + 1 < rows && kinds[r + 1][c] != CellKind.CLUE) {
+                    val cells = ArrayList<CellPos>(); var rr = r + 1
+                    while (rr < rows && kinds[rr][c] != CellKind.CLUE) { cells.add(CellPos(rr, c)); rr++ }
+                    slots.add(WordSlot(Dir.DOWN, CellPos(r, c), rects[r][c], cells))
+                }
+            }
+        }
+        val rawBoard = ParsedBoard(rows, cols, kinds, rects, slots)
+        // 0-indeksli koordinatlar (logdaki 1-indeksli: (2,7),(4,5),(4,6),(4,7),(6,2),(6,6),(6,7),(7,5),(8,4),(8,7),(9,2),(9,4),(9,6),(9,7))
+        val empties14 = setOf(
+            CellPos(1, 6), CellPos(3, 4), CellPos(3, 5), CellPos(3, 6),
+            CellPos(5, 1), CellPos(5, 5), CellPos(5, 6), CellPos(6, 4),
+            CellPos(7, 3), CellPos(7, 6), CellPos(8, 1), CellPos(8, 3),
+            CellPos(8, 5), CellPos(8, 6)
+        )
+        val eList = empties14.sortedWith(compareBy({ it.r }, { it.c }))
+        val letterOf = CharArray(eList.size) { truth.getValue(eList[it]) }
+        val idxMap = eList.withIndex().associate { it.value to it.index }
+        val masks = ArrayList<Int>()
+        val lens = ArrayList<Int>()
+        for (slot in rawBoard.slots) {
+            var m = 0
+            for (c in slot.cells) idxMap[c]?.let { m = m or (1 shl it) }
+            if (m != 0) { masks.add(m); lens.add(slot.length) }
+        }
+        val res = PreEndgameSolver(
+            letterOf = letterOf,
+            slotMasks = masks.toIntArray(),
+            slotLens = lens.toIntArray(),
+            myTiles = listOf('P', 'A', 'P', 'M', 'A', 'Ü'),
+            bagAfterOppDraw = 2,
+            diffNow = 0,
+            bonus5 = BONUS_5_LETTERS,
+            bonus6 = BONUS_6_LETTERS
+        ).solve()
+
+        assertNotNull(res)
+        val r = res!!
+        assertFalse("Zaman aşımı olmamalı (${r.elapsedMs}ms)", r.timedOut)
+        assertEquals(28, r.bagOutcomeCount)
+        assertNotNull("6'lı tam raf kıyaslaması hesaplanmalı", r.bestFullRack)
+        assertEquals(2, r.best.n)
+        assertEquals(4, r.best.gain)
+        assertTrue("Beklenen fark > 7.5 olmalı, got ${r.best.expectedValue}", r.best.expectedValue > 7.5)
+        assertEquals(1.0, r.best.winRate, 1e-6)
+        val chosenCells = (0 until eList.size).filter { ((r.best.taken shr it) and 1) == 1 }.map { eList[it] }.toSet()
+        assertEquals(setOf(CellPos(3, 5), CellPos(5, 5)), chosenCells)
+    }
+
+    @Test
+    fun preEndgameSupportsFifteenEmptiesAndThreeBagTiles() {
+        val (rawBoard, truth) = buildM2Board()
+        val empties15 = setOf(
+            CellPos(1, 4), CellPos(2, 2), CellPos(2, 3), CellPos(3, 2), CellPos(3, 3),
+            CellPos(4, 1), CellPos(4, 3), CellPos(4, 4), CellPos(5, 5), CellPos(6, 4),
+            CellPos(6, 5), CellPos(8, 3), CellPos(8, 4), CellPos(8, 5), CellPos(8, 6)
+        )
+        val eList = empties15.sortedWith(compareBy({ it.r }, { it.c }))
+        val letterOf = CharArray(eList.size) { truth.getValue(eList[it]) }
+        val idxMap = eList.withIndex().associate { it.value to it.index }
+        val masks = ArrayList<Int>()
+        val lens = ArrayList<Int>()
+        for (slot in rawBoard.slots) {
+            var m = 0
+            for (c in slot.cells) idxMap[c]?.let { m = m or (1 shl it) }
+            if (m != 0) { masks.add(m); lens.add(slot.length) }
+        }
+        val res = PreEndgameSolver(
+            letterOf = letterOf,
+            slotMasks = masks.toIntArray(),
+            slotLens = lens.toIntArray(),
+            myTiles = listOf('Z', 'T', 'R', 'K', 'İ', 'Ç'),
+            bagAfterOppDraw = 3,
+            diffNow = -2,
+            bonus5 = BONUS_5_LETTERS,
+            bonus6 = BONUS_6_LETTERS
+        ).solve()
+        assertNotNull(res)
+        assertTrue(res!!.best.n in 3..6)
+        assertTrue(res.bagOutcomeCount in 1..36)
+    }
 }

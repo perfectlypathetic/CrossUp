@@ -28,6 +28,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import com.example.crossup.GameLog
 import com.example.crossup.logging.LogEntry
 import com.example.crossup.logging.LogLevel
 import java.text.SimpleDateFormat
@@ -43,10 +44,15 @@ fun LogViewerDialog(
     var minLevel by remember { mutableStateOf(LogLevel.DEBUG) }
     var selectedTag by remember { mutableStateOf("") }
     var selectedMatch by remember { mutableStateOf("") }
+    var anomaliesOnly by remember { mutableStateOf(false) }
+    var showDigest by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var copiedNotice by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
     val timeFmt = remember { SimpleDateFormat("HH:mm:ss.SSS", Locale.US) }
+    val anomalyRx = remember {
+        Regex("sapma|çelişki|animasyon|hayalet|plan dışı|zaman aşımı|timedOut|pencere", RegexOption.IGNORE_CASE)
+    }
     val tagChips = remember {
         listOf(
             "" to "Tümü",
@@ -70,12 +76,13 @@ fun LogViewerDialog(
         listOf("" to "Tüm maçlar") + ids.map { it to it }
     }
 
-    val filtered = remember(entries, minLevel, selectedTag, selectedMatch, query) {
+    val filtered = remember(entries, minLevel, selectedTag, selectedMatch, anomaliesOnly, query) {
         val needle = query.trim().lowercase()
         entries.filter { e ->
             e.level.priority >= minLevel.priority &&
                 (selectedTag.isEmpty() || e.tag.equals(selectedTag, ignoreCase = true)) &&
                 (selectedMatch.isEmpty() || e.traceId.contains(selectedMatch)) &&
+                (!anomaliesOnly || e.level.priority >= LogLevel.WARN.priority || anomalyRx.containsMatchIn(e.message)) &&
                 (needle.isEmpty() ||
                     e.tag.lowercase().contains(needle) ||
                     e.message.lowercase().contains(needle) ||
@@ -95,6 +102,10 @@ fun LogViewerDialog(
                 LogViewerFilterBar(
                     minLevel = minLevel,
                     onMinLevelChange = { minLevel = it },
+                    anomaliesOnly = anomaliesOnly,
+                    onAnomaliesToggle = { anomaliesOnly = !anomaliesOnly },
+                    showDigest = showDigest,
+                    onDigestToggle = { showDigest = !showDigest },
                     tagChips = tagChips,
                     selectedTag = selectedTag,
                     onTagChange = { selectedTag = it },
@@ -104,6 +115,20 @@ fun LogViewerDialog(
                     query = query,
                     onQueryChange = { query = it }
                 )
+                if (showDigest) {
+                    Surface(
+                        tonalElevation = 2.dp,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = GameLog.sessionDigest(),
+                            modifier = Modifier.padding(8.dp),
+                            fontFamily = FontFamily.Monospace,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
                 LogViewerEntryList(filtered = filtered, timeFmt = timeFmt)
                 if (copiedNotice) {
                     Text(
@@ -179,6 +204,10 @@ private fun LogViewerEntryList(
 private fun LogViewerFilterBar(
     minLevel: LogLevel,
     onMinLevelChange: (LogLevel) -> Unit,
+    anomaliesOnly: Boolean,
+    onAnomaliesToggle: () -> Unit,
+    showDigest: Boolean,
+    onDigestToggle: () -> Unit,
     tagChips: List<Pair<String, String>>,
     selectedTag: String,
     onTagChange: (String) -> Unit,
@@ -188,15 +217,29 @@ private fun LogViewerFilterBar(
     query: String,
     onQueryChange: (String) -> Unit
 ) {
-    Row(
+    LazyRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        for (lvl in LogLevel.entries) {
+        items(LogLevel.entries) { lvl ->
             FilterChip(
                 selected = minLevel == lvl,
                 onClick = { onMinLevelChange(lvl) },
                 label = { Text(lvl.labelTr, style = MaterialTheme.typography.labelSmall) }
+            )
+        }
+        item {
+            FilterChip(
+                selected = anomaliesOnly,
+                onClick = onAnomaliesToggle,
+                label = { Text("Anomaliler", style = MaterialTheme.typography.labelSmall) }
+            )
+        }
+        item {
+            FilterChip(
+                selected = showDigest,
+                onClick = onDigestToggle,
+                label = { Text("Özet", style = MaterialTheme.typography.labelSmall) }
             )
         }
     }

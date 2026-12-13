@@ -23,6 +23,9 @@ class Inference(private val st: GameState) {
         /** Başka bir hücrede veya bu hücrede çapraz çelişkisi olan güvenilmez TDK yuvası tavanı (%58). */
         private const val UNTRUSTED_CONFLICT_CAP = 0.58
 
+        /** Çapraz DB yuvalarıyla en az 2 kez doğrulanan güvenilmez yuva için yükseltilmiş tavan (%72). */
+        private const val CORROBORATED_CONFLICT_CAP = 0.72
+
         /** Kesişen güvenilmez yuvaların ikisi de düşük güvenilirlikteyse tavan eşiği. */
         private const val LOW_SLOT_CONF_THRESHOLD = 0.35
 
@@ -39,6 +42,7 @@ class Inference(private val st: GameState) {
 
     private var cachedConfRefined: Map<WordSlot, List<Candidate>>? = null
     private var cachedSlotConf: Map<WordSlot, Double> = emptyMap()
+    private var cachedTrustedSupport: Map<WordSlot, Int> = emptyMap()
 
     /**
      * Kesişen yuvalarla çelişen güvenilmez (DB/not dışı) yuvaların genel güvenilirliğini hesaplar.
@@ -49,17 +53,40 @@ class Inference(private val st: GameState) {
         if (cachedConfRefined === refined) return cachedSlotConf
 
         val trusted = HashMap<WordSlot, Boolean>()
+        val topRawWeight = HashMap<WordSlot, Double>()
         val slotCellDist = HashMap<WordSlot, Array<Map<Char, Double>>>()
         for ((s, list) in refined) {
             if (list.isEmpty()) continue
             val total = list.sumOf { it.weight }
             if (total <= 0) continue
             trusted[s] = isSlotTrusted(list)
+            topRawWeight[s] = list.maxOf { it.weight }.coerceIn(0.35, 1.0)
             slotCellDist[s] = Array(s.length) { i ->
                 val m = HashMap<Char, Double>()
                 for (c in list) m.merge(c.word.uppercase(TR)[i], c.weight / total, Double::plus)
                 m
             }
+        }
+
+        val trustedSupport = HashMap<WordSlot, Int>()
+        for ((s, distsArr) in slotCellDist) {
+            if (trusted[s] == true) continue
+            var sup = 0
+            for (i in s.cells.indices) {
+                val cell = s.cells[i]
+                val topCh = distsArr[i].maxByOrNull { it.value }?.key ?: continue
+                val knownCh = st.known[cell]
+                if (knownCh != null) {
+                    if (boardLetterFits(knownCh, topCh)) sup++
+                    continue
+                }
+                for (r in st.slotsAt(cell)) {
+                    if (r == s || trusted[r] != true) continue
+                    val rd = slotCellDist[r]?.getOrNull(r.cells.indexOf(cell)) ?: continue
+                    if ((rd[topCh] ?: 0.0) >= 0.5) sup++
+                }
+            }
+            trustedSupport[s] = sup
         }
 
         val conflicts = HashMap<WordSlot, MutableList<SlotConflict>>()
@@ -86,6 +113,7 @@ class Inference(private val st: GameState) {
         if (conflicts.isEmpty()) {
             cachedConfRefined = refined
             cachedSlotConf = emptyMap()
+            cachedTrustedSupport = trustedSupport
             return cachedSlotConf
         }
 
@@ -97,7 +125,8 @@ class Inference(private val st: GameState) {
             }
             var c = 1.0
             for (cf in conflicts[s].orEmpty()) {
-                val k = if (cf.rivalTrusted) 0.8 else 0.5
+                val rivalCred = if (cf.rivalTrusted) 1.0 else (topRawWeight[cf.rival] ?: 1.0).coerceIn(0.45, 1.0)
+                val k = if (cf.rivalTrusted) 0.8 else 0.5 * rivalCred
                 c *= (1.0 - k * cf.rivalPeak)
             }
             rawConf[s] = c
@@ -109,12 +138,20 @@ class Inference(private val st: GameState) {
                 finalConf[s] = 1.0
                 continue
             }
+            val mySup = trustedSupport[s] ?: 0
             val myRaw = rawConf[s] ?: 1.0
+            val myScore = myRaw * (1.0 + 0.45 * mySup)
             var c = 1.0
             for (cf in conflicts[s].orEmpty()) {
                 val rRaw = rawConf[cf.rival] ?: 1.0
-                val k = if (cf.rivalTrusted) 0.8 else 0.5
-                val eff = if (!cf.rivalTrusted && myRaw > rRaw) cf.rivalPeak * rRaw else cf.rivalPeak
+                val rSup = trustedSupport[cf.rival] ?: 0
+                val rScore = rRaw * (1.0 + 0.45 * rSup)
+                val rivalCred = if (cf.rivalTrusted) 1.0 else (topRawWeight[cf.rival] ?: 1.0).coerceIn(0.45, 1.0)
+                val k = if (cf.rivalTrusted) 0.8 else 0.5 * rivalCred
+                val eff = if (!cf.rivalTrusted && myScore > rScore) {
+                    val supGap = (mySup - rSup).coerceAtLeast(0)
+                    (cf.rivalPeak * rRaw) / (1.0 + 0.45 * supGap)
+                } else cf.rivalPeak
                 c *= (1.0 - k * eff)
             }
             if (c < 0.999) finalConf[s] = c
@@ -122,6 +159,7 @@ class Inference(private val st: GameState) {
 
         cachedConfRefined = refined
         cachedSlotConf = finalConf
+        cachedTrustedSupport = trustedSupport
         return finalConf
     }
 
@@ -360,14 +398,20 @@ class Inference(private val st: GameState) {
         val sorted = dists.sortedWith(
             compareByDescending<Triple<WordSlot, Boolean, Map<Char, Double>>> { it.second }
                 .thenByDescending { slotConf[it.first] ?: 1.0 }
+                .thenByDescending { cachedTrustedSupport[it.first] ?: 0 }
                 .thenByDescending { it.third.values.maxOrNull() ?: 0.0 }
         )
         val winnerTrusted = sorted[0].second
         val winConf = slotConf[sorted[0].first] ?: 1.0
+        val winSupport = cachedTrustedSupport[sorted[0].first] ?: 0
+        val rivalSupport = cachedTrustedSupport[sorted[1].first] ?: 0
         val rivalConf = slotConf[sorted[1].first] ?: 1.0
         val rivalMax = (sorted[1].third.values.maxOrNull() ?: 0.0) * rivalConf
         var f = minOf(winConf, 1.0 - 0.5 * rivalMax)
-        if (!winnerTrusted) f = minOf(f, UNTRUSTED_CONFLICT_CAP)
+        if (!winnerTrusted) {
+            val cap = if (winSupport >= 2 && rivalSupport == 0) CORROBORATED_CONFLICT_CAP else UNTRUSTED_CONFLICT_CAP
+            f = minOf(f, cap)
+        }
         if (logConflict) {
             val desc = sorted.joinToString(" vs ") { (s, db, m) ->
                 val top = m.entries.sortedByDescending { it.value }.take(2).joinToString(",") { "${it.key}:${(it.value * 100).toInt()}%" }

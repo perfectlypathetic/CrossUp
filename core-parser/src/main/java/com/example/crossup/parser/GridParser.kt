@@ -47,7 +47,8 @@ class ParsedBoard(
     val slots: List<WordSlot>,
     val orangeSkipped: Int = 0,
     val orangeCells: Set<CellPos> = emptySet(),
-    val oppLiveCells: Set<CellPos> = emptySet()
+    val oppLiveCells: Set<CellPos> = emptySet(),
+    val hasAnimBadge: Boolean = false
 ) {
     fun cellsOf(kind: CellKind): List<CellPos> =
         (0 until rows).flatMap { r -> (0 until cols).map { c -> CellPos(r, c) } }
@@ -377,15 +378,70 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             CellKind.EMPTY -> emptyCnt++
             CellKind.FILLED -> filledCnt++
         }
-        val pb = ParsedBoard(rows, cfg.cols, cl.kinds, rects, slots, cl.orangeSkipped, cl.orangeCells, cl.oppLiveCells)
+        val pb = ParsedBoard(
+            rows, cfg.cols, cl.kinds, rects, slots,
+            cl.orangeSkipped, cl.orangeCells, cl.oppLiveCells, cl.hasAnimBadge
+        )
         CoreLog.i(
             GP,
             "Izgara okundu: $rows satır x ${cfg.cols} sütun, ${slots.size} yuva " +
                 "(ipucu=$clueCnt boş=$emptyCnt dolu=$filledCnt turuncuAtlanan=${cl.orangeSkipped} " +
-                "rakipCanlı=${cl.oppLiveCells.size} ozetMod=${cl.summaryMode})\n" +
+                "rakipCanlı=${cl.oppLiveCells.size} rozet=${cl.hasAnimBadge} ozetMod=${cl.summaryMode})\n" +
                 pb.dump() + "\n" + pb.describeSlots()
         )
         return pb
+    }
+
+    /**
+     * Izgara bulunamadığında ekranda "rövanş istiyor" gibi ortalanmış beyaz bir diyalog penceresi
+     * olup olmadığını kontrol eder (dış kenarlar karartılmış gri, orta alan parlak beyaz).
+     */
+    fun detectModalOverlay(src: PixelSource): Boolean {
+        val w = src.width
+        val h = src.height
+        if (w < 100 || h < 100) return false
+        var centerTotal = 0
+        var centerWhite = 0
+        var y = (h * 0.35).toInt()
+        val yEnd = (h * 0.65).toInt()
+        while (y < yEnd) {
+            var x = (w * 0.22).toInt()
+            val xEnd = (w * 0.78).toInt()
+            while (x < xEnd) {
+                val p = src.rgb(x, y)
+                val r = (p shr 16) and 0xFF
+                val g = (p shr 8) and 0xFF
+                val b = p and 0xFF
+                if (r > 235 && g > 235 && b > 235) centerWhite++
+                centerTotal++
+                x += 8
+            }
+            y += 8
+        }
+        if (centerTotal == 0 || centerWhite * 100 < centerTotal * 65) return false
+        var rimTotal = 0
+        var rimDimmed = 0
+        val bands = listOf((h * 0.06).toInt() to (h * 0.12).toInt(), (h * 0.88).toInt() to (h * 0.94).toInt())
+        for ((by0, by1) in bands) {
+            var ry = by0
+            while (ry < by1) {
+                var rx = (w * 0.08).toInt()
+                val rxEnd = (w * 0.92).toInt()
+                while (rx < rxEnd) {
+                    val p = src.rgb(rx, ry)
+                    val r = (p shr 16) and 0xFF
+                    val g = (p shr 8) and 0xFF
+                    val b = p and 0xFF
+                    val lum = (r * 30 + g * 59 + b * 11) / 100
+                    val spread = maxOf(r, g, b) - minOf(r, g, b)
+                    if (lum in 110..215 && spread <= 28) rimDimmed++
+                    rimTotal++
+                    rx += 10
+                }
+                ry += 8
+            }
+        }
+        return rimTotal > 0 && rimDimmed * 100 >= rimTotal * 55
     }
 
     private fun classifyBoardCells(
@@ -436,9 +492,24 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             }
             slotResolver.promoteMiddlePictureClue(src, rc, kinds, r, c, rows)
         }
+        val hasAnimBadge = detectAnyAnimBadge(src, rects, rows, kinds)
         return ClassifiedBoardCells(
-            kinds, orangeCells, oppLiveCells, greenTileCells, summaryOrangeCells, orangeSkipped, summaryMode
+            kinds, orangeCells, oppLiveCells, greenTileCells, summaryOrangeCells, orangeSkipped, summaryMode, hasAnimBadge
         )
+    }
+
+    private fun detectAnyAnimBadge(
+        src: PixelSource,
+        rects: List<List<Rect>>,
+        rows: Int,
+        kinds: List<List<CellKind>>
+    ): Boolean {
+        for (r in 1 until rows) {
+            for (c in 1 until cfg.cols) {
+                if (kinds[r][c] != CellKind.CLUE && hasCellAnimBadge(src, rects[r][c])) return true
+            }
+        }
+        return false
     }
 
     // ---- hücre sınıflandırma ----
@@ -450,8 +521,11 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             while (y < y1) {
                 var x = x0
                 while (x < x1) {
-                    val p = src.rgb(x, y); n++
-                    if (isGreen(p)) g++ else if (isWhite(p) || isSelectedEmpty(p)) w++
+                    val p = src.rgb(x, y)
+                    if (!isAnimBadgeGreen(p)) {
+                        n++
+                        if (isGreen(p)) g++ else if (isWhite(p) || isSelectedEmpty(p)) w++
+                    }
                     x += 2
                 }
                 y += 2
@@ -465,18 +539,55 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
         sample(rc.x0 + m0, rc.y0 + m0, rc.x0 + m1, rc.y1 - m0)       // sol şerit
         sample(rc.x1 - m1, rc.y0 + m0, rc.x1 - m0, rc.y1 - m0)       // sağ şerit
         return when {
-            g * 2 > n -> CellKind.CLUE
-            w * 2 > n && !hasCenterInk(src, rc) -> CellKind.EMPTY
+            n > 0 && g * 2 > n -> CellKind.CLUE
+            n > 0 && w * 2 > n && !hasCenterInk(src, rc) -> CellKind.EMPTY
             else -> CellKind.FILLED
         }
     }
 
     /**
+     * Hücre içinde animasyon "+1" / "+2" puan rozeti (canlı yeşil daire) varsa dış sınırlayıcı kutusunu döner.
+     */
+    private fun findAnimBadgeBounds(src: PixelSource, rc: Rect): Rect? {
+        var count = 0
+        var bx0 = Int.MAX_VALUE; var by0 = Int.MAX_VALUE
+        var bx1 = Int.MIN_VALUE; var by1 = Int.MIN_VALUE
+        var y = rc.y0
+        while (y < rc.y1) {
+            var x = rc.x0
+            while (x < rc.x1) {
+                if (isAnimBadgeGreen(src.rgb(x, y))) {
+                    count++
+                    if (x < bx0) bx0 = x
+                    if (y < by0) by0 = y
+                    if (x > bx1) bx1 = x
+                    if (y > by1) by1 = y
+                }
+                x += 3
+            }
+            y += 3
+        }
+        if (count < 6) return null
+        val pad = 6
+        return Rect(
+            maxOf(rc.x0, bx0 - pad),
+            maxOf(rc.y0, by0 - pad),
+            minOf(rc.x1, bx1 + pad),
+            minOf(rc.y1, by1 + pad)
+        )
+    }
+
+    private fun hasCellAnimBadge(src: PixelSource, rc: Rect): Boolean =
+        findAnimBadgeBounds(src, rc) != null
+
+    /**
      * Hücrenin orta %50'lik alanında harf mürekkebi (siyah veya mavi harf) var mı?
      * Tamamlanmış kelimelerde kullanıcının koyduğu mavi harflerin arka planı beyaza döner;
      * dış halka beyaz görünse bile ortadaki mürekkep sayesinde EMPTY sanılmasını önler.
+     * Hücre üzerinde uçan yeşil "+1" animasyon rozeti varsa rozet alanı hariç tutulur.
      */
     private fun hasCenterInk(src: PixelSource, rc: Rect): Boolean {
+        val badgeBox = findAnimBadgeBounds(src, rc)
         val cw = rc.x1 - rc.x0
         val ch = rc.y1 - rc.y0
         val ix0 = rc.x0 + cw / 4; val ix1 = rc.x1 - cw / 4
@@ -486,6 +597,10 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
         while (y < iy1) {
             var x = ix0
             while (x < ix1) {
+                if (badgeBox != null && x in badgeBox.x0..badgeBox.x1 && y in badgeBox.y0..badgeBox.y1) {
+                    x += 3
+                    continue
+                }
                 val p = src.rgb(x, y)
                 val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
                 val lum = (r * 30 + g * 59 + b * 11) / 100
@@ -580,6 +695,12 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
         if (!near(p, cfg.oldClueGreen, cfg.oldGreenTol)) return false
         val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
         return g - r >= 8 && g - b >= 15
+    }
+
+    /** Canlı yeşil "+1" animasyon puan rozeti pikseli (pastel ipucu yeşilinden ayrılır). */
+    private fun isAnimBadgeGreen(p: Int): Boolean {
+        val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
+        return g >= 115 && g - r >= 40 && g - b >= 22 && r < 145
     }
 
     /** İpucu yeşili: yeni (0xDBEDDE) veya eski (0xD7F1CA) ipucu arka planı. */

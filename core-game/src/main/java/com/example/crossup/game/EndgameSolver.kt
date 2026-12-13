@@ -16,7 +16,8 @@ class EndgameSolver(
     myTiles: List<Char>,
     private val bonus5: Int,
     private val bonus6: Int,
-    private val allowPass: Boolean = false
+    private val allowPass: Boolean = false,
+    initialMask: Int = (1 shl letterOf.size) - 1
 ) {
     class RootMove(val taken: Int, val value: Int, val gain: Int, val n: Int)
 
@@ -43,12 +44,14 @@ class EndgameSolver(
     init {
         require(nc <= 14) { "EndgameSolver supports at most 14 empty cells, got $nc" }
         val total = IntArray(nl)
-        for (i in 0 until nc) total[lidx[i]]++
+        for (i in 0 until nc) {
+            if (((initialMask shr i) and 1) == 1) total[lidx[i]]++
+        }
         for (t in myTiles) {
             val k = letters.indexOf(t)
             if (k >= 0) myCnt[k]++
         }
-        for (k in 0 until nl) oppCnt[k] = total[k] - myCnt[k]
+        for (k in 0 until nl) oppCnt[k] = maxOf(0, total[k] - myCnt[k])
     }
 
     fun oppSummary(): String =
@@ -98,7 +101,11 @@ class EndgameSolver(
         }
         val isMe = seq[idx]
         val start = if (isMe) NEG_INF else POS_INF
-        val v = search(0, mask, idx, 0, 0, isMe, start, alpha, beta)
+        val v = if (mask.countOneBits() >= 5) {
+            searchOrdered(mask, idx, isMe, alpha, beta)
+        } else {
+            search(0, mask, idx, 0, 0, isMe, start, alpha, beta)
+        }
         val flag = when {
             v <= alpha0 -> FLAG_UPPER
             v >= beta0 -> FLAG_LOWER
@@ -169,6 +176,86 @@ class EndgameSolver(
         }
         best = search(pos + 1, mask, idx, taken, n, isMe, best, alpha, beta)
         return best
+    }
+
+    private fun searchOrdered(mask: Int, idx: Int, isMe: Boolean, alpha0: Int, beta0: Int): Int {
+        val cnt = if (isMe) myCnt else oppCnt
+        val avail = IntArray(nc)
+        var availCount = 0
+        for (pos in 0 until nc) {
+            if (((mask shr pos) and 1) == 1 && cnt[lidx[pos]] > 0) avail[availCount++] = pos
+        }
+        if (availCount == 0) return solve(mask, idx + 1, alpha0, beta0)
+
+        var moves = LongArray(64)
+        var moveCount = 0
+        fun collectMoves(ai: Int, taken: Int, n: Int) {
+            if (ai == availCount || n == MAX_TILES_PER_TURN) {
+                if (n > 0 || allowPass) {
+                    val g = points(taken, n, mask)
+                    val scoreKey = (g.toLong() shl 20) or (n.toLong() shl 16) or taken.toLong()
+                    if (moveCount == moves.size) moves = moves.copyOf(moves.size * 2)
+                    moves[moveCount++] = scoreKey
+                }
+                return
+            }
+            val pos = avail[ai]
+            val li = lidx[pos]
+            if (cnt[li] > 0) {
+                cnt[li]--
+                collectMoves(ai + 1, taken or (1 shl pos), n + 1)
+                cnt[li]++
+            }
+            collectMoves(ai + 1, taken, n)
+        }
+        collectMoves(0, 0, 0)
+        if (moveCount == 0) return solve(mask, idx + 1, alpha0, beta0)
+        sortLongDesc(moves, moveCount)
+
+        var best = if (isMe) NEG_INF else POS_INF
+        var alpha = alpha0
+        var beta = beta0
+        for (mi in 0 until moveCount) {
+            val packed = moves[mi]
+            val taken = (packed and 0xFFFFL).toInt()
+            val gain = (packed shr 20).toInt()
+            adjustCounts(taken, -1, cnt)
+            val nextMask = mask and taken.inv()
+            val v = if (isMe) gain + solve(nextMask, idx + 1, alpha - gain, beta - gain)
+            else -gain + solve(nextMask, idx + 1, alpha + gain, beta + gain)
+            adjustCounts(taken, 1, cnt)
+            if (isMe) {
+                if (v > best) best = v
+                if (best > alpha) alpha = best
+            } else {
+                if (v < best) best = v
+                if (best < beta) beta = best
+            }
+            if (alpha >= beta) break
+        }
+        return best
+    }
+
+    private fun sortLongDesc(arr: LongArray, size: Int) {
+        for (i in 1 until size) {
+            val key = arr[i]
+            var j = i - 1
+            while (j >= 0 && arr[j] < key) {
+                arr[j + 1] = arr[j]
+                j--
+            }
+            arr[j + 1] = key
+        }
+    }
+
+    private fun adjustCounts(taken: Int, delta: Int, cnt: IntArray) {
+        var t = taken
+        while (t != 0) {
+            val lsb = t and -t
+            val pos = lsb.countTrailingZeroBits()
+            cnt[lidx[pos]] += delta
+            t = t xor lsb
+        }
     }
 
     /** Sıra bende (seq[0] = true) iken tüm hamleleri dener; rootMoves dolar. */

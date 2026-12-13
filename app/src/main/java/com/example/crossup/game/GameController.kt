@@ -112,6 +112,7 @@ class GameController(
     private var canonicalBoard: ParsedBoard? = null
     private var runNo = 0
     private var matchSeq = 0
+    private var son4BannerSeen = false
     private val matchTracker = MatchSessionTracker()
 
     private fun startNextMatchTrace() {
@@ -152,6 +153,7 @@ class GameController(
             matchTracker.maybeRecord(appCtx, scoreTracker.myScore, scoreTracker.oppScore, complete = false)
         }
         lastProjectedFinalScore = null
+        son4BannerSeen = false
         scoreTracker.reset()
         turns.reset()
         noteManager.reset()
@@ -219,11 +221,8 @@ class GameController(
 
     private fun parseBoard(bmp: Bitmap, includeOrangeAsFilled: Boolean = false): ParsedBoard {
         val t0 = System.currentTimeMillis()
-        val board = parser.parse(BitmapPixelSource(bmp), includeOrangeAsFilled)
-        if (board == null) {
-            GameLog.w("Game", "IZGARA BULUNAMADI (ekran ${bmp.width}x${bmp.height}) - oyun ekranı açık mı?")
-            throw BoardReadException(BoardReadReason.GRID_NOT_FOUND, "Izgara bulunamadı (oyun ekranı açık mı?)")
-        }
+        val pxSrc = BitmapPixelSource(bmp)
+        val board = parser.parse(pxSrc, includeOrangeAsFilled) ?: handleMissingBoard(bmp, pxSrc)
         if (board.rows < 6 || board.cols < 5 || board.slots.size < 6) {
             GameLog.w("Game", "ızgara eksik/bozuk okundu (${board.rows}x${board.cols}, ${board.slots.size} yuva) — ekranda pencere/animasyon olabilir")
             throw BoardReadException(
@@ -233,6 +232,19 @@ class GameController(
         }
         GameLog.i("Game", "ızgara ${System.currentTimeMillis() - t0}ms'de okundu: ${board.rows}x${board.cols}, ${board.slots.size} yuva")
         return board
+    }
+
+    private fun handleMissingBoard(bmp: Bitmap, pxSrc: BitmapPixelSource): Nothing {
+        if (parser.detectModalOverlay(pxSrc)) {
+            GameLog.i("Game", "açılır pencere/diyalog algılandı (rövanş/bildirim, ekran ${bmp.width}x${bmp.height})")
+            GameLog.event("modal_overlay_detected", mapOf("w" to bmp.width, "h" to bmp.height))
+            throw BoardReadException(
+                BoardReadReason.GRID_PARTIAL,
+                "Ekranda açılır pencere (rövanş/diyalog) var — kapatıp tekrar dene."
+            )
+        }
+        GameLog.w("Game", "IZGARA BULUNAMADI (ekran ${bmp.width}x${bmp.height}) - oyun ekranı açık mı?")
+        throw BoardReadException(BoardReadReason.GRID_NOT_FOUND, "Izgara bulunamadı (oyun ekranı açık mı?)")
     }
 
     private fun parseWithRawFallback(rawBmp: Bitmap, includeOrangeAsFilled: Boolean = false): Pair<Bitmap, ParsedBoard> {
@@ -327,6 +339,7 @@ class GameController(
             letterCache.clear(); relaxedCells.clear(); ocrEmpty.clear()
             picAffixCache.clear(); picAffixFallbackCache.clear(); picSubClues.clear()
             if (newGame) {
+                son4BannerSeen = false
                 turns.reset()
                 scoreTracker.reset()
                 noteManager.reset()
@@ -807,14 +820,34 @@ class GameController(
         tdkDebug.clear()
 
         val tLetterStart = System.currentTimeMillis()
-        val st = GameState(board)
-        val filled = board.cellsOf(CellKind.FILLED)
-        val cachedHit = filled.filter { it in letterCache }
-        val need = filled.filter { it !in letterCache }
+        val stInitial = GameState(board)
+        val filledInitial = board.cellsOf(CellKind.FILLED)
+        val cachedHit = filledInitial.filter { it in letterCache }
+        val need = filledInitial.filter { it !in letterCache }
         val effectiveAsk = if (letterDb.isComplete()) null else ask
         val reading = letters.read(bmp, board, need, effectiveAsk, includeRack = true, relaxBoard = true)
+        val ghostDowngraded = letters.lastBlankCells.filterTo(HashSet()) { it !in letterCache }
+        val effectiveBoard = if (ghostDowngraded.isNotEmpty()) {
+            GameLog.i(
+                "Game",
+                "hayalet dolu hücre boşaltıldı (${ghostDowngraded.size}): " +
+                    ghostDowngraded.joinToString(" ") { "(${it.r + 1},${it.c + 1})" }
+            )
+            GameLog.event(
+                "ghost_cell_downgraded",
+                mapOf(
+                    "count" to ghostDowngraded.size,
+                    "cells" to ghostDowngraded.joinToString(",") { "(${it.r + 1},${it.c + 1})" }
+                )
+            )
+            AnalysisFrameHelper.downgradeBlankFilledCells(board, ghostDowngraded)
+        } else {
+            board
+        }
+        val st = if (effectiveBoard === board) stInitial else GameState(effectiveBoard)
+        val filled = if (effectiveBoard === board) filledInitial else effectiveBoard.cellsOf(CellKind.FILLED)
         AnalysisFrameHelper.applyOcclusionGuard(
-            bmp, board, need, reading.letters, letters.lastRelaxed, letterCache, relaxedCells, filled, st
+            bmp, effectiveBoard, need.filter { it !in ghostDowngraded }, reading.letters, letters.lastRelaxed, letterCache, relaxedCells, filled, st
         )
         val newlyReadTxt = if (need.isEmpty()) "yok" else need.joinToString(" ") { "(${it.r + 1},${it.c + 1})=${reading.letters[it] ?: '?'}" }
         val relaxedTxt = if (relaxedCells.isEmpty()) "yok" else relaxedCells.sortedWith(compareBy({ it.r }, { it.c })).joinToString(" ") { "(${it.r + 1},${it.c + 1})=${st.known[it] ?: '?'}" }
@@ -823,8 +856,8 @@ class GameController(
 
         // Raf tamamen okunamadıysa plan yapılamaz. Bir kısmı okunduysa kalan harflerle devam edilir.
         if (reading.rack.isEmpty()) {
-            if (letters.lastRackAllDraftsOnBoard || board.orangeSkipped > 0) {
-                GameLog.i("Game", "raf boş (tüm taşlar tahtada taslak: ${board.orangeSkipped}) → analiz için Onayla gerekli")
+            if (letters.lastRackAllDraftsOnBoard || effectiveBoard.orangeSkipped > 0) {
+                GameLog.i("Game", "raf boş (tüm taşlar tahtada taslak: ${effectiveBoard.orangeSkipped}) → analiz için Onayla gerekli")
                 throw BoardReadException(
                     BoardReadReason.RACK_ON_BOARD,
                     "Raftaki harfler tahtaya yerleştirilmiş (Onayla'ya basılmamış) — onaylayıp tekrar dene."
@@ -844,12 +877,12 @@ class GameController(
         val tScoreStart = System.currentTimeMillis()
         val prevPlanBeforeTrack = scoreTracker.prevPlan
         val scr = AnalysisFrameHelper.readReconciledScores(
-            tdk, bmp, frameCtx?.secondaryBmp?.let { prep(it) }, board, scoreTracker
+            tdk, bmp, frameCtx?.secondaryBmp?.let { prep(it) }, effectiveBoard, scoreTracker
         )
         val scrMy = scr.my
         val scrOpp = scr.opp
         val swapPendingBefore = scoreTracker.oppSwapPending
-        val scoreMsg = scoreTracker.track(board, st, reading.rack, rackUnread, scrMy, scrOpp, oppScoreStable = scr.stable)
+        val scoreMsg = scoreTracker.track(effectiveBoard, st, reading.rack, rackUnread, scrMy, scrOpp, oppScoreStable = scr.stable)
         if (scoreTracker.lastOppAnimGuarded) matchAnimGuards++
         matchScoreDrifts += scoreTracker.lastScoreDriftCount
         scoreTracker.applyPendingOppSwap()
@@ -858,7 +891,7 @@ class GameController(
         // Önceki planda önerilen harflerden tahtaya yerleşmeyip hâlâ boş kalanlar yanlış çıkmıştır;
         // aynı harflerin aynı hücrelere bir daha önerilmesini engelle.
         val newlyWrong = noteManager.recordWrongPlacementsFromPlan(
-            board, filled.toSet(), reading.rack, prevPlanBeforeTrack, scoreTracker, turns, st
+            effectiveBoard, filled.toSet(), reading.rack, prevPlanBeforeTrack, scoreTracker, turns, st
         )
         matchTracker.onTurnObserved(
             filledCount = filled.size,
@@ -881,9 +914,9 @@ class GameController(
         }
 
         // İpucu çözümü: sadece henüz bitmemiş yuvalar (4 eşzamanlı görevle OCR önbelleği ısınır).
-        val todo = board.slots.filter { st.emptyIn(it) > 0 }.sortedBy { st.emptyIn(it) }
+        val todo = effectiveBoard.slots.filter { st.emptyIn(it) > 0 }.sortedBy { st.emptyIn(it) }
         progress("Raf: ${reading.rack.joinToString("")} — ${todo.size} ipucu kontrol ediliyor")
-        GameLog.i("Game", "çözülecek yuva: ${todo.size}/${board.slots.size} (tamamen dolu: ${board.slots.size - todo.size})")
+        GameLog.i("Game", "çözülecek yuva: ${todo.size}/${effectiveBoard.slots.size} (tamamen dolu: ${effectiveBoard.slots.size - todo.size})")
 
         // Bellek + telefondaki veritabanı + TDK.
         val dbVerNow = db.size().toLong() * 31L + db.localRevision()
@@ -914,7 +947,7 @@ class GameController(
 
         // ÖĞRENME / ONAY LİSTESİ: paralel OCR önbelleği sıcakken çalıştırılır (~0 ek OCR beklemesi).
         val tPendingStart = System.currentTimeMillis()
-        learnOrQueueAfterClues(bmp, board, st.known)
+        learnOrQueueAfterClues(bmp, effectiveBoard, st.known)
         val pendingMs = System.currentTimeMillis() - tPendingStart
         val results = HashMap<WordSlot, List<Candidate>>()
         val unsolved = ArrayList<WordSlot>()
@@ -936,29 +969,31 @@ class GameController(
         }
         if (tdkHits > 0) progress("TDK ile $tdkHits ipucu çözüldü, ${unsolved.size} ipucu çözülemedi")
         for ((s, c) in results) st.cands[s] = c
-        val (noteInfo, noteWarn) = applyNotes(st, board)
+        val (noteInfo, noteWarn) = applyNotes(st, effectiveBoard)
         val dbConflictCount = AnalysisFrameHelper.resolveDbConflictsWithTdk(
             st,
             clueInputs.associate { (s, pat, meta) -> s to (pat to meta.second) },
             ocrCache,
             tdk
         )
-        GameLog.i("Game", "yuva adayları (nihai):\n" + board.slots.joinToString("\n") { s ->
+        GameLog.i("Game", "yuva adayları (nihai):\n" + effectiveBoard.slots.joinToString("\n") { s ->
             "  ${slotName(s)} desen=${s.cells.map { st.known[it] ?: '?' }.joinToString("")} boş=${st.emptyIn(s)} → " + (if (st.emptyIn(s) == 0) "(dolu)" else candsText(st.cands[s]))
         })
 
         progress("Hamle planlanıyor…")
+        if (scr.son4Banner) son4BannerSeen = true
+        val effectiveSon4Banner = scr.son4Banner || son4BannerSeen
         // Torba / rakip eli tahmini. Oyunda toplam harf sayısı = boş hücre sayısı.
         // Rakibin eli: son turda oynamadığı harfler (6 - oynadığı - değiştirdiği); sırası gelince
         // eksikleri torbadan rastgele çeker. Torba = benim dışımdaki harfler - rakibin eli.
         val emptyCount = st.emptyCells().size
-        val myTiles = reading.rack.size + rackUnread + board.orangeSkipped
+        val myTiles = reading.rack.size + rackUnread + effectiveBoard.orangeSkipped
         val rest = maxOf(0, emptyCount - myTiles)                  // rakip eli + torba
         val histKnown = scoreTracker.histKnown
         val heldEst = scoreTracker.estimateOppHeld()
         val oppHeld: Int       // rakibin şu an elinde tuttuğu harf sayısı
         val pool: Int          // torbada kalan harf sayısı
-        if (scr.son4Banner || (myTiles < 6 && rest <= 6)) {
+        if (effectiveSon4Banner || (myTiles < 6 && rest <= 6)) {
             // "Son 4 hamle!" bildirimi göründüyse veya raf dolmadıysa ve kalan harf <= 6 ise torba bitmiştir; kalan her harf rakipte.
             oppHeld = rest; pool = 0
         } else if (histKnown) {
@@ -968,19 +1003,19 @@ class GameController(
             oppHeld = 0; pool = maxOf(0, rest - 6)
         }
         val oppFresh = minOf(6 - oppHeld, pool)                    // rakibin sırası gelince çekeceği yeni harf
-        val bagAfterOppDraw = if (scr.son4Banner) 0 else maxOf(0, rest - 6)
+        val bagAfterOppDraw = if (effectiveSon4Banner) 0 else maxOf(0, rest - 6)
         GameLog.i(
             "Game",
             "torba/rakip eli tahmini: boşHücre=$emptyCount benimTaş=$myTiles (okunamayan=$rackUnread) " +
-                "kalan=$rest geçmiş=$histKnown son4Bildirim=${scr.son4Banner} → rakipEl=$oppHeld torba=$pool kalanTorba=$bagAfterOppDraw yeni=$oppFresh"
+                "kalan=$rest geçmiş=$histKnown son4Bildirim=$effectiveSon4Banner → rakipEl=$oppHeld torba=$pool kalanTorba=$bagAfterOppDraw yeni=$oppFresh"
         )
         if (emptyCount < ENDGAME_EMPTY_LIMIT && !turns.endgame) {
             GameLog.i("Game", "not: boş hücre ($emptyCount) < $ENDGAME_EMPTY_LIMIT (son4 takibi kapalı → sezgisel mod)")
         }
 
-        val oppMovesAfter = if ((histKnown || myTiles < 6 || scr.son4Banner) && rest == 0) 0 else 1
-        val autoEndgameEligible = !turns.endgame && board.orangeSkipped == 0 && emptyCount in 1..12 &&
-            (scr.son4Banner || (bagAfterOppDraw == 0 && (histKnown || myTiles <= 6)))
+        val oppMovesAfter = if ((histKnown || myTiles < 6 || effectiveSon4Banner) && rest == 0) 0 else 1
+        val autoEndgameEligible = !turns.endgame && effectiveBoard.orangeSkipped == 0 && emptyCount in 1..12 &&
+            (effectiveSon4Banner || (bagAfterOppDraw == 0 && (histKnown || myTiles <= 6)))
         val ctx = if (turns.endgame) {
             TurnContext(true, turns.myTurnsLeft.coerceAtLeast(1), turns.oppAfterNextMine,
                 scoreTracker.myScore, scoreTracker.oppScore, pool, 6, turns.seqFromMyNext, oppHeld)
@@ -995,14 +1030,15 @@ class GameController(
         }
         GameLog.i("Game", "TurnContext: endgame=${ctx.endgame} benimKalanHamle=${ctx.myMovesLeft} sonrasıRakipHamle=${ctx.opponentMovesAfterMe} skor=${ctx.myScore}-${ctx.oppScore} torba=${ctx.poolSize} rakipElinde=${ctx.oppHeld} sıra=${ctx.seq.joinToString("") { if (it) "B" else "R" }}")
 
+        val draftCells = if (effectiveBoard.orangeCells.isNotEmpty()) letters.readDraftCells(bmp, effectiveBoard) else emptyMap()
         val tPlan = System.currentTimeMillis()
         val plan = Planner(
             st,
             isDictWord = if (tdk.ready) tdk::isWord else null,
             hasDictMatch = if (tdk.ready) tdk::hasMatch else null
-        ).plan(reading.rack, ctx, board.orangeSkipped)
+        ).plan(reading.rack, ctx, effectiveBoard.orangeSkipped, draftCells, effectiveBoard.orangeCells)
         val planMs = System.currentTimeMillis() - tPlan
-        lastProjectedFinalScore = computeProjectedFinalScore(board, st.known, emptyCount, plan)
+        lastProjectedFinalScore = computeProjectedFinalScore(effectiveBoard, st.known, emptyCount, plan)
         val autoEndgameUsed = autoEndgameEligible && plan.lines.any { it.startsWith("SON4 KESİN HESAP") }
         GameLog.i("Game", "PLAN (${planMs}ms): $plan\nsatırlar:\n" + plan.lines.joinToString("\n"))
         scoreTracker.recordPlan(plan)
@@ -1013,17 +1049,17 @@ class GameController(
             if (audited.isNotEmpty()) matchTurnAudits.add(TurnAuditEntry(runNo, audited))
         }
 
-        noteManager.applyPlanGuesses(board, plan.guesses)
+        noteManager.applyPlanGuesses(effectiveBoard, plan.guesses)
         GameLog.i("Game", "planlı tahta görünümü (*=hamle, n=kullanıcı notu, ~=yeşil tahmin, !=bilgisiz):\n" +
-            AnalysisFrameHelper.dumpPlanBoard(board, st.known, plan, notes.snapshot(), solvedNotes.snapshot()))
+            AnalysisFrameHelper.dumpPlanBoard(effectiveBoard, st.known, plan, notes.snapshot(), solvedNotes.snapshot()))
 
-        val solved = board.slots.count { st.emptyIn(it) == 0 || !st.cands[it].isNullOrEmpty() }
+        val solved = effectiveBoard.slots.count { st.emptyIn(it) == 0 || !st.cands[it].isNullOrEmpty() }
         val missingInfoHeld = plan.held.count { it.reason.contains("bilgi", ignoreCase = true) }
         val note = AnalysisFrameHelper.buildAnalysisNote(
             NoteDisplayContext(
                 scoreLabel(), scoreMsg, emptyCount, bagAfterOppDraw, histKnown, myTiles,
                 oppHeld, oppFresh, scoreTracker.oppSwapApplied, turns, autoEndgameUsed,
-                board.orangeSkipped, reading.rack.size, newlyWrong, noteInfo, rackUnread,
+                effectiveBoard.orangeSkipped, reading.rack.size, newlyWrong, noteInfo, rackUnread,
                 DEBUG_TDK, tdk.ready, tdk.loadError, tdkDebug, missingInfoHeld, autoEndgameEligible
             )
         )
@@ -1049,9 +1085,11 @@ class GameController(
                 myScore = scoreTracker.myScore,
                 oppScore = scoreTracker.oppScore,
                 endgameActive = endgameActive,
-                drafts = board.orangeSkipped,
+                drafts = effectiveBoard.orangeSkipped,
                 dbConflicts = dbConflictCount,
-                totalMs = totalMs
+                totalMs = totalMs,
+                animBadge = effectiveBoard.hasAnimBadge,
+                ghostDowngraded = ghostDowngraded.size
             )
         )
         GameLog.recordSessionAnalysis(totalMs)
@@ -1059,16 +1097,16 @@ class GameController(
             runNo = runNo,
             timings = AnalysisTimings(gridMs, letterMs, scoreMs, clueMs, planMs, totalMs, pendingMs),
             frameCtx = frameCtx,
-            outcome = AnalysisOutcome(solved, board.slots.size, dbHits, tdkHits, iconHits, endgameActive),
+            outcome = AnalysisOutcome(solved, effectiveBoard.slots.size, dbHits, tdkHits, iconHits, endgameActive),
             emptyCount = emptyCount,
             myScore = scoreTracker.myScore,
             oppScore = scoreTracker.oppScore,
             planEv = plan.expectedValue,
             endgameEligible = turns.endgame || autoEndgameEligible
         )
-        GameLog.i("Game", "ANALİZ tamam: ${totalMs}ms | çözülen yuva=$solved/${board.slots.size} | ${GameLog.mem()}")
+        GameLog.i("Game", "ANALİZ tamam: ${totalMs}ms | çözülen yuva=$solved/${effectiveBoard.slots.size} | ${GameLog.mem()}")
         AnalysisTrace.clear()
-        return Analysis(board, reading.rack, plan, note, solved, board.slots.size, noteWarn)
+        return Analysis(effectiveBoard, reading.rack, plan, note, solved, effectiveBoard.slots.size, noteWarn)
     }
 
     private suspend fun learnOrQueueAfterClues(bmp: Bitmap, board: ParsedBoard, known: Map<CellPos, Char>) {

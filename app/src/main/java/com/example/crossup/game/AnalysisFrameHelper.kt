@@ -43,7 +43,9 @@ internal data class TurnPlanSummaryMeta(
     val endgameActive: Boolean,
     val drafts: Int,
     val dbConflicts: Int,
-    val totalMs: Long
+    val totalMs: Long,
+    val animBadge: Boolean = false,
+    val ghostDowngraded: Int = 0
 )
 
 internal data class CaptureFrameContext(
@@ -105,7 +107,22 @@ internal object AnalysisFrameHelper {
                 }
             }
         }
-        return ParsedBoard(can.rows, can.cols, mergedKinds, cur.cellRects, can.slots, cur.orangeSkipped, cur.orangeCells, cur.oppLiveCells)
+        return ParsedBoard(can.rows, can.cols, mergedKinds, cur.cellRects, can.slots, cur.orangeSkipped, cur.orangeCells, cur.oppLiveCells, cur.hasAnimBadge)
+    }
+
+    fun downgradeBlankFilledCells(board: ParsedBoard, blankCells: Set<CellPos>): ParsedBoard {
+        if (blankCells.isEmpty()) return board
+        val newKinds = List(board.rows) { r ->
+            List(board.cols) { c ->
+                val p = CellPos(r, c)
+                if (p in blankCells && board.kinds[r][c] == CellKind.FILLED) CellKind.EMPTY
+                else board.kinds[r][c]
+            }
+        }
+        return ParsedBoard(
+            board.rows, board.cols, newKinds, board.cellRects, board.slots,
+            board.orangeSkipped, board.orangeCells, board.oppLiveCells, board.hasAnimBadge
+        )
     }
 
     fun buildAnalysisNote(d: NoteDisplayContext): String = buildString {
@@ -464,6 +481,9 @@ internal object AnalysisFrameHelper {
             plan.lines.firstOrNull()?.startsWith("ÖN-SON4") == true -> "ONSON4"
             else -> "HEUR"
         }
+        val placementsCompact = plan.placements.joinToString(" ") {
+            "${it.letter}@(${it.cell.r + 1},${it.cell.c + 1})"
+        }
         GameLog.event(
             "turn_plan",
             mapOf(
@@ -473,12 +493,16 @@ internal object AnalysisFrameHelper {
                 "bag" to meta.bagAfterOppDraw,
                 "my" to meta.myScore,
                 "opp" to meta.oppScore,
+                "scoreDiff" to (meta.myScore - meta.oppScore),
                 "mode" to planMode,
                 "placed" to plan.placements.size,
+                "placements" to placementsCompact,
                 "swap" to plan.swap.size,
                 "ev" to GameLog.f(plan.expectedValue),
                 "drafts" to meta.drafts,
                 "dbConflicts" to meta.dbConflicts,
+                "animBadge" to meta.animBadge,
+                "ghostDowngraded" to meta.ghostDowngraded,
                 "durationMs" to meta.totalMs
             )
         )

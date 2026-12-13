@@ -228,7 +228,18 @@ class ScoreTracker {
         val prevOpp = oppScore
         myScore += deltas.dMine
         oppScore += deltas.dOpp
-        syncScoresWithScreen(mine.size, opp.size, prevOpp, safeScrMy, psm, safeScrOpp, pso, oppScoreStable)
+        syncScoresWithScreen(
+            mineCount = mine.size,
+            oppCount = opp.size,
+            oppFinLetters = deltas.finOppCount,
+            prevOpp = prevOpp,
+            safeScrMy = safeScrMy,
+            psm = psm,
+            safeScrOpp = safeScrOpp,
+            pso = pso,
+            oppScoreStable = oppScoreStable,
+            animBadgeVisible = board.hasAnimBadge
+        )
         val shownMine = myScore - prevMy
         val shownOpp = oppScore - prevOpp
         recordPlanDeviations(iPlayed, oldPlan, mine, st, shownMine, deltas.dMine)
@@ -359,12 +370,14 @@ class ScoreTracker {
     private fun syncScoresWithScreen(
         mineCount: Int,
         oppCount: Int,
+        oppFinLetters: Int,
         prevOpp: Int,
         safeScrMy: Int?,
         psm: Int?,
         safeScrOpp: Int?,
         pso: Int?,
-        oppScoreStable: Boolean
+        oppScoreStable: Boolean,
+        animBadgeVisible: Boolean
     ) {
         val myRegressed = safeScrMy != null && psm != null && safeScrMy < psm
         val oppRegressed = safeScrOpp != null && pso != null && safeScrOpp < pso
@@ -376,7 +389,7 @@ class ScoreTracker {
             syncMySide(safeScrMy!!, mineCount)
         }
         if (shouldSyncSide(safeScrOpp, pso, oppScore, oppCount)) {
-            syncOppSide(safeScrOpp!!, oppCount, prevOpp, oppScoreStable)
+            syncOppSide(safeScrOpp!!, oppCount, oppFinLetters, prevOpp, oppScoreStable, animBadgeVisible)
         }
         if ((safeScrMy != null && safeScrMy != myScore) || (safeScrOpp != null && safeScrOpp != oppScore)) {
             CoreLog.d("Score", "ekran skoru eşitlenmedi: benim(tahmin=$myScore,ekran=${safeScrMy ?: "?"}) rakip(tahmin=$oppScore,ekran=${safeScrOpp ?: "?"})")
@@ -397,18 +410,39 @@ class ScoreTracker {
         myScore = screenMy
     }
 
-    private fun syncOppSide(screenOpp: Int, oppCount: Int, prevOpp: Int, oppScoreStable: Boolean) {
-        val animGuard = screenOpp < oppScore && screenOpp >= prevOpp && (oppCount == 6 || !oppScoreStable)
+    private fun syncOppSide(
+        screenOpp: Int,
+        oppCount: Int,
+        oppFinLetters: Int,
+        prevOpp: Int,
+        oppScoreStable: Boolean,
+        animBadgeVisible: Boolean
+    ) {
+        val isSingleTurnOpp = oppCount in 1..6
+        val missingOnlyWordBonuses = oppFinLetters > 0 &&
+            (oppScore - screenOpp) in 1..oppFinLetters &&
+            (screenOpp - prevOpp) >= oppCount
+        val animGuard = screenOpp < oppScore &&
+            screenOpp >= prevOpp &&
+            isSingleTurnOpp &&
+            (oppCount == 6 || !oppScoreStable || animBadgeVisible || missingOnlyWordBonuses)
         if (animGuard) {
             lastOppAnimGuarded = true
             CoreLog.i(
                 "Score",
                 "rakip ekran skoru animasyon halinde (ekran=$screenOpp < kesinHesap=$oppScore, " +
-                    "harf=$oppCount/6, kararlı=$oppScoreStable) → hesap korundu"
+                    "harf=$oppCount/6, bitiren=$oppFinLetters, rozet=$animBadgeVisible, kararlı=$oppScoreStable) → hesap korundu"
             )
             CoreLog.event(
                 "score_animation_guarded",
-                mapOf("calc" to oppScore, "screen" to screenOpp, "oppTiles" to oppCount, "stable" to oppScoreStable)
+                mapOf(
+                    "calc" to oppScore,
+                    "screen" to screenOpp,
+                    "oppTiles" to oppCount,
+                    "oppFin" to oppFinLetters,
+                    "animBadge" to animBadgeVisible,
+                    "stable" to oppScoreStable
+                )
             )
             return
         }

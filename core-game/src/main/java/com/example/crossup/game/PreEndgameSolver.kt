@@ -39,13 +39,20 @@ class PreEndgameSolver(
     data class SolveResult(
         val best: CandidateMove,
         val bestFullRack: CandidateMove?,
-        val topMoves: List<CandidateMove>
+        val topMoves: List<CandidateMove>,
+        val evaluatedMoves: Int = topMoves.size,
+        val totalMoves: Int = topMoves.size,
+        val timedOut: Boolean = false,
+        val bagOutcomeCount: Int = 0,
+        val elapsedMs: Long = 0L
     )
 
     companion object {
         private const val MAX_TILES_PER_TURN = 6
-        private const val MAX_BAG_OUTCOMES = 16
-        private const val TIME_BUDGET_MS = 600L
+        private const val MAX_BAG_OUTCOMES = 28
+        private const val MAX_BAG_OUTCOMES_BAG3 = 16
+        private const val MAX_INTERMEDIATE_PER_N = 10
+        private const val TIME_BUDGET_MS = 900L
         private val SON4_OPP_FIRST_SEQ = booleanArrayOf(false, true, false, true)
     }
 
@@ -56,7 +63,7 @@ class PreEndgameSolver(
     private val lidx = IntArray(nc) { letters.indexOf(letterOf[it]) }
 
     fun solve(): SolveResult? {
-        if (nc !in 13..14 || bagAfterOppDraw !in 1..2 || myTiles.isEmpty()) return null
+        if (nc !in 13..15 || bagAfterOppDraw !in 1..3 || myTiles.isEmpty()) return null
         val unseenPool = buildUnseenPool() ?: return null
         if (unseenPool.size != nc - myTiles.size) return null
         val bagOutcomes = buildBagOutcomes(unseenPool, bagAfterOppDraw)
@@ -67,10 +74,15 @@ class PreEndgameSolver(
 
         val t0 = System.currentTimeMillis()
         val evaluated = ArrayList<CandidateMove>(myMoves.size)
+        var timedOut = false
         for ((taken, n, remRack) in myMoves) {
-            if (System.currentTimeMillis() - t0 > TIME_BUDGET_MS && evaluated.isNotEmpty()) break
+            if (System.currentTimeMillis() - t0 > TIME_BUDGET_MS && evaluated.isNotEmpty()) {
+                timedOut = true
+                break
+            }
             evaluated.add(evaluateMove(taken, n, remRack, bagOutcomes))
         }
+        val elapsedMs = System.currentTimeMillis() - t0
         if (evaluated.isEmpty()) return null
 
         evaluated.sortWith(
@@ -81,7 +93,16 @@ class PreEndgameSolver(
         )
         val best = evaluated.first()
         val bestFull = evaluated.firstOrNull { it.n == myTiles.size.coerceAtMost(MAX_TILES_PER_TURN) }
-        return SolveResult(best, bestFull, evaluated.take(6))
+        return SolveResult(
+            best = best,
+            bestFullRack = bestFull,
+            topMoves = evaluated.take(6),
+            evaluatedMoves = evaluated.size,
+            totalMoves = myMoves.size,
+            timedOut = timedOut,
+            bagOutcomeCount = bagOutcomes.size,
+            elapsedMs = elapsedMs
+        )
     }
 
     private fun buildUnseenPool(): List<Char>? {
@@ -101,28 +122,42 @@ class PreEndgameSolver(
 
     private fun buildBagOutcomes(pool: List<Char>, bagCount: Int): List<Pair<List<Char>, Int>> {
         val grouped = LinkedHashMap<List<Char>, Int>()
-        if (bagCount == 1) {
-            for (ch in pool) {
-                val key = listOf(ch)
-                grouped[key] = (grouped[key] ?: 0) + 1
-            }
-        } else {
-            for (i in pool.indices) {
-                for (j in (i + 1) until pool.size) {
-                    val a = pool[i]
-                    val b = pool[j]
-                    val key = if (a <= b) listOf(a, b) else listOf(b, a)
+        when (bagCount) {
+            1 -> {
+                for (ch in pool) {
+                    val key = listOf(ch)
                     grouped[key] = (grouped[key] ?: 0) + 1
                 }
             }
+            2 -> {
+                for (i in pool.indices) {
+                    for (j in (i + 1) until pool.size) {
+                        val a = pool[i]
+                        val b = pool[j]
+                        val key = if (a <= b) listOf(a, b) else listOf(b, a)
+                        grouped[key] = (grouped[key] ?: 0) + 1
+                    }
+                }
+            }
+            else -> {
+                for (i in pool.indices) {
+                    for (j in (i + 1) until pool.size) {
+                        for (k in (j + 1) until pool.size) {
+                            val triple = listOf(pool[i], pool[j], pool[k]).sorted()
+                            grouped[triple] = (grouped[triple] ?: 0) + 1
+                        }
+                    }
+                }
+            }
         }
+        val cap = if (bagCount >= 3) MAX_BAG_OUTCOMES_BAG3 else MAX_BAG_OUTCOMES
         return grouped.entries
             .sortedByDescending { it.value }
-            .take(MAX_BAG_OUTCOMES)
+            .take(cap)
             .map { it.key to it.value }
     }
 
-    private data class RootChoice(val taken: Int, val n: Int, val remRack: List<Char>)
+    private data class RootChoice(val taken: Int, val n: Int, val remRack: List<Char>, val gain: Int)
 
     private fun generateMyMoves(): List<RootChoice> {
         val rackCounts = IntArray(nl)
@@ -130,13 +165,14 @@ class PreEndgameSolver(
             val k = letters.indexOf(ch)
             if (k >= 0) rackCounts[k]++
         }
+        val fullN = myTiles.size.coerceAtMost(MAX_TILES_PER_TURN)
         val moves = ArrayList<RootChoice>()
         fun dfs(pos: Int, taken: Int, n: Int) {
             if (pos == nc || n == MAX_TILES_PER_TURN) {
                 if (n >= bagAfterOppDraw) {
                     val rem = ArrayList<Char>()
                     for (k in 0 until nl) repeat(rackCounts[k]) { rem.add(letters[k]) }
-                    moves.add(RootChoice(taken, n, rem))
+                    moves.add(RootChoice(taken, n, rem, points(taken, n, fullMask)))
                 }
                 return
             }
@@ -149,8 +185,19 @@ class PreEndgameSolver(
             dfs(pos + 1, taken, n)
         }
         dfs(0, 0, 0)
-        moves.sortBy { it.n }
-        return moves
+        // Sıralama: önce en yüksek anlık puanlı 6'lı (tam raf) hamleler, ardından torba boşaltan minimum n (bagAfterOppDraw),
+        // ardından ara n değerleri (en iyi MAX_INTERMEDIATE_PER_N aday).
+        val byN = moves.groupBy { it.n }
+        val pruned = ArrayList<RootChoice>(moves.size)
+        byN[fullN]?.sortedByDescending { it.gain }?.let { pruned.addAll(it) }
+        if (bagAfterOppDraw != fullN) {
+            byN[bagAfterOppDraw]?.sortedByDescending { it.gain }?.let { pruned.addAll(it) }
+        }
+        for ((nVal, group) in byN.entries.sortedBy { it.key }) {
+            if (nVal == fullN || nVal == bagAfterOppDraw) continue
+            pruned.addAll(group.sortedByDescending { it.gain }.take(MAX_INTERMEDIATE_PER_N))
+        }
+        return pruned
     }
 
     private fun evaluateMove(
@@ -161,6 +208,36 @@ class PreEndgameSolver(
     ): CandidateMove {
         val gain = points(taken, n, fullMask)
         val nextMask = fullMask and taken.inv()
+        val oldToSub = IntArray(nc) { -1 }
+        val subLettersList = ArrayList<Char>(nc - n)
+        for (i in 0 until nc) {
+            if (((nextMask shr i) and 1) == 1) {
+                oldToSub[i] = subLettersList.size
+                subLettersList.add(letterOf[i])
+            }
+        }
+        val subNc = subLettersList.size
+        val subLetterOf = subLettersList.toCharArray()
+        val subFullMask = (1 shl subNc) - 1
+        val subSlotMasksList = ArrayList<Int>(slotMasks.size)
+        val subSlotLensList = ArrayList<Int>(slotMasks.size)
+        for (s in slotMasks.indices) {
+            val sm = slotMasks[s]
+            var subSm = 0
+            for (i in 0 until nc) {
+                if (((sm shr i) and 1) == 1) {
+                    val subIdx = oldToSub[i]
+                    if (subIdx >= 0) subSm = subSm or (1 shl subIdx)
+                }
+            }
+            if (subSm != 0) {
+                subSlotMasksList.add(subSm)
+                subSlotLensList.add(slotLens[s])
+            }
+        }
+        val subSlotMasks = subSlotMasksList.toIntArray()
+        val subSlotLens = subSlotLensList.toIntArray()
+
         var weightedSum = 0.0
         var totalWeight = 0
         var worst = Int.MAX_VALUE
@@ -171,9 +248,9 @@ class PreEndgameSolver(
             myAfter.addAll(remRack)
             myAfter.addAll(drawn)
             val solver = EndgameSolver(
-                letterOf, slotMasks, slotLens, SON4_OPP_FIRST_SEQ, myAfter, bonus5, bonus6
+                subLetterOf, subSlotMasks, subSlotLens, SON4_OPP_FIRST_SEQ, myAfter, bonus5, bonus6
             )
-            val v = gain + solver.solveAt(nextMask)
+            val v = gain + solver.solveAt(subFullMask)
             weightedSum += v.toDouble() * w
             totalWeight += w
             if (v < worst) worst = v

@@ -64,6 +64,10 @@ class LetterReader(ctx: Context) {
     @Volatile var lastRackAllDraftsOnBoard: Boolean = false
         private set
 
+    /** Son `read` çağrısında parmak izi boş çıkan (hayalet dolu) tahta hücreleri. */
+    @Volatile var lastBlankCells: Set<CellPos> = emptySet()
+        private set
+
     private class Item(val rackIdx: Int, val cell: CellPos?, val crop: Bitmap, val fp: Fp, val wide: Bitmap) {
         var ch: Char? = null
         var skipped = false
@@ -83,6 +87,8 @@ class LetterReader(ctx: Context) {
         // 29 harfin hepsi kayıtlıysa kullanıcıya ASLA harf sorulmaz.
         lastRelaxed = emptySet()
         lastRackAllDraftsOnBoard = false
+        lastBlankCells = emptySet()
+        val blankNow = HashSet<CellPos>()
         val relaxedNow = HashSet<CellPos>()
         val complete = db.isComplete()
         val askFn: AskLetter? = if (complete) null else ask
@@ -141,7 +147,8 @@ class LetterReader(ctx: Context) {
                     GameLog.d(T, "hücre(${p.r + 1},${p.c + 1}) dar kırpmada boş çıktı, geniş kırpma ile kurtarıldı")
                     items.add(Item(-1, p, wide, fpWide, wide))
                 } else {
-                    GameLog.w(T, "hücre(${p.r + 1},${p.c + 1}) için parmak izi çıkarılamadı (harf yok / kırpma boş) → atlandı")
+                    blankNow.add(p)
+                    GameLog.d(T, "hücre(${p.r + 1},${p.c + 1}) için parmak izi çıkarılamadı (harf yok / rozet örtmesi) → hayalet boş adayı")
                 }
             }
         }
@@ -249,7 +256,22 @@ class LetterReader(ctx: Context) {
             val c = item.cell; val ch = item.ch
             if (c != null && ch != null) letters[c] = ch
         }
+        lastBlankCells = blankNow
         return Reading(rack, letters)
+    }
+
+    /** Tahtadaki turuncu taslak karoların harflerini en iyi çabayla okur (kullanıcıya sormaz). */
+    fun readDraftCells(bmp: Bitmap, board: ParsedBoard): Map<CellPos, Char> {
+        if (board.orangeCells.isEmpty()) return emptyMap()
+        val out = HashMap<CellPos, Char>(board.orangeCells.size)
+        for (p in board.orangeCells) {
+            val rc = board.cellRects[p.r][p.c]
+            val crop = inner(bmp, rc, 0.125)
+            val fp = LetterFp.of(crop) ?: LetterFp.of(inner(bmp, rc, 0.04)) ?: continue
+            val ch = db.match(fp) ?: db.matchRelaxed(fp) ?: continue
+            out[p] = ch
+        }
+        return out
     }
 
     private fun inner(bmp: Bitmap, r: Rect, frac: Double): Bitmap {

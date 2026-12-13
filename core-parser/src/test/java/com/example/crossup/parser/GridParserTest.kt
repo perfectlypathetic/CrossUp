@@ -1,6 +1,7 @@
 package com.example.crossup.parser
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -433,5 +434,58 @@ class GridParserTest {
         assertNotNull(forcedBoard)
         assertEquals(0, forcedBoard!!.orangeSkipped)
         assertEquals(CellKind.FILLED, forcedBoard.kinds[2][1])
+    }
+
+    @Test
+    fun emptyCellWithGreenAnimBadgeIsClassifiedAsEmpty() {
+        val w = 720
+        val h = 1100
+        val src = ArrayPixelSource(w, h, 0xEEF5EF)
+        val border = 0xADC4B2
+        val clueGreen = 0xDBEDDE
+        val badgeGreen = 0x32A852
+
+        val left = 60; val top = 120; val cell = 84
+        val rows = 3; val cols = 7
+        val right = left + cols * cell; val bottom = top + rows * cell
+        fun cellRect(r: Int, c: Int) = Rect(left + c * cell, top + r * cell, left + (c + 1) * cell, top + (r + 1) * cell)
+
+        for (r in 0 until rows) {
+            for (c in 0 until cols) {
+                val rc = cellRect(r, c)
+                src.fillRect(rc.x0, rc.y0, rc.x1, rc.y1, if (r == 0 || c == 0) clueGreen else 0xFEFEFE)
+            }
+        }
+        for (r in 0..rows) {
+            val y = if (r == 0) top - 1 else top + r * cell
+            src.fillRect(left - 1, y, right + 1, y + 1, border)
+        }
+        for (c in 0..cols) {
+            val x = if (c == 0) left - 1 else if (c == cols) right else left + c * cell
+            src.fillRect(x, top - 1, x + 1, bottom + 1, border)
+        }
+        src.drawGreenRightArrow(cellRect(1, 0))
+        src.drawGreenDownArrow(cellRect(0, 1))
+        // Hücre (1,1)'in üst-sağ iç bölgesine "+1" yeşil rozet + beyaz metin anti-alias çiz
+        val target = cellRect(1, 1)
+        src.fillRect(target.x0 + 46, target.y0 + 18, target.x0 + 68, target.y0 + 40, badgeGreen)
+        src.fillRect(target.x0 + 52, target.y0 + 24, target.x0 + 60, target.y0 + 34, 0xFFFFFF)
+
+        val board = GridParser().parse(src)
+        assertNotNull(board)
+        assertEquals(CellKind.EMPTY, board!!.kinds[1][1])
+        assertTrue(board.hasAnimBadge)
+    }
+
+    @Test
+    fun detectModalOverlayMatchesCenteredDialogOverDimmedBackdrop() {
+        val w = 720
+        val h = 1152
+        val dimmed = ArrayPixelSource(w, h, 0x8F9491)
+        dimmed.fillRect((w * 0.12).toInt(), (h * 0.25).toInt(), (w * 0.88).toInt(), (h * 0.78).toInt(), 0xFFFFFF)
+        assertTrue(GridParser().detectModalOverlay(dimmed))
+
+        val normal = ArrayPixelSource(w, h, 0xDCEEE2)
+        assertFalse(GridParser().detectModalOverlay(normal))
     }
 }

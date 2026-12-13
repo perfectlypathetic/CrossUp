@@ -11,7 +11,8 @@ internal class ClassifiedBoardCells(
     val greenTileCells: Set<CellPos>,
     val summaryOrangeCells: Set<CellPos>,
     val orangeSkipped: Int,
-    val summaryMode: Boolean
+    val summaryMode: Boolean,
+    val hasAnimBadge: Boolean = false
 )
 
 /**

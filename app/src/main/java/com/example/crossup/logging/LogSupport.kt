@@ -267,6 +267,9 @@ class SessionHealthAccumulator {
     private var dbConflictFallbacks = 0
     private var oppLiveGuards = 0
     private var githubSyncCount = 0
+    private var ghostCellsDowngraded = 0
+    private var preEndgameTimeouts = 0
+    private var modalOverlays = 0
     private val warningBuckets = HashMap<String, Int>()
 
     @Synchronized
@@ -305,6 +308,20 @@ class SessionHealthAccumulator {
             "db_conflict_fallback" -> dbConflictFallbacks++
             "opp_live_guarded" -> oppLiveGuards++
             "github_sync_complete" -> githubSyncCount++
+            "ghost_cell_downgraded" -> ghostCellsDowngraded++
+            "modal_overlay_detected" -> modalOverlays++
+        }
+    }
+
+    @Synchronized
+    fun recordPreEndgameTimeout() {
+        preEndgameTimeouts++
+    }
+
+    @Synchronized
+    fun ensureStartupDbFromLatest() {
+        if (startupDbMs == 0L) {
+            StartupMetrics.latest?.dbMs?.let { if (it > 0L) startupDbMs = it }
         }
     }
 
@@ -383,7 +400,8 @@ class SessionHealthAccumulator {
             .take(4)
             .joinToString(", ") { "${it.key}×${it.value}" }
         val hasEventStats = scoreDrifts > 0 || animGuards > 0 || rackEmptyCount > 0 ||
-            rackOnBoardCount > 0 || planDeviations > 0 || dbConflictFallbacks > 0 || oppLiveGuards > 0
+            rackOnBoardCount > 0 || planDeviations > 0 || dbConflictFallbacks > 0 || oppLiveGuards > 0 ||
+            ghostCellsDowngraded > 0 || preEndgameTimeouts > 0 || modalOverlays > 0
         if (hasEventStats || topWarns.isNotEmpty()) {
             sb.append("\nolaylar: skorSapması=").append(scoreDrifts)
                 .append(" animKoruma=").append(animGuards)
@@ -392,6 +410,9 @@ class SessionHealthAccumulator {
                 .append(" tahtaTaslak=").append(rackOnBoardCount)
                 .append(" dbÇelişkiYedek=").append(dbConflictFallbacks)
                 .append(" rakipCanlıKoruma=").append(oppLiveGuards)
+                .append(" hayaletBoş=").append(ghostCellsDowngraded)
+                .append(" onSon4ZamanAşımı=").append(preEndgameTimeouts)
+                .append(" pencere=").append(modalOverlays)
             if (topWarns.isNotEmpty()) sb.append(" | uyarılar=[").append(topWarns).append(']')
         }
         return sb.toString()
@@ -429,7 +450,10 @@ class SessionHealthAccumulator {
             "planDeviations" to planDeviations,
             "dbConflictFallbacks" to dbConflictFallbacks,
             "oppLiveGuards" to oppLiveGuards,
-            "githubSyncCount" to githubSyncCount
+            "githubSyncCount" to githubSyncCount,
+            "ghostCellsDowngraded" to ghostCellsDowngraded,
+            "preEndgameTimeouts" to preEndgameTimeouts,
+            "modalOverlays" to modalOverlays
         )
     }
 
@@ -444,6 +468,7 @@ class SessionHealthAccumulator {
         auditRecommended = 0; auditCorrect = 0
         scoreDrifts = 0; animGuards = 0; rackEmptyCount = 0; rackOnBoardCount = 0; planDeviations = 0
         dbConflictFallbacks = 0; oppLiveGuards = 0; githubSyncCount = 0
+        ghostCellsDowngraded = 0; preEndgameTimeouts = 0; modalOverlays = 0
         warningBuckets.clear()
     }
 

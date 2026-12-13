@@ -103,7 +103,10 @@ object DiagnosticBundle {
         }
         val eventsFile = File(logsDir, "events.jsonl")
         if (eventsFile.exists() && eventsFile.length() > 0L) {
-            entries["events.jsonl"] = eventsFile.readBytes()
+            val eventBytes = eventsFile.readBytes()
+            entries["events.jsonl"] = eventBytes
+            entries["events_summary.txt"] = buildEventsSummary(eventBytes.toString(Charsets.UTF_8))
+                .toByteArray(Charsets.UTF_8)
         }
         val prevEventsFile = File(logsDir, "events.prev.jsonl")
         if (prevEventsFile.exists() && prevEventsFile.length() > 0L) {
@@ -172,6 +175,66 @@ object DiagnosticBundle {
         val st = StartupMetrics.latest
         if (st != null) {
             appendLine("Açılış ön-ısıtma: toplam=${st.totalMs}ms (tdk=${st.tdkMs}ms db=${st.dbMs}ms görselAI=${st.visionMs}ms)")
+        }
+    }
+
+    internal fun buildEventsSummary(jsonl: String): String = buildString {
+        var matches = 0
+        var wins = 0
+        var drifts = 0
+        var animGuards = 0
+        var ghostCells = 0
+        var modalOverlays = 0
+        var preEndgames = 0
+        val durations = ArrayList<Long>()
+        val matchLines = ArrayList<String>()
+        for (rawLine in jsonl.lineSequence()) {
+            val line = rawLine.trim()
+            val obj = if (line.startsWith("{")) runCatching { org.json.JSONObject(line) }.getOrNull() else null
+            if (obj != null) {
+                when (obj.optString("type")) {
+                    "turn_plan" -> {
+                        val ms = obj.optLong("durationMs", -1L)
+                        if (ms >= 0L) durations.add(ms)
+                    }
+                    "score_drift" -> drifts++
+                    "score_animation_guarded" -> animGuards++
+                    "ghost_cell_downgraded" -> ghostCells += obj.optInt("count", 1)
+                    "modal_overlay_detected" -> modalOverlays++
+                    "pre_endgame_decision" -> {
+                        preEndgames++
+                        matchLines.add(
+                            "Ön-Son4 [${obj.optString("trace")}]: boş=${obj.optInt("empty")} torba=${obj.optInt("bag")} " +
+                                "seçim=${obj.optInt("chosenN")}h ort=${obj.optString("chosenFinal")} " +
+                                "kazanma=%${obj.optInt("winPct")} dal=${obj.optInt("evaluatedMoves")}/${obj.optInt("totalMoves")} " +
+                                "zamanAşımı=${obj.optBoolean("timedOut")}"
+                        )
+                    }
+                    "match_end" -> {
+                        matches++
+                        val out = obj.optString("outcome")
+                        if (out == "WIN") wins++
+                        matchLines.add(
+                            "Maç #${obj.optInt("matchNo")}: ${obj.optInt("myScore")}-${obj.optInt("oppScore")} ($out, " +
+                                "tur=${obj.optInt("turns")}, yanlış=${obj.optInt("wrong")}, ort=${obj.optInt("avgMs")}ms)"
+                        )
+                    }
+                    "match_audit" -> {
+                        matchLines.add(
+                            "  Denetim #${obj.optInt("match")}: ${obj.optInt("correct")}/${obj.optInt("recommended")} " +
+                                "(%${obj.optInt("accuracyPct")}), sapma=${obj.optInt("drifts")}, animKoruma=${obj.optInt("animGuards")}"
+                        )
+                    }
+                }
+            }
+        }
+        val (p50, p95) = SessionLatencySummary.percentiles(durations)
+        appendLine("CrossUp Yapılandırılmış Olay Özeti")
+        appendLine("Maçlar: $matches (galibiyet=$wins) | Plan analizleri: ${durations.size} (P50=${p50}ms, P95=${p95}ms)")
+        appendLine("Anomaliler: skorSapması=$drifts, animKoruma=$animGuards, hayaletBoş=$ghostCells, pencere=$modalOverlays, önSon4=$preEndgames")
+        if (matchLines.isNotEmpty()) {
+            appendLine("---")
+            for (ml in matchLines) appendLine(ml)
         }
     }
 }

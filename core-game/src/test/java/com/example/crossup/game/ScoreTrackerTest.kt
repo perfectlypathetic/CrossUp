@@ -326,4 +326,54 @@ class ScoreTrackerTest {
         assertEquals(20, tracker.oppScore)
         assertFalse(tracker.lastOppAnimGuarded)
     }
+
+    @Test
+    fun midAnimationOppScoreMissingOnlyWordBonusesIsGuardedEvenForFiveTiles() {
+        // Maç 2 A#7 / Maç 5 A#3 regresyonu: rakip 5 harf + 3 bitirme puanı (+8) aldı,
+        // fakat ekran henüz 5 (sadece harf puanı) gösteriyorken animGuard devreye girmeli.
+        val tracker = ScoreTracker()
+        val word = WordSlot(
+            Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20),
+            listOf(CellPos(1, 1), CellPos(1, 2), CellPos(1, 3))
+        )
+        val extra1 = WordSlot(
+            Dir.DOWN, CellPos(0, 4), Rect(40, 0, 50, 10),
+            listOf(CellPos(1, 4), CellPos(2, 4))
+        )
+        val b0 = makeBoard(3, 5, emptySet(), listOf(word, extra1))
+        tracker.track(b0, GameState(b0), listOf('A', 'B', 'C', 'D', 'E', 'F'), scrMy = 0, scrOpp = 0)
+
+        val filled = setOf(CellPos(1, 1), CellPos(1, 2), CellPos(1, 3), CellPos(1, 4), CellPos(2, 4))
+        val b1 = makeBoard(3, 5, filled, listOf(word, extra1))
+        val st1 = GameState(b1).apply { for (c in filled) known[c] = 'K' }
+        // Rakip 5 harf koydu; word (3 harf) ve extra1 (2 harf) bitti => +5 + 5 = +10 puan. Ekran 5 (+5) gösteriyor:
+        tracker.track(b1, st1, listOf('A', 'B', 'C', 'D', 'E', 'F'), scrMy = 0, scrOpp = 5, oppScoreStable = true)
+        assertEquals(10, tracker.oppScore)
+        assertTrue(tracker.lastOppAnimGuarded)
+    }
+
+    @Test
+    fun visibleAnimBadgeGuardsOpponentScoreDrift() {
+        val tracker = ScoreTracker()
+        val s1 = WordSlot(
+            Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20),
+            listOf(CellPos(1, 1), CellPos(1, 2), CellPos(1, 3))
+        )
+        val b0 = makeBoard(2, 4, emptySet(), listOf(s1))
+        tracker.track(b0, GameState(b0), listOf('A', 'B', 'C', 'D', 'E', 'F'), scrMy = 0, scrOpp = 0)
+
+        val filled = setOf(CellPos(1, 1), CellPos(1, 2), CellPos(1, 3))
+        val b1 = ParsedBoard(
+            2, 4,
+            List(2) { r -> List(4) { c -> if (CellPos(r, c) in filled) CellKind.FILLED else CellKind.CLUE } },
+            List(2) { r -> List(4) { c -> Rect(c * 10, r * 10, (c + 1) * 10, (r + 1) * 10) } },
+            listOf(s1),
+            hasAnimBadge = true
+        )
+        val st1 = GameState(b1).apply { for (c in filled) known[c] = 'A' }
+        // Hesap = 3 + 3 = 6; ekran = 2 (rozet animasyonu havada)
+        tracker.track(b1, st1, listOf('A', 'B', 'C', 'D', 'E', 'F'), scrMy = 0, scrOpp = 2, oppScoreStable = true)
+        assertEquals(6, tracker.oppScore)
+        assertTrue(tracker.lastOppAnimGuarded)
+    }
 }
