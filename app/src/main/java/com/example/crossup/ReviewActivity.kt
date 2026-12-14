@@ -21,13 +21,20 @@ import dagger.hilt.android.AndroidEntryPoint
  */
 @AndroidEntryPoint
 class ReviewActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_FROM_LEARN = "from_learn"
+    }
+
     private val vm: ReviewViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         GameLog.init(this)
-        vm.setSessionId(intent?.getStringExtra("sid"))
+        vm.setSessionId(
+            intent?.getStringExtra("sid"),
+            intent?.getBooleanExtra(EXTRA_FROM_LEARN, false) ?: false
+        )
 
         setContent {
             CrossUpTheme {
@@ -35,6 +42,11 @@ class ReviewActivity : ComponentActivity() {
                 LaunchedEffect(Unit) {
                     vm.toasts.collect { msg ->
                         Toast.makeText(this@ReviewActivity, msg, Toast.LENGTH_LONG).show()
+                    }
+                }
+                LaunchedEffect(Unit) {
+                    vm.closeScreen.collect {
+                        finish()
                     }
                 }
                 ReviewScreen(
@@ -64,7 +76,10 @@ class ReviewActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        vm.setSessionId(intent.getStringExtra("sid"))
+        vm.setSessionId(
+            intent.getStringExtra("sid"),
+            intent.getBooleanExtra(EXTRA_FROM_LEARN, false)
+        )
     }
 
     override fun onResume() {

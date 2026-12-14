@@ -76,7 +76,8 @@ class TurnContext(
     val poolSize: Int = 0,
     val oppRackSize: Int = 6,
     val seq: List<Boolean> = emptyList(),
-    val oppHeld: Int = 0
+    val oppHeld: Int = 0,
+    val wentFirst: Boolean? = null
 )
 
 class PlannerConfig(

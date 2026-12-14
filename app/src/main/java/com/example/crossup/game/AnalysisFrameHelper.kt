@@ -56,7 +56,8 @@ internal data class TurnPlanSummaryMeta(
     val dbConflicts: Int,
     val totalMs: Long,
     val animBadge: Boolean = false,
-    val ghostDowngraded: Int = 0
+    val ghostDowngraded: Int = 0,
+    val endgameSource: String = ""
 )
 
 internal data class CaptureFrameContext(
@@ -69,7 +70,8 @@ internal data class ReconciledScores(
     val my: Int?,
     val opp: Int?,
     val stable: Boolean = true,
-    val son4Banner: Boolean = false
+    val son4Banner: Boolean = false,
+    val son4Remaining: Int? = null
 )
 
 internal data class NoteDisplayContext(
@@ -94,7 +96,9 @@ internal data class NoteDisplayContext(
     val tdkLoadError: String,
     val tdkDebug: List<String>,
     val heldDueToMissingInfo: Int = 0,
-    val autoEndgameEligible: Boolean = false
+    val autoEndgameEligible: Boolean = false,
+    val autoEndgameSeq: List<Boolean> = emptyList(),
+    val oppLiveTiles: Int = 0
 )
 
 /**
@@ -137,6 +141,9 @@ internal object AnalysisFrameHelper {
     }
 
     fun buildAnalysisNote(d: NoteDisplayContext): String = buildString {
+        if (d.oppLiveTiles > 0) {
+            append("⏳ Rakip oynuyor (${d.oppLiveTiles} taş) — bulmaca önizlemesi (sıran gelince tekrar Analiz'e bas).\n")
+        }
         append(d.scoreLabel)
         if (d.scoreMsg.isNotEmpty()) append(" (${d.scoreMsg})")
         append("\nBoş hücre: ${d.emptyCount} · torba ≈ ${d.bagAfterOppDraw}")
@@ -172,9 +179,13 @@ internal object AnalysisFrameHelper {
 
     private fun appendTurnPhaseNote(sb: StringBuilder, d: NoteDisplayContext) {
         if (d.turns.endgame) sb.append("\n").append(d.turns.label)
-        else if (d.autoEndgameUsed) sb.append("\n⚡ Otomatik Son 4 kesin hesap (torba boş)")
-        else if (d.autoEndgameEligible) sb.append("\n⚡ Son 4 fazı aktif (belirsiz hücreler nedeniyle sezgisel mod)")
-        else if (d.emptyCount < ENDGAME_EMPTY_LIMIT) {
+        else if (d.autoEndgameUsed) {
+            val seqStr = d.autoEndgameSeq.joinToString("") { if (it) "B" else "R" }
+            val detail = if (seqStr.isNotEmpty()) "${d.autoEndgameSeq.size} tur: $seqStr" else "torba boş"
+            sb.append("\n⚡ Otomatik Son 4 kesin hesap ($detail)")
+        } else if (d.autoEndgameEligible) {
+            sb.append("\n⚡ Son 4 fazı aktif (belirsiz hücreler nedeniyle sezgisel mod)")
+        } else if (d.emptyCount < ENDGAME_EMPTY_LIMIT) {
             sb.append("\n⚡ Son 4 tur (<$ENDGAME_EMPTY_LIMIT boş): ⚙ menüsünden Son4 (Ben/Rakip) seçerek kesin hesap aç.")
         }
         if (d.emptyCount in 6..14 && d.heldDueToMissingInfo > 0 && d.orangeSkipped == 0) {
@@ -230,7 +241,8 @@ internal object AnalysisFrameHelper {
                 my = primary.my,
                 opp = primary.opp,
                 stable = !primary.bannerBlocked,
-                son4Banner = primary.son4Banner
+                son4Banner = primary.son4Banner,
+                son4Remaining = primary.son4Remaining
             )
         }
         val secondary = tdk.readScreenScoresDetailed(secondaryBmp, board)
@@ -247,7 +259,8 @@ internal object AnalysisFrameHelper {
             my = consensus.myScore,
             opp = consensus.oppScore,
             stable = consensus.stable,
-            son4Banner = primary.son4Banner || secondary.son4Banner
+            son4Banner = primary.son4Banner || secondary.son4Banner,
+            son4Remaining = primary.son4Remaining ?: secondary.son4Remaining
         )
     }
 
@@ -292,10 +305,10 @@ internal object AnalysisFrameHelper {
         truthBoard: Map<CellPos, Char>,
         scoreDrifts: Int,
         animGuards: Int
-    ) {
-        if (turns.isEmpty() || truthBoard.isEmpty()) return
+    ): MatchAuditReport? {
+        if (turns.isEmpty() || truthBoard.isEmpty()) return null
         val audit = MatchAuditEvaluator.evaluate(turns, truthBoard, scoreDrifts, animGuards)
-        if (audit.totalRecommended == 0) return
+        if (audit.totalRecommended == 0) return null
         GameLog.section("MAÇ DENETİMİ M#$matchNo")
         GameLog.i("Audit", audit.formatLogBlock(matchNo))
         GameLog.recordSessionAudit(audit.totalRecommended, audit.correctRecommended)
@@ -311,6 +324,7 @@ internal object AnalysisFrameHelper {
                 "animGuards" to audit.animGuards
             )
         )
+        return audit
     }
 
     fun logMatchStrategyAudit(
@@ -318,10 +332,10 @@ internal object AnalysisFrameHelper {
         board: ParsedBoard?,
         snapshots: List<TurnStrategySnapshot>,
         truthBoard: Map<CellPos, Char>
-    ) {
-        if (board == null || snapshots.isEmpty() || truthBoard.isEmpty()) return
+    ): MatchStrategyReport? {
+        if (board == null || snapshots.isEmpty() || truthBoard.isEmpty()) return null
         val report = MatchStrategyAuditor.evaluate(board, snapshots, truthBoard)
-        if (report.turnsEvaluated == 0) return
+        if (report.turnsEvaluated == 0) return null
         GameLog.section("STRATEJİ DENETİMİ M#$matchNo")
         GameLog.i("Audit", report.formatLogBlock(matchNo))
         GameLog.event(
@@ -336,6 +350,7 @@ internal object AnalysisFrameHelper {
                 "gaps" to report.gaps.joinToString(",") { "A#${it.runNo}:${it.playedPts}/${it.bestPts}" }
             )
         )
+        return report
     }
 
     suspend fun finalizeLearnMatchIfNeeded(
@@ -360,23 +375,37 @@ internal object AnalysisFrameHelper {
         }
         if (board.cellsOf(CellKind.EMPTY).isEmpty() || summaryBars.isSummaryScreen) {
             val scr = readReconciledScores(tdk, bmp, null, board, scoreTracker)
+            val myFin = scr.my ?: scoreTracker.myScore
+            val oppFin = scr.opp ?: scoreTracker.oppScore
             val fullSlotsNow = board.slots.count { s -> s.cells.all { it in known } }
             val boardComplete = board.cellsOf(CellKind.EMPTY).isEmpty() &&
                 fullSlotsNow == board.slots.size &&
                 filled.all { it in known }
             matchTracker.maybeRecord(
                 appCtx,
-                scr.my ?: scoreTracker.myScore,
-                scr.opp ?: scoreTracker.oppScore,
+                myFin,
+                oppFin,
                 complete = boardComplete
             )
             if (!audit.alreadyDone && (audit.turns.isNotEmpty() || audit.strategySnapshots.isNotEmpty())) {
                 audit.markDone()
                 val mergedTruth = HashMap(letterCache).apply { putAll(known) }
-                if (audit.turns.isNotEmpty()) {
+                val auditRes = if (audit.turns.isNotEmpty()) {
                     logMatchAudit(audit.matchSeq, audit.turns, mergedTruth, audit.scoreDrifts, audit.animGuards)
+                } else null
+                val stratRes = logMatchStrategyAudit(audit.matchSeq, board, audit.strategySnapshots, mergedTruth)
+                val accStr = auditRes?.let { "%${it.accuracyPct}" } ?: "-"
+                val effStr = stratRes?.let { "%${it.efficiencyPct} (-${it.totalMissedPts}p)" } ?: "-"
+                val outcomeStr = when {
+                    myFin > oppFin -> "GALİBİYET"
+                    myFin < oppFin -> "MAĞLUBİYET"
+                    else -> "BERABERLİK"
                 }
-                logMatchStrategyAudit(audit.matchSeq, board, audit.strategySnapshots, mergedTruth)
+                GameLog.i(
+                    "Audit",
+                    "MatchDigest M#${audit.matchSeq}: $myFin-$oppFin ($outcomeStr) ilk=${matchTracker.currentWentFirst} " +
+                        "doğruluk=$accStr strateji=$effStr sapma=${audit.scoreDrifts} anim=${audit.animGuards}"
+                )
             }
         }
         return summaryBars.isSummaryScreen
@@ -519,15 +548,6 @@ internal object AnalysisFrameHelper {
         return sb.toString()
     }
 
-    fun guardLiveOpponent(board: ParsedBoard) {
-        if (board.oppLiveCells.isEmpty()) return
-        GameLog.w("Game", "rakip canlı hamle yapıyor (${board.oppLiveCells.size} taş) — analiz durduruldu")
-        throw BoardReadException(
-            BoardReadReason.OPP_PLAYING,
-            "⏳ Rakip şu an hamle yapıyor (${board.oppLiveCells.size} taş) — hamlesi bitince Analiz'e bas."
-        )
-    }
-
     fun resolveDbConflictsWithTdk(
         st: GameState,
         clueBySlot: Map<WordSlot, Pair<String, String>>,
@@ -589,27 +609,25 @@ internal object AnalysisFrameHelper {
         val placementsCompact = plan.placements.joinToString(" ") {
             "${it.letter}@(${it.cell.r + 1},${it.cell.c + 1})"
         }
-        GameLog.event(
-            "turn_plan",
-            mapOf(
-                "run" to meta.runNo,
-                "rack" to meta.rack,
-                "empty" to meta.emptyCount,
-                "bag" to meta.bagAfterOppDraw,
-                "my" to meta.myScore,
-                "opp" to meta.oppScore,
-                "scoreDiff" to (meta.myScore - meta.oppScore),
-                "mode" to planMode,
-                "placed" to plan.placements.size,
-                "placements" to placementsCompact,
-                "swap" to plan.swap.size,
-                "ev" to GameLog.f(plan.expectedValue),
-                "drafts" to meta.drafts,
-                "dbConflicts" to meta.dbConflicts,
-                "animBadge" to meta.animBadge,
-                "ghostDowngraded" to meta.ghostDowngraded,
-                "durationMs" to meta.totalMs
-            )
-        )
+        val fields = LinkedHashMap<String, Any?>(20)
+        fields["run"] = meta.runNo
+        fields["rack"] = meta.rack
+        fields["empty"] = meta.emptyCount
+        fields["bag"] = meta.bagAfterOppDraw
+        fields["my"] = meta.myScore
+        fields["opp"] = meta.oppScore
+        fields["scoreDiff"] = meta.myScore - meta.oppScore
+        fields["mode"] = planMode
+        fields["placed"] = plan.placements.size
+        fields["placements"] = placementsCompact
+        fields["swap"] = plan.swap.size
+        fields["ev"] = GameLog.f(plan.expectedValue)
+        fields["drafts"] = meta.drafts
+        fields["dbConflicts"] = meta.dbConflicts
+        fields["animBadge"] = meta.animBadge
+        fields["ghostDowngraded"] = meta.ghostDowngraded
+        fields["durationMs"] = meta.totalMs
+        if (meta.endgameSource.isNotEmpty()) fields["endgameSource"] = meta.endgameSource
+        GameLog.event("turn_plan", fields)
     }
 }

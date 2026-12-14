@@ -192,13 +192,21 @@ class PendingStore private constructor(
         entriesIn: List<PendingEntry>,
         shot: Bitmap?,
         boardClues: Map<String, String> = emptyMap()
-    ): Int {
+    ): Int = recordWithId(slotIds, entriesIn, shot, boardClues).first
+
+    @Synchronized
+    fun recordWithId(
+        slotIds: List<String>,
+        entriesIn: List<PendingEntry>,
+        shot: Bitmap?,
+        boardClues: Map<String, String> = emptyMap()
+    ): Pair<Int, String?> {
         ensureLoaded()
         val m = findMatch(slotIds, entriesIn, boardClues)
         val entries = if (m == null) entriesIn else entriesIn.filter { it.id !in m.dismissed }
         if (entries.isEmpty()) {
             if (m != null) removeSession(m)
-            return 0
+            return 0 to null
         }
         val now = System.currentTimeMillis()
         val s = m ?: PendingSession(now.toString(), now, now, slotIds, "").also { sessions.add(it) }
@@ -247,7 +255,23 @@ class PendingStore private constructor(
         updateCounts()
         saveSessionToRoom(s)
         GameLog.i(TAG, "kayıt güncellendi: bulmaca=${s.id} yuva=${fresh.size} (kelime=${fresh.count { it.word.isNotEmpty() }}, çözülmemiş=${fresh.count { it.word.isEmpty() }})")
-        return fresh.size
+        return fresh.size to s.id
+    }
+
+    /**
+     * Hiç okunmuş kelimesi olmayan ve kullanıcının elle taslak yazmadığı (ör. hükmen biten)
+     * eski boş oturumları temizler.
+     */
+    @Synchronized
+    fun pruneOrphanEmptySessions(keepSessionId: String? = null): Int {
+        ensureLoaded()
+        val victims = sessions.filter { s ->
+            s.id != keepSessionId && s.items.all { it.word.isEmpty() && it.typed.isBlank() }
+        }
+        if (victims.isEmpty()) return 0
+        for (v in victims) removeSession(v)
+        GameLog.i(TAG, "eski boş bekleyen oturum temizlendi: ${victims.size} (${victims.joinToString(",") { it.id }})")
+        return victims.size
     }
 
     /** Bir yuvayı listeden çıkarır (kaydedildi veya atıldı). dismiss=true ise aynı bulmacada tekrar sorulmaz. */

@@ -274,6 +274,11 @@ class SessionHealthAccumulator {
     private var learnLowCoverageCount = 0
     private var strategyMissedPts = 0
     private var strategyAuditedMatches = 0
+    private var oppLivePreviews = 0
+    private var learnModalRetries = 0
+    private var reviewEdited = 0
+    private var reviewManual = 0
+    private var endgamePasses = 0
     private val warningBuckets = HashMap<String, Int>()
 
     @Synchronized
@@ -316,7 +321,20 @@ class SessionHealthAccumulator {
             "modal_overlay_detected" -> modalOverlays++
             "pattern_fallback_hit" -> patternFallbacks++
             "learn_low_coverage" -> learnLowCoverageCount++
+            "opp_live_preview" -> oppLivePreviews++
+            "learn_modal_retry" -> learnModalRetries++
         }
+    }
+
+    @Synchronized
+    fun recordReviewCounts(edited: Int, manual: Int) {
+        reviewEdited += edited.coerceAtLeast(0)
+        reviewManual += manual.coerceAtLeast(0)
+    }
+
+    @Synchronized
+    fun recordEndgamePass() {
+        endgamePasses++
     }
 
     @Synchronized
@@ -417,8 +435,9 @@ class SessionHealthAccumulator {
             .joinToString(", ") { "${it.key}×${it.value}" }
         val hasEventStats = listOf(
             scoreDrifts, animGuards, rackEmptyCount, rackOnBoardCount, planDeviations,
-            dbConflictFallbacks, oppLiveGuards, ghostCellsDowngraded, preEndgameTimeouts,
-            modalOverlays, patternFallbacks, learnLowCoverageCount
+            dbConflictFallbacks, oppLiveGuards, oppLivePreviews, ghostCellsDowngraded,
+            preEndgameTimeouts, modalOverlays, learnModalRetries, patternFallbacks,
+            learnLowCoverageCount, reviewEdited, reviewManual, endgamePasses
         ).any { it > 0 }
         if (hasEventStats || topWarns.isNotEmpty()) {
             sb.append("\nolaylar: skorSapması=").append(scoreDrifts)
@@ -428,10 +447,15 @@ class SessionHealthAccumulator {
                 .append(" tahtaTaslak=").append(rackOnBoardCount)
                 .append(" dbÇelişkiYedek=").append(dbConflictFallbacks)
                 .append(" rakipCanlıKoruma=").append(oppLiveGuards)
+                .append(" rakipÖnizleme=").append(oppLivePreviews)
                 .append(" hayaletBoş=").append(ghostCellsDowngraded)
                 .append(" onSon4ZamanAşımı=").append(preEndgameTimeouts)
                 .append(" pencere=").append(modalOverlays)
+                .append(" ogrenTekrar=").append(learnModalRetries)
                 .append(" ogrenDüşükKapsam=").append(learnLowCoverageCount)
+                .append(" onayDüzen=").append(reviewEdited)
+                .append(" onayElle=").append(reviewManual)
+                .append(" son4Pas=").append(endgamePasses)
             if (topWarns.isNotEmpty()) sb.append(" | uyarılar=[").append(topWarns).append(']')
         }
         return sb.toString()
@@ -476,7 +500,12 @@ class SessionHealthAccumulator {
             "patternFallbacks" to patternFallbacks,
             "learnLowCoverage" to learnLowCoverageCount,
             "strategyMissedPts" to strategyMissedPts,
-            "strategyAuditedMatches" to strategyAuditedMatches
+            "strategyAuditedMatches" to strategyAuditedMatches,
+            "oppLivePreviews" to oppLivePreviews,
+            "learnModalRetries" to learnModalRetries,
+            "reviewEdited" to reviewEdited,
+            "reviewManual" to reviewManual,
+            "endgamePasses" to endgamePasses
         )
     }
 
@@ -490,9 +519,10 @@ class SessionHealthAccumulator {
         startupDbMs = 0L; cloudSyncCount = 0; cloudSyncSkippedBySha = 0
         auditRecommended = 0; auditCorrect = 0
         scoreDrifts = 0; animGuards = 0; rackEmptyCount = 0; rackOnBoardCount = 0; planDeviations = 0
-        dbConflictFallbacks = 0; oppLiveGuards = 0; githubSyncCount = 0
-        ghostCellsDowngraded = 0; preEndgameTimeouts = 0; modalOverlays = 0
+        dbConflictFallbacks = 0; oppLiveGuards = 0; oppLivePreviews = 0; githubSyncCount = 0
+        ghostCellsDowngraded = 0; preEndgameTimeouts = 0; modalOverlays = 0; learnModalRetries = 0
         patternFallbacks = 0; learnLowCoverageCount = 0; strategyMissedPts = 0; strategyAuditedMatches = 0
+        reviewEdited = 0; reviewManual = 0; endgamePasses = 0
         warningBuckets.clear()
     }
 

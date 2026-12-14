@@ -22,7 +22,8 @@ class PreEndgameSolver(
     private val diffNow: Int,
     private val bonus5: Int,
     private val bonus6: Int,
-    private val timeBudgetMs: Long = TIME_BUDGET_MS
+    private val timeBudgetMs: Long = TIME_BUDGET_MS,
+    private val postSeq: BooleanArray = SON4_OPP_FIRST_SEQ
 ) {
     data class CandidateMove(
         val taken: Int,
@@ -52,8 +53,8 @@ class PreEndgameSolver(
         private const val MAX_TILES_PER_TURN = 6
         private const val MAX_BAG_OUTCOMES = 28
         private const val MAX_BAG_OUTCOMES_BAG3 = 16
-        private const val MAX_INTERMEDIATE_PER_N = 10
-        private const val TIME_BUDGET_MS = 900L
+        private const val MAX_INTERMEDIATE_PER_N = 8
+        private const val TIME_BUDGET_MS = 1300L
         private val SON4_OPP_FIRST_SEQ = booleanArrayOf(false, true, false, true)
     }
 
@@ -245,7 +246,7 @@ class PreEndgameSolver(
         var wins = 0
 
         val solver = EndgameSolver(
-            subLetterOf, subSlotMasks, subSlotLens, SON4_OPP_FIRST_SEQ, emptyList(), bonus5, bonus6
+            subLetterOf, subSlotMasks, subSlotLens, postSeq, emptyList(), bonus5, bonus6, allowPass = true
         )
         for ((drawn, w) in bagOutcomes) {
             val myAfter = ArrayList<Char>(remRack.size + drawn.size)

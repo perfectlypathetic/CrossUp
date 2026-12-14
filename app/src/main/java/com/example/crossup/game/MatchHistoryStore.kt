@@ -140,9 +140,18 @@ internal class MatchSessionTracker {
         if (cols > 0) lastCols = cols
     }
 
+    val currentWentFirst: Boolean? get() = wentFirst
+
     fun overrideWentFirst(first: Boolean) {
         wentFirst = first
         firstConfirmed = true
+    }
+
+    fun markOppWentFirstIfUnset() {
+        if (!firstConfirmed) {
+            wentFirst = false
+            firstConfirmed = true
+        }
     }
 
     fun onSummaryTurnOwners(owners: List<Boolean>) {

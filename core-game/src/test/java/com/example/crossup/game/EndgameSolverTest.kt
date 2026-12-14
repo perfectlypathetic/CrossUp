@@ -177,4 +177,50 @@ class EndgameSolverTest {
         // Rakip 'B' koyar (1p, kelime bitmez) -> Ben 'A' koyup kelimeyi bitiririm (+2p) => fark = -1 + 2 = +1.
         assertEquals(1, valAtNext)
     }
+
+    @Test
+    fun zugzwangPassWithAllowPassBeatsDumpingTilesInOddHalfTurns() {
+        // 3 turlu BRB Son 4 senaryosu (ör. S3 M#4 A#28):
+        // Tahtada 2 bağımsız kelime var:
+        //  slot0 (2 hücre: 0='A' bende, 1='B' rakipte) -> oynayan 1p alır, bitiren +2p alır
+        //  slot1 (1 hücre: 2='C' bende) -> oynayan 2p alır
+        // Rakibin 1 hamlesi var ve bana sonra 1 hamle daha kalıyor (seq = [true, false, true]).
+        // Ben 'A' ve 'C'yi hemen oynarsam (1+2=3p), rakip 'B' ile slot0'ı bitirir (2p) => fark +1.
+        // Ben 'A'yı oynamayıp sadece 'C' oynarsam (2p): rakip 'B' oynar (1p), ben 'A' ile slot0'ı bitiririm (+2p) => fark +3.
+        // Peki sadece 1 tek kelime (0='A' bende, 1='B' rakipte) varsa ve elimde sadece 'A' varsa:
+        // allowPass=false -> A'yı oynamak zorundayım (1p), rakip B ile bitirir (2p) => fark = -1!
+        // allowPass=true -> PAS geçersem (0p), rakip B oynamak zorunda kalır (1p), ben A ile bitiririm (2p) => fark = +1!
+        val zugzwang = EndgameSolver(
+            letterOf = charArrayOf('A', 'B'),
+            slotMasks = intArrayOf(0b11),
+            slotLens = intArrayOf(2),
+            seq = booleanArrayOf(true, false, true),
+            myTiles = listOf('A'),
+            bonus5 = BONUS_5_LETTERS,
+            bonus6 = BONUS_6_LETTERS,
+            allowPass = true
+        )
+        val valPass = zugzwang.solveRoot(0b11)
+        assertEquals(1, valPass)
+        assertEquals(0, zugzwang.bestRoot()?.taken)
+        assertEquals(0, zugzwang.bestRoot()?.n)
+    }
+
+    @Test
+    fun fiveTurnBrbrbSequenceGivesMeThreeMovesAndOpponentTwo() {
+        // 5 turlu BRBRB (wentFirst=false, rakip tek turda torbayı bitirdi):
+        // 3 hücre (0='A' ben, 1='B' rakip, 2='C' ben) bağımsız 1'er harfli kelimeler -> her biri 2p.
+        // 5 turda hepsi oynanır; ben A ve C'yi (4p), rakip B'yi (2p) alır => fark +2.
+        val solver5 = EndgameSolver(
+            letterOf = charArrayOf('A', 'B', 'C'),
+            slotMasks = intArrayOf(0b001, 0b010, 0b100),
+            slotLens = intArrayOf(1, 1, 1),
+            seq = booleanArrayOf(true, false, true, false, true),
+            myTiles = listOf('A', 'C'),
+            bonus5 = BONUS_5_LETTERS,
+            bonus6 = BONUS_6_LETTERS,
+            allowPass = true
+        )
+        assertEquals(2, solver5.solveRoot(0b111))
+    }
 }

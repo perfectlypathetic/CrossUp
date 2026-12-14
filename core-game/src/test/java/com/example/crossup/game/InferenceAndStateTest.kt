@@ -401,4 +401,32 @@ class InferenceAndStateTest {
         val pCross = infCross.cellDist(CellPos(0, 2), infCross.refine(stCross.known))['E'] ?: 0.0
         assertEquals(0.95, pCross, 0.01)
     }
+
+    @Test
+    fun clearLoserSlotInZeroOverlapConflictIsPenalizedOnOtherCells() {
+        // S3 M#1 regresyonu: →(1,0)×4 (trusted veya yüksek güvenli) (1,3)'te ↓(0,3)×3 ile sıfır örtüşmeyle çelişiyor.
+        // Kaybeden güvenilmez yuvanın diğer boş hücresi (2,3) %55'ten belirgin şekilde aşağı (%45 altı) düşmeli.
+        val kinds = listOf(
+            listOf(CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.EMPTY)
+        )
+        val acrossWin = WordSlot(
+            Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20),
+            listOf(CellPos(1, 1), CellPos(1, 2), CellPos(1, 3))
+        )
+        val downLose = WordSlot(
+            Dir.DOWN, CellPos(0, 3), Rect(30, 0, 40, 10),
+            listOf(CellPos(1, 3), CellPos(2, 3))
+        )
+        val board = simpleBoard(3, 4, kinds, listOf(acrossWin, downLose))
+        val st = GameState(board)
+        st.cands[acrossWin] = listOf(Candidate("ANE", 1.0, fromDb = true))
+        st.cands[downLose] = listOf(Candidate("UÜ", 1.0, fromDb = false))
+
+        val inf = Inference(st)
+        val refined = inf.refine(st.known)
+        val pOtherCell = inf.cellDist(CellPos(2, 3), refined)['Ü'] ?: 0.0
+        assertTrue("Kaybeden yuvanın diğer hücresi düşük güvene çekilmeli: got $pOtherCell", pOtherCell < 0.25)
+    }
 }

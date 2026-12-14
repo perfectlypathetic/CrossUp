@@ -70,6 +70,14 @@ class TurnTracker {
     }
     val label get() = if (!endgame) "normal faz" else if (finished) "oyun bitti" else
         "son4: sıra ${if (nextIsMine) "BENDE" else "RAKİPTE"} (${idx + 1}/4)"
+
+    companion object {
+        /** Benim sıramla başlayan `remainingTurns` uzunluğunda alternatif sıra (B, R, B, ...). */
+        fun seqOfLength(remainingTurns: Int): List<Boolean> {
+            val n = remainingTurns.coerceIn(1, 5)
+            return List(n) { it % 2 == 0 }
+        }
+    }
 }
 
 class Analysis(
@@ -88,8 +96,9 @@ class LearnResult(
     val total: Int,          // veritabanındaki toplam kelime
     val confirmMode: Boolean = false,  // true: kelimeler kaydedilmedi, onay listesine gitti
     val queued: Int = 0,     // onay bekleyen (tahtadan okunan) yeni kelime sayısı
-    val unsolved: Int = 0    // cevabı bilinmeyen (çözülmemiş) yuva sayısı
+    val unsolved: Int = 0,   // cevabı bilinmeyen (çözülmemiş) yuva sayısı
+    val sessionId: String? = null
 )
 
 /** Onay listesine yazılan kayıtların özeti. */
-class PendResult(val words: Int, val unsolved: Int)
+class PendResult(val words: Int, val unsolved: Int, val sessionId: String? = null)

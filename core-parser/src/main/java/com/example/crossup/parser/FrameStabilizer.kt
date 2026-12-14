@@ -138,7 +138,7 @@ object FrameStabilizer {
     }
 
     /**
-     * Üst skor şeridini örten "Harf havuzunda harf kalmadı, son 4 hamle! /
+     * Üst skor şeridini örten "Harf havuzunda harf kalmadı, son K hamle! /
      * Hamleler bitince en yüksek puanı alan kazanır." bildirimini OCR metninden algılar.
      */
     fun isSon4BannerText(leftText: String, rightText: String): Boolean {
@@ -148,10 +148,33 @@ object FrameStabilizer {
         val hasEndText = folded.contains("bitince") &&
             (folded.contains("kazan") || folded.contains("yuksek") || folded.contains("puan"))
         val hasPoolEmpty = folded.contains("havuz") && folded.contains("kalma")
-        val hasSon4 = (folded.contains("son 4") || folded.contains("soii 4") || folded.contains("s0n 4")) &&
+        val hasSonN = parseSon4Remaining(raw) != null
+        val hasSonFuzzy = Regex("""\b(?:son|soii|s0n|s0ii)\s*[1-4li]\b""").containsMatchIn(folded) &&
             (folded.contains("hamle") || folded.contains("namie") || folded.contains("ilail") || folded.contains("bitince"))
-        return hasEndText || hasPoolEmpty || hasSon4
+        return hasEndText || hasPoolEmpty || hasSonN || hasSonFuzzy
     }
+
+    /**
+     * Bildirim metninden kalan hamle sayısını ("son 4/3/2/1 hamle!") okur.
+     * Rakam güvenilir biçimde seçilemezse `null` döner.
+     */
+    fun parseSon4Remaining(text: String): Int? {
+        if (text.isBlank()) return null
+        val folded = foldAsciiLower(text)
+        val m = SON_REMAINING_RX.find(folded) ?: return null
+        val digit = when (m.groupValues[1]) {
+            "1", "l" -> 1
+            "2" -> 2
+            "3" -> 3
+            "4" -> 4
+            else -> return null
+        }
+        return digit
+    }
+
+    private val SON_REMAINING_RX = Regex(
+        """\b(?:son|soii|s0n|s0ii|som)\s*([1-4l])\s*(?:hamle|namie|ilail|hamie|hanle)?"""
+    )
 
     private fun foldAsciiLower(s: String): String = buildString(s.length) {
         for (ch in s) {

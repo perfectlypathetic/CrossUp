@@ -52,7 +52,7 @@ fun LogViewerDialog(
     val timeFmt = remember { SimpleDateFormat("HH:mm:ss.SSS", Locale.US) }
     val anomalyRx = remember {
         Regex(
-            "sapma|çelişki|animasyon|hayalet|plan dışı|zaman aşımı|timedOut|pencere|düşük kapsam|kaçırılan|rakip canlı|desen yedeği",
+            "sapma|çelişki|animasyon|hayalet|plan dışı|zaman aşımı|timedOut|pencere|düşük kapsam|kaçırılan|rakip canlı|desen yedeği|önizleme|düzeltilen|otomatik tekrar|SON4|ÖN-SON4|PAS|MatchDigest",
             RegexOption.IGNORE_CASE
         )
     }
@@ -136,7 +136,7 @@ fun LogViewerDialog(
                 LogViewerEntryList(filtered = filtered, timeFmt = timeFmt)
                 if (copiedNotice) {
                     Text(
-                        "Filtrelenmiş log panoya kopyalandı.",
+                        "Panoya kopyalandı.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -148,6 +148,18 @@ fun LogViewerDialog(
         },
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    val digest = GameLog.sessionDigest()
+                    val matchLines = entries
+                        .filter { e ->
+                            (selectedMatch.isEmpty() || e.traceId.contains(selectedMatch)) &&
+                                (e.tag == "Audit" || e.tag == "Match" || e.message.contains("MatchDigest"))
+                        }
+                        .joinToString("\n") { it.formatLine(timeFmt.format(Date(it.timestampMs))) }
+                    val txt = if (matchLines.isNotEmpty()) "$digest\n---\n$matchLines" else digest
+                    clipboard.setText(AnnotatedString(txt))
+                    copiedNotice = true
+                }) { Text("Özet Kopyala") }
                 OutlinedButton(onClick = {
                     val txt = filtered.joinToString("\n") { it.formatLine(timeFmt.format(Date(it.timestampMs))) }
                     clipboard.setText(AnnotatedString(txt))

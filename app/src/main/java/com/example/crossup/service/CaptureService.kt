@@ -10,6 +10,7 @@ import com.example.crossup.AppScope
 import com.example.crossup.GameLog
 import com.example.crossup.R
 import com.example.crossup.ReviewActivity
+import com.example.crossup.ai.AskLetter
 import com.example.crossup.ai.CloudSync
 import com.example.crossup.ai.PendingStore
 import com.example.crossup.ai.TR_ALPHABET
@@ -18,6 +19,7 @@ import com.example.crossup.game.Analysis
 import com.example.crossup.game.BoardReadException
 import com.example.crossup.game.BoardReadReason
 import com.example.crossup.game.GameController
+import com.example.crossup.game.LearnResult
 import com.example.crossup.logging.AnalysisTrace
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.*
@@ -36,6 +38,8 @@ class CaptureService : Service() {
         const val STARTUP_FILTER = 2
         const val STARTUP_ABORTED = 3
         const val CAL_BLUE = 0xFF2196F3.toInt()
+        private const val LEARN_MODAL_MAX_RETRIES = 10
+        private const val LEARN_MODAL_RETRY_MS = 800L
         @Volatile var onStartupResult: ((Int, String?) -> Unit)? = null
 
         private val _isRunning = MutableStateFlow(false)
@@ -269,7 +273,7 @@ class CaptureService : Service() {
     }
 
     /** Onay ekranını açar (bekleyen kelimeler, çözülmemiş yuvalar, bulmaca görüntüsü). */
-    private fun openReview() {
+    private fun openReview(sessionId: String? = null, fromLearn: Boolean = false) {
         scope.launch {
             val waiting = withContext(Dispatchers.IO) {
                 pendingStore.sessionCount()
@@ -279,10 +283,11 @@ class CaptureService : Service() {
                 return@launch
             }
             try {
-                startActivity(
-                    Intent(this@CaptureService, ReviewActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                )
+                val intent = Intent(this@CaptureService, ReviewActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                if (sessionId != null) intent.putExtra("sid", sessionId)
+                if (fromLearn) intent.putExtra(ReviewActivity.EXTRA_FROM_LEARN, true)
+                startActivity(intent)
             } catch (e: Throwable) {
                 GameLog.e("Review", "onay ekranı açılamadı", e)
                 overlay?.setStatus("Onay ekranı açılamadı: ${e.message ?: e.javaClass.simpleName}\nUygulamayı açıp 'Bekleyen onaylar' tuşuna bas.")
@@ -385,17 +390,12 @@ class CaptureService : Service() {
             val tStart = System.currentTimeMillis()
             GameLog.section("ANALİZ (Analiz tuşu)")
             var frame: ScreenCapturer.CapturedFrame? = null
-            var oppGuardLogged = false
             try {
                 val cap = capturer ?: error("ScreenCapturer başlatılmamış")
                 val (captured, a) = try {
                     runSingleAnalyze(cap, gen)
                 } catch (e: BoardReadException) {
                     if (e.reason == BoardReadReason.RACK_ON_BOARD) throw e
-                    if (e.reason == BoardReadReason.OPP_PLAYING) {
-                        GameLog.event("opp_live_guarded", mapOf("retry" to true, "msg" to (e.message ?: "")))
-                        oppGuardLogged = true
-                    }
                     GameLog.w("Analyze", "geçici okuma kesintisi reason=${e.reason} → 700ms sonra otomatik tekrar")
                     overlay?.setStatus("Bildirim/animasyon bekleniyor, tekrar deneniyor…")
                     delay(700)
@@ -414,9 +414,6 @@ class CaptureService : Service() {
                 when (e.reason) {
                     BoardReadReason.RACK_EMPTY -> GameLog.event("rack_empty", mapOf("msg" to (e.message ?: "")))
                     BoardReadReason.RACK_ON_BOARD -> GameLog.event("rack_on_board", mapOf("msg" to (e.message ?: "")))
-                    BoardReadReason.OPP_PLAYING -> if (!oppGuardLogged) {
-                        GameLog.event("opp_live_guarded", mapOf("retry" to false, "msg" to (e.message ?: "")))
-                    }
                     else -> Unit
                 }
                 overlay?.setStatus(e.message ?: "Izgara okunamadı.")
@@ -437,6 +434,45 @@ class CaptureService : Service() {
         }
     }
 
+    private suspend fun runLearnWithModalRetry(
+        ask: AskLetter?,
+        gen: Int
+    ): LearnResult {
+        var modalRetries = 0
+        while (true) {
+            val bmp = capture("ogren")
+            try {
+                val res = withTimeoutOrNull(300_000) {
+                    withContext(Dispatchers.Default) {
+                        controller.learn(bmp, ask) { msg ->
+                            if (progressGen == gen) overlay?.postStatus(msg)
+                        }
+                    }
+                } ?: error("Zaman aşımı.")
+                if (modalRetries > 0) {
+                    GameLog.i("Learn", "açılır pencere kapandı, Öğren otomatik devam etti (deneme=$modalRetries)")
+                    GameLog.event("learn_modal_retry", mapOf("attempts" to modalRetries, "recovered" to true))
+                }
+                return res
+            } catch (e: BoardReadException) {
+                if (e.reason != BoardReadReason.GRID_PARTIAL || modalRetries >= LEARN_MODAL_MAX_RETRIES) {
+                    if (modalRetries > 0 && e.reason == BoardReadReason.GRID_PARTIAL) {
+                        GameLog.event("learn_modal_retry", mapOf("attempts" to modalRetries, "recovered" to false))
+                    }
+                    throw e
+                }
+                modalRetries++
+                if (modalRetries == 1) {
+                    GameLog.i("Learn", "açılır pencere algılandı — kapanması beklenerek otomatik tekrar edilecek")
+                }
+                if (progressGen == gen) {
+                    overlay?.setStatus("Açılır pencere (rövanş/diyalog) algılandı — kapatınca Öğren otomatik devam edecek… ($modalRetries/$LEARN_MODAL_MAX_RETRIES)")
+                }
+                delay(LEARN_MODAL_RETRY_MS)
+            }
+        }
+    }
+
     /** Sadece öğrenme: ekrandaki dolu yuvaları veritabanına kaydeder. */
     private fun learn() {
         if (busy) { GameLog.w("Learn", "ÖĞREN isteği yok sayıldı: başka işlem sürüyor"); return }
@@ -445,14 +481,7 @@ class CaptureService : Service() {
         scope.launch {
             GameLog.section("ÖĞREN (tuş)")
             try {
-                val bmp = capture("ogren")
-                val r = withTimeoutOrNull(300_000) {
-                    withContext(Dispatchers.Default) {
-                        controller.learn(bmp, { c, g, n -> askLetter(c, g, n) }) { msg ->
-                            if (progressGen == gen) overlay?.postStatus(msg)
-                        }
-                    }
-                } ?: error("Zaman aşımı.")
+                val r = runLearnWithModalRetry({ c, g, n -> askLetter(c, g, n) }, gen)
                 progressGen++
                 markers.clear()
                 if (r.confirmMode) {
@@ -470,7 +499,7 @@ class CaptureService : Service() {
                         }
                     )
                     refreshOverlayUi()
-                    if (n > 0) openReview()
+                    if (n > 0) openReview(sessionId = r.sessionId, fromLearn = true)
                 } else {
                     overlay?.setStatus(
                         "Öğrenme bitti.\n" +

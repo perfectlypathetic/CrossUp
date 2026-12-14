@@ -249,22 +249,36 @@ object DiagnosticBundle {
         var modalOverlays = 0
         var preEndgames = 0
         var oppLiveGuards = 0
+        var oppLivePreviews = 0
+        var learnModalRetries = 0
         var learnLowCoverage = 0
         var patternFallbacks = 0
+        var reviewEdited = 0
+        var reviewManual = 0
+        var endgamePasses = 0
         val durations = ArrayList<Long>()
         val matchLines = ArrayList<String>()
 
         fun record(obj: Map<String, String>) {
             val type = obj["type"].orEmpty()
             when (type) {
-                "turn_plan" -> obj["durationMs"]?.toLongOrNull()?.takeIf { it >= 0L }?.let { durations.add(it) }
+                "turn_plan" -> {
+                    obj["durationMs"]?.toLongOrNull()?.takeIf { it >= 0L }?.let { durations.add(it) }
+                    if (obj["mode"] == "SON4" && obj["placed"] == "0" && obj["swap"] == "0") endgamePasses++
+                }
                 "score_drift" -> drifts++
                 "score_animation_guarded" -> animGuards++
                 "ghost_cell_downgraded" -> ghostCells += obj["count"]?.toIntOrNull() ?: 1
                 "modal_overlay_detected" -> modalOverlays++
                 "opp_live_guarded" -> oppLiveGuards++
+                "opp_live_preview" -> oppLivePreviews++
+                "learn_modal_retry" -> learnModalRetries++
                 "learn_low_coverage" -> learnLowCoverage++
                 "pattern_fallback_hit" -> patternFallbacks++
+                "review_saved" -> {
+                    reviewEdited += obj["edited"]?.toIntOrNull() ?: 0
+                    reviewManual += obj["manual"]?.toIntOrNull() ?: 0
+                }
                 else -> formatSummaryDetail(type, obj)?.let { line ->
                     if (type == "pre_endgame_decision") preEndgames++
                     if (type == "match_end") {
@@ -314,7 +328,9 @@ object DiagnosticBundle {
         appendLine("Maçlar: ${acc.matches} (galibiyet=${acc.wins}) | Plan analizleri: ${acc.durations.size} (P50=${p50}ms, P95=${p95}ms)")
         appendLine(
             "Anomaliler: skorSapması=${acc.drifts}, animKoruma=${acc.animGuards}, hayaletBoş=${acc.ghostCells}, " +
-                "pencere=${acc.modalOverlays}, önSon4=${acc.preEndgames}, rakipCanlı=${acc.oppLiveGuards}, " +
+                "pencere=${acc.modalOverlays}, ogrenTekrar=${acc.learnModalRetries}, önSon4=${acc.preEndgames}, " +
+                "rakipCanlı=${acc.oppLiveGuards}, rakipÖnizleme=${acc.oppLivePreviews}, " +
+                "onayDüzen=${acc.reviewEdited}, onayElle=${acc.reviewManual}, son4Pas=${acc.endgamePasses}, " +
                 "ogrenDüşükKapsam=${acc.learnLowCoverage}, desenYedeği=${acc.patternFallbacks}"
         )
         if (acc.matchLines.isNotEmpty()) {

@@ -68,6 +68,7 @@ class ReviewViewModel @Inject constructor(
 ) : AndroidViewModel(app) {
 
     private var wantId: String? = null
+    private var fromLearnMode = false
     private var curSession: PendingSession? = null
     private var cachedSessionId: String? = null
     private var loadJob: Job? = null
@@ -79,8 +80,12 @@ class ReviewViewModel @Inject constructor(
     private val _toasts = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val toasts: SharedFlow<String> = _toasts.asSharedFlow()
 
-    fun setSessionId(sid: String?) {
+    private val _closeScreen = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val closeScreen: SharedFlow<Unit> = _closeScreen.asSharedFlow()
+
+    fun setSessionId(sid: String?, fromLearn: Boolean = false) {
         wantId = sid
+        fromLearnMode = fromLearn
         load()
     }
 
@@ -265,6 +270,9 @@ class ReviewViewModel @Inject constructor(
         val errors = HashMap<String, String>()
         var saved = 0
         var bad = 0
+        var autoCount = 0
+        var editedCount = 0
+        var manualCount = 0
         val toSave = ArrayList<Pair<String, String>>()
         for (r in rows) {
             val auto = r.item.word.isNotEmpty()
@@ -284,11 +292,23 @@ class ReviewViewModel @Inject constructor(
                     iconClassifier.registerLearnedExample(BitmapPixelSource(bmp), w)
                 }
             }
-            GameLog.i("Review", "ONAYLANDI: \"$w\" (${r.item.arrow} ${r.item.row},${r.item.col} ${if (auto) "okunan" else "elle girilen"})")
+            val origWord = norm(r.item.word)
+            val sourceLabel = when {
+                !auto -> { manualCount++; "elle girilen" }
+                w != origWord -> { editedCount++; "düzeltilen:$origWord→$w" }
+                else -> { autoCount++; "okunan" }
+            }
+            GameLog.i("Review", "ONAYLANDI: \"$w\" (${r.item.arrow} ${r.item.row},${r.item.col} $sourceLabel)")
             store.removeItem(sid, r.item.id, false)
             saved++
         }
         if (toSave.isNotEmpty()) db.putAll(toSave)
+        if (saved > 0 || bad > 0) {
+            GameLog.event(
+                "review_saved",
+                mapOf("saved" to saved, "bad" to bad, "auto" to autoCount, "edited" to editedCount, "manual" to manualCount)
+            )
+        }
         val app = getApplication<Application>()
         if (saved > 0) {
             if (CloudSync.uri(app) != null) AppScope.launch { CloudSync.sync(app) }
@@ -305,8 +325,15 @@ class ReviewViewModel @Inject constructor(
                 if (sid != null) {
                     store.updateDrafts(sid, _uiState.value.items.map { Triple(it.item.id, it.text, it.checked) })
                 }
-                val rem = store.snapshot().isNotEmpty()
-                List4(applied.first, applied.second, applied.third, if (rem) 1 else 0)
+                val snap = store.snapshot()
+                val curDone = sid == null || snap.none { it.id == sid } ||
+                    snap.firstOrNull { it.id == sid }?.items?.all { it.word.isEmpty() } == true
+                val remFlag = when {
+                    fromLearnMode && applied.second == 0 && curDone -> -1
+                    snap.isNotEmpty() -> 1
+                    else -> 0
+                }
+                List4(applied.first, applied.second, applied.third, remFlag)
             }
             val saved = res.saved
             val bad = res.bad
@@ -325,17 +352,19 @@ class ReviewViewModel @Inject constructor(
                 if (bad > 0) append(" $bad satırda hata var (kırmızı yazıya bak).")
             }
             _toasts.tryEmit(msg)
-            if (hasMore > 0) {
-                load()
-            } else {
-                curSession = null
-                cachedSessionId = null
-                clueBmpCache.clear()
-                _uiState.value = ReviewUiState(
-                    hasSession = false,
-                    header = "Onay bekleyen bir şey yok ✔",
-                    summary = "Tüm kelimeler işlendi."
-                )
+            when {
+                hasMore < 0 -> _closeScreen.tryEmit(Unit)
+                hasMore > 0 -> load()
+                else -> {
+                    curSession = null
+                    cachedSessionId = null
+                    clueBmpCache.clear()
+                    _uiState.value = ReviewUiState(
+                        hasSession = false,
+                        header = "Onay bekleyen bir şey yok ✔",
+                        summary = "Tüm kelimeler işlendi."
+                    )
+                }
             }
         }
     }

@@ -47,7 +47,7 @@ internal object OpeningRolloutEvaluator {
     private const val MAX_STATIC_GAP = 2.0
     private const val OVERRIDE_MARGIN = 0.15
     private const val ROLLOUT_WEIGHT = 0.55
-    private const val TIME_BUDGET_MS = 45L
+    private const val TIME_BUDGET_MS = 120L
     private const val MAX_PAIR_TRIALS = 12
     private const val MIN_GUESS_COVERAGE_PCT = 70
 
@@ -56,15 +56,21 @@ internal object OpeningRolloutEvaluator {
         val eval: RolloutEval
     )
 
-    private data class OpenSlotInfo(
-        val openCells: List<CellPos>,
-        val letters: List<Char>,
-        val touchSum: Int
+    private class IndexedSlot(
+        val cellMask: Long,
+        val size: Int,
+        val touchSum: Int,
+        val cellIndices: IntArray,
+        val letterIdx: IntArray
     )
 
-    private data class BoardOppSetup(
-        val openSlots: List<OpenSlotInfo>,
-        val openGuessedCells: List<CellPos>
+    private class BoardOppSetup(
+        val openSlots: List<IndexedSlot>,
+        val orderShort: List<IndexedSlot>,
+        val orderSynergy: List<IndexedSlot>,
+        val openCellCount: Int,
+        val openCellLetterIdx: IntArray,
+        val alphabet: CharArray
     )
 
     fun refineTopK(
@@ -91,10 +97,10 @@ internal object OpeningRolloutEvaluator {
         val oppSums = DoubleArray(candidates.size)
         var usedSamples = 0
         for (s in oppHands.indices) {
-            if (s >= 4 && System.currentTimeMillis() - t0 > TIME_BUDGET_MS) break
+            if (s >= 8 && System.currentTimeMillis() - t0 > TIME_BUDGET_MS) break
             val hand = oppHands[s]
             for (ci in candidates.indices) {
-                oppSums[ci] += estimateOppBestScore(setups[ci], input.guess, hand, input.cfg)
+                oppSums[ci] += estimateOppBestScore(setups[ci], hand, input.cfg)
             }
             usedSamples++
         }
@@ -315,138 +321,160 @@ internal object OpeningRolloutEvaluator {
         blocked.addAll(input.occupiedDraftCells)
         for (p in placed) blocked.add(p.cell)
 
-        val cellSlotCount = HashMap<CellPos, Int>()
-        val rawSlots = ArrayList<Pair<List<CellPos>, List<Char>>>()
+        val openCells = input.empties.filter { it !in blocked && it in input.guess }
+        val cellIndexMap = HashMap<CellPos, Int>(openCells.size * 2)
+        val charSet = LinkedHashSet<Char>()
+        for (i in openCells.indices) {
+            cellIndexMap[openCells[i]] = i
+            charSet.add(input.guess[openCells[i]]!!.uppercaseChar())
+        }
+        val alphabet = charSet.toCharArray()
+        val alphaIdx = HashMap<Char, Int>(alphabet.size * 2)
+        for (i in alphabet.indices) alphaIdx[alphabet[i]] = i
+        val openCellLetterIdx = IntArray(openCells.size) { i ->
+            alphaIdx[input.guess[openCells[i]]!!.uppercaseChar()] ?: 0
+        }
+
+        val cellSlotCount = IntArray(openCells.size)
+        val rawSlots = ArrayList<Pair<IntArray, IntArray>>()
         for (slot in input.st.board.slots) {
-            val open = ArrayList<CellPos>()
+            val idxList = ArrayList<Int>(slot.length)
             var allGuessed = true
             for (c in slot.cells) {
                 if (!input.st.isFilled(c) && c !in blocked) {
-                    open.add(c)
-                    if (c !in input.guess) allGuessed = false
+                    val ci = cellIndexMap[c]
+                    if (ci == null) {
+                        allGuessed = false
+                        break
+                    }
+                    idxList.add(ci)
                 }
             }
-            if (open.isNotEmpty() && allGuessed && open.size <= input.ctx.oppRackSize) {
-                val letters = open.map { input.guess[it]!!.uppercaseChar() }
-                rawSlots.add(open to letters)
-                for (c in open) cellSlotCount[c] = (cellSlotCount[c] ?: 0) + 1
+            if (idxList.isNotEmpty() && allGuessed && idxList.size <= input.ctx.oppRackSize) {
+                val cArr = idxList.toIntArray()
+                val lArr = IntArray(cArr.size) { openCellLetterIdx[cArr[it]] }
+                rawSlots.add(cArr to lArr)
+                for (ci in cArr) cellSlotCount[ci]++
             }
         }
-        val openSlots = rawSlots.map { (open, letters) ->
-            OpenSlotInfo(open, letters, open.sumOf { cellSlotCount[it] ?: 1 })
+        val openSlots = rawSlots.map { (cArr, lArr) ->
+            var mask = 0L
+            var touch = 0
+            for (ci in cArr) {
+                if (ci < 64) mask = mask or (1L shl ci)
+                touch += cellSlotCount[ci].coerceAtLeast(1)
+            }
+            IndexedSlot(mask, cArr.size, touch, cArr, lArr)
         }
-        val openCells = input.empties.filter { it !in blocked && it in input.guess }
-        return BoardOppSetup(openSlots, openCells)
+        val orderShort = openSlots.sortedWith(
+            compareBy<IndexedSlot> { it.size }.thenByDescending { it.touchSum }
+        )
+        val orderSynergy = openSlots.sortedWith(
+            compareByDescending<IndexedSlot> { it.touchSum }.thenBy { it.size }
+        )
+        return BoardOppSetup(openSlots, orderShort, orderSynergy, openCells.size, openCellLetterIdx, alphabet)
     }
 
     private fun estimateOppBestScore(
         setup: BoardOppSetup,
-        guess: Map<CellPos, Char>,
         oppHand: List<Char>,
         cfg: PlannerConfig
     ): Double {
-        val maxPlace = minOf(6, oppHand.size, setup.openGuessedCells.size)
+        val maxPlace = minOf(6, oppHand.size, setup.openCellCount)
         if (maxPlace <= 0) return 0.0
-        val orderShort = setup.openSlots.sortedWith(
-            compareBy<OpenSlotInfo> { it.openCells.size }.thenByDescending { it.touchSum }
-        )
-        val orderSynergy = setup.openSlots.sortedWith(
-            compareByDescending<OpenSlotInfo> { it.touchSum }.thenBy { it.openCells.size }
-        )
-        val s1 =
-            packGreedyOppScore(orderShort, setup.openSlots, setup.openGuessedCells, guess, oppHand, maxPlace, cfg)
-        val s2 =
-            packGreedyOppScore(orderSynergy, setup.openSlots, setup.openGuessedCells, guess, oppHand, maxPlace, cfg)
+        val handCounts = IntArray(setup.alphabet.size)
+        for (ch in oppHand) {
+            val u = ch.uppercaseChar()
+            val idx = setup.alphabet.indexOf(u)
+            if (idx >= 0) handCounts[idx]++
+        }
+        val s1 = packGreedyOppScore(setup.orderShort, setup, handCounts, maxPlace, cfg)
+        val s2 = packGreedyOppScore(setup.orderSynergy, setup, handCounts, maxPlace, cfg)
         return maxOf(s1, s2)
     }
 
     private fun packGreedyOppScore(
-        orderedSlots: List<OpenSlotInfo>,
-        allOpenSlots: List<OpenSlotInfo>,
-        openGuessedCells: List<CellPos>,
-        guess: Map<CellPos, Char>,
-        oppHand: List<Char>,
+        orderedSlots: List<IndexedSlot>,
+        setup: BoardOppSetup,
+        initialCounts: IntArray,
         maxPlace: Int,
         cfg: PlannerConfig
     ): Double {
-        val rem = HashMap<Char, Int>()
-        for (ch in oppHand) rem[ch] = (rem[ch] ?: 0) + 1
-        val used = HashSet<CellPos>(maxPlace * 2)
+        val rem = initialCounts.copyOf()
+        val needTmp = IntArray(rem.size)
+        var usedMask = 0L
+        var usedCount = 0
 
         for (slot in orderedSlots) {
-            if (used.size >= maxPlace) break
-            if (canCompleteSlot(slot, used, rem, maxPlace)) {
-                applySlotToUsed(slot, used, rem)
+            if (usedCount >= maxPlace) break
+            val added = canCompleteSlot(slot, usedMask, rem, needTmp, usedCount, maxPlace)
+            if (added > 0) {
+                for (i in slot.cellIndices.indices) {
+                    val ci = slot.cellIndices[i]
+                    val bit = 1L shl ci
+                    if ((usedMask and bit) == 0L) {
+                        usedMask = usedMask or bit
+                        rem[slot.letterIdx[i]]--
+                    }
+                }
+                usedCount += added
             }
         }
-        if (used.size < maxPlace) {
-            fillRemainingOppTiles(openGuessedCells, guess, used, rem, maxPlace)
+        if (usedCount < maxPlace) {
+            var ci = 0
+            while (ci < setup.openCellCount && usedCount < maxPlace) {
+                val bit = 1L shl ci
+                if ((usedMask and bit) == 0L) {
+                    val li = setup.openCellLetterIdx[ci]
+                    if (rem[li] > 0) {
+                        rem[li]--
+                        usedMask = usedMask or bit
+                        usedCount++
+                    }
+                }
+                ci++
+            }
         }
-        val placedCount = used.size
-        if (placedCount == 0) return 0.0
+        if (usedCount == 0) return 0.0
         var finLetters = 0
-        for (slot in allOpenSlots) {
-            if (slot.openCells.all { it in used }) finLetters += slot.openCells.size
+        for (slot in setup.openSlots) {
+            if ((usedMask and slot.cellMask) == slot.cellMask) finLetters += slot.size
         }
         val rackBonus = when {
-            placedCount >= 6 -> cfg.bonus6
-            placedCount == 5 -> cfg.bonus5
+            usedCount >= 6 -> cfg.bonus6
+            usedCount == 5 -> cfg.bonus5
             else -> 0
         }
-        return placedCount + (finLetters * (FINISH_LETTER_POINTS - 1) + rackBonus) * cfg.oppKnows
+        return usedCount + (finLetters * (FINISH_LETTER_POINTS - 1) + rackBonus) * cfg.oppKnows
     }
 
     private fun canCompleteSlot(
-        slot: OpenSlotInfo,
-        used: Set<CellPos>,
-        rem: Map<Char, Int>,
+        slot: IndexedSlot,
+        usedMask: Long,
+        rem: IntArray,
+        needTmp: IntArray,
+        usedCount: Int,
         maxPlace: Int
-    ): Boolean {
+    ): Int {
         var neededCount = 0
-        val needChars = HashMap<Char, Int>()
-        for (i in slot.openCells.indices) {
-            if (slot.openCells[i] in used) continue
-            neededCount++
-            val ch = slot.letters[i]
-            needChars[ch] = (needChars[ch] ?: 0) + 1
-        }
-        if (neededCount == 0 || used.size + neededCount > maxPlace) return false
-        for ((ch, need) in needChars) {
-            if ((rem[ch] ?: 0) < need) return false
-        }
-        return true
-    }
-
-    private fun applySlotToUsed(
-        slot: OpenSlotInfo,
-        used: MutableSet<CellPos>,
-        rem: MutableMap<Char, Int>
-    ) {
-        for (i in slot.openCells.indices) {
-            val cell = slot.openCells[i]
-            if (!used.add(cell)) continue
-            val ch = slot.letters[i]
-            val cur = rem[ch] ?: 0
-            if (cur <= 1) rem.remove(ch) else rem[ch] = cur - 1
-        }
-    }
-
-    private fun fillRemainingOppTiles(
-        openGuessedCells: List<CellPos>,
-        guess: Map<CellPos, Char>,
-        used: MutableSet<CellPos>,
-        rem: MutableMap<Char, Int>,
-        maxPlace: Int
-    ) {
-        var idx = 0
-        while (idx < openGuessedCells.size && used.size < maxPlace) {
-            val cell = openGuessedCells[idx++]
-            val ch = if (cell !in used) guess[cell]?.uppercaseChar() else null
-            val cur = if (ch != null) rem[ch] ?: 0 else 0
-            if (ch != null && cur > 0) {
-                used.add(cell)
-                if (cur <= 1) rem.remove(ch) else rem[ch] = cur - 1
+        for (i in slot.cellIndices.indices) {
+            val ci = slot.cellIndices[i]
+            if ((usedMask and (1L shl ci)) == 0L) {
+                neededCount++
+                needTmp[slot.letterIdx[i]]++
             }
         }
+        var ok = neededCount > 0 && usedCount + neededCount <= maxPlace
+        if (ok) {
+            for (i in slot.letterIdx.indices) {
+                val li = slot.letterIdx[i]
+                if (needTmp[li] > rem[li]) {
+                    ok = false
+                    break
+                }
+            }
+        }
+        for (i in slot.letterIdx.indices) needTmp[slot.letterIdx[i]] = 0
+        return if (ok) neededCount else 0
     }
 }

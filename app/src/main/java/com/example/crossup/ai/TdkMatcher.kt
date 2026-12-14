@@ -28,12 +28,13 @@ data class ClueOcrResult(
     val picAffixFallback: String = ""
 )
 
-/** Üst skor barı OCR sonucu; `son4Banner = true` ise "son 4 hamle!" bildirimi skoru örtmüştür. */
+/** Üst skor barı OCR sonucu; `son4Banner = true` ise "son K hamle!" bildirimi skoru örtmüştür. */
 data class ScreenScoreResult(
     val my: Int?,
     val opp: Int?,
     val bannerBlocked: Boolean = false,
-    val son4Banner: Boolean = false
+    val son4Banner: Boolean = false,
+    val son4Remaining: Int? = null
 )
 
 /**
@@ -501,6 +502,13 @@ class TdkMatcher(
             val (lTxt, lEls) = ocrScoreRegion(bmp, Rect(lx0, y0, lx1, y1))
             val (rTxt, rEls) = ocrScoreRegion(bmp, Rect(rx0, y0, rx1, y1))
             val son4Banner = FrameStabilizer.isSon4BannerText(lTxt, rTxt)
+            val son4Remaining = if (son4Banner) {
+                val (fullBannerTxt, _) = ocrScoreRegion(bmp, Rect(left, y0, right, y1))
+                FrameStabilizer.parseSon4Remaining(fullBannerTxt)
+                    ?: FrameStabilizer.parseSon4Remaining("$lTxt $rTxt")
+            } else {
+                null
+            }
             val gluedLeft = Regex("[\\p{L}]\\d|\\d[\\p{L}]").containsMatchIn(lTxt)
             val gluedRight = Regex("^[^\\p{L}\\d]*\\d+[\\p{L}]").containsMatchIn(rTxt)
             val bannerBlocked = son4Banner || gluedLeft || gluedRight
@@ -510,12 +518,13 @@ class TdkMatcher(
             val (my, myFallback) = resolveSideScore(bmp, Rect(lxScoreMin, y0, lx1, y1), lEls, isLeft = true, bannerBlocked)
             val (opp, oppFallback) = resolveSideScore(bmp, Rect(rx0, y0, rxScoreMax, y1), rEls, isLeft = false, bannerBlocked)
             val bannerNote = when {
+                son4Banner && son4Remaining != null -> " [Son $son4Remaining hamle bildirimi algılandı → torba=0]"
                 son4Banner -> " [Son 4 hamle bildirimi algılandı → torba=0]"
                 bannerBlocked -> " [bildirim/bozuk OCR → yoksayıldı]"
                 else -> ""
             }
             GameLog.d(TAG, "ekran skoru OCR: sol=\"${lTxt.replace('\n', ' ')}\"→${my ?: "?"}$myFallback sağ=\"${rTxt.replace('\n', ' ')}\"→${opp ?: "?"}$oppFallback$bannerNote")
-            ScreenScoreResult(my, opp, bannerBlocked = bannerBlocked, son4Banner = son4Banner)
+            ScreenScoreResult(my, opp, bannerBlocked = bannerBlocked, son4Banner = son4Banner, son4Remaining = son4Remaining)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

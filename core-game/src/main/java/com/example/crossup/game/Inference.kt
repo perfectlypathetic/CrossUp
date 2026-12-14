@@ -157,11 +157,15 @@ class Inference(private val st: GameState) {
                 val rScore = rRaw * (1.0 + 0.45 * rSup)
                 val rivalCred = if (cf.rivalTrusted) 1.0 else (topRawWeight[cf.rival] ?: 1.0).coerceIn(0.45, 1.0)
                 val k = if (cf.rivalTrusted) 0.8 else 0.5 * rivalCred
+                val isClearLoser = cf.rivalTrusted || rScore > myScore + 0.15
                 val eff = if (!cf.rivalTrusted && myScore > rScore) {
                     val supGap = (mySup - rSup).coerceAtLeast(0)
                     (cf.rivalPeak * rRaw) / (1.0 + 0.45 * supGap)
                 } else cf.rivalPeak
                 c *= (1.0 - k * eff)
+                if (isClearLoser) {
+                    c *= if (cf.rivalTrusted) 0.55 else 0.70
+                }
             }
             if (c < 0.999) finalConf[s] = c
         }

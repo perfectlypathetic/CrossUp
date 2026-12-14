@@ -278,6 +278,18 @@ object GameLog {
                     val missed = (fields["missedPts"] as? Number)?.toInt() ?: 0
                     sessionHealth.recordStrategyAudit(missed)
                 }
+                "review_saved" -> {
+                    val edited = (fields["edited"] as? Number)?.toInt() ?: 0
+                    val manual = (fields["manual"] as? Number)?.toInt() ?: 0
+                    sessionHealth.recordReviewCounts(edited, manual)
+                }
+                "turn_plan" -> {
+                    val placed = (fields["placed"] as? Number)?.toInt() ?: -1
+                    val swap = (fields["swap"] as? Number)?.toInt() ?: -1
+                    if (fields["mode"] == "SON4" && placed == 0 && swap == 0) {
+                        sessionHealth.recordEndgamePass()
+                    }
+                }
             }
             val ts = System.currentTimeMillis()
             val trace = AnalysisTrace.currentId

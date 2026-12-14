@@ -355,4 +355,37 @@ class PreEndgameSolverTest {
         assertTrue(res!!.best.n in 3..6)
         assertTrue(res.bagOutcomeCount in 1..36)
     }
+
+    @Test
+    fun preEndgameRespectsWentFirstPostSeqFiveTurns() {
+        val (rawBoard, truth) = buildM2Board()
+        val empties13 = setOf(
+            CellPos(1, 4), CellPos(2, 2), CellPos(2, 3), CellPos(3, 2), CellPos(3, 3),
+            CellPos(4, 1), CellPos(4, 3), CellPos(4, 4), CellPos(5, 5), CellPos(6, 4),
+            CellPos(6, 5), CellPos(8, 4), CellPos(8, 5)
+        )
+        val eList = empties13.sortedWith(compareBy({ it.r }, { it.c }))
+        val letterOf = CharArray(eList.size) { truth.getValue(eList[it]) }
+        val idxMap = eList.withIndex().associate { it.value to it.index }
+        val masks = ArrayList<Int>()
+        val lens = ArrayList<Int>()
+        for (slot in rawBoard.slots) {
+            var m = 0
+            for (c in slot.cells) idxMap[c]?.let { m = m or (1 shl it) }
+            if (m != 0) { masks.add(m); lens.add(slot.length) }
+        }
+        val resFirst = PreEndgameSolver(
+            letterOf = letterOf,
+            slotMasks = masks.toIntArray(),
+            slotLens = lens.toIntArray(),
+            myTiles = listOf('Z', 'T', 'R', 'K', 'İ', 'Ç'),
+            bagAfterOppDraw = 1,
+            diffNow = -5,
+            bonus5 = BONUS_5_LETTERS,
+            bonus6 = BONUS_6_LETTERS,
+            postSeq = booleanArrayOf(false, true, false, true, false)
+        ).solve()
+        assertNotNull(resFirst)
+        assertFalse(resFirst!!.timedOut)
+    }
 }

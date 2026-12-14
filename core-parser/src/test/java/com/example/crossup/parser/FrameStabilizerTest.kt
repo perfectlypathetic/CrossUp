@@ -88,4 +88,15 @@ class FrameStabilizerTest {
         assertFalse(FrameStabilizer.isSon4BannerText("Sen 20", "25 mutikok"))
         assertFalse(FrameStabilizer.isSon4BannerText("Sen 47", "42 abc"))
     }
+
+    @Test
+    fun parsesExactRemainingTurnsFromSonKBannerTexts() {
+        assertEquals(4, FrameStabilizer.parseSon4Remaining("Harf havuzunda harf kalmadı, son 4 hamle!"))
+        assertEquals(3, FrameStabilizer.parseSon4Remaining("Harf havuzunda harf kalmadı, son 3 hamle!"))
+        assertEquals(2, FrameStabilizer.parseSon4Remaining("Harf havuzunda harf kalmadı, son 2 hamle!"))
+        assertEquals(1, FrameStabilizer.parseSon4Remaining("Harf havuzunda harf kalmadı, son 1 hamle!"))
+        assertEquals(4, FrameStabilizer.parseSon4Remaining("II, SOn 4 naMie! ni alan kazanır."))
+        assertEquals(1, FrameStabilizer.parseSon4Remaining("II, Son l hamle!"))
+        assertEquals(null, FrameStabilizer.parseSon4Remaining("Sen 20 25 mutikok"))
+    }
 }

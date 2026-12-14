@@ -635,4 +635,97 @@ class PlannerTest {
         assertEquals(1, plan.placements.size)
         assertEquals(CellPos(2, 1), plan.placements[0].cell)
     }
+
+    @Test
+    fun endgameSolvesWithSingleUncertainCellViaOpponentWildcardOrTwoBranchExpectimax() {
+        // S2 M#3 A#22 benzeri: 4 boş hücre; 3'ü kesin (DB), 1 hücrede (1,2) iki eşit güçlü aday ('Z' vs 'D').
+        // Durum B (2-dal Expectimax): raf=['A','B'] ise (1,2)'ye dokunmayan hamleleri 2 dalda ortak çözer.
+        val kinds = listOf(
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY)
+        )
+        val top = WordSlot(Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10), listOf(CellPos(0, 1), CellPos(0, 2)))
+        val bot = WordSlot(Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20), listOf(CellPos(1, 1), CellPos(1, 2)))
+        val board = simpleBoard(2, 3, kinds, listOf(top, bot))
+
+        val st2Branch = GameState(board)
+        st2Branch.cands[top] = listOf(Candidate("AB", 1.0, fromDb = true))
+        st2Branch.cands[bot] = listOf(
+            Candidate("CZ", 0.52, fromDb = true),
+            Candidate("CD", 0.48, fromDb = true)
+        )
+        val valid = setOf("AB", "CZ", "CD")
+        val plan2Branch = Planner(st2Branch, isDictWord = { it in valid }, hasDictMatch = { true }).plan(
+            rack = listOf('A', 'B'),
+            ctx = TurnContext(
+                endgame = true, myMovesLeft = 1, opponentMovesAfterMe = 1,
+                myScore = 20, oppScore = 20, poolSize = 0, oppRackSize = 6,
+                seq = listOf(true, false), oppHeld = 2
+            )
+        )
+        assertTrue(
+            "2-dal Expectimax kesin hesap üretmeli: ${plan2Branch.lines}",
+            plan2Branch.lines.any { it.startsWith("SON4 KESİN HESAP") }
+        )
+
+        // Durum A (rakip wildcard '*'): (1,1) dolu ('C'), sadece (1,2) belirsiz (aday yok), diğer hücreler rafı karşılıyor.
+        val kindsWild = listOf(
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.FILLED, CellKind.EMPTY)
+        )
+        val boardWild = simpleBoard(2, 3, kindsWild, listOf(top, bot))
+        val stWild = GameState(boardWild).apply { known[CellPos(1, 1)] = 'C' }
+        stWild.cands[top] = listOf(Candidate("AB", 1.0, fromDb = true))
+        stWild.cands[bot] = emptyList()
+        val planWild = Planner(stWild, isDictWord = { it in valid }, hasDictMatch = { true }).plan(
+            rack = listOf('A', 'B'),
+            ctx = TurnContext(
+                endgame = true, myMovesLeft = 1, opponentMovesAfterMe = 1,
+                myScore = 20, oppScore = 20, poolSize = 0, oppRackSize = 6,
+                seq = listOf(true, false), oppHeld = 1
+            )
+        )
+        assertTrue(
+            "Rakip wildcard kesin hesap üretmeli: ${planWild.lines}",
+            planWild.lines.any { it.startsWith("SON4 KESİN HESAP") && it.contains("rakip joker") }
+        )
+    }
+
+    @Test
+    fun normalPhaseDropsLowConfidenceMarginalTileWhenEvGainIsTiny() {
+        // S3 M#1 A#1 benzeri: yüksek güvenli kesin hamleler (A, B, C) yanında tek %56'lık
+        // düşük güvenli ve çok küçük marjinal EV getiren taş (U, yuvayı bitirmiyor) bırakılmalı.
+        val kinds = listOf(
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.CLUE),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY)
+        )
+        val s1 = WordSlot(Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10), listOf(CellPos(0, 1), CellPos(0, 2), CellPos(0, 3)))
+        val s2 = WordSlot(Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20), listOf(CellPos(1, 1), CellPos(1, 2)))
+        val s3 = WordSlot(Dir.ACROSS, CellPos(2, 0), Rect(0, 20, 10, 30), listOf(CellPos(2, 1), CellPos(2, 2), CellPos(2, 3)))
+        val s4 = WordSlot(Dir.ACROSS, CellPos(3, 0), Rect(0, 30, 10, 40), listOf(CellPos(3, 1), CellPos(3, 2), CellPos(3, 3)))
+        val s5 = WordSlot(Dir.ACROSS, CellPos(4, 0), Rect(0, 40, 10, 50), listOf(CellPos(4, 1), CellPos(4, 2), CellPos(4, 3)))
+        val s6 = WordSlot(Dir.ACROSS, CellPos(5, 0), Rect(0, 50, 10, 60), listOf(CellPos(5, 1), CellPos(5, 2), CellPos(5, 3)))
+        val s7 = WordSlot(Dir.ACROSS, CellPos(6, 0), Rect(0, 60, 10, 70), listOf(CellPos(6, 1), CellPos(6, 2), CellPos(6, 3)))
+        val board = simpleBoard(7, 4, kinds, listOf(s1, s2, s3, s4, s5, s6, s7))
+        val st = GameState(board)
+        st.cands[s1] = listOf(Candidate("ABC", 1.0, fromDb = true))
+        st.cands[s2] = listOf(Candidate("UX", 0.56, fromDb = true), Candidate("KX", 0.44, fromDb = true))
+        st.cands[s3] = listOf(Candidate("EFG", 1.0, fromDb = true))
+        st.cands[s4] = listOf(Candidate("HİM", 1.0, fromDb = true))
+        st.cands[s5] = listOf(Candidate("NOP", 1.0, fromDb = true))
+        st.cands[s6] = listOf(Candidate("RST", 1.0, fromDb = true))
+        st.cands[s7] = listOf(Candidate("VYZ", 1.0, fromDb = true))
+        val valid = setOf("ABC", "UX", "KX", "EFG", "HİM", "NOP", "RST", "VYZ")
+        val plan = Planner(st, isDictWord = { it in valid }, hasDictMatch = { true }).plan(
+            rack = listOf('A', 'B', 'C', 'U', 'Q', 'Q'),
+            ctx = TurnContext(endgame = false, myMovesLeft = 99, opponentMovesAfterMe = 1, poolSize = 20)
+        )
+        assertFalse("Düşük güvenli marjinal U bırakılmalı: ${plan.placements}", plan.placements.any { it.letter == 'U' })
+        assertTrue(plan.placements.any { it.letter == 'A' })
+    }
 }
