@@ -67,6 +67,7 @@ data class Plan(
  *                           (6 - son turda oynadığı/değiştirdiği) kadardır; sırası gelince
  *                           min(6 - oppHeld, torba) yeni rastgele harf çeker. 0 = bilinmiyor.
  */
+@Suppress("LongParameterList")
 class TurnContext(
     val endgame: Boolean,
     val myMovesLeft: Int,

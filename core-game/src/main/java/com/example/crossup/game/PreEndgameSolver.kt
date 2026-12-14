@@ -13,6 +13,7 @@ package com.example.crossup.game
  * Böylece "6 harf koyup son tura 1 harfle girmek ve rakibe +22 vermek" yerine
  * "1 harf koyup 6'lı final elini korumak" gibi +15..+20 puanlık hamleleri yakalar.
  */
+@Suppress("LongParameterList")
 class PreEndgameSolver(
     private val letterOf: CharArray,
     private val slotMasks: IntArray,

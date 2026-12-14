@@ -1019,7 +1019,9 @@ class GameController(
         val heldEst = scoreTracker.estimateOppHeld()
         val oppHeld: Int       // rakibin şu an elinde tuttuğu harf sayısı
         val pool: Int          // torbada kalan harf sayısı
-        if (effectiveSon4Banner || (myTiles < 6 && rest <= 6) || (emptyCount <= ENDGAME_EMPTY_LIMIT && rest <= 6 && histKnown)) {
+        val isBagEmptyByState = (myTiles < 6 && rest <= 6) ||
+            (emptyCount <= ENDGAME_EMPTY_LIMIT && rest <= 6 && histKnown)
+        if (effectiveSon4Banner || isBagEmptyByState) {
             // "Son 4 hamle!" bildirimi göründüyse, raf dolmadıysa veya son12'de torba boşaldıysa kalan tüm harfler rakipte.
             oppHeld = rest; pool = 0
         } else if (histKnown) {
@@ -1075,7 +1077,13 @@ class GameController(
                 wentFirst = matchTracker.currentWentFirst
             )
         }
-        GameLog.i("Game", "TurnContext: endgame=${ctx.endgame} kaynak=$endgameSource benimKalanHamle=${ctx.myMovesLeft} sonrasıRakipHamle=${ctx.opponentMovesAfterMe} skor=${ctx.myScore}-${ctx.oppScore} torba=${ctx.poolSize} rakipElinde=${ctx.oppHeld} ilkBaşlama=${ctx.wentFirst} sıra=${ctx.seq.joinToString("") { if (it) "B" else "R" }}")
+        val seqLabel = ctx.seq.joinToString("") { if (it) "B" else "R" }
+        GameLog.i(
+            "Game",
+            "TurnContext: endgame=${ctx.endgame} kaynak=$endgameSource benimKalanHamle=${ctx.myMovesLeft} " +
+                "sonrasıRakipHamle=${ctx.opponentMovesAfterMe} skor=${ctx.myScore}-${ctx.oppScore} " +
+                "torba=${ctx.poolSize} rakipElinde=${ctx.oppHeld} ilkBaşlama=${ctx.wentFirst} sıra=$seqLabel"
+        )
 
         val dynamicOppKnows = scoreTracker.opponentProfile.effectiveOppKnows()
         GameLog.i("Game", "rakip profili: ${scoreTracker.opponentProfile.summary()}")

@@ -704,13 +704,19 @@ class PlannerTest {
             listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
             listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY)
         )
-        val s1 = WordSlot(Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10), listOf(CellPos(0, 1), CellPos(0, 2), CellPos(0, 3)))
+        val s1 =
+            WordSlot(Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10), listOf(CellPos(0, 1), CellPos(0, 2), CellPos(0, 3)))
         val s2 = WordSlot(Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20), listOf(CellPos(1, 1), CellPos(1, 2)))
-        val s3 = WordSlot(Dir.ACROSS, CellPos(2, 0), Rect(0, 20, 10, 30), listOf(CellPos(2, 1), CellPos(2, 2), CellPos(2, 3)))
-        val s4 = WordSlot(Dir.ACROSS, CellPos(3, 0), Rect(0, 30, 10, 40), listOf(CellPos(3, 1), CellPos(3, 2), CellPos(3, 3)))
-        val s5 = WordSlot(Dir.ACROSS, CellPos(4, 0), Rect(0, 40, 10, 50), listOf(CellPos(4, 1), CellPos(4, 2), CellPos(4, 3)))
-        val s6 = WordSlot(Dir.ACROSS, CellPos(5, 0), Rect(0, 50, 10, 60), listOf(CellPos(5, 1), CellPos(5, 2), CellPos(5, 3)))
-        val s7 = WordSlot(Dir.ACROSS, CellPos(6, 0), Rect(0, 60, 10, 70), listOf(CellPos(6, 1), CellPos(6, 2), CellPos(6, 3)))
+        val s3 =
+            WordSlot(Dir.ACROSS, CellPos(2, 0), Rect(0, 20, 10, 30), listOf(CellPos(2, 1), CellPos(2, 2), CellPos(2, 3)))
+        val s4 =
+            WordSlot(Dir.ACROSS, CellPos(3, 0), Rect(0, 30, 10, 40), listOf(CellPos(3, 1), CellPos(3, 2), CellPos(3, 3)))
+        val s5 =
+            WordSlot(Dir.ACROSS, CellPos(4, 0), Rect(0, 40, 10, 50), listOf(CellPos(4, 1), CellPos(4, 2), CellPos(4, 3)))
+        val s6 =
+            WordSlot(Dir.ACROSS, CellPos(5, 0), Rect(0, 50, 10, 60), listOf(CellPos(5, 1), CellPos(5, 2), CellPos(5, 3)))
+        val s7 =
+            WordSlot(Dir.ACROSS, CellPos(6, 0), Rect(0, 60, 10, 70), listOf(CellPos(6, 1), CellPos(6, 2), CellPos(6, 3)))
         val board = simpleBoard(7, 4, kinds, listOf(s1, s2, s3, s4, s5, s6, s7))
         val st = GameState(board)
         st.cands[s1] = listOf(Candidate("ABC", 1.0, fromDb = true))

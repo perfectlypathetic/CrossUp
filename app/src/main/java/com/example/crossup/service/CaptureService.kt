@@ -466,7 +466,9 @@ class CaptureService : Service() {
                     GameLog.i("Learn", "açılır pencere algılandı — kapanması beklenerek otomatik tekrar edilecek")
                 }
                 if (progressGen == gen) {
-                    overlay?.setStatus("Açılır pencere (rövanş/diyalog) algılandı — kapatınca Öğren otomatik devam edecek… ($modalRetries/$LEARN_MODAL_MAX_RETRIES)")
+                    val waitMsg = "Açılır pencere (rövanş/diyalog) algılandı — " +
+                        "kapatınca Öğren otomatik devam edecek… ($modalRetries/$LEARN_MODAL_MAX_RETRIES)"
+                    overlay?.setStatus(waitMsg)
                 }
                 delay(LEARN_MODAL_RETRY_MS)
             }

@@ -48,11 +48,11 @@ fun LogViewerDialog(
     var showDigest by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var copiedNotice by remember { mutableStateOf(false) }
-    val clipboard = LocalClipboardManager.current
     val timeFmt = remember { SimpleDateFormat("HH:mm:ss.SSS", Locale.US) }
     val anomalyRx = remember {
         Regex(
-            "sapma|çelişki|animasyon|hayalet|plan dışı|zaman aşımı|timedOut|pencere|düşük kapsam|kaçırılan|rakip canlı|desen yedeği|önizleme|düzeltilen|otomatik tekrar|SON4|ÖN-SON4|PAS|MatchDigest",
+            "sapma|çelişki|animasyon|hayalet|plan dışı|zaman aşımı|timedOut|pencere|düşük kapsam|" +
+                "kaçırılan|rakip canlı|desen yedeği|önizleme|düzeltilen|otomatik tekrar|SON4|ÖN-SON4|PAS|MatchDigest",
             RegexOption.IGNORE_CASE
         )
     }
@@ -147,31 +147,51 @@ fun LogViewerDialog(
             TextButton(onClick = onDismiss) { Text("Kapat") }
         },
         dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = {
-                    val digest = GameLog.sessionDigest()
-                    val matchLines = entries
-                        .filter { e ->
-                            (selectedMatch.isEmpty() || e.traceId.contains(selectedMatch)) &&
-                                (e.tag == "Audit" || e.tag == "Match" || e.message.contains("MatchDigest"))
-                        }
-                        .joinToString("\n") { it.formatLine(timeFmt.format(Date(it.timestampMs))) }
-                    val txt = if (matchLines.isNotEmpty()) "$digest\n---\n$matchLines" else digest
-                    clipboard.setText(AnnotatedString(txt))
-                    copiedNotice = true
-                }) { Text("Özet Kopyala") }
-                OutlinedButton(onClick = {
-                    val txt = filtered.joinToString("\n") { it.formatLine(timeFmt.format(Date(it.timestampMs))) }
-                    clipboard.setText(AnnotatedString(txt))
-                    copiedNotice = true
-                }) { Text("Kopyala") }
-                OutlinedButton(onClick = {
+            LogViewerActions(
+                entries = entries,
+                filtered = filtered,
+                selectedMatch = selectedMatch,
+                timeFmt = timeFmt,
+                onCopied = { copiedNotice = true },
+                onRefresh = {
                     copiedNotice = false
                     onRefresh()
-                }) { Text("Yenile") }
-            }
+                }
+            )
         }
     )
+}
+
+@Composable
+private fun LogViewerActions(
+    entries: List<LogEntry>,
+    filtered: List<LogEntry>,
+    selectedMatch: String,
+    timeFmt: SimpleDateFormat,
+    onCopied: () -> Unit,
+    onRefresh: () -> Unit
+) {
+    val clipboard = LocalClipboardManager.current
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = {
+            val digest = GameLog.sessionDigest()
+            val matchLines = entries
+                .filter { e ->
+                    (selectedMatch.isEmpty() || e.traceId.contains(selectedMatch)) &&
+                        (e.tag == "Audit" || e.tag == "Match" || e.message.contains("MatchDigest"))
+                }
+                .joinToString("\n") { it.formatLine(timeFmt.format(Date(it.timestampMs))) }
+            val txt = if (matchLines.isNotEmpty()) "$digest\n---\n$matchLines" else digest
+            clipboard.setText(AnnotatedString(txt))
+            onCopied()
+        }) { Text("Özet Kopyala") }
+        OutlinedButton(onClick = {
+            val txt = filtered.joinToString("\n") { it.formatLine(timeFmt.format(Date(it.timestampMs))) }
+            clipboard.setText(AnnotatedString(txt))
+            onCopied()
+        }) { Text("Kopyala") }
+        OutlinedButton(onClick = onRefresh) { Text("Yenile") }
+    }
 }
 
 @Composable
