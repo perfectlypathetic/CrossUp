@@ -15,31 +15,33 @@ import org.junit.Test
 class OpeningRolloutEvaluatorTest {
 
     private fun buildSixteenEmptyComboBoard(): Triple<GameState, List<Placement>, TurnContext> {
-        // 5x7 tahta: 17 boş hücre (r1=3, r2=2, r3=6, r4=6). (1,2)=L dolu.
-        // K=(1,1) sabit; A@(4,1) rakibe r1(AT) + c3(ATT) + c4(TT) yüksek sinerji kombosu bırakır,
-        // A@(1,3) ise c3 ve r1'deki kombo kesişimini doğrudan kapatır.
+        // 5x7 tahta: 17 boş hücre (r1=2, r2=5, r3=6, r4=4). (1,2)=L, (1,4)=T, (2,3)=M dolu.
+        // K=(1,1) sabit; A@(4,1) rakibe (1,3)=A tek-taş çifte bitirme (r1+c3 -> +2*oppKnows) bırakır,
+        // A@(1,3) ise hem r1 hem c3 kesişimini kapatarak rakibin en-iyi-yanıt puanını düşürür.
         val kinds = listOf(
             listOf(CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE),
-            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.FILLED, CellKind.EMPTY, CellKind.EMPTY, CellKind.CLUE, CellKind.CLUE),
-            listOf(CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.CLUE, CellKind.CLUE),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.FILLED, CellKind.EMPTY, CellKind.FILLED, CellKind.CLUE, CellKind.CLUE),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.FILLED, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
             listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
-            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY)
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.CLUE, CellKind.CLUE)
         )
         val r1 = WordSlot(Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20), (1..4).map { CellPos(1, it) })
-        val c3 = WordSlot(Dir.DOWN, CellPos(0, 3), Rect(30, 0, 40, 10), (1..3).map { CellPos(it, 3) })
-        val c4 = WordSlot(Dir.DOWN, CellPos(0, 4), Rect(40, 0, 50, 10), (1..2).map { CellPos(it, 4) })
+        val c3 = WordSlot(Dir.DOWN, CellPos(0, 3), Rect(30, 0, 40, 10), (1..2).map { CellPos(it, 3) })
+        val r2 = WordSlot(Dir.ACROSS, CellPos(2, 0), Rect(0, 20, 10, 30), (1..6).map { CellPos(2, it) })
         val r3 = WordSlot(Dir.ACROSS, CellPos(3, 0), Rect(0, 30, 10, 40), (1..6).map { CellPos(3, it) })
-        val r4 = WordSlot(Dir.ACROSS, CellPos(4, 0), Rect(0, 40, 10, 50), (1..6).map { CellPos(4, it) })
-        val slots = listOf(r1, c3, c4, r3, r4)
+        val r4 = WordSlot(Dir.ACROSS, CellPos(4, 0), Rect(0, 40, 10, 50), (1..4).map { CellPos(4, it) })
+        val slots = listOf(r1, c3, r2, r3, r4)
         val rects = List(5) { r -> List(7) { c -> Rect(c * 10, r * 10, (c + 1) * 10, (r + 1) * 10) } }
         val board = ParsedBoard(5, 7, kinds, rects, slots)
         val st = GameState(board)
         st.known[CellPos(1, 2)] = 'L'
+        st.known[CellPos(1, 4)] = 'T'
+        st.known[CellPos(2, 3)] = 'M'
         st.cands[r1] = listOf(Candidate("KLAT", 1.0, fromDb = true))
-        st.cands[c3] = listOf(Candidate("ATT", 1.0, fromDb = true))
-        st.cands[c4] = listOf(Candidate("TT", 1.0, fromDb = true))
-        st.cands[r3] = listOf(Candidate("BUTDTF", 1.0, fromDb = true))
-        st.cands[r4] = listOf(Candidate("ANPSAH", 1.0, fromDb = true))
+        st.cands[c3] = listOf(Candidate("AM", 1.0, fromDb = true))
+        st.cands[r2] = listOf(Candidate("BAMCAD", 1.0, fromDb = true))
+        st.cands[r3] = listOf(Candidate("EAFGAH", 1.0, fromDb = true))
+        st.cands[r4] = listOf(Candidate("ANPS", 1.0, fromDb = true))
         val baseChoice = listOf(
             Placement('K', CellPos(1, 1), 1.0),
             Placement('A', CellPos(4, 1), 1.0)
