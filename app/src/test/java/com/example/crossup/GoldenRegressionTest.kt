@@ -5,8 +5,10 @@ import com.example.crossup.ai.ClueSolver
 import com.example.crossup.ai.ClueTextJoiner
 import com.example.crossup.ai.TdkDb
 import com.example.crossup.game.GameState
+import com.example.crossup.game.MatchStrategyAuditor
 import com.example.crossup.game.Planner
 import com.example.crossup.game.TurnContext
+import com.example.crossup.game.TurnStrategySnapshot
 import com.example.crossup.parser.CellKind
 import com.example.crossup.parser.CellPos
 import com.example.crossup.parser.Dir
@@ -414,5 +416,24 @@ class GoldenRegressionTest {
         assertEquals('N', plan.placements.first { it.cell == CellPos(1, 2) }.letter)
         assertEquals('K', plan.placements.first { it.cell == CellPos(1, 3) }.letter)
         assertTrue("Expected positive EV after risk, got ${plan.expectedValue}", plan.expectedValue > 0.0)
+
+        val truth = mapOf(
+            CellPos(1, 1) to 'A', CellPos(1, 2) to 'N', CellPos(1, 3) to 'K',
+            CellPos(1, 4) to 'A', CellPos(1, 5) to 'R', CellPos(1, 6) to 'A',
+            CellPos(2, 2) to 'O', CellPos(2, 3) to 'R', CellPos(2, 4) to 'M',
+            CellPos(2, 5) to 'A', CellPos(2, 6) to 'N',
+            CellPos(3, 2) to 'S', CellPos(4, 2) to 'Z'
+        )
+        val snap = TurnStrategySnapshot(
+            runNo = 1,
+            emptyBefore = 5,
+            filledBefore = setOf(CellPos(1, 1)),
+            rack = listOf('N', 'K', 'A', 'R', 'A'),
+            plannedCells = plan.placements.map { it.cell },
+            isPreEndgameOrEndgame = false
+        )
+        val report = MatchStrategyAuditor.evaluate(board, listOf(snap), truth)
+        assertEquals(1, report.turnsEvaluated)
+        assertTrue("Golden strategy efficiency >= 95% olmalı, got %${report.efficiencyPct}", report.efficiencyPct >= 95)
     }
 }

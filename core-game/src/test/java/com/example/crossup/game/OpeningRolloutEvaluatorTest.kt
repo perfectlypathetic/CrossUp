@@ -38,7 +38,7 @@ class OpeningRolloutEvaluatorTest {
         st.known[CellPos(2, 1)] = 'E'
         st.cands[r1] = listOf(Candidate("KLAT", 1.0, fromDb = true))
         st.cands[r2] = listOf(Candidate("EAOR", 1.0, fromDb = true))
-        st.cands[c3] = listOf(Candidate("AOMN", 1.0, fromDb = true))
+        st.cands[c3] = listOf(Candidate("AOMP", 1.0, fromDb = true))
         st.cands[r3] = listOf(Candidate("BUMDEF", 1.0, fromDb = true))
         st.cands[r4] = listOf(Candidate("GNPS", 1.0, fromDb = true))
         val baseChoice = listOf(

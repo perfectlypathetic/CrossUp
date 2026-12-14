@@ -47,6 +47,11 @@ jobs:
       - name: Unit tests
         run: ./gradlew :core-parser:test :core-game:test :core-ai:test :app:testDebugUnitTest
 
+      - name: Strategy efficiency gate (golden boards)
+        run: |
+          ./gradlew :core-game:test --tests "com.example.crossup.game.GoldenStrategyEfficiencyTest" \
+            :app:testDebugUnitTest --tests "com.example.crossup.GoldenRegressionTest"
+
       - name: Detekt static analysis
         run: ./gradlew detekt
 
