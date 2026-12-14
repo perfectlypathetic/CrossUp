@@ -71,7 +71,8 @@ internal data class ReconciledScores(
     val opp: Int?,
     val stable: Boolean = true,
     val son4Banner: Boolean = false,
-    val son4Remaining: Int? = null
+    val son4Remaining: Int? = null,
+    val turnTimerSec: Int? = null
 )
 
 internal data class NoteDisplayContext(
@@ -233,16 +234,18 @@ internal object AnalysisFrameHelper {
         primaryBmp: Bitmap,
         secondaryBmp: Bitmap?,
         board: ParsedBoard,
-        scoreTracker: ScoreTracker
+        scoreTracker: ScoreTracker,
+        readTimer: Boolean = false
     ): ReconciledScores {
-        val primary = tdk.readScreenScoresDetailed(primaryBmp, board)
+        val primary = tdk.readScreenScoresDetailed(primaryBmp, board, readTimer = readTimer)
         if (secondaryBmp == null) {
             return ReconciledScores(
                 my = primary.my,
                 opp = primary.opp,
                 stable = !primary.bannerBlocked,
                 son4Banner = primary.son4Banner,
-                son4Remaining = primary.son4Remaining
+                son4Remaining = primary.son4Remaining,
+                turnTimerSec = primary.turnTimerSec
             )
         }
         val secondary = tdk.readScreenScoresDetailed(secondaryBmp, board)
@@ -260,7 +263,8 @@ internal object AnalysisFrameHelper {
             opp = consensus.oppScore,
             stable = consensus.stable,
             son4Banner = primary.son4Banner || secondary.son4Banner,
-            son4Remaining = primary.son4Remaining ?: secondary.son4Remaining
+            son4Remaining = primary.son4Remaining ?: secondary.son4Remaining,
+            turnTimerSec = primary.turnTimerSec
         )
     }
 

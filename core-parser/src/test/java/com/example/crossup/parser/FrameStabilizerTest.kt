@@ -97,6 +97,26 @@ class FrameStabilizerTest {
         assertEquals(1, FrameStabilizer.parseSon4Remaining("Harf havuzunda harf kalmadı, son 1 hamle!"))
         assertEquals(4, FrameStabilizer.parseSon4Remaining("II, SOn 4 naMie! ni alan kazanır."))
         assertEquals(1, FrameStabilizer.parseSon4Remaining("II, Son l hamle!"))
+        assertEquals(1, FrameStabilizer.parseSon4Remaining("II, Soninamie! ni alan kazanır."))
         assertEquals(null, FrameStabilizer.parseSon4Remaining("Sen 20 25 mutikok"))
+        assertEquals(null, FrameStabilizer.parseSon4Remaining("sonra gider"))
+    }
+
+    @Test
+    fun parsesTurnTimerAndDetectsDoublePassTurnAdvance() {
+        assertEquals(38, FrameStabilizer.parseTurnTimerSec("38"))
+        assertEquals(40, FrameStabilizer.parseTurnTimerSec(" 40 "))
+        assertEquals(0, FrameStabilizer.parseTurnTimerSec("0"))
+        assertNull(FrameStabilizer.parseTurnTimerSec("99"))
+        assertNull(FrameStabilizer.parseTurnTimerSec(""))
+
+        // Aynı tur içinde normal geri sayım -> yeni tur değil
+        assertFalse(FrameStabilizer.isTurnAdvancedByTimer(38, 10_000L, 30, 18_000L))
+        // 2 sn altı hızlı tekrar -> gürültüye karşı yeni tur değil
+        assertFalse(FrameStabilizer.isTurnAdvancedByTimer(38, 10_000L, 38, 11_500L))
+        // Çift Pas sonrası sayaç yeniden 40/38'e sıçradı -> yeni tur
+        assertTrue(FrameStabilizer.isTurnAdvancedByTimer(35, 10_000L, 38, 17_000L))
+        // Sayaç neredeyse aynı değerde ama gerçek süre > fark + 5s -> yeni tur
+        assertTrue(FrameStabilizer.isTurnAdvancedByTimer(38, 10_000L, 36, 28_000L))
     }
 }

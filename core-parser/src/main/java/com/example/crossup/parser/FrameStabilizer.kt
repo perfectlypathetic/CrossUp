@@ -161,20 +161,56 @@ object FrameStabilizer {
     fun parseSon4Remaining(text: String): Int? {
         if (text.isBlank()) return null
         val folded = foldAsciiLower(text)
-        val m = SON_REMAINING_RX.find(folded) ?: return null
-        val digit = when (m.groupValues[1]) {
-            "1", "l" -> 1
-            "2" -> 2
-            "3" -> 3
-            "4" -> 4
-            else -> return null
+        val m = SON_REMAINING_RX.find(folded)
+        return when {
+            m != null -> when (m.groupValues[1]) {
+                "1", "l" -> 1
+                "2" -> 2
+                "3" -> 3
+                "4" -> 4
+                else -> null
+            }
+            SON_ONE_OCR_RX.containsMatchIn(folded) -> 1
+            else -> null
         }
-        return digit
+    }
+
+    /** Üst ortadaki tur sayacı dairesinden kalan saniyeyi (`0..45`) okur. */
+    fun parseTurnTimerSec(text: String): Int? {
+        if (text.isBlank()) return null
+        val trimmed = text.trim()
+        val m = TIMER_NUM_RX.find(trimmed) ?: return null
+        return m.value.toIntOrNull()?.takeIf { it in 0..45 }
+    }
+
+    /**
+     * İki ardışık analiz arasındaki tur sayacı ve duvar saatinden yeni tura geçilip
+     * geçilmediğini anlar (çift `Pas` durumunda tahta/skor değişmese bile yakalar).
+     */
+    fun isTurnAdvancedByTimer(
+        prevTimerSec: Int?,
+        prevWallMs: Long?,
+        nowTimerSec: Int?,
+        nowWallMs: Long
+    ): Boolean {
+        val prev = prevTimerSec ?: return false
+        val wall = prevWallMs ?: return false
+        val now = nowTimerSec ?: return false
+        val elapsedSec = (nowWallMs - wall) / 1000.0
+        return when {
+            elapsedSec < 2.0 -> false
+            now > prev + 1 -> true
+            else -> elapsedSec > (prev - now) + 5.0
+        }
     }
 
     private val SON_REMAINING_RX = Regex(
         """\b(?:son|soii|s0n|s0ii|som)\s*([1-4l])\s*(?:hamle|namie|ilail|hamie|hanle)?"""
     )
+    private val SON_ONE_OCR_RX = Regex(
+        """\b(?:son|soii|s0n|s0ii|som)\s*[il]\s*(?:hamle|namie|ilail|hamie|hanle)"""
+    )
+    private val TIMER_NUM_RX = Regex("""^\d{1,2}$""")
 
     private fun foldAsciiLower(s: String): String = buildString(s.length) {
         for (ch in s) {

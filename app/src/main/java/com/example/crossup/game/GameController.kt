@@ -115,7 +115,9 @@ class GameController(
     private var matchSeq = 0
     private var son4BannerSeen = false
     private var autoEndgameRemaining: Int? = null
-    private var preEndgameEmptiedBag = false
+    private var prevBagAfterOppDraw: Int? = null
+    private var prevTurnTimerSec: Int? = null
+    private var prevTurnWallMs: Long? = null
     private val matchTracker = MatchSessionTracker()
 
     private fun startNextMatchTrace() {
@@ -160,7 +162,9 @@ class GameController(
         lastProjectedFinalScore = null
         son4BannerSeen = false
         autoEndgameRemaining = null
-        preEndgameEmptiedBag = false
+        prevBagAfterOppDraw = null
+        prevTurnTimerSec = null
+        prevTurnWallMs = null
         scoreTracker.reset()
         turns.reset()
         noteManager.reset()
@@ -349,7 +353,9 @@ class GameController(
             if (newGame) {
                 son4BannerSeen = false
                 autoEndgameRemaining = null
-                preEndgameEmptiedBag = false
+                prevBagAfterOppDraw = null
+                prevTurnTimerSec = null
+                prevTurnWallMs = null
                 turns.reset()
                 scoreTracker.reset()
                 noteManager.reset()
@@ -900,8 +906,14 @@ class GameController(
             st.forbidden.clear()
         } else {
             val prevPlanBeforeTrack = scoreTracker.prevPlan
+            val shouldReadTimer = autoEndgameRemaining != null || st.emptyCells().size <= ENDGAME_EMPTY_LIMIT
             scr = AnalysisFrameHelper.readReconciledScores(
-                tdk, bmp, frameCtx?.secondaryBmp?.let { prep(it) }, effectiveBoard, scoreTracker
+                tdk,
+                bmp,
+                frameCtx?.secondaryBmp?.let { prep(it) },
+                effectiveBoard,
+                scoreTracker,
+                readTimer = shouldReadTimer
             )
             val scrMy = scr.my
             val scrOpp = scr.opp
@@ -1037,17 +1049,33 @@ class GameController(
         }
 
         val oppMovesAfter = if ((histKnown || myTiles < 6 || effectiveSon4Banner) && rest == 0) 0 else 1
+        val timerTurnChanged = !oppLivePreview && FrameStabilizer.isTurnAdvancedByTimer(
+            prevTurnTimerSec,
+            prevTurnWallMs,
+            scr.turnTimerSec,
+            tAll
+        )
+        if (timerTurnChanged && !scoreTracker.turnChanged) {
+            GameLog.i("Game", "çift Pas / yeni tur sayaçtan algılandı: öncekiSaat=$prevTurnTimerSec şimdikiSaat=${scr.turnTimerSec}")
+        }
+        val effectiveTurnChanged = scoreTracker.turnChanged || timerTurnChanged
+        val prevBag = prevBagAfterOppDraw
+        val emptiedBagOnMyPrevTurn = (prevBag != null && prevBag in 1..6 && scoreTracker.lastMineCells.size >= prevBag) ||
+            myTiles < 6
         val autoEndgameState = resolveAutoEndgame(
-            emptyCount = emptyCount,
-            rest = rest,
-            bagAfterOppDraw = bagAfterOppDraw,
-            histKnown = histKnown,
-            myTiles = myTiles,
-            effectiveSon4Banner = effectiveSon4Banner,
-            bannerK = scr.son4Remaining,
-            orangeSkipped = effectiveBoard.orangeSkipped,
-            turnChanged = scoreTracker.turnChanged,
-            allowMutate = !oppLivePreview
+            AutoEndgameInput(
+                emptyCount = emptyCount,
+                rest = rest,
+                bagAfterOppDraw = bagAfterOppDraw,
+                histKnown = histKnown,
+                myTiles = myTiles,
+                effectiveSon4Banner = effectiveSon4Banner,
+                bannerK = scr.son4Remaining,
+                orangeSkipped = effectiveBoard.orangeSkipped,
+                turnChanged = effectiveTurnChanged,
+                emptiedBagOnMyPrevTurn = emptiedBagOnMyPrevTurn,
+                allowMutate = !oppLivePreview
+            )
         )
         val autoEndgameEligible = autoEndgameState.eligible
         val autoSeq = autoEndgameState.seq
@@ -1092,8 +1120,13 @@ class GameController(
         ).plan(reading.rack, ctx, effectiveBoard.orangeSkipped, draftCells, effectiveBoard.orangeCells)
         val planMs = System.currentTimeMillis() - tPlan
         if (!oppLivePreview) {
-            if (!ctx.endgame && bagAfterOppDraw in 1..6 && plan.placements.size >= bagAfterOppDraw) {
-                preEndgameEmptiedBag = true
+            prevBagAfterOppDraw = if (!ctx.endgame) bagAfterOppDraw else null
+            if (scr.son4Banner) {
+                prevTurnTimerSec = null
+                prevTurnWallMs = null
+            } else if (scr.turnTimerSec != null) {
+                prevTurnTimerSec = scr.turnTimerSec
+                prevTurnWallMs = tAll
             }
             lastProjectedFinalScore = computeProjectedFinalScore(effectiveBoard, st.known, emptyCount, plan)
         }
@@ -1185,45 +1218,49 @@ class GameController(
         return Analysis(effectiveBoard, reading.rack, plan, note, solved, effectiveBoard.slots.size, noteWarn)
     }
 
+    private data class AutoEndgameInput(
+        val emptyCount: Int,
+        val rest: Int,
+        val bagAfterOppDraw: Int,
+        val histKnown: Boolean,
+        val myTiles: Int,
+        val effectiveSon4Banner: Boolean,
+        val bannerK: Int?,
+        val orangeSkipped: Int,
+        val turnChanged: Boolean,
+        val emptiedBagOnMyPrevTurn: Boolean,
+        val allowMutate: Boolean
+    )
+
     private data class AutoEndgameState(
         val eligible: Boolean,
         val seq: List<Boolean>,
         val source: String
     )
 
-    private fun resolveAutoEndgame(
-        emptyCount: Int,
-        rest: Int,
-        bagAfterOppDraw: Int,
-        histKnown: Boolean,
-        myTiles: Int,
-        effectiveSon4Banner: Boolean,
-        bannerK: Int?,
-        orangeSkipped: Int,
-        turnChanged: Boolean,
-        allowMutate: Boolean
-    ): AutoEndgameState {
+    private fun resolveAutoEndgame(input: AutoEndgameInput): AutoEndgameState {
         if (turns.endgame) return AutoEndgameState(false, emptyList(), "manual")
-        val eligible = orangeSkipped == 0 && emptyCount in 1..ENDGAME_EMPTY_LIMIT &&
-            (effectiveSon4Banner || (bagAfterOppDraw == 0 && (histKnown || myTiles <= 6)))
+        val eligible = input.orangeSkipped == 0 && input.emptyCount in 1..ENDGAME_EMPTY_LIMIT &&
+            (input.effectiveSon4Banner || (input.bagAfterOppDraw == 0 && (input.histKnown || input.myTiles <= 6)))
         if (!eligible) return AutoEndgameState(false, emptyList(), "none")
-        if (rest == 0) {
-            if (allowMutate) autoEndgameRemaining = 1
-            return AutoEndgameState(true, listOf(true), if (bannerK != null) "banner_k=$bannerK" else "last_hand")
+        if (input.rest == 0) {
+            if (input.allowMutate) autoEndgameRemaining = 1
+            val src = if (input.bannerK != null) "banner_k=${input.bannerK}" else "last_hand"
+            return AutoEndgameState(true, listOf(true), src)
         }
         val (rem, src) = when {
-            bannerK != null -> bannerK to "banner_k=$bannerK"
-            autoEndgameRemaining != null && turnChanged ->
+            input.bannerK != null -> input.bannerK to "banner_k=${input.bannerK}"
+            autoEndgameRemaining != null && input.turnChanged ->
                 ((autoEndgameRemaining ?: 4) - 2).coerceAtLeast(1) to "auto_countdown"
             autoEndgameRemaining != null ->
                 (autoEndgameRemaining ?: 4) to "auto_cached"
             else -> when (matchTracker.currentWentFirst) {
-                false -> if (preEndgameEmptiedBag || myTiles < 6) 3 to "auto_even_round" else 5 to "auto_odd_round"
+                false -> if (input.emptiedBagOnMyPrevTurn) 3 to "auto_even_round" else 5 to "auto_odd_round"
                 true -> 4 to "auto_even_round"
                 null -> 4 to "auto_default"
             }
         }
-        if (allowMutate) autoEndgameRemaining = rem
+        if (input.allowMutate) autoEndgameRemaining = rem
         return AutoEndgameState(true, TurnTracker.seqOfLength(rem), src)
     }
 

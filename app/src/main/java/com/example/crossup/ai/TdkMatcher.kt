@@ -34,7 +34,8 @@ data class ScreenScoreResult(
     val opp: Int?,
     val bannerBlocked: Boolean = false,
     val son4Banner: Boolean = false,
-    val son4Remaining: Int? = null
+    val son4Remaining: Int? = null,
+    val turnTimerSec: Int? = null
 )
 
 /**
@@ -484,7 +485,11 @@ class TdkMatcher(
     suspend fun readScreenScores(bmp: Bitmap, board: ParsedBoard): Pair<Int?, Int?> =
         readScreenScoresDetailed(bmp, board).let { it.my to it.opp }
 
-    suspend fun readScreenScoresDetailed(bmp: Bitmap, board: ParsedBoard): ScreenScoreResult {
+    suspend fun readScreenScoresDetailed(
+        bmp: Bitmap,
+        board: ParsedBoard,
+        readTimer: Boolean = false
+    ): ScreenScoreResult {
         return try {
             val r0 = board.cellRects[0][0]
             val cw = (r0.x1 - r0.x0).toDouble()
@@ -502,8 +507,10 @@ class TdkMatcher(
             val (lTxt, lEls) = ocrScoreRegion(bmp, Rect(lx0, y0, lx1, y1))
             val (rTxt, rEls) = ocrScoreRegion(bmp, Rect(rx0, y0, rx1, y1))
             val son4Banner = FrameStabilizer.isSon4BannerText(lTxt, rTxt)
+            var fullBannerTxt = ""
             val son4Remaining = if (son4Banner) {
-                val (fullBannerTxt, _) = ocrScoreRegion(bmp, Rect(left, y0, right, y1))
+                val bannerY0 = (top - cw * 1.45).toInt().coerceIn(0, y0)
+                fullBannerTxt = ocrScoreRegion(bmp, Rect(left, bannerY0, right, y1)).first
                 FrameStabilizer.parseSon4Remaining(fullBannerTxt)
                     ?: FrameStabilizer.parseSon4Remaining("$lTxt $rTxt")
             } else {
@@ -512,19 +519,40 @@ class TdkMatcher(
             val gluedLeft = Regex("[\\p{L}]\\d|\\d[\\p{L}]").containsMatchIn(lTxt)
             val gluedRight = Regex("^[^\\p{L}\\d]*\\d+[\\p{L}]").containsMatchIn(rTxt)
             val bannerBlocked = son4Banner || gluedLeft || gluedRight
+            val turnTimerSec = if (readTimer && !bannerBlocked) {
+                val tx0 = (mid - cw * 0.62).toInt().coerceIn(0, mid - 4)
+                val tx1 = (mid + cw * 0.62).toInt().coerceIn(tx0 + 8, bmp.width)
+                val timerTxt = ocrScoreRegion(bmp, Rect(tx0, y0, tx1, y1)).first
+                FrameStabilizer.parseTurnTimerSec(timerTxt)
+            } else {
+                null
+            }
 
             val lxScoreMin = (mid - cw * 1.75).toInt().coerceIn(lx0, lx1 - 8)
             val rxScoreMax = (mid + cw * 1.85).toInt().coerceIn(rx0 + 8, rx1)
             val (my, myFallback) = resolveSideScore(bmp, Rect(lxScoreMin, y0, lx1, y1), lEls, isLeft = true, bannerBlocked)
             val (opp, oppFallback) = resolveSideScore(bmp, Rect(rx0, y0, rxScoreMax, y1), rEls, isLeft = false, bannerBlocked)
             val bannerNote = when {
-                son4Banner && son4Remaining != null -> " [Son $son4Remaining hamle bildirimi algılandı → torba=0]"
+                son4Banner && son4Remaining != null ->
+                    " [Son $son4Remaining hamle bildirimi algılandı → torba=0 | banner=\"${fullBannerTxt.replace('\n', ' ')}\"]"
                 son4Banner -> " [Son 4 hamle bildirimi algılandı → torba=0]"
                 bannerBlocked -> " [bildirim/bozuk OCR → yoksayıldı]"
                 else -> ""
             }
-            GameLog.d(TAG, "ekran skoru OCR: sol=\"${lTxt.replace('\n', ' ')}\"→${my ?: "?"}$myFallback sağ=\"${rTxt.replace('\n', ' ')}\"→${opp ?: "?"}$oppFallback$bannerNote")
-            ScreenScoreResult(my, opp, bannerBlocked = bannerBlocked, son4Banner = son4Banner, son4Remaining = son4Remaining)
+            val timerNote = if (turnTimerSec != null) " saat=${turnTimerSec}s" else ""
+            GameLog.d(
+                TAG,
+                "ekran skoru OCR: sol=\"${lTxt.replace('\n', ' ')}\"→${my ?: "?"}$myFallback " +
+                    "sağ=\"${rTxt.replace('\n', ' ')}\"→${opp ?: "?"}$oppFallback$timerNote$bannerNote"
+            )
+            ScreenScoreResult(
+                my = my,
+                opp = opp,
+                bannerBlocked = bannerBlocked,
+                son4Banner = son4Banner,
+                son4Remaining = son4Remaining,
+                turnTimerSec = turnTimerSec
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
