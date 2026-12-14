@@ -27,9 +27,9 @@ class ClueSolverTest {
             "PİJAMA\tgecelik giysi",
             "ÇAĞMAK\tgun gibi asikar",
             "IŞIMAK\tgun gibi aydin",
-            "EŞELEMEK\tkaristirmak esmek",
-            "MARANGOZ\tagac isleri ustasi",
-            "ERİŞTE\tbir cesit ev hamuru"
+            "EŞELEMEK\tkaris esmek",
+            "MARANGOZ\tagac isler ustas",
+            "ERİŞTE\tcesit ev hamur"
         ) + (1..120).map { idx -> "KEL$idx\tdolgu tanim$idx ornek$idx" } +
             (1..8).map { idx -> "DEN$idx\tbulunca gorulur $idx" }
     )

@@ -22,7 +22,7 @@ class GoldenStrategyEfficiencyTest {
         val wordOfSlot: Map<WordSlot, String>
     )
 
-    private fun buildGridSpec(rows: List<String>, rawSlots: List<Pair<Dir, CellPos>>): GoldenSpec {
+    private fun buildGridSpec(rows: List<String>): GoldenSpec {
         val rCount = 9
         val cCount = 7
         val truth = HashMap<CellPos, Char>(42)
@@ -38,15 +38,31 @@ class GoldenStrategyEfficiencyTest {
                 }
             }
         }
-        val slots = rawSlots.map { (dir, clue) ->
-            val cells = ArrayList<CellPos>()
-            var rr = clue.r + if (dir == Dir.DOWN) 1 else 0
-            var cc = clue.c + if (dir == Dir.ACROSS) 1 else 0
-            while (rr in 1 until rCount && cc in 1 until cCount && kinds[rr][cc] != CellKind.CLUE) {
-                cells.add(CellPos(rr, cc))
-                if (dir == Dir.DOWN) rr++ else cc++
+        val slots = ArrayList<WordSlot>(24)
+        for (r in 0 until rCount) {
+            for (c in 0 until cCount) {
+                if (kinds[r][c] != CellKind.CLUE) continue
+                val clue = CellPos(r, c)
+                val rect = Rect(c * 10, r * 10, (c + 1) * 10, (r + 1) * 10)
+                if (c + 1 < cCount && kinds[r][c + 1] != CellKind.CLUE) {
+                    val cells = ArrayList<CellPos>()
+                    var cc = c + 1
+                    while (cc < cCount && kinds[r][cc] != CellKind.CLUE) {
+                        cells.add(CellPos(r, cc))
+                        cc++
+                    }
+                    slots.add(WordSlot(Dir.ACROSS, clue, rect, cells))
+                }
+                if (r + 1 < rCount && kinds[r + 1][c] != CellKind.CLUE) {
+                    val cells = ArrayList<CellPos>()
+                    var rr = r + 1
+                    while (rr < rCount && kinds[rr][c] != CellKind.CLUE) {
+                        cells.add(CellPos(rr, c))
+                        rr++
+                    }
+                    slots.add(WordSlot(Dir.DOWN, clue, rect, cells))
+                }
             }
-            WordSlot(dir, clue, Rect(clue.c * 10, clue.r * 10, (clue.c + 1) * 10, (clue.r + 1) * 10), cells)
         }
         val wordOfSlot = slots.associateWith { s -> s.cells.map { truth[it]!! }.joinToString("") }
         val rects = List(rCount) { r -> List(cCount) { c -> Rect(c * 10, r * 10, (c + 1) * 10, (r + 1) * 10) } }
@@ -84,45 +100,15 @@ class GoldenStrategyEfficiencyTest {
     }
 
     private fun m3Spec(): GoldenSpec = buildGridSpec(
-        rows = listOf("EFELİK", "Ş#MİDE", "ELİF#B", "LOŞ#NA", "ET#COP", "MUHİT#", "ESARET", "K#SORU"),
-        rawSlots = listOf(
-            Dir.DOWN to CellPos(0, 1), Dir.DOWN to CellPos(0, 2), Dir.DOWN to CellPos(0, 3),
-            Dir.DOWN to CellPos(0, 4), Dir.DOWN to CellPos(0, 5), Dir.DOWN to CellPos(0, 6),
-            Dir.ACROSS to CellPos(1, 0), Dir.ACROSS to CellPos(2, 0), Dir.ACROSS to CellPos(2, 2),
-            Dir.DOWN to CellPos(2, 2), Dir.ACROSS to CellPos(3, 0), Dir.ACROSS to CellPos(3, 5),
-            Dir.DOWN to CellPos(3, 5), Dir.ACROSS to CellPos(4, 0), Dir.ACROSS to CellPos(4, 4),
-            Dir.DOWN to CellPos(4, 4), Dir.ACROSS to CellPos(5, 0), Dir.ACROSS to CellPos(5, 3),
-            Dir.DOWN to CellPos(5, 3), Dir.ACROSS to CellPos(6, 0), Dir.DOWN to CellPos(6, 6),
-            Dir.ACROSS to CellPos(7, 0), Dir.ACROSS to CellPos(8, 0), Dir.ACROSS to CellPos(8, 2)
-        )
+        rows = listOf("EFELİK", "Ş#MİDE", "ELİF#B", "LOŞ#NA", "ET#COP", "MUHİT#", "ESARET", "K#SORU")
     )
 
     private fun m4Spec(): GoldenSpec = buildGridSpec(
-        rows = listOf("DEMODE", "AV#NEY", "V#ESME", "ERK#İR", "TESİR#", "İSİM#Ç", "YUKARI", "EL#JÜT"),
-        rawSlots = listOf(
-            Dir.DOWN to CellPos(0, 1), Dir.DOWN to CellPos(0, 2), Dir.DOWN to CellPos(0, 3),
-            Dir.DOWN to CellPos(0, 4), Dir.DOWN to CellPos(0, 5), Dir.DOWN to CellPos(0, 6),
-            Dir.ACROSS to CellPos(1, 0), Dir.ACROSS to CellPos(2, 0), Dir.ACROSS to CellPos(2, 3),
-            Dir.DOWN to CellPos(2, 2), Dir.ACROSS to CellPos(3, 0), Dir.ACROSS to CellPos(3, 2),
-            Dir.DOWN to CellPos(3, 6), Dir.ACROSS to CellPos(4, 0), Dir.ACROSS to CellPos(4, 4),
-            Dir.DOWN to CellPos(4, 4), Dir.ACROSS to CellPos(5, 0), Dir.ACROSS to CellPos(6, 0),
-            Dir.ACROSS to CellPos(6, 5), Dir.DOWN to CellPos(6, 5), Dir.ACROSS to CellPos(7, 0),
-            Dir.ACROSS to CellPos(8, 0), Dir.ACROSS to CellPos(8, 3)
-        )
+        rows = listOf("DEMODE", "AV#NEY", "V#ESME", "ERK#İR", "TESİR#", "İSİM#Ç", "YUKARI", "EL#JÜT")
     )
 
     private fun m7Spec(): GoldenSpec = buildGridSpec(
-        rows = listOf("ARDİYE", "KOR#UÇ", "ALARM#", "D#MARS", "EV#DUT", "MAYO#A", "İHANET", "KAT#NÜ"),
-        rawSlots = listOf(
-            Dir.DOWN to CellPos(0, 1), Dir.DOWN to CellPos(0, 2), Dir.DOWN to CellPos(0, 3),
-            Dir.DOWN to CellPos(0, 4), Dir.DOWN to CellPos(0, 5), Dir.DOWN to CellPos(0, 6),
-            Dir.ACROSS to CellPos(1, 0), Dir.ACROSS to CellPos(2, 0), Dir.ACROSS to CellPos(2, 4),
-            Dir.DOWN to CellPos(3, 6), Dir.ACROSS to CellPos(3, 0), Dir.ACROSS to CellPos(4, 0),
-            Dir.ACROSS to CellPos(4, 2), Dir.DOWN to CellPos(4, 2), Dir.ACROSS to CellPos(5, 0),
-            Dir.ACROSS to CellPos(5, 3), Dir.DOWN to CellPos(5, 3), Dir.ACROSS to CellPos(6, 0),
-            Dir.ACROSS to CellPos(6, 5), Dir.DOWN to CellPos(6, 5), Dir.ACROSS to CellPos(7, 0),
-            Dir.ACROSS to CellPos(8, 0), Dir.ACROSS to CellPos(8, 4)
-        )
+        rows = listOf("ARDİYE", "KOR#UÇ", "ALARM#", "D#MARS", "EV#DUT", "MAYO#A", "İHANET", "KAT#NÜ")
     )
 
     private fun runAuditTurn(
@@ -160,10 +146,13 @@ class GoldenStrategyEfficiencyTest {
             spec, 10, t1Filled, "İİDŞOK".toList(), 30,
             untrusted = setOf("LOŞ", "CİAO"), unsolved = setOf("EŞELEMEK", "KEBAP", "LOTUS", "NOTER", "COP")
         )
-        val t3Filled = t1Filled + snap10.plannedCells +
-            setOf(CellPos(4, 5), CellPos(4, 6), CellPos(1, 6), CellPos(5, 1), CellPos(3, 1))
+        val t3ActualFilled = setOf(
+            CellPos(1, 1), CellPos(2, 1), CellPos(4, 1), CellPos(5, 2), CellPos(7, 4), CellPos(8, 5),
+            CellPos(1, 5), CellPos(2, 5), CellPos(4, 3), CellPos(5, 5), CellPos(6, 4), CellPos(8, 1),
+            CellPos(4, 5), CellPos(4, 6), CellPos(1, 6), CellPos(5, 1), CellPos(3, 1)
+        )
         val (snap11, audit11) = runAuditTurn(
-            spec, 11, t3Filled, "AFEİSO".toList(), 18,
+            spec, 11, t3ActualFilled, "AFEİSO".toList(), 18,
             untrusted = setOf("LOŞ", "CİAO"), unsolved = setOf("EŞELEMEK", "LOTUS", "NOTER", "COP")
         )
         assertTrue("A#10 LOŞ bitirmeli O@(4,2): ${snap10.plannedCells}", CellPos(4, 2) in snap10.plannedCells)

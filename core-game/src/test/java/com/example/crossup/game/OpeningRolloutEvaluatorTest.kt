@@ -15,35 +15,34 @@ import org.junit.Test
 class OpeningRolloutEvaluatorTest {
 
     private fun buildSixteenEmptyComboBoard(): Triple<GameState, List<Placement>, TurnContext> {
-        // 5x7 tahta: 4 sıra (satır 1..4) x 4-6 boşluk = 16 boş hücre.
-        // Oyuncunun rafı ['A', 'K']: K=(1,1) SABİT, A ise ya (1,3)'e konup rakibe combo bırakmaz
-        // ya da (2,2)'ye konup (1,3)-(2,3)-(3,3) dik ve yatay komboyu rakibe açık bırakır.
+        // 5x7 tahta: 17 boş hücre (r1=3, r2=2, r3=6, r4=6). (1,2)=L dolu.
+        // K=(1,1) sabit; A@(4,1) rakibe r1(AT) + c3(ATT) + c4(TT) yüksek sinerji kombosu bırakır,
+        // A@(1,3) ise c3 ve r1'deki kombo kesişimini doğrudan kapatır.
         val kinds = listOf(
             listOf(CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE),
             listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.FILLED, CellKind.EMPTY, CellKind.EMPTY, CellKind.CLUE, CellKind.CLUE),
-            listOf(CellKind.CLUE, CellKind.FILLED, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.CLUE, CellKind.CLUE),
+            listOf(CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.CLUE, CellKind.CLUE),
             listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
-            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.CLUE, CellKind.CLUE)
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY)
         )
         val r1 = WordSlot(Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20), (1..4).map { CellPos(1, it) })
-        val r2 = WordSlot(Dir.ACROSS, CellPos(2, 0), Rect(0, 20, 10, 30), (1..4).map { CellPos(2, it) })
-        val c3 = WordSlot(Dir.DOWN, CellPos(0, 3), Rect(30, 0, 40, 10), (1..4).map { CellPos(it, 3) })
+        val c3 = WordSlot(Dir.DOWN, CellPos(0, 3), Rect(30, 0, 40, 10), (1..3).map { CellPos(it, 3) })
+        val c4 = WordSlot(Dir.DOWN, CellPos(0, 4), Rect(40, 0, 50, 10), (1..2).map { CellPos(it, 4) })
         val r3 = WordSlot(Dir.ACROSS, CellPos(3, 0), Rect(0, 30, 10, 40), (1..6).map { CellPos(3, it) })
-        val r4 = WordSlot(Dir.ACROSS, CellPos(4, 0), Rect(0, 40, 10, 50), (1..4).map { CellPos(4, it) })
-        val slots = listOf(r1, r2, c3, r3, r4)
+        val r4 = WordSlot(Dir.ACROSS, CellPos(4, 0), Rect(0, 40, 10, 50), (1..6).map { CellPos(4, it) })
+        val slots = listOf(r1, c3, c4, r3, r4)
         val rects = List(5) { r -> List(7) { c -> Rect(c * 10, r * 10, (c + 1) * 10, (r + 1) * 10) } }
         val board = ParsedBoard(5, 7, kinds, rects, slots)
         val st = GameState(board)
         st.known[CellPos(1, 2)] = 'L'
-        st.known[CellPos(2, 1)] = 'E'
         st.cands[r1] = listOf(Candidate("KLAT", 1.0, fromDb = true))
-        st.cands[r2] = listOf(Candidate("EAOR", 1.0, fromDb = true))
-        st.cands[c3] = listOf(Candidate("AOMP", 1.0, fromDb = true))
-        st.cands[r3] = listOf(Candidate("BUMDEF", 1.0, fromDb = true))
-        st.cands[r4] = listOf(Candidate("GNPS", 1.0, fromDb = true))
+        st.cands[c3] = listOf(Candidate("ATT", 1.0, fromDb = true))
+        st.cands[c4] = listOf(Candidate("TT", 1.0, fromDb = true))
+        st.cands[r3] = listOf(Candidate("BUTDTF", 1.0, fromDb = true))
+        st.cands[r4] = listOf(Candidate("ANPSAH", 1.0, fromDb = true))
         val baseChoice = listOf(
             Placement('K', CellPos(1, 1), 1.0),
-            Placement('A', CellPos(2, 2), 1.0)
+            Placement('A', CellPos(4, 1), 1.0)
         )
         val ctx = TurnContext(endgame = false, myMovesLeft = 99, opponentMovesAfterMe = 1, poolSize = 10, oppRackSize = 6)
         return Triple(st, baseChoice, ctx)
@@ -119,9 +118,10 @@ class OpeningRolloutEvaluatorTest {
         val (st, baseChoice, ctx) = buildSixteenEmptyComboBoard()
         val endgameCtx = TurnContext(endgame = true, myMovesLeft = 2, opponentMovesAfterMe = 1, poolSize = 0)
         assertNull(runEval(st, baseChoice, endgameCtx, oppKnows = 0.85))
-        // 2 hücre daha doldur -> 14 boşluk (< 15)
-        st.known[CellPos(4, 1)] = 'G'
+        // 3 hücre daha doldur -> 14 boşluk (< 15)
         st.known[CellPos(4, 2)] = 'N'
+        st.known[CellPos(4, 3)] = 'P'
+        st.known[CellPos(4, 4)] = 'S'
         assertNull(runEval(st, baseChoice, ctx, oppKnows = 0.85))
     }
 }
