@@ -68,36 +68,50 @@ object MatchStrategyAuditor {
         val gaps = ArrayList<TurnStrategyGap>()
 
         for (i in snapshots.indices) {
-            val snap = snapshots[i]
-            if (i + 1 < snapshots.size &&
-                snapshots[i + 1].filledBefore == snap.filledBefore &&
-                snapshots[i + 1].rack == snap.rack
-            ) {
-                continue
-            }
-            if (snap.isPreEndgameOrEndgame || snap.plannedCells.isEmpty()) continue
-            val openCells = playCells.filter { it !in snap.filledBefore }
-            val targetK = minOf(snap.rack.size, openCells.size)
-            if (targetK <= 0 || snap.plannedCells.size < targetK) continue
-            if (openCells.any { it !in truthBoard }) continue
-            val plannedSet = snap.plannedCells.toSet()
-            if (plannedSet.any { it in snap.filledBefore || it !in truthBoard }) continue
-
-            val playedPts = scoreMove(board.slots, snap.filledBefore, plannedSet, bonus5, bonus6)
-            val bestPts = bestFullRackScore(
-                board.slots, snap.filledBefore, openCells, truthBoard, snap.rack, targetK, bonus5, bonus6
+            val res = evaluateTurnSnapshot(
+                board, snapshots, i, playCells, truthBoard, bonus5, bonus6
             )
-            val optPts = maxOf(playedPts, bestPts)
-            turnsEvaluated++
-            totalPlayed += playedPts
-            totalOptimal += optPts
-            if (optPts > playedPts) {
-                gaps.add(TurnStrategyGap(snap.runNo, playedPts, optPts, optPts - playedPts, snap.plannedCells.size))
+            if (res != null) {
+                val (playedPts, optPts) = res
+                turnsEvaluated++
+                totalPlayed += playedPts
+                totalOptimal += optPts
+                if (optPts > playedPts) {
+                    val snap = snapshots[i]
+                    gaps.add(TurnStrategyGap(snap.runNo, playedPts, optPts, optPts - playedPts, snap.plannedCells.size))
+                }
             }
         }
         val missed = (totalOptimal - totalPlayed).coerceAtLeast(0)
         val effPct = if (totalOptimal <= 0) 100 else (totalPlayed * 100) / totalOptimal
         return MatchStrategyReport(turnsEvaluated, totalPlayed, totalOptimal, missed, effPct, gaps)
+    }
+
+    private fun evaluateTurnSnapshot(
+        board: ParsedBoard,
+        snapshots: List<TurnStrategySnapshot>,
+        i: Int,
+        playCells: List<CellPos>,
+        truthBoard: Map<CellPos, Char>,
+        bonus5: Int,
+        bonus6: Int
+    ): Pair<Int, Int>? {
+        val snap = snapshots[i]
+        val isDupBeforeOpp = i + 1 < snapshots.size &&
+            snapshots[i + 1].filledBefore == snap.filledBefore &&
+            snapshots[i + 1].rack == snap.rack
+        if (isDupBeforeOpp || snap.isPreEndgameOrEndgame || snap.plannedCells.isEmpty()) return null
+        val openCells = playCells.filter { it !in snap.filledBefore }
+        val targetK = minOf(snap.rack.size, openCells.size)
+        if (targetK <= 0 || snap.plannedCells.size < targetK) return null
+        if (openCells.any { it !in truthBoard }) return null
+        val plannedSet = snap.plannedCells.toSet()
+        if (plannedSet.any { it in snap.filledBefore || it !in truthBoard }) return null
+        val playedPts = scoreMove(board.slots, snap.filledBefore, plannedSet, bonus5, bonus6)
+        val bestPts = bestFullRackScore(
+            board.slots, snap.filledBefore, openCells, truthBoard, snap.rack, targetK, bonus5, bonus6
+        )
+        return playedPts to maxOf(playedPts, bestPts)
     }
 
     private fun scoreMove(

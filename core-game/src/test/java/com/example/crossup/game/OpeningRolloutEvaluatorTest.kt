@@ -6,7 +6,6 @@ import com.example.crossup.parser.Dir
 import com.example.crossup.parser.ParsedBoard
 import com.example.crossup.parser.Rect
 import com.example.crossup.parser.WordSlot
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -46,7 +45,8 @@ class OpeningRolloutEvaluatorTest {
             Placement('K', CellPos(1, 1), 1.0),
             Placement('A', CellPos(4, 1), 1.0)
         )
-        val ctx = TurnContext(endgame = false, myMovesLeft = 99, opponentMovesAfterMe = 1, poolSize = 10, oppRackSize = 6)
+        val ctx =
+            TurnContext(endgame = false, myMovesLeft = 99, opponentMovesAfterMe = 1, poolSize = 10, oppRackSize = 6)
         return Triple(st, baseChoice, ctx)
     }
 

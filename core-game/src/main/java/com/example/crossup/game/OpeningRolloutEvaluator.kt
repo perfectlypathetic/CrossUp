@@ -149,16 +149,12 @@ internal object OpeningRolloutEvaluator {
             val pl = baseChoice[i]
             val others = HashMap<CellPos, Char>(input.st.known)
             for (j in baseChoice.indices) if (j != i) others[baseChoice[j].cell] = baseChoice[j].letter
-            val alts = findCellAlternatives(input, pl.letter, chosenCells)
-            for ((altCell, altP) in alts) {
-                if (!fitsDict(altCell, pl.letter, others)) continue
-                val raw = baseChoice.toMutableList().also { it[i] = Placement(pl.letter, altCell, altP) }
-                val trial = recomputeChainProbs(raw, 0)
-                if (trial.any { it.p <= 0.05 }) continue
-                val key = trial.mapTo(HashSet()) { it.cell }
-                if (!seenKeys.add(key)) continue
-                val ev = evalCandidate(trial)
-                if (ev.staticTotal >= minStatic) singles.add(i to CandidateChain(trial, ev))
+            for ((altCell, altP) in findCellAlternatives(input, pl.letter, chosenCells)) {
+                val cand = trySingleAlt(
+                    baseChoice, i, pl, altCell, altP, others, minStatic,
+                    seenKeys, fitsDict, recomputeChainProbs, evalCandidate
+                )
+                if (cand != null) singles.add(i to cand)
             }
         }
         singles.sortByDescending { it.second.eval.staticTotal }
@@ -175,6 +171,30 @@ internal object OpeningRolloutEvaluator {
             out.add(v)
         }
         return out
+    }
+
+    @Suppress("LongParameterList")
+    private fun trySingleAlt(
+        baseChoice: List<Placement>,
+        i: Int,
+        pl: Placement,
+        altCell: CellPos,
+        altP: Double,
+        others: Map<CellPos, Char>,
+        minStatic: Double,
+        seenKeys: MutableSet<Set<CellPos>>,
+        fitsDict: (CellPos, Char, Map<CellPos, Char>) -> Boolean,
+        recomputeChainProbs: (List<Placement>, Int) -> List<Placement>,
+        evalCandidate: (List<Placement>) -> RolloutEval
+    ): CandidateChain? {
+        if (!fitsDict(altCell, pl.letter, others)) return null
+        val raw = baseChoice.toMutableList().also { it[i] = Placement(pl.letter, altCell, altP) }
+        val trial = recomputeChainProbs(raw, 0)
+        if (trial.any { it.p <= 0.05 }) return null
+        val key = trial.mapTo(HashSet()) { it.cell }
+        if (!seenKeys.add(key)) return null
+        val ev = evalCandidate(trial)
+        return if (ev.staticTotal >= minStatic) CandidateChain(trial, ev) else null
     }
 
     private fun findCellAlternatives(
@@ -207,30 +227,53 @@ internal object OpeningRolloutEvaluator {
     ) {
         val topSingles = singles.take(TOP_K)
         var pairs = 0
-        for (a in topSingles.indices) {
+        var a = 0
+        while (a < topSingles.size && pairs < MAX_PAIR_TRIALS) {
             val (ia, ca) = topSingles[a]
-            for (b in a + 1 until topSingles.size) {
-                if (pairs >= MAX_PAIR_TRIALS) return
+            var b = a + 1
+            while (b < topSingles.size && pairs < MAX_PAIR_TRIALS) {
                 val (ib, cb) = topSingles[b]
-                if (ia == ib) continue
+                b++
                 val pA = ca.placements[ia]
                 val pB = cb.placements[ib]
-                if (pA.cell == pB.cell) continue
-                pairs++
-                val tempBoard = HashMap<CellPos, Char>(input.st.known)
-                for (k in baseChoice.indices) if (k != ia && k != ib) tempBoard[baseChoice[k].cell] = baseChoice[k].letter
-                if (!fitsDict(pA.cell, pA.letter, tempBoard)) continue
-                tempBoard[pA.cell] = pA.letter
-                if (!fitsDict(pB.cell, pB.letter, tempBoard)) continue
-                val raw = baseChoice.toMutableList().also { it[ia] = pA; it[ib] = pB }
-                val trial = recomputeChainProbs(raw, 0)
-                if (trial.any { it.p <= 0.05 }) continue
-                val key = trial.mapTo(HashSet()) { it.cell }
-                if (!seenKeys.add(key)) continue
-                val ev = evalCandidate(trial)
-                if (ev.staticTotal >= minStatic) out.add(CandidateChain(trial, ev))
+                if (ia != ib && pA.cell != pB.cell) {
+                    pairs++
+                    tryPairAlt(
+                        input, baseChoice, ia, ib, pA, pB, minStatic,
+                        seenKeys, fitsDict, recomputeChainProbs, evalCandidate
+                    )?.let { out.add(it) }
+                }
             }
+            a++
         }
+    }
+
+    @Suppress("LongParameterList")
+    private fun tryPairAlt(
+        input: RolloutInput,
+        baseChoice: List<Placement>,
+        ia: Int,
+        ib: Int,
+        pA: Placement,
+        pB: Placement,
+        minStatic: Double,
+        seenKeys: MutableSet<Set<CellPos>>,
+        fitsDict: (CellPos, Char, Map<CellPos, Char>) -> Boolean,
+        recomputeChainProbs: (List<Placement>, Int) -> List<Placement>,
+        evalCandidate: (List<Placement>) -> RolloutEval
+    ): CandidateChain? {
+        val tempBoard = HashMap<CellPos, Char>(input.st.known)
+        for (k in baseChoice.indices) if (k != ia && k != ib) tempBoard[baseChoice[k].cell] = baseChoice[k].letter
+        if (!fitsDict(pA.cell, pA.letter, tempBoard)) return null
+        tempBoard[pA.cell] = pA.letter
+        if (!fitsDict(pB.cell, pB.letter, tempBoard)) return null
+        val raw = baseChoice.toMutableList().also { it[ia] = pA; it[ib] = pB }
+        val trial = recomputeChainProbs(raw, 0)
+        if (trial.any { it.p <= 0.05 }) return null
+        val key = trial.mapTo(HashSet()) { it.cell }
+        if (!seenKeys.add(key)) return null
+        val ev = evalCandidate(trial)
+        return if (ev.staticTotal >= minStatic) CandidateChain(trial, ev) else null
     }
 
     private fun buildUnseenPool(input: RolloutInput): List<Char> {
@@ -310,8 +353,10 @@ internal object OpeningRolloutEvaluator {
         val orderSynergy = setup.openSlots.sortedWith(
             compareByDescending<OpenSlotInfo> { it.touchSum }.thenBy { it.openCells.size }
         )
-        val s1 = packGreedyOppScore(orderShort, setup.openSlots, setup.openGuessedCells, guess, oppHand, maxPlace, cfg)
-        val s2 = packGreedyOppScore(orderSynergy, setup.openSlots, setup.openGuessedCells, guess, oppHand, maxPlace, cfg)
+        val s1 =
+            packGreedyOppScore(orderShort, setup.openSlots, setup.openGuessedCells, guess, oppHand, maxPlace, cfg)
+        val s2 =
+            packGreedyOppScore(orderSynergy, setup.openSlots, setup.openGuessedCells, guess, oppHand, maxPlace, cfg)
         return maxOf(s1, s2)
     }
 
@@ -393,14 +438,15 @@ internal object OpeningRolloutEvaluator {
         rem: MutableMap<Char, Int>,
         maxPlace: Int
     ) {
-        for (cell in openGuessedCells) {
-            if (used.size >= maxPlace) break
-            if (cell in used) continue
-            val ch = guess[cell]?.uppercaseChar() ?: continue
-            val cur = rem[ch] ?: 0
-            if (cur <= 0) continue
-            used.add(cell)
-            if (cur <= 1) rem.remove(ch) else rem[ch] = cur - 1
+        var idx = 0
+        while (idx < openGuessedCells.size && used.size < maxPlace) {
+            val cell = openGuessedCells[idx++]
+            val ch = if (cell !in used) guess[cell]?.uppercaseChar() else null
+            val cur = if (ch != null) rem[ch] ?: 0 else 0
+            if (ch != null && cur > 0) {
+                used.add(cell)
+                if (cur <= 1) rem.remove(ch) else rem[ch] = cur - 1
+            }
         }
     }
 }

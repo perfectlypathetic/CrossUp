@@ -199,31 +199,48 @@ object DiagnosticBundle {
     private fun parseFlatJsonObject(line: String): Map<String, String> {
         val out = HashMap<String, String>()
         var i = line.indexOf('{') + 1
-        while (i in 1 until line.length) {
+        var active = i > 0
+        while (active && i < line.length) {
             while (i < line.length && (line[i].isWhitespace() || line[i] == ',')) i++
-            if (i >= line.length || line[i] == '}') break
-            if (line[i] != '"') { i++; continue }
-            val (key, afterKey) = readJsonString(line, i)
-            i = afterKey
-            while (i < line.length && line[i] != ':') i++
-            if (i >= line.length) break
-            i++
-            while (i < line.length && line[i].isWhitespace()) i++
-            if (i >= line.length) break
-            if (line[i] == '"') {
-                val (v, afterVal) = readJsonString(line, i)
-                out[key] = v
-                i = afterVal
+            if (i >= line.length || line[i] == '}') {
+                active = false
+            } else if (line[i] != '"') {
+                i++
             } else {
-                val start = i
-                while (i < line.length && line[i] != ',' && line[i] != '}') i++
-                out[key] = line.substring(start, i).trim()
+                val (key, afterKey) = readJsonString(line, i)
+                i = afterKey
+                while (i < line.length && line[i] != ':') i++
+                if (i >= line.length) {
+                    active = false
+                } else {
+                    i++
+                    while (i < line.length && line[i].isWhitespace()) i++
+                    i = parseJsonValue(line, i, key, out)
+                }
             }
         }
         return out
     }
 
-    internal fun buildEventsSummary(jsonl: String): String = buildString {
+    private fun parseJsonValue(
+        line: String,
+        pos: Int,
+        key: String,
+        out: MutableMap<String, String>
+    ): Int {
+        if (pos >= line.length) return line.length
+        if (line[pos] == '"') {
+            val (v, afterVal) = readJsonString(line, pos)
+            out[key] = v
+            return afterVal
+        }
+        var end = pos
+        while (end < line.length && line[end] != ',' && line[end] != '}') end++
+        out[key] = line.substring(pos, end).trim()
+        return end
+    }
+
+    private class EventSummaryAccumulator {
         var matches = 0
         var wins = 0
         var drifts = 0
@@ -236,14 +253,11 @@ object DiagnosticBundle {
         var patternFallbacks = 0
         val durations = ArrayList<Long>()
         val matchLines = ArrayList<String>()
-        for (rawLine in jsonl.lineSequence()) {
-            val line = rawLine.trim()
-            val obj = if (line.startsWith("{")) parseFlatJsonObject(line) else emptyMap()
-            when (obj["type"].orEmpty()) {
-                "turn_plan" -> {
-                    val ms = obj["durationMs"]?.toLongOrNull() ?: -1L
-                    if (ms >= 0L) durations.add(ms)
-                }
+
+        fun record(obj: Map<String, String>) {
+            val type = obj["type"].orEmpty()
+            when (type) {
+                "turn_plan" -> obj["durationMs"]?.toLongOrNull()?.takeIf { it >= 0L }?.let { durations.add(it) }
                 "score_drift" -> drifts++
                 "score_animation_guarded" -> animGuards++
                 "ghost_cell_downgraded" -> ghostCells += obj["count"]?.toIntOrNull() ?: 1
@@ -251,53 +265,61 @@ object DiagnosticBundle {
                 "opp_live_guarded" -> oppLiveGuards++
                 "learn_low_coverage" -> learnLowCoverage++
                 "pattern_fallback_hit" -> patternFallbacks++
-                "match_strategy_audit" -> {
-                    matchLines.add(
-                        "  Strateji #${obj["match"]?.toIntOrNull() ?: 0}: " +
-                            "${obj["playedPts"]?.toIntOrNull() ?: 0}/${obj["optimalPts"]?.toIntOrNull() ?: 0} " +
-                            "(%${obj["efficiencyPct"]?.toIntOrNull() ?: 0}), kaçırılan=+${obj["missedPts"]?.toIntOrNull() ?: 0}"
-                    )
-                }
-                "pre_endgame_decision" -> {
-                    preEndgames++
-                    matchLines.add(
-                        "Ön-Son4 [${obj["trace"].orEmpty()}]: boş=${obj["empty"]?.toIntOrNull() ?: 0} " +
-                            "torba=${obj["bag"]?.toIntOrNull() ?: 0} seçim=${obj["chosenN"]?.toIntOrNull() ?: 0}h " +
-                            "ort=${obj["chosenFinal"].orEmpty()} kazanma=%${obj["winPct"]?.toIntOrNull() ?: 0} " +
-                            "dal=${obj["evaluatedMoves"]?.toIntOrNull() ?: 0}/${obj["totalMoves"]?.toIntOrNull() ?: 0} " +
-                            "zamanAşımı=${obj["timedOut"] == "true"}"
-                    )
-                }
-                "match_end" -> {
-                    matches++
-                    val out = obj["outcome"].orEmpty()
-                    if (out == "WIN") wins++
-                    matchLines.add(
-                        "Maç #${obj["matchNo"]?.toIntOrNull() ?: 0}: ${obj["myScore"]?.toIntOrNull() ?: 0}-" +
-                            "${obj["oppScore"]?.toIntOrNull() ?: 0} ($out, tur=${obj["turns"]?.toIntOrNull() ?: 0}, " +
-                            "yanlış=${obj["wrong"]?.toIntOrNull() ?: 0}, ort=${obj["avgMs"]?.toIntOrNull() ?: 0}ms)"
-                    )
-                }
-                "match_audit" -> {
-                    matchLines.add(
-                        "  Denetim #${obj["match"]?.toIntOrNull() ?: 0}: ${obj["correct"]?.toIntOrNull() ?: 0}/" +
-                            "${obj["recommended"]?.toIntOrNull() ?: 0} (%${obj["accuracyPct"]?.toIntOrNull() ?: 0}), " +
-                            "sapma=${obj["drifts"]?.toIntOrNull() ?: 0}, animKoruma=${obj["animGuards"]?.toIntOrNull() ?: 0}"
-                    )
+                else -> formatSummaryDetail(type, obj)?.let { line ->
+                    if (type == "pre_endgame_decision") preEndgames++
+                    if (type == "match_end") {
+                        matches++
+                        if (obj["outcome"] == "WIN") wins++
+                    }
+                    matchLines.add(line)
                 }
             }
         }
-        val (p50, p95) = SessionLatencySummary.percentiles(durations)
+    }
+
+    private fun str(obj: Map<String, String>, key: String, def: String = "0"): String =
+        obj[key] ?: def
+
+    private fun formatSummaryDetail(type: String, obj: Map<String, String>): String? = when (type) {
+        "match_strategy_audit" -> {
+            "  Strateji #${str(obj, "match")}: ${str(obj, "playedPts")}/${str(obj, "optimalPts")} " +
+                "(%${str(obj, "efficiencyPct")}), kaçırılan=+${str(obj, "missedPts")}"
+        }
+        "pre_endgame_decision" -> {
+            "Ön-Son4 [${str(obj, "trace", "")}]: boş=${str(obj, "empty")} torba=${str(obj, "bag")} " +
+                "seçim=${str(obj, "chosenN")}h ort=${str(obj, "chosenFinal", "")} " +
+                "kazanma=%${str(obj, "winPct")} dal=${str(obj, "evaluatedMoves")}/${str(obj, "totalMoves")} " +
+                "zamanAşımı=${obj["timedOut"] == "true"}"
+        }
+        "match_end" -> {
+            "Maç #${str(obj, "matchNo")}: ${str(obj, "myScore")}-${str(obj, "oppScore")} " +
+                "(${str(obj, "outcome", "")}, tur=${str(obj, "turns")}, " +
+                "yanlış=${str(obj, "wrong")}, ort=${str(obj, "avgMs")}ms)"
+        }
+        "match_audit" -> {
+            "  Denetim #${str(obj, "match")}: ${str(obj, "correct")}/${str(obj, "recommended")} " +
+                "(%${str(obj, "accuracyPct")}), sapma=${str(obj, "drifts")}, animKoruma=${str(obj, "animGuards")}"
+        }
+        else -> null
+    }
+
+    internal fun buildEventsSummary(jsonl: String): String = buildString {
+        val acc = EventSummaryAccumulator()
+        for (rawLine in jsonl.lineSequence()) {
+            val line = rawLine.trim()
+            if (line.startsWith("{")) acc.record(parseFlatJsonObject(line))
+        }
+        val (p50, p95) = SessionLatencySummary.percentiles(acc.durations)
         appendLine("CrossUp Yapılandırılmış Olay Özeti")
-        appendLine("Maçlar: $matches (galibiyet=$wins) | Plan analizleri: ${durations.size} (P50=${p50}ms, P95=${p95}ms)")
+        appendLine("Maçlar: ${acc.matches} (galibiyet=${acc.wins}) | Plan analizleri: ${acc.durations.size} (P50=${p50}ms, P95=${p95}ms)")
         appendLine(
-            "Anomaliler: skorSapması=$drifts, animKoruma=$animGuards, hayaletBoş=$ghostCells, " +
-                "pencere=$modalOverlays, önSon4=$preEndgames, rakipCanlı=$oppLiveGuards, " +
-                "ogrenDüşükKapsam=$learnLowCoverage, desenYedeği=$patternFallbacks"
+            "Anomaliler: skorSapması=${acc.drifts}, animKoruma=${acc.animGuards}, hayaletBoş=${acc.ghostCells}, " +
+                "pencere=${acc.modalOverlays}, önSon4=${acc.preEndgames}, rakipCanlı=${acc.oppLiveGuards}, " +
+                "ogrenDüşükKapsam=${acc.learnLowCoverage}, desenYedeği=${acc.patternFallbacks}"
         )
-        if (matchLines.isNotEmpty()) {
+        if (acc.matchLines.isNotEmpty()) {
             appendLine("---")
-            for (ml in matchLines) appendLine(ml)
+            for (ml in acc.matchLines) appendLine(ml)
         }
     }
 }

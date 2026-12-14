@@ -714,36 +714,26 @@ class GameController(
         for (p in filled) letterCache[p]?.let { known[p] = it }
         GameLog.i("Learn", "tahta (okunan harflerle):\n" + board.dump(known))
         matchTracker.onBoardSize(board.rows, board.cols)
-        val summaryBars = MatchSummaryReader.read(BitmapPixelSource(bmp))
-        if (summaryBars.isSummaryScreen) {
-            matchTracker.onSummaryTurnOwners(summaryBars.turnOwners)
-            val summaryWentFirst = summaryBars.wentFirst
-            if (summaryWentFirst != null) {
-                matchTracker.overrideWentFirst(summaryWentFirst)
-                GameLog.i("Learn", "Maç Özeti tur çubuğu okundu: hamle=${summaryBars.moveCount} ilkBaşlama=$summaryWentFirst")
-            }
-        }
-        if (board.cellsOf(CellKind.EMPTY).isEmpty() || summaryBars.isSummaryScreen) {
-            val scr = AnalysisFrameHelper.readReconciledScores(tdk, bmp, null, board, scoreTracker)
-            val fullSlotsNow = board.slots.count { s -> s.cells.all { it in known } }
-            val boardComplete = board.cellsOf(CellKind.EMPTY).isEmpty() &&
-                fullSlotsNow == board.slots.size &&
-                filled.all { it in known }
-            matchTracker.maybeRecord(
-                appCtx,
-                scr.my ?: scoreTracker.myScore,
-                scr.opp ?: scoreTracker.oppScore,
-                complete = boardComplete
+        val isSummaryScreen = AnalysisFrameHelper.finalizeLearnMatchIfNeeded(
+            appCtx = appCtx,
+            tdk = tdk,
+            bmp = bmp,
+            board = board,
+            filled = filled,
+            known = known,
+            letterCache = letterCache,
+            scoreTracker = scoreTracker,
+            matchTracker = matchTracker,
+            audit = LearnAuditContext(
+                matchSeq = matchSeq,
+                turns = matchTurnAudits,
+                strategySnapshots = matchStrategySnapshots,
+                scoreDrifts = matchScoreDrifts,
+                animGuards = matchAnimGuards,
+                alreadyDone = matchAuditDone,
+                markDone = { matchAuditDone = true }
             )
-            if (!matchAuditDone && (matchTurnAudits.isNotEmpty() || matchStrategySnapshots.isNotEmpty())) {
-                matchAuditDone = true
-                val mergedTruth = HashMap(letterCache).apply { putAll(known) }
-                if (matchTurnAudits.isNotEmpty()) {
-                    AnalysisFrameHelper.logMatchAudit(matchSeq, matchTurnAudits, mergedTruth, matchScoreDrifts, matchAnimGuards)
-                }
-                AnalysisFrameHelper.logMatchStrategyAudit(matchSeq, board, matchStrategySnapshots, mergedTruth)
-            }
-        }
+        )
 
         if (confirmMode) {
             progress("Onay listesi hazırlanıyor…")
@@ -759,10 +749,10 @@ class GameController(
                     "pendingWords" to pr.words,
                     "unsolved" to pr.unsolved,
                     "unreadCells" to unreadCells,
-                    "summaryScreen" to summaryBars.isSummaryScreen
+                    "summaryScreen" to isSummaryScreen
                 )
             )
-            AnalysisFrameHelper.reportLearnSummaryCoverage(summaryBars.isSummaryScreen, fullSlots, board, filled.size)
+            AnalysisFrameHelper.reportLearnSummaryCoverage(isSummaryScreen, fullSlots, board, filled.size)
             return LearnResult(fullSlots, 0, unreadCells, db.size(), true, pr.words, pr.unsolved)
         }
 
@@ -793,10 +783,10 @@ class GameController(
                 "pendingWords" to 0,
                 "unsolved" to (board.slots.size - full),
                 "unreadCells" to unread,
-                "summaryScreen" to summaryBars.isSummaryScreen
+                "summaryScreen" to isSummaryScreen
             )
         )
-        AnalysisFrameHelper.reportLearnSummaryCoverage(summaryBars.isSummaryScreen, full, board, filled.size)
+        AnalysisFrameHelper.reportLearnSummaryCoverage(isSummaryScreen, full, board, filled.size)
         return LearnResult(full, after - before, unread, after)
     }
 

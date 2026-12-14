@@ -325,47 +325,8 @@ class Planner(
         return (1.0 + lead / 40.0 + lateAdj).coerceIn(minMul, maxMul)
     }
 
-    private fun jointProbOf(items: List<Placement>): Double {
-        if (items.isEmpty()) return 1.0
-        if (items.size == 1) return items[0].p
-        // Aynı tek-adaylı yuvaya ait hücreler birbirinden bağımsız değildir; tüm yuva
-        // tek adayda ya doğrudur ya yanlıştır (çarpım yerine min(p) alınır).
-        val groupCounts = HashMap<WordSlot, Int>()
-        val supportingSlots = arrayOfNulls<List<WordSlot>>(items.size)
-        for (i in items.indices) {
-            val x = items[i]
-            if (x.p >= 0.999) continue
-            var list: MutableList<WordSlot>? = null
-            for (s in st.slotsAt(x.cell)) {
-                val cands = baseRefined[s] ?: st.cands[s] ?: continue
-                val w = PlannerLocalSearch.dominantCandidateWord(cands) ?: continue
-                val idx = s.cells.indexOf(x.cell)
-                if (idx in w.indices && boardLetterFits(w[idx], x.letter)) {
-                    if (list == null) list = ArrayList(2)
-                    list.add(s)
-                    groupCounts[s] = (groupCounts[s] ?: 0) + 1
-                }
-            }
-            supportingSlots[i] = list
-        }
-        val groupMin = HashMap<WordSlot, Double>()
-        var prod = 1.0
-        for (i in items.indices) {
-            val x = items[i]
-            if (x.p >= 0.999) continue
-            val bestSlot = supportingSlots[i]
-                ?.filter { (groupCounts[it] ?: 0) >= 2 }
-                ?.maxByOrNull { groupCounts[it] ?: 0 }
-            if (bestSlot != null) {
-                val prev = groupMin[bestSlot]
-                if (prev == null || x.p < prev) groupMin[bestSlot] = x.p
-            } else {
-                prod *= x.p
-            }
-        }
-        for (p in groupMin.values) prod *= p
-        return prod
-    }
+    private fun jointProbOf(items: List<Placement>): Double =
+        PlannerLocalSearch.jointProbOf(st, baseRefined, items)
 
     private fun evalFull(pl: List<Placement>, rack: List<Char>, ctx: TurnContext, collectRiskSlots: Boolean = false): Ev {
         var letterPts = 0.0

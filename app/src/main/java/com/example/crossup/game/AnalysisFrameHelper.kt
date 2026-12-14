@@ -1,5 +1,6 @@
 package com.example.crossup.game
 
+import android.content.Context
 import android.graphics.Bitmap
 import com.example.crossup.GameLog
 import com.example.crossup.ai.IconClassifier
@@ -31,6 +32,16 @@ internal data class AnalysisOutcome(
     val tdkHits: Int,
     val iconHits: Int,
     val endgameUsed: Boolean
+)
+
+internal data class LearnAuditContext(
+    val matchSeq: Int,
+    val turns: List<TurnAuditEntry>,
+    val strategySnapshots: List<TurnStrategySnapshot>,
+    val scoreDrifts: Int,
+    val animGuards: Int,
+    val alreadyDone: Boolean,
+    val markDone: () -> Unit
 )
 
 internal data class TurnPlanSummaryMeta(
@@ -325,6 +336,50 @@ internal object AnalysisFrameHelper {
                 "gaps" to report.gaps.joinToString(",") { "A#${it.runNo}:${it.playedPts}/${it.bestPts}" }
             )
         )
+    }
+
+    suspend fun finalizeLearnMatchIfNeeded(
+        appCtx: Context,
+        tdk: TdkMatcher,
+        bmp: Bitmap,
+        board: ParsedBoard,
+        filled: List<CellPos>,
+        known: Map<CellPos, Char>,
+        letterCache: Map<CellPos, Char>,
+        scoreTracker: ScoreTracker,
+        matchTracker: MatchSessionTracker,
+        audit: LearnAuditContext
+    ): Boolean {
+        val summaryBars = com.example.crossup.parser.MatchSummaryReader.read(BitmapPixelSource(bmp))
+        if (summaryBars.isSummaryScreen) {
+            matchTracker.onSummaryTurnOwners(summaryBars.turnOwners)
+            summaryBars.wentFirst?.let { wf ->
+                matchTracker.overrideWentFirst(wf)
+                GameLog.i("Learn", "Maç Özeti tur çubuğu okundu: hamle=${summaryBars.moveCount} ilkBaşlama=$wf")
+            }
+        }
+        if (board.cellsOf(CellKind.EMPTY).isEmpty() || summaryBars.isSummaryScreen) {
+            val scr = readReconciledScores(tdk, bmp, null, board, scoreTracker)
+            val fullSlotsNow = board.slots.count { s -> s.cells.all { it in known } }
+            val boardComplete = board.cellsOf(CellKind.EMPTY).isEmpty() &&
+                fullSlotsNow == board.slots.size &&
+                filled.all { it in known }
+            matchTracker.maybeRecord(
+                appCtx,
+                scr.my ?: scoreTracker.myScore,
+                scr.opp ?: scoreTracker.oppScore,
+                complete = boardComplete
+            )
+            if (!audit.alreadyDone && (audit.turns.isNotEmpty() || audit.strategySnapshots.isNotEmpty())) {
+                audit.markDone()
+                val mergedTruth = HashMap(letterCache).apply { putAll(known) }
+                if (audit.turns.isNotEmpty()) {
+                    logMatchAudit(audit.matchSeq, audit.turns, mergedTruth, audit.scoreDrifts, audit.animGuards)
+                }
+                logMatchStrategyAudit(audit.matchSeq, board, audit.strategySnapshots, mergedTruth)
+            }
+        }
+        return summaryBars.isSummaryScreen
     }
 
     fun reportLearnSummaryCoverage(

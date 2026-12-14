@@ -26,6 +26,64 @@ internal object PlannerLocalSearch {
         return if (total > 0.0 && best.weight >= total * 0.85) best.word.uppercase(TR) else null
     }
 
+    fun jointProbOf(
+        st: GameState,
+        baseRefined: Map<WordSlot, List<Candidate>>,
+        items: List<Placement>
+    ): Double {
+        if (items.isEmpty()) return 1.0
+        if (items.size == 1) return items[0].p
+        val groupCounts = HashMap<WordSlot, Int>()
+        val supportingSlots = Array(items.size) { i ->
+            collectSupportingSlots(st, baseRefined, items[i], groupCounts)
+        }
+        return aggregateJointProb(items, supportingSlots, groupCounts)
+    }
+
+    private fun collectSupportingSlots(
+        st: GameState,
+        baseRefined: Map<WordSlot, List<Candidate>>,
+        x: Placement,
+        groupCounts: MutableMap<WordSlot, Int>
+    ): List<WordSlot>? {
+        if (x.p >= 0.999) return null
+        var list: MutableList<WordSlot>? = null
+        for (s in st.slotsAt(x.cell)) {
+            val w = dominantCandidateWord(baseRefined[s] ?: st.cands[s])
+            val idx = s.cells.indexOf(x.cell)
+            if (w != null && idx in w.indices && boardLetterFits(w[idx], x.letter)) {
+                if (list == null) list = ArrayList(2)
+                list.add(s)
+                groupCounts[s] = (groupCounts[s] ?: 0) + 1
+            }
+        }
+        return list
+    }
+
+    private fun aggregateJointProb(
+        items: List<Placement>,
+        supportingSlots: Array<List<WordSlot>?>,
+        groupCounts: Map<WordSlot, Int>
+    ): Double {
+        val groupMin = HashMap<WordSlot, Double>()
+        var prod = 1.0
+        for (i in items.indices) {
+            val x = items[i]
+            if (x.p >= 0.999) continue
+            val bestSlot = supportingSlots[i]
+                ?.filter { (groupCounts[it] ?: 0) >= 2 }
+                ?.maxByOrNull { groupCounts[it] ?: 0 }
+            if (bestSlot != null) {
+                val prev = groupMin[bestSlot]
+                if (prev == null || x.p < prev) groupMin[bestSlot] = x.p
+            } else {
+                prod *= x.p
+            }
+        }
+        for (p in groupMin.values) prod *= p
+        return prod
+    }
+
     fun slotThreatMultiplier(
         st: GameState,
         slot: WordSlot,
