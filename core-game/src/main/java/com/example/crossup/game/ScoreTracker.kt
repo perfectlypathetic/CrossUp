@@ -73,6 +73,8 @@ class ScoreTracker {
     var lastPlanDeviations: List<String> = emptyList()
         private set
 
+    val opponentProfile = OpponentProfile()
+
     val histKnown: Boolean
         get() = oppLastPlayed >= 0 || oppSwapApplied > 0
 
@@ -105,6 +107,7 @@ class ScoreTracker {
         lastWrongFromScore = 0; lastOppAnimGuarded = false
         lastScoreDriftCount = 0
         lastPlanDeviations = emptyList()
+        opponentProfile.reset()
     }
 
     fun applyPendingOppSwap() {
@@ -117,6 +120,7 @@ class ScoreTracker {
                 // Rakibin hamlesi harf değiştirmekti: tahtaya harf koymadı, sıra bana geçti.
                 oppSwapApplied = oppSwapPending
                 oppLastPlayed = 0
+                opponentProfile.observeTurn(0, 0, 0)
                 turnChanged = true
             }
             oppSwapPending = 0
@@ -251,6 +255,9 @@ class ScoreTracker {
         )
         oppLastPlayed = opp.size
         oppCellsNow = opp.size
+        if (opp.isNotEmpty()) {
+            opponentProfile.observeTurn(opp.size, deltas.finOppCount, shownOpp.coerceAtLeast(0))
+        }
         turnChanged = true
         return "son hamleler: ben ${fmtSigned(shownMine)}, rakip ${fmtSigned(shownOpp)}"
     }

@@ -1348,6 +1348,57 @@ class Planner(
             }
         }
 
+        if (!ctx.endgame && empties.size >= 15 && ctx.opponentMovesAfterMe > 0 && bestSub.size >= 2) {
+            val rolloutInput = RolloutInput(
+                st = st,
+                empties = empties,
+                activeEmpties = activeEmpties,
+                guess = guess,
+                rackInferred = rackInferred,
+                baseDist = baseDist,
+                occupiedDraftCells = occupiedDraftCells,
+                rack = rack,
+                ctx = ctx,
+                cfg = cfg,
+                riskMul = riskMul(ctx)
+            )
+            val rolloutRes = OpeningRolloutEvaluator.refineTopK(
+                input = rolloutInput,
+                baseChoice = bestSub,
+                fitsDict = { c, l, b -> fitsDict(c, l, b) },
+                recomputeChainProbs = ::recomputeChainProbs,
+                evalCandidate = { seq ->
+                    val ev = evalFull(seq, rack, ctx)
+                    RolloutEval(ev.letterPts + ev.finishBonus + ev.rackBonus, ev.risk, ev.total)
+                }
+            )
+            if (rolloutRes != null) {
+                val action = if (rolloutRes.switched) " → HAMLE GÜNCELLENDİ" else " (mevcut korundu)"
+                CoreLog.i(
+                    "Planner",
+                    "top-k mini-rollout (boş=${empties.size}, aday=${rolloutRes.candidateCount}, " +
+                        "örnek=${rolloutRes.samples}, oppKnows=${CoreLog.f(cfg.oppKnows)}, " +
+                        "süre=${rolloutRes.elapsedMs}ms): rakipOrt ${CoreLog.f(rolloutRes.baseOppAvg)} → " +
+                        "${CoreLog.f(rolloutRes.chosenOppAvg)}$action"
+                )
+                if (rolloutRes.switched) {
+                    bestSub = rolloutRes.bestPlacements
+                    bestEv = evalFull(bestSub, rack, ctx).total
+                    CoreLog.event(
+                        "opening_rollout_switch",
+                        mapOf(
+                            "empty" to empties.size,
+                            "candidates" to rolloutRes.candidateCount,
+                            "oppBefore" to CoreLog.f(rolloutRes.baseOppAvg),
+                            "oppAfter" to CoreLog.f(rolloutRes.chosenOppAvg),
+                            "oppKnows" to CoreLog.f(cfg.oppKnows),
+                            "elapsedMs" to rolloutRes.elapsedMs
+                        )
+                    )
+                }
+            }
+        }
+
         val chosenRiskAfter = if (bestSub.isNotEmpty()) {
             evalFull(bestSub, rack, ctx, collectRiskSlots = true)
             lastRiskSlots

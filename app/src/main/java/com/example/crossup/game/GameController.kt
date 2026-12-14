@@ -1041,10 +1041,13 @@ class GameController(
         }
         GameLog.i("Game", "TurnContext: endgame=${ctx.endgame} benimKalanHamle=${ctx.myMovesLeft} sonrasıRakipHamle=${ctx.opponentMovesAfterMe} skor=${ctx.myScore}-${ctx.oppScore} torba=${ctx.poolSize} rakipElinde=${ctx.oppHeld} sıra=${ctx.seq.joinToString("") { if (it) "B" else "R" }}")
 
+        val dynamicOppKnows = scoreTracker.opponentProfile.effectiveOppKnows()
+        GameLog.i("Game", "rakip profili: ${scoreTracker.opponentProfile.summary()}")
         val draftCells = if (effectiveBoard.orangeCells.isNotEmpty()) letters.readDraftCells(bmp, effectiveBoard) else emptyMap()
         val tPlan = System.currentTimeMillis()
         val plan = Planner(
             st,
+            cfg = PlannerConfig(oppKnows = dynamicOppKnows),
             isDictWord = if (tdk.ready) tdk::isWord else null,
             hasDictMatch = if (tdk.ready) tdk::hasMatch else null
         ).plan(reading.rack, ctx, effectiveBoard.orangeSkipped, draftCells, effectiveBoard.orangeCells)

@@ -1,0 +1,406 @@
+package com.example.crossup.game
+
+import com.example.crossup.parser.CellPos
+import java.util.Random
+
+internal data class RolloutEval(
+    val immediateEv: Double,
+    val staticNetRisk: Double,
+    val staticTotal: Double
+)
+
+internal data class RolloutInput(
+    val st: GameState,
+    val empties: List<CellPos>,
+    val activeEmpties: List<CellPos>,
+    val guess: Map<CellPos, Char>,
+    val rackInferred: Map<CellPos, Char>,
+    val baseDist: Map<CellPos, Map<Char, Double>>,
+    val occupiedDraftCells: Set<CellPos>,
+    val rack: List<Char>,
+    val ctx: TurnContext,
+    val cfg: PlannerConfig,
+    val riskMul: Double
+)
+
+internal data class RolloutResult(
+    val bestPlacements: List<Placement>,
+    val switched: Boolean,
+    val candidateCount: Int,
+    val samples: Int,
+    val baseOppAvg: Double,
+    val chosenOppAvg: Double,
+    val elapsedMs: Long
+)
+
+/**
+ * 15+ boşluklu açılış ve orta oyun için en iyi ilk K aday hamle üzerinde
+ * ortak rastgele sayılarla (CRN) hızlı 1-katlı rakip en-iyi-yanıt mini-taraması.
+ */
+internal object OpeningRolloutEvaluator {
+
+    private const val MIN_EMPTY_FOR_ROLLOUT = 15
+    private const val TOP_K = 6
+    private const val ROLLOUT_SAMPLES = 24
+    private const val MAX_ALT_PER_TILE = 3
+    private const val MIN_ALT_P = 0.70
+    private const val MAX_STATIC_GAP = 2.0
+    private const val OVERRIDE_MARGIN = 0.15
+    private const val ROLLOUT_WEIGHT = 0.55
+    private const val TIME_BUDGET_MS = 45L
+    private const val MAX_PAIR_TRIALS = 12
+    private const val MIN_GUESS_COVERAGE_PCT = 70
+
+    private data class CandidateChain(
+        val placements: List<Placement>,
+        val eval: RolloutEval
+    )
+
+    private data class OpenSlotInfo(
+        val openCells: List<CellPos>,
+        val letters: List<Char>,
+        val touchSum: Int
+    )
+
+    private data class BoardOppSetup(
+        val openSlots: List<OpenSlotInfo>,
+        val openGuessedCells: List<CellPos>
+    )
+
+    fun refineTopK(
+        input: RolloutInput,
+        baseChoice: List<Placement>,
+        fitsDict: (CellPos, Char, Map<CellPos, Char>) -> Boolean,
+        recomputeChainProbs: (List<Placement>, Int) -> List<Placement>,
+        evalCandidate: (List<Placement>) -> RolloutEval
+    ): RolloutResult? {
+        if (input.ctx.endgame || input.empties.size < MIN_EMPTY_FOR_ROLLOUT) return null
+        if (input.ctx.opponentMovesAfterMe <= 0 || baseChoice.size < 2) return null
+        if (input.guess.size * 100 < input.empties.size * MIN_GUESS_COVERAGE_PCT) return null
+
+        val t0 = System.currentTimeMillis()
+        val candidates = buildTopCandidates(input, baseChoice, fitsDict, recomputeChainProbs, evalCandidate)
+        if (candidates.size < 2) return null
+
+        val unseenPool = buildUnseenPool(input)
+        if (unseenPool.isEmpty()) return null
+        val oppHandSize = minOf(input.ctx.oppRackSize, unseenPool.size).coerceAtLeast(1)
+        val oppHands = sampleOppHands(input, unseenPool, oppHandSize)
+        val setups = candidates.map { buildBoardOppSetup(input, it.placements) }
+
+        val oppSums = DoubleArray(candidates.size)
+        var usedSamples = 0
+        for (s in oppHands.indices) {
+            if (s >= 4 && System.currentTimeMillis() - t0 > TIME_BUDGET_MS) break
+            val hand = oppHands[s]
+            for (ci in candidates.indices) {
+                oppSums[ci] += estimateOppBestScore(setups[ci], input.guess, hand, input.cfg)
+            }
+            usedSamples++
+        }
+        if (usedSamples == 0) return null
+
+        val avgOpp = DoubleArray(candidates.size) { oppSums[it] / usedSamples }
+        val baseOpp = avgOpp[0]
+        val baseBlended = blendedScore(candidates[0].eval, 0.0, input.riskMul)
+        var bestIdx = 0
+        var bestBlended = baseBlended
+        for (i in 1 until candidates.size) {
+            val sc = blendedScore(candidates[i].eval, avgOpp[i] - baseOpp, input.riskMul)
+            if (sc > bestBlended) {
+                bestBlended = sc
+                bestIdx = i
+            }
+        }
+        val switched = bestIdx != 0 && bestBlended > baseBlended + OVERRIDE_MARGIN
+        val chosenIdx = if (switched) bestIdx else 0
+        return RolloutResult(
+            bestPlacements = candidates[chosenIdx].placements,
+            switched = switched,
+            candidateCount = candidates.size,
+            samples = usedSamples,
+            baseOppAvg = baseOpp,
+            chosenOppAvg = avgOpp[chosenIdx],
+            elapsedMs = System.currentTimeMillis() - t0
+        )
+    }
+
+    private fun blendedScore(eval: RolloutEval, oppDelta: Double, riskMul: Double): Double {
+        val adjRisk = ROLLOUT_WEIGHT * oppDelta + (1.0 - ROLLOUT_WEIGHT) * eval.staticNetRisk
+        return eval.immediateEv - riskMul * adjRisk
+    }
+
+    private fun buildTopCandidates(
+        input: RolloutInput,
+        baseChoice: List<Placement>,
+        fitsDict: (CellPos, Char, Map<CellPos, Char>) -> Boolean,
+        recomputeChainProbs: (List<Placement>, Int) -> List<Placement>,
+        evalCandidate: (List<Placement>) -> RolloutEval
+    ): List<CandidateChain> {
+        val baseEval = evalCandidate(baseChoice)
+        val baseCand = CandidateChain(baseChoice, baseEval)
+        val minStatic = baseEval.staticTotal - MAX_STATIC_GAP
+        val chosenCells = baseChoice.mapTo(HashSet()) { it.cell }
+        val singles = ArrayList<Pair<Int, CandidateChain>>()
+        val seenKeys = HashSet<Set<CellPos>>()
+        seenKeys.add(chosenCells)
+
+        for (i in baseChoice.indices) {
+            val pl = baseChoice[i]
+            val others = HashMap<CellPos, Char>(input.st.known)
+            for (j in baseChoice.indices) if (j != i) others[baseChoice[j].cell] = baseChoice[j].letter
+            val alts = findCellAlternatives(input, pl.letter, chosenCells)
+            for ((altCell, altP) in alts) {
+                if (!fitsDict(altCell, pl.letter, others)) continue
+                val raw = baseChoice.toMutableList().also { it[i] = Placement(pl.letter, altCell, altP) }
+                val trial = recomputeChainProbs(raw, 0)
+                if (trial.any { it.p <= 0.05 }) continue
+                val key = trial.mapTo(HashSet()) { it.cell }
+                if (!seenKeys.add(key)) continue
+                val ev = evalCandidate(trial)
+                if (ev.staticTotal >= minStatic) singles.add(i to CandidateChain(trial, ev))
+            }
+        }
+        singles.sortByDescending { it.second.eval.staticTotal }
+
+        val variants = ArrayList<CandidateChain>(singles.size + MAX_PAIR_TRIALS)
+        for ((_, c) in singles) variants.add(c)
+        addPairVariants(input, baseChoice, singles, minStatic, seenKeys, fitsDict, recomputeChainProbs, evalCandidate, variants)
+
+        variants.sortByDescending { it.eval.staticTotal }
+        val out = ArrayList<CandidateChain>(TOP_K)
+        out.add(baseCand)
+        for (v in variants) {
+            if (out.size >= TOP_K) break
+            out.add(v)
+        }
+        return out
+    }
+
+    private fun findCellAlternatives(
+        input: RolloutInput,
+        letter: Char,
+        chosenCells: Set<CellPos>
+    ): List<Pair<CellPos, Double>> =
+        input.activeEmpties.asSequence()
+            .filter { it !in chosenCells }
+            .mapNotNull { c ->
+                val p = input.rackInferred[c]?.let { if (it == letter) 1.0 else 0.0 }
+                    ?: (input.baseDist[c]?.get(letter) ?: 0.0)
+                if (p >= MIN_ALT_P) c to p else null
+            }
+            .sortedByDescending { it.second }
+            .take(MAX_ALT_PER_TILE)
+            .toList()
+
+    @Suppress("LongParameterList")
+    private fun addPairVariants(
+        input: RolloutInput,
+        baseChoice: List<Placement>,
+        singles: List<Pair<Int, CandidateChain>>,
+        minStatic: Double,
+        seenKeys: MutableSet<Set<CellPos>>,
+        fitsDict: (CellPos, Char, Map<CellPos, Char>) -> Boolean,
+        recomputeChainProbs: (List<Placement>, Int) -> List<Placement>,
+        evalCandidate: (List<Placement>) -> RolloutEval,
+        out: MutableList<CandidateChain>
+    ) {
+        val topSingles = singles.take(TOP_K)
+        var pairs = 0
+        for (a in topSingles.indices) {
+            val (ia, ca) = topSingles[a]
+            for (b in a + 1 until topSingles.size) {
+                if (pairs >= MAX_PAIR_TRIALS) return
+                val (ib, cb) = topSingles[b]
+                if (ia == ib) continue
+                val pA = ca.placements[ia]
+                val pB = cb.placements[ib]
+                if (pA.cell == pB.cell) continue
+                pairs++
+                val tempBoard = HashMap<CellPos, Char>(input.st.known)
+                for (k in baseChoice.indices) if (k != ia && k != ib) tempBoard[baseChoice[k].cell] = baseChoice[k].letter
+                if (!fitsDict(pA.cell, pA.letter, tempBoard)) continue
+                tempBoard[pA.cell] = pA.letter
+                if (!fitsDict(pB.cell, pB.letter, tempBoard)) continue
+                val raw = baseChoice.toMutableList().also { it[ia] = pA; it[ib] = pB }
+                val trial = recomputeChainProbs(raw, 0)
+                if (trial.any { it.p <= 0.05 }) continue
+                val key = trial.mapTo(HashSet()) { it.cell }
+                if (!seenKeys.add(key)) continue
+                val ev = evalCandidate(trial)
+                if (ev.staticTotal >= minStatic) out.add(CandidateChain(trial, ev))
+            }
+        }
+    }
+
+    private fun buildUnseenPool(input: RolloutInput): List<Char> {
+        val counts = HashMap<Char, Int>()
+        for (c in input.empties) {
+            val ch = input.guess[c]?.uppercaseChar() ?: continue
+            counts[ch] = (counts[ch] ?: 0) + 1
+        }
+        for (r in input.rack) {
+            val u = r.uppercaseChar()
+            val cur = counts[u] ?: 0
+            if (cur <= 1) counts.remove(u) else counts[u] = cur - 1
+        }
+        val pool = ArrayList<Char>()
+        for ((ch, n) in counts) repeat(n) { pool.add(ch) }
+        return pool
+    }
+
+    private fun sampleOppHands(input: RolloutInput, unseenPool: List<Char>, handSize: Int): List<List<Char>> {
+        var seed = input.empties.size.toLong() * 31L + input.rack.joinToString("").hashCode()
+        for ((c, ch) in input.guess) seed = seed * 131L + (c.r * 17 + c.c) * 37L + ch.code
+        val rng = Random(seed)
+        val hands = ArrayList<List<Char>>(ROLLOUT_SAMPLES)
+        val work = unseenPool.toMutableList()
+        repeat(ROLLOUT_SAMPLES) {
+            for (i in 0 until handSize) {
+                val j = i + rng.nextInt(work.size - i)
+                val tmp = work[i]
+                work[i] = work[j]
+                work[j] = tmp
+            }
+            hands.add(work.subList(0, handSize).toList())
+        }
+        return hands
+    }
+
+    private fun buildBoardOppSetup(input: RolloutInput, placed: List<Placement>): BoardOppSetup {
+        val blocked = HashSet<CellPos>(input.occupiedDraftCells.size + placed.size)
+        blocked.addAll(input.occupiedDraftCells)
+        for (p in placed) blocked.add(p.cell)
+
+        val cellSlotCount = HashMap<CellPos, Int>()
+        val rawSlots = ArrayList<Pair<List<CellPos>, List<Char>>>()
+        for (slot in input.st.board.slots) {
+            val open = ArrayList<CellPos>()
+            var allGuessed = true
+            for (c in slot.cells) {
+                if (!input.st.isFilled(c) && c !in blocked) {
+                    open.add(c)
+                    if (c !in input.guess) allGuessed = false
+                }
+            }
+            if (open.isNotEmpty() && allGuessed && open.size <= input.ctx.oppRackSize) {
+                val letters = open.map { input.guess[it]!!.uppercaseChar() }
+                rawSlots.add(open to letters)
+                for (c in open) cellSlotCount[c] = (cellSlotCount[c] ?: 0) + 1
+            }
+        }
+        val openSlots = rawSlots.map { (open, letters) ->
+            OpenSlotInfo(open, letters, open.sumOf { cellSlotCount[it] ?: 1 })
+        }
+        val openCells = input.empties.filter { it !in blocked && it in input.guess }
+        return BoardOppSetup(openSlots, openCells)
+    }
+
+    private fun estimateOppBestScore(
+        setup: BoardOppSetup,
+        guess: Map<CellPos, Char>,
+        oppHand: List<Char>,
+        cfg: PlannerConfig
+    ): Double {
+        val maxPlace = minOf(6, oppHand.size, setup.openGuessedCells.size)
+        if (maxPlace <= 0) return 0.0
+        val orderShort = setup.openSlots.sortedWith(
+            compareBy<OpenSlotInfo> { it.openCells.size }.thenByDescending { it.touchSum }
+        )
+        val orderSynergy = setup.openSlots.sortedWith(
+            compareByDescending<OpenSlotInfo> { it.touchSum }.thenBy { it.openCells.size }
+        )
+        val s1 = packGreedyOppScore(orderShort, setup.openSlots, setup.openGuessedCells, guess, oppHand, maxPlace, cfg)
+        val s2 = packGreedyOppScore(orderSynergy, setup.openSlots, setup.openGuessedCells, guess, oppHand, maxPlace, cfg)
+        return maxOf(s1, s2)
+    }
+
+    private fun packGreedyOppScore(
+        orderedSlots: List<OpenSlotInfo>,
+        allOpenSlots: List<OpenSlotInfo>,
+        openGuessedCells: List<CellPos>,
+        guess: Map<CellPos, Char>,
+        oppHand: List<Char>,
+        maxPlace: Int,
+        cfg: PlannerConfig
+    ): Double {
+        val rem = HashMap<Char, Int>()
+        for (ch in oppHand) rem[ch] = (rem[ch] ?: 0) + 1
+        val used = HashSet<CellPos>(maxPlace * 2)
+
+        for (slot in orderedSlots) {
+            if (used.size >= maxPlace) break
+            if (canCompleteSlot(slot, used, rem, maxPlace)) {
+                applySlotToUsed(slot, used, rem)
+            }
+        }
+        if (used.size < maxPlace) {
+            fillRemainingOppTiles(openGuessedCells, guess, used, rem, maxPlace)
+        }
+        val placedCount = used.size
+        if (placedCount == 0) return 0.0
+        var finLetters = 0
+        for (slot in allOpenSlots) {
+            if (slot.openCells.all { it in used }) finLetters += slot.openCells.size
+        }
+        val rackBonus = when {
+            placedCount >= 6 -> cfg.bonus6
+            placedCount == 5 -> cfg.bonus5
+            else -> 0
+        }
+        return placedCount + (finLetters * (FINISH_LETTER_POINTS - 1) + rackBonus) * cfg.oppKnows
+    }
+
+    private fun canCompleteSlot(
+        slot: OpenSlotInfo,
+        used: Set<CellPos>,
+        rem: Map<Char, Int>,
+        maxPlace: Int
+    ): Boolean {
+        var neededCount = 0
+        val needChars = HashMap<Char, Int>()
+        for (i in slot.openCells.indices) {
+            if (slot.openCells[i] in used) continue
+            neededCount++
+            val ch = slot.letters[i]
+            needChars[ch] = (needChars[ch] ?: 0) + 1
+        }
+        if (neededCount == 0 || used.size + neededCount > maxPlace) return false
+        for ((ch, need) in needChars) {
+            if ((rem[ch] ?: 0) < need) return false
+        }
+        return true
+    }
+
+    private fun applySlotToUsed(
+        slot: OpenSlotInfo,
+        used: MutableSet<CellPos>,
+        rem: MutableMap<Char, Int>
+    ) {
+        for (i in slot.openCells.indices) {
+            val cell = slot.openCells[i]
+            if (!used.add(cell)) continue
+            val ch = slot.letters[i]
+            val cur = rem[ch] ?: 0
+            if (cur <= 1) rem.remove(ch) else rem[ch] = cur - 1
+        }
+    }
+
+    private fun fillRemainingOppTiles(
+        openGuessedCells: List<CellPos>,
+        guess: Map<CellPos, Char>,
+        used: MutableSet<CellPos>,
+        rem: MutableMap<Char, Int>,
+        maxPlace: Int
+    ) {
+        for (cell in openGuessedCells) {
+            if (used.size >= maxPlace) break
+            if (cell in used) continue
+            val ch = guess[cell]?.uppercaseChar() ?: continue
+            val cur = rem[ch] ?: 0
+            if (cur <= 0) continue
+            used.add(cell)
+            if (cur <= 1) rem.remove(ch) else rem[ch] = cur - 1
+        }
+    }
+}

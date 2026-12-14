@@ -376,4 +376,26 @@ class ScoreTrackerTest {
         assertEquals(6, tracker.oppScore)
         assertTrue(tracker.lastOppAnimGuarded)
     }
+
+    @Test
+    fun opponentProfileAdaptsUpForStrongAndDownForWeakOpponents() {
+        val strong = OpponentProfile()
+        assertEquals(0.85, strong.effectiveOppKnows(), 1e-6)
+        repeat(3) { strong.observeTurn(tilesPlayed = 6, finishLetters = 3, turnPoints = 15) }
+        val kStrong = strong.effectiveOppKnows()
+        assertTrue("Güçlü rakip oppKnows >= 0.90 olmalı, got $kStrong", kStrong >= 0.90)
+        assertTrue("Üst sınır <= 0.98 olmalı, got $kStrong", kStrong <= 0.98)
+        assertEquals("güçlü", strong.labelTr())
+
+        val weak = OpponentProfile()
+        repeat(3) { weak.observeTurn(tilesPlayed = 2, finishLetters = 1, turnPoints = 3) }
+        val kWeak = weak.effectiveOppKnows()
+        assertTrue("Zayıf rakip oppKnows <= 0.73 olmalı, got $kWeak", kWeak <= 0.73)
+        assertTrue("Alt sınır >= 0.55 olmalı, got $kWeak", kWeak >= 0.55)
+        assertEquals("zayıf", weak.labelTr())
+
+        strong.reset()
+        assertEquals(0.85, strong.effectiveOppKnows(), 1e-6)
+        assertEquals(0, strong.turnsObserved)
+    }
 }
