@@ -77,7 +77,7 @@ class ClueSolver(private val db: TdkDb) {
             "fakir" to listOf("ZENGİN", "VARLIKLI"), "zengin" to listOf("FAKİR", "YOKSUL"),
             "gece" to listOf("GÜNDÜZ"), "gunduz" to listOf("GECE"),
             "genc" to listOf("YAŞLI", "İHTİYAR"), "yasli" to listOf("GENÇ"),
-            "gercek" to listOf("SAHTE", "HAYAL", "YAPAY"), "sahte" to listOf("GERÇEK", "ASLI"),
+            "gercek" to listOf("SAHTE", "HAYAL", "YAPAY"), "sahte" to listOf("GERÇEK", "ASLI", "HAS", "SAHİCİ"),
             "geri" to listOf("İLERİ"), "ileri" to listOf("GERİ"),
             "giris" to listOf("ÇIKIŞ"), "cikis" to listOf("GİRİŞ", "İNİŞ"),
             "gizli" to listOf("AÇIK", "ALENİ"),
@@ -120,7 +120,8 @@ class ClueSolver(private val db: TdkDb) {
             "ora" to listOf("BURA", "ŞURA"), "bura" to listOf("ORA"),
             "takma" to listOf("SÖKME", "GERÇEK", "DOĞAL"), "sokme" to listOf("TAKMA"),
             "flu" to listOf("NET"), "net" to listOf("FLU", "BULANIK"),
-            "sivri" to listOf("KÜT")
+            "sivri" to listOf("KÜT"),
+            "pratik" to listOf("TEORİ", "KURAM"), "teori" to listOf("PRATİK", "UYGULAMA")
         )
 
         /** Element adı (aksansız, küçük harf) -> sembol. Semboller bilerek büyük harfle yazıldı. */
@@ -206,10 +207,14 @@ class ClueSolver(private val db: TdkDb) {
         if (length >= 3 && q.size == 1 && top < 4.5 && hits.count { it.score >= top * 0.78 } >= 6) {
             return MatchResult(null, "tek kök belirsiz (${hits[0].word}=${String.format(Locale.US, "%.1f", top)})")
         }
+        val knownCount = pattern.count { it != '?' }
+        val blanks = length - knownCount
+        val constrainedPattern = length >= 4 && blanks in 1..2 && knownCount * 2 >= length
         val minTop = when {
             length == 2 && q.size == 1 && (hits.size == 1 || top >= hits[1].score * 1.45) -> 4.2
             clearSingleStemForTwo -> 4.5
             length <= 2 -> MIN_TOP_SHORT
+            constrainedPattern && (hits.size == 1 || top >= hits[1].score * 1.4) -> 2.0
             else -> MIN_TOP
         }
         if (top < minTop) {
@@ -294,6 +299,29 @@ class ClueSolver(private val db: TdkDb) {
         )
     }
 
+    /** Yüksek doluluklu (en az %50 harfi bilinen, 1-2 boşluklu) yuvalarda yazısız/resimli ipucu için desen yedeği. */
+    fun solveByPatternOnly(length: Int, pattern: String, exactAt: BooleanArray? = null): MatchResult {
+        if (!db.isLoaded) return MatchResult(null, "sözlük yüklü değil")
+        if (length < 4 || pattern.length != length) return MatchResult(null, "desen yedeği: kısa")
+        val knownCount = pattern.count { it != '?' }
+        val blanks = length - knownCount
+        if (blanks !in 1..2 || knownCount < (length + 1) / 2) {
+            return MatchResult(null, "desen yedeği: yetersiz harf")
+        }
+        val matches = db.findByPattern(pattern, exactAt, limit = 2)
+        return when {
+            matches.size == 1 -> MatchResult(
+                listOf(Candidate(matches[0], 0.90, fromDb = false)),
+                "ÇÖZÜLDÜ (tek desen): ${matches[0]}"
+            )
+            matches.size == 2 && length >= 5 && blanks == 1 -> MatchResult(
+                matches.map { Candidate(it, 0.50, fromDb = false) },
+                "ÇÖZÜLDÜ (2 desen): ${matches.joinToString(",")}"
+            )
+            else -> MatchResult(null, "desen yedeği: belirsiz")
+        }
+    }
+
     /** OCR `_` alt çizgisini düşürdüyse (`_AYGI` → `"AYGI"`, `_AYI` → `"AYI"`) 1-2 harflik boşluk araması dener. */
     private fun implicitBlankFill(clueText: String, length: Int, pattern: String, exactAt: BooleanArray?): MatchResult? {
         if (length !in 1..2) return null
@@ -351,8 +379,8 @@ class ClueSolver(private val db: TdkDb) {
         val folded = TdkDb.fold(clueText)
         val compact = folded.filter { it in 'a'..'z' || it in '0'..'9' }
         val candidate = when (length) {
-            1 -> specialSingleLetterClue(compact, pattern)
-            2 -> specialTwoLetterClue(folded, compact)
+            1 -> specialSingleLetterClue(compact, pattern) ?: consonantPairClue(compact, 1)
+            2 -> specialTwoLetterClue(folded, compact) ?: consonantPairClue(compact, 2)
             else -> null
         } ?: return null
         val ok = candidate.length == length &&
@@ -370,10 +398,29 @@ class ClueSolver(private val db: TdkDb) {
         compact.contains("ragbikalesi") || compact.contains("rugbykalesi") -> "H"
         compact.contains("ciltvitamini") -> "E"
         compact.contains("barisisareti") || compact.contains("barissembol") -> "V"
+        compact.contains("uykuharfi") -> "Z"
         compact.contains("belirtmeeki") -> listOf("İ", "I", "U", "Ü").singleOrNull { ch ->
             pattern.isEmpty() || pattern[0] == '?' || pattern[0] == ch[0]
         }
         else -> null
+    }
+
+    /** "DE'NİN SERTİ" → T/TE, "KE'NİN YUMUŞAĞI" → G/GE gibi ünsüz sertleşmesi/yumuşaması ipuçlarını çözer. */
+    private fun consonantPairClue(compact: String, length: Int): String? {
+        val isHard = compact.contains("serti") || compact.contains("sertles")
+        val isSoft = compact.contains("yumusagi") || compact.contains("yumusa")
+        if (!isHard && !isSoft) return null
+        val pairs = if (isHard) {
+            listOf("be" to 'P', "ce" to 'Ç', "de" to 'T', "ge" to 'K')
+        } else {
+            listOf("pe" to 'B', "ce" to 'C', "te" to 'D', "ke" to 'G')
+        }
+        for ((src, dst) in pairs) {
+            if (compact.startsWith("${src}nin") || compact.startsWith("${src[0]}nin")) {
+                return if (length == 1) dst.toString() else "${dst}E"
+            }
+        }
+        return null
     }
 
     private fun specialTwoLetterClue(folded: String, compact: String): String? {
@@ -566,12 +613,13 @@ class ClueSolver(private val db: TdkDb) {
         return ch.toString()
     }
 
-    /** "YEDİNCİ HARF", "7. HARF", "İLK HARF", "SON HARF" gibi Türkçe alfabe sırası ipuçlarını çözer (1=A..29=Z). */
+    /** "YEDİNCİ HARF", "7. HARF", "21. HARF" (RE), "İLK HARF", "SON HARF" gibi alfabe sırası ipuçlarını çözer (1=A..29=Z). */
     private fun ordinalLetter(clueText: String, length: Int, pattern: String): String? {
-        if (length != 1) return null
+        if (length !in 1..2) return null
         val folded = TdkDb.fold(clueText)
         if (!Regex("\\bharf(?:i|imiz)?\\b").containsMatchIn(folded)) return null
         val alpha = "ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ"
+        val vowels = "AEIİOÖUÜ"
         val ordMap = mapOf(
             "birinci" to 1, "ilk" to 1, "ikinci" to 2, "ucuncu" to 3, "dorduncu" to 4, "besinci" to 5,
             "altinci" to 6, "yedinci" to 7, "sekizinci" to 8, "dokuzuncu" to 9, "onuncu" to 10,
@@ -592,8 +640,13 @@ class ClueSolver(private val db: TdkDb) {
             } ?: return null
         if (idx !in 1..alpha.length) return null
         val ch = alpha[idx - 1]
-        if (pattern.isNotEmpty() && pattern[0] != '?' && pattern[0] != ch) return null
-        return ch.toString()
+        val ans = when {
+            length == 1 -> ch.toString()
+            ch !in vowels -> "${ch}E"
+            else -> return null
+        }
+        for (i in ans.indices) if (pattern[i] != '?' && pattern[i] != ans[i]) return null
+        return ans
     }
 
     /** "KUZEY (KIS.)" gibi 1 harflik kısaltma ipuçları için ilk sözcüğün baş harfini döner. */

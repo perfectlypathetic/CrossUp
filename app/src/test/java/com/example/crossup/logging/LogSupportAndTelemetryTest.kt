@@ -232,4 +232,45 @@ class LogSupportAndTelemetryTest {
         }
         assertEquals(450, ring.size())
     }
+
+    @Test
+    fun sessionHealthAndDiagnosticSummaryTrackNewStrategyAndLearnEvents() {
+        val acc = SessionHealthAccumulator()
+        acc.recordAnalysisSample(
+            SessionAnalysisSample(
+                gridMs = 50L, letterMs = 80L, scoreMs = 40L, clueMs = 100L, planMs = 20L, totalMs = 300L,
+                dbHits = 2, tdkHits = 3, iconHits = 0, unsolvedSlots = 1,
+                endgameEligible = false, endgameExact = false
+            )
+        )
+        acc.recordEventCounter("opp_live_guarded")
+        acc.recordEventCounter("learn_low_coverage")
+        acc.recordEventCounter("pattern_fallback_hit")
+        acc.recordStrategyAudit(missedPts = 3)
+
+        val digest = acc.formatDigest(matches = 1, analyses = 1, warns = 0, errors = 0)
+        assertTrue(digest.contains("desenYedeği=1"))
+        assertTrue(digest.contains("stratejiKaçan=+3"))
+        assertTrue(digest.contains("rakipCanlıKoruma=1"))
+        assertTrue(digest.contains("ogrenDüşükKapsam=1"))
+
+        val map = acc.toEventMap(matches = 1, analyses = 1, warns = 0, errors = 0)
+        assertEquals(1, map["oppLiveGuards"])
+        assertEquals(1, map["learnLowCoverage"])
+        assertEquals(1, map["patternFallbacks"])
+        assertEquals(3, map["strategyMissedPts"])
+        assertEquals(1, map["strategyAuditedMatches"])
+
+        val jsonl = listOf(
+            """{"ts":1,"type":"opp_live_guarded","retry":true}""",
+            """{"ts":2,"type":"learn_low_coverage","fullSlots":5,"totalSlots":24}""",
+            """{"ts":3,"type":"pattern_fallback_hit","top":"MARANGOZ"}""",
+            """{"ts":4,"type":"match_strategy_audit","match":3,"playedPts":52,"optimalPts":55,"missedPts":3,"efficiencyPct":94}"""
+        ).joinToString("\n")
+        val summary = DiagnosticBundle.buildEventsSummary(jsonl)
+        assertTrue(summary.contains("rakipCanlı=1"))
+        assertTrue(summary.contains("ogrenDüşükKapsam=1"))
+        assertTrue(summary.contains("desenYedeği=1"))
+        assertTrue(summary.contains("Strateji #3: 52/55 (%94), kaçırılan=+3"))
+    }
 }

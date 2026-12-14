@@ -2,6 +2,7 @@ package com.example.crossup.game
 
 import com.example.crossup.logging.CoreLog
 import com.example.crossup.parser.CellPos
+import com.example.crossup.parser.WordSlot
 
 /**
  * [Planner] içindeki sezgisel 2-opt yerel iyileştirme ve torba-parite değerlendirme yardımcıları.
@@ -12,6 +13,39 @@ internal object PlannerLocalSearch {
     private const val TWO_OPT_MIN_P = 0.65
     private const val TWO_OPT_MAX_ALTS_PER_TILE = 3
     private const val PARITY_PENALTY = 1.5
+
+    fun dominantCandidateWord(cands: List<Candidate>?): String? {
+        if (cands.isNullOrEmpty()) return null
+        if (cands.size == 1) return cands[0].word.uppercase(TR)
+        var total = 0.0
+        var best = cands[0]
+        for (c in cands) {
+            total += c.weight
+            if (c.weight > best.weight) best = c
+        }
+        return if (total > 0.0 && best.weight >= total * 0.85) best.word.uppercase(TR) else null
+    }
+
+    fun slotThreatMultiplier(
+        st: GameState,
+        slot: WordSlot,
+        rem: List<CellPos>,
+        placedOrDraft: Set<CellPos>,
+        pMix: Double
+    ): Double {
+        if (rem.size == 1) {
+            val cell = rem[0]
+            val crossHotspot = st.slotsAt(cell).any { other ->
+                other != slot && other.cells.any { c -> c != cell && !st.isFilled(c) && c !in placedOrDraft }
+            }
+            return when {
+                pMix >= 0.45 -> if (crossHotspot) 1.75 else 1.55
+                crossHotspot -> 1.60
+                else -> 1.45
+            }
+        }
+        return if (rem.size == 2 && pMix >= 0.45) 1.25 else 1.0
+    }
 
     fun endgameParityPenalty(
         e0: Int,

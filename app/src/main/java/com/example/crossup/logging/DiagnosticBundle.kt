@@ -186,6 +186,9 @@ object DiagnosticBundle {
         var ghostCells = 0
         var modalOverlays = 0
         var preEndgames = 0
+        var oppLiveGuards = 0
+        var learnLowCoverage = 0
+        var patternFallbacks = 0
         val durations = ArrayList<Long>()
         val matchLines = ArrayList<String>()
         for (rawLine in jsonl.lineSequence()) {
@@ -201,6 +204,15 @@ object DiagnosticBundle {
                     "score_animation_guarded" -> animGuards++
                     "ghost_cell_downgraded" -> ghostCells += obj.optInt("count", 1)
                     "modal_overlay_detected" -> modalOverlays++
+                    "opp_live_guarded" -> oppLiveGuards++
+                    "learn_low_coverage" -> learnLowCoverage++
+                    "pattern_fallback_hit" -> patternFallbacks++
+                    "match_strategy_audit" -> {
+                        matchLines.add(
+                            "  Strateji #${obj.optInt("match")}: ${obj.optInt("playedPts")}/${obj.optInt("optimalPts")} " +
+                                "(%${obj.optInt("efficiencyPct")}), kaçırılan=+${obj.optInt("missedPts")}"
+                        )
+                    }
                     "pre_endgame_decision" -> {
                         preEndgames++
                         matchLines.add(
@@ -231,7 +243,11 @@ object DiagnosticBundle {
         val (p50, p95) = SessionLatencySummary.percentiles(durations)
         appendLine("CrossUp Yapılandırılmış Olay Özeti")
         appendLine("Maçlar: $matches (galibiyet=$wins) | Plan analizleri: ${durations.size} (P50=${p50}ms, P95=${p95}ms)")
-        appendLine("Anomaliler: skorSapması=$drifts, animKoruma=$animGuards, hayaletBoş=$ghostCells, pencere=$modalOverlays, önSon4=$preEndgames")
+        appendLine(
+            "Anomaliler: skorSapması=$drifts, animKoruma=$animGuards, hayaletBoş=$ghostCells, " +
+                "pencere=$modalOverlays, önSon4=$preEndgames, rakipCanlı=$oppLiveGuards, " +
+                "ogrenDüşükKapsam=$learnLowCoverage, desenYedeği=$patternFallbacks"
+        )
         if (matchLines.isNotEmpty()) {
             appendLine("---")
             for (ml in matchLines) appendLine(ml)

@@ -20,6 +20,13 @@ class Inference(private val st: GameState) {
         /** Çapraz doğrulaması olmayan tek yuva TDK tanım araması için tavan güven (%72). */
         private const val UNTRUSTED_SINGLE_CAP = 0.72
 
+        /** 1 veya 2+ çapraz/tahta dayanağıyla tek adaya inmiş güvenilmez TDK yuvası tavanları. */
+        private const val ANCHORED_SINGLE_CAP_LOW = 0.88
+        private const val ANCHORED_SINGLE_CAP_MED = 0.92
+        private const val ANCHORED_SINGLE_CAP_HIGH = 0.95
+        private const val CROSS_ANCHOR_MIN_PROB = 0.90
+        private const val MIN_CORROBORATED_RAW_WEIGHT = 0.95
+
         /** Başka bir hücrede veya bu hücrede çapraz çelişkisi olan güvenilmez TDK yuvası tavanı (%58). */
         private const val UNTRUSTED_CONFLICT_CAP = 0.58
 
@@ -43,6 +50,7 @@ class Inference(private val st: GameState) {
     private var cachedConfRefined: Map<WordSlot, List<Candidate>>? = null
     private var cachedSlotConf: Map<WordSlot, Double> = emptyMap()
     private var cachedTrustedSupport: Map<WordSlot, Int> = emptyMap()
+    private var cachedTopRawWeight: Map<WordSlot, Double> = emptyMap()
 
     /**
      * Kesişen yuvalarla çelişen güvenilmez (DB/not dışı) yuvaların genel güvenilirliğini hesaplar.
@@ -114,6 +122,7 @@ class Inference(private val st: GameState) {
             cachedConfRefined = refined
             cachedSlotConf = emptyMap()
             cachedTrustedSupport = trustedSupport
+            cachedTopRawWeight = topRawWeight
             return cachedSlotConf
         }
 
@@ -160,7 +169,63 @@ class Inference(private val st: GameState) {
         cachedConfRefined = refined
         cachedSlotConf = finalConf
         cachedTrustedSupport = trustedSupport
+        cachedTopRawWeight = topRawWeight
         return finalConf
+    }
+
+    private fun isCrossAnchoredCell(
+        c: CellPos,
+        expectedCh: Char,
+        ownerSlot: WordSlot,
+        refined: Map<WordSlot, List<Candidate>>,
+        slotConf: Map<WordSlot, Double>
+    ): Boolean {
+        for (other in st.slotsAt(c)) {
+            if (other == ownerSlot || (slotConf[other] ?: 1.0) < 0.999) continue
+            val list = refined[other].orEmpty()
+            if (list.isEmpty()) continue
+            val total = list.sumOf { it.weight }
+            if (total <= 0.0) continue
+            val idx = other.cells.indexOf(c)
+            var matchW = 0.0
+            for (cand in list) {
+                if (boardLetterFits(cand.word.uppercase(TR)[idx], expectedCh)) matchW += cand.weight
+            }
+            if (matchW / total >= CROSS_ANCHOR_MIN_PROB) return true
+        }
+        return false
+    }
+
+    private fun corroboratedSingleCap(
+        s: WordSlot,
+        p: CellPos,
+        refined: Map<WordSlot, List<Candidate>>,
+        slotConf: Map<WordSlot, Double>
+    ): Double {
+        if ((slotConf[s] ?: 1.0) < 0.999) return UNTRUSTED_CONFLICT_CAP
+        val list = refined[s] ?: return UNTRUSTED_SINGLE_CAP
+        if (list.size != 1 || (cachedTopRawWeight[s] ?: 0.0) < MIN_CORROBORATED_RAW_WEIGHT) {
+            return UNTRUSTED_SINGLE_CAP
+        }
+        val word = list[0].word.uppercase(TR)
+        var filledAnchors = 0
+        var crossAnchors = 0
+        for (i in s.cells.indices) {
+            val c = s.cells[i]
+            if (c == p) continue
+            if (st.isFilled(c)) {
+                filledAnchors++
+            } else if (isCrossAnchoredCell(c, word[i], s, refined, slotConf)) {
+                crossAnchors++
+            }
+        }
+        val totalAnchors = filledAnchors + crossAnchors
+        return when {
+            filledAnchors >= 2 || (totalAnchors >= 2 && totalAnchors >= s.cells.size - 1) -> ANCHORED_SINGLE_CAP_HIGH
+            totalAnchors >= 2 -> ANCHORED_SINGLE_CAP_MED
+            totalAnchors == 1 -> ANCHORED_SINGLE_CAP_LOW
+            else -> UNTRUSTED_SINGLE_CAP
+        }
     }
 
     private fun fits(slot: WordSlot, w: String, fixed: Map<CellPos, Char>): Boolean {
@@ -348,8 +413,7 @@ class Inference(private val st: GameState) {
             val (s, isTrusted, m) = dists[0]
             var sc = slotConf[s] ?: 1.0
             if (!isTrusted) {
-                sc = minOf(sc, UNTRUSTED_SINGLE_CAP)
-                if ((slotConf[s] ?: 1.0) < 0.999) sc = minOf(sc, UNTRUSTED_CONFLICT_CAP)
+                sc = minOf(sc, corroboratedSingleCap(s, p, refined, slotConf))
             }
             return if (sc < 0.999) m.mapValues { it.value * sc } else m
         }

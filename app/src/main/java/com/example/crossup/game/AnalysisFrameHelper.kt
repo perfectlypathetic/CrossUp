@@ -302,6 +302,56 @@ internal object AnalysisFrameHelper {
         )
     }
 
+    fun logMatchStrategyAudit(
+        matchNo: Int,
+        board: ParsedBoard?,
+        snapshots: List<TurnStrategySnapshot>,
+        truthBoard: Map<CellPos, Char>
+    ) {
+        if (board == null || snapshots.isEmpty() || truthBoard.isEmpty()) return
+        val report = MatchStrategyAuditor.evaluate(board, snapshots, truthBoard)
+        if (report.turnsEvaluated == 0) return
+        GameLog.section("STRATEJİ DENETİMİ M#$matchNo")
+        GameLog.i("Audit", report.formatLogBlock(matchNo))
+        GameLog.event(
+            "match_strategy_audit",
+            mapOf(
+                "match" to matchNo,
+                "turns" to report.turnsEvaluated,
+                "playedPts" to report.totalPlayedPts,
+                "optimalPts" to report.totalOptimalPts,
+                "missedPts" to report.totalMissedPts,
+                "efficiencyPct" to report.efficiencyPct,
+                "gaps" to report.gaps.joinToString(",") { "A#${it.runNo}:${it.playedPts}/${it.bestPts}" }
+            )
+        )
+    }
+
+    fun reportLearnSummaryCoverage(
+        isSummaryScreen: Boolean,
+        fullSlots: Int,
+        board: ParsedBoard,
+        filledCount: Int
+    ) {
+        if (!isSummaryScreen || board.slots.isEmpty()) return
+        if (fullSlots * 100 >= board.slots.size * 70) return
+        val emptyCount = board.cellsOf(CellKind.EMPTY).size
+        GameLog.w(
+            "Learn",
+            "Maç Özeti düşük kapsam uyarısı: doluYuva=$fullSlots/${board.slots.size} " +
+                "(doluHücre=$filledCount boşHücre=$emptyCount)"
+        )
+        GameLog.event(
+            "learn_low_coverage",
+            mapOf(
+                "fullSlots" to fullSlots,
+                "totalSlots" to board.slots.size,
+                "filledCells" to filledCount,
+                "emptyCells" to emptyCount
+            )
+        )
+    }
+
     fun recordAnalysisMetrics(
         runNo: Int,
         timings: AnalysisTimings,

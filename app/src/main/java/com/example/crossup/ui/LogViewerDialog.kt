@@ -51,7 +51,10 @@ fun LogViewerDialog(
     val clipboard = LocalClipboardManager.current
     val timeFmt = remember { SimpleDateFormat("HH:mm:ss.SSS", Locale.US) }
     val anomalyRx = remember {
-        Regex("sapma|çelişki|animasyon|hayalet|plan dışı|zaman aşımı|timedOut|pencere", RegexOption.IGNORE_CASE)
+        Regex(
+            "sapma|çelişki|animasyon|hayalet|plan dışı|zaman aşımı|timedOut|pencere|düşük kapsam|kaçırılan|rakip canlı|desen yedeği",
+            RegexOption.IGNORE_CASE
+        )
     }
     val tagChips = remember {
         listOf(
@@ -59,6 +62,7 @@ fun LogViewerDialog(
             "Perf" to "Perf",
             "Score" to "Score",
             "Planner" to "Planner",
+            "Learn" to "Öğren",
             "Audit" to "Audit",
             "Clue" to "Clue",
             "Vision" to "Vision",

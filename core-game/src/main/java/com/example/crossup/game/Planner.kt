@@ -288,9 +288,9 @@ class Planner(
             val pRand = oppCompleteProb(rem, unseen, u, total)
             val pFresh = if (rem.size <= fresh && pool > 0) oppCompleteProb(rem, unseen, pool, fresh) else 0.0
             val pMix = w * pRand + (1.0 - w) * pFresh
-            // Rakip kelimeyi bitirirse koyduğu her harf +1 yerine +2 alır; 1-2 boşluk kalıp olasılık >= %45 olan
-            // hazır bitirme fırsatları ("bedava +2/+4") daha yüksek tehlike taşır.
-            val threatMul = if (rem.size <= 2 && pMix >= 0.45) 1.25 else 1.0
+            // Rakip kelimeyi bitirirse koyduğu her harf +1 yerine +2 alır; 1 boşluk bırakan (özellikle
+            // dik kesişen başka bir açık kelimeyle çakışan) ve 2 boşluk yüksek olasılıklı fırsatlar daha tehlikelidir.
+            val threatMul = PlannerLocalSearch.slotThreatMultiplier(st, slot, rem, placedOrDraft, pMix)
             val sr = rem.size * (FINISH_LETTER_POINTS - 1) * pMix * threatMul
             risk += sr
             if (slotRisks != null && sr >= 0.01) {
@@ -337,9 +337,8 @@ class Planner(
             if (x.p >= 0.999) continue
             var list: MutableList<WordSlot>? = null
             for (s in st.slotsAt(x.cell)) {
-                val cands = st.cands[s] ?: continue
-                if (cands.size != 1) continue
-                val w = cands[0].word.uppercase(TR)
+                val cands = baseRefined[s] ?: st.cands[s] ?: continue
+                val w = PlannerLocalSearch.dominantCandidateWord(cands) ?: continue
                 val idx = s.cells.indexOf(x.cell)
                 if (idx in w.indices && boardLetterFits(w[idx], x.letter)) {
                     if (list == null) list = ArrayList(2)
@@ -394,8 +393,9 @@ class Planner(
             }
             val mineCount = slotPlacements.size
             if (mineCount + coveredByDraft == before) {
+                val domWord = PlannerLocalSearch.dominantCandidateWord(baseRefined[slot] ?: st.cands[slot])
                 val prod = if (mineCount == 0) 1.0
-                else if (st.cands[slot]?.size == 1) slotPlacements.minOf { it.p }
+                else if (domWord != null) slotPlacements.minOf { it.p }
                 else jointProbOf(slotPlacements)
                 val bonusLetters = mineCount + coveredByDraft
                 finishBonus += (FINISH_LETTER_POINTS - 1) * bonusLetters * prod

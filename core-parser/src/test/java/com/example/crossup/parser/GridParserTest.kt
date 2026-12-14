@@ -488,4 +488,96 @@ class GridParserTest {
         val normal = ArrayPixelSource(w, h, 0xDCEEE2)
         assertFalse(GridParser().detectModalOverlay(normal))
     }
+
+    @Test
+    fun summaryScreenWhiteMarginedGreenTileIsClassifiedAsFilledAndNoAnimBadge() {
+        val w = 720
+        val h = 1100
+        val src = ArrayPixelSource(w, h, 0xFFFFFF)
+        val border = 0xADC4B2
+        val clueGreen = 0xDBEDDE
+        val summaryGreen = 0x40B069
+        val summaryOrange = 0xF29F24
+
+        val left = 60; val top = 120; val cell = 84
+        val rows = 3; val cols = 7
+        val right = left + cols * cell; val bottom = top + rows * cell
+        fun cellRect(r: Int, c: Int) = Rect(left + c * cell, top + r * cell, left + (c + 1) * cell, top + (r + 1) * cell)
+
+        for (r in 0 until rows) {
+            for (c in 0 until cols) {
+                val rc = cellRect(r, c)
+                if (r == 0 || c == 0) {
+                    src.fillRect(rc.x0, rc.y0, rc.x1, rc.y1, clueGreen)
+                } else {
+                    // Gerçek Maç Özeti karolarında dış kenarda ~7px beyaz boşluk bulunur.
+                    src.fillRect(rc.x0, rc.y0, rc.x1, rc.y1, 0xFEFEFE)
+                    val tileColor = if ((r + c) % 2 == 0) summaryGreen else summaryOrange
+                    src.fillRect(rc.x0 + 7, rc.y0 + 7, rc.x1 - 7, rc.y1 - 7, tileColor)
+                    val inkColor = if (tileColor == summaryGreen) 0xFFFFFF else 0x202020
+                    src.fillRect(rc.x0 + 30, rc.y0 + 25, rc.x0 + 54, rc.y0 + 60, inkColor)
+                }
+            }
+        }
+        for (r in 0..rows) {
+            val y = if (r == 0) top - 1 else top + r * cell
+            src.fillRect(left - 1, y, right + 1, y + 1, border)
+        }
+        for (c in 0..cols) {
+            val x = if (c == 0) left - 1 else if (c == cols) right else left + c * cell
+            src.fillRect(x, top - 1, x + 1, bottom + 1, border)
+        }
+        src.drawGreenRightArrow(cellRect(1, 0))
+        src.drawGreenRightArrow(cellRect(2, 0))
+        src.drawGreenDownArrow(cellRect(0, 1))
+
+        val board = GridParser().parse(src)
+        assertNotNull(board)
+        for (r in 1 until rows) {
+            for (c in 1 until cols) {
+                assertEquals("($r,$c) FILLED olmalı", CellKind.FILLED, board!!.kinds[r][c])
+            }
+        }
+        assertFalse("Maç Özeti yeşil karoları rozet sayılmamalı", board!!.hasAnimBadge)
+    }
+
+    @Test
+    fun cleanEmptyBoardWithGreenClueArrowsHasNoAnimBadge() {
+        val w = 720
+        val h = 1100
+        val src = ArrayPixelSource(w, h, 0xEEF5EF)
+        val border = 0xADC4B2
+        val clueGreen = 0xDBEDDE
+        val arrowGreen = 0x6C9A78
+
+        val left = 60; val top = 120; val cell = 84
+        val rows = 3; val cols = 7
+        val right = left + cols * cell; val bottom = top + rows * cell
+        fun cellRect(r: Int, c: Int) = Rect(left + c * cell, top + r * cell, left + (c + 1) * cell, top + (r + 1) * cell)
+
+        for (r in 0 until rows) {
+            for (c in 0 until cols) {
+                val rc = cellRect(r, c)
+                src.fillRect(rc.x0, rc.y0, rc.x1, rc.y1, if (r == 0 || c == 0) clueGreen else 0xFEFEFE)
+            }
+        }
+        for (r in 0..rows) {
+            val y = if (r == 0) top - 1 else top + r * cell
+            src.fillRect(left - 1, y, right + 1, y + 1, border)
+        }
+        for (c in 0..cols) {
+            val x = if (c == 0) left - 1 else if (c == cols) right else left + c * cell
+            src.fillRect(x, top - 1, x + 1, bottom + 1, border)
+        }
+        src.drawGreenRightArrow(cellRect(1, 0))
+        src.drawGreenDownArrow(cellRect(0, 1))
+        // Hücre sınırına taşan yeşil üçgen pikselleri (gerçek ekranlardaki #6C9A78 ok taşması)
+        val target = cellRect(1, 1)
+        src.fillRect(target.x0 + 2, target.y0 + 36, target.x0 + 10, target.y0 + 48, arrowGreen)
+
+        val board = GridParser().parse(src)
+        assertNotNull(board)
+        assertEquals(CellKind.EMPTY, board!!.kinds[1][1])
+        assertFalse("İpucu ok üçgeni animasyon rozeti sanılmamalı", board.hasAnimBadge)
+    }
 }

@@ -545,4 +545,94 @@ class PlannerTest {
         assertEquals(1, plan.placements.size)
         assertEquals(CellPos(0, 2), plan.placements[0].cell)
     }
+
+    @Test
+    fun anchoredSingleTdkWordFinishesInsteadOfSwappingToEmptyZeroFinishCell() {
+        // M#3 A#10/A#11 (LOŞ) regresyonu: L ve Ş tahtada dolu, LOŞ TDK'den tek aday (fromDb=false).
+        // Planner eskiden O@(0,2)'yi %72 sayıp 6'lı bonus cezası yüzünden bitirmeyen %100 hücreye kayıyordu;
+        // iki fiziksel dayanakla (%95) LOŞ'u bitiren O@(0,2)'yi seçmelidir.
+        val kinds = listOf(
+            listOf(CellKind.CLUE, CellKind.FILLED, CellKind.EMPTY, CellKind.FILLED, CellKind.CLUE),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.CLUE),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY)
+        )
+        val losSlot = WordSlot(
+            Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10),
+            listOf(CellPos(0, 1), CellPos(0, 2), CellPos(0, 3))
+        )
+        val filler1 = WordSlot(
+            Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20),
+            listOf(CellPos(1, 1), CellPos(1, 2), CellPos(1, 3))
+        )
+        val filler2 = WordSlot(
+            Dir.ACROSS, CellPos(2, 0), Rect(0, 20, 10, 30),
+            listOf(CellPos(2, 1), CellPos(2, 2), CellPos(2, 3), CellPos(2, 4))
+        )
+        val board = simpleBoard(3, 5, kinds, listOf(losSlot, filler1, filler2))
+        val st = GameState(board)
+        st.known[CellPos(0, 1)] = 'L'
+        st.known[CellPos(0, 3)] = 'Ş'
+        st.cands[losSlot] = listOf(Candidate("LOŞ", 1.0, fromDb = false))
+        st.cands[filler1] = listOf(Candidate("AKİ", 1.0, fromDb = true))
+        st.cands[filler2] = listOf(Candidate("ZORU", 1.0, fromDb = true))
+
+        val plan = Planner(st).plan(
+            rack = listOf('O', 'A', 'K', 'İ', 'Z', 'R'),
+            ctx = TurnContext(endgame = false, myMovesLeft = 99, opponentMovesAfterMe = 1, poolSize = 18)
+        )
+        assertTrue(
+            "O harfi LOŞ'u bitiren (0,2)'ye konmalı: ${plan.placements}",
+            plan.placements.any { it.cell == CellPos(0, 2) && it.letter == 'O' }
+        )
+    }
+
+    @Test
+    fun avoidsLeavingOneEmptyCrossIntersectionGiftForOpponent() {
+        // Eşit anlık puanda rakibe 1-boşluklu aktif kesişim bırakan hücre yerine 2-boşluklu yuva bırakan hücre seçilmeli.
+        val kinds = listOf(
+            listOf(CellKind.CLUE, CellKind.FILLED, CellKind.EMPTY, CellKind.EMPTY, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE),
+            listOf(CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.EMPTY, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY)
+        )
+        val top = WordSlot(
+            Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10),
+            listOf(CellPos(0, 1), CellPos(0, 2), CellPos(0, 3))
+        )
+        val crossRight = WordSlot(
+            Dir.DOWN, CellPos(0, 3), Rect(30, 0, 40, 10),
+            listOf(CellPos(0, 3), CellPos(1, 3), CellPos(2, 3))
+        )
+        val bottom = WordSlot(
+            Dir.ACROSS, CellPos(2, 0), Rect(0, 20, 10, 30),
+            listOf(CellPos(2, 1), CellPos(2, 2), CellPos(2, 3))
+        )
+        val pad1 = WordSlot(
+            Dir.ACROSS, CellPos(3, 0), Rect(0, 30, 10, 40),
+            (1..6).map { CellPos(3, it) }
+        )
+        val pad2 = WordSlot(
+            Dir.ACROSS, CellPos(4, 0), Rect(0, 40, 10, 50),
+            (1..6).map { CellPos(4, it) }
+        )
+        val board = simpleBoard(5, 7, kinds, listOf(top, crossRight, bottom, pad1, pad2))
+        val st = GameState(board)
+        st.known[CellPos(0, 1)] = 'E'
+        // top: (0,2)=M koyunca sadece (0,3)=R kalır (1 boşluk + aktif crossRight kesişimi!).
+        // bottom: (2,1)=M koyunca (2,2)=A ve (2,3)=R kalır (2 boşluk -> çok daha az tehlike).
+        st.cands[top] = listOf(Candidate("EMR", 1.0, fromDb = true))
+        st.cands[crossRight] = listOf(Candidate("RİR", 1.0, fromDb = true))
+        st.cands[bottom] = listOf(Candidate("MAR", 1.0, fromDb = true))
+        st.cands[pad1] = listOf(Candidate("BCDFGH", 1.0, fromDb = true))
+        st.cands[pad2] = listOf(Candidate("JKNPST", 1.0, fromDb = true))
+
+        val plan = Planner(st).plan(
+            rack = listOf('M'),
+            ctx = TurnContext(endgame = false, myMovesLeft = 99, opponentMovesAfterMe = 1, poolSize = 20)
+        )
+        assertFalse(plan.pass)
+        assertEquals(1, plan.placements.size)
+        assertEquals(CellPos(2, 1), plan.placements[0].cell)
+    }
 }

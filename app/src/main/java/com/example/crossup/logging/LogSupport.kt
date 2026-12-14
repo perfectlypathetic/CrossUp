@@ -270,6 +270,10 @@ class SessionHealthAccumulator {
     private var ghostCellsDowngraded = 0
     private var preEndgameTimeouts = 0
     private var modalOverlays = 0
+    private var patternFallbacks = 0
+    private var learnLowCoverageCount = 0
+    private var strategyMissedPts = 0
+    private var strategyAuditedMatches = 0
     private val warningBuckets = HashMap<String, Int>()
 
     @Synchronized
@@ -310,7 +314,15 @@ class SessionHealthAccumulator {
             "github_sync_complete" -> githubSyncCount++
             "ghost_cell_downgraded" -> ghostCellsDowngraded++
             "modal_overlay_detected" -> modalOverlays++
+            "pattern_fallback_hit" -> patternFallbacks++
+            "learn_low_coverage" -> learnLowCoverageCount++
         }
+    }
+
+    @Synchronized
+    fun recordStrategyAudit(missedPts: Int) {
+        strategyAuditedMatches++
+        strategyMissedPts += missedPts.coerceAtLeast(0)
     }
 
     @Synchronized
@@ -379,6 +391,10 @@ class SessionHealthAccumulator {
                 .append(" son4Kesin=").append(endgameExact).append('/').append(endgameEligible)
                 .append(" onSon4=").append(preEndgameActivations)
                 .append(auditTxt)
+            if (patternFallbacks > 0) sb.append(" desenYedeği=").append(patternFallbacks)
+            if (strategyAuditedMatches > 0) {
+                sb.append(" stratejiKaçan=+").append(strategyMissedPts)
+            }
         }
         if (learnCalls > 0) {
             val learnPct = if (learnTotalSlots == 0) 0 else (learnFullSlots * 100) / learnTotalSlots
@@ -399,9 +415,11 @@ class SessionHealthAccumulator {
             .sortedByDescending { it.value }
             .take(4)
             .joinToString(", ") { "${it.key}×${it.value}" }
-        val hasEventStats = scoreDrifts > 0 || animGuards > 0 || rackEmptyCount > 0 ||
-            rackOnBoardCount > 0 || planDeviations > 0 || dbConflictFallbacks > 0 || oppLiveGuards > 0 ||
-            ghostCellsDowngraded > 0 || preEndgameTimeouts > 0 || modalOverlays > 0
+        val hasEventStats = listOf(
+            scoreDrifts, animGuards, rackEmptyCount, rackOnBoardCount, planDeviations,
+            dbConflictFallbacks, oppLiveGuards, ghostCellsDowngraded, preEndgameTimeouts,
+            modalOverlays, patternFallbacks, learnLowCoverageCount
+        ).any { it > 0 }
         if (hasEventStats || topWarns.isNotEmpty()) {
             sb.append("\nolaylar: skorSapması=").append(scoreDrifts)
                 .append(" animKoruma=").append(animGuards)
@@ -413,6 +431,7 @@ class SessionHealthAccumulator {
                 .append(" hayaletBoş=").append(ghostCellsDowngraded)
                 .append(" onSon4ZamanAşımı=").append(preEndgameTimeouts)
                 .append(" pencere=").append(modalOverlays)
+                .append(" ogrenDüşükKapsam=").append(learnLowCoverageCount)
             if (topWarns.isNotEmpty()) sb.append(" | uyarılar=[").append(topWarns).append(']')
         }
         return sb.toString()
@@ -453,7 +472,11 @@ class SessionHealthAccumulator {
             "githubSyncCount" to githubSyncCount,
             "ghostCellsDowngraded" to ghostCellsDowngraded,
             "preEndgameTimeouts" to preEndgameTimeouts,
-            "modalOverlays" to modalOverlays
+            "modalOverlays" to modalOverlays,
+            "patternFallbacks" to patternFallbacks,
+            "learnLowCoverage" to learnLowCoverageCount,
+            "strategyMissedPts" to strategyMissedPts,
+            "strategyAuditedMatches" to strategyAuditedMatches
         )
     }
 
@@ -469,6 +492,7 @@ class SessionHealthAccumulator {
         scoreDrifts = 0; animGuards = 0; rackEmptyCount = 0; rackOnBoardCount = 0; planDeviations = 0
         dbConflictFallbacks = 0; oppLiveGuards = 0; githubSyncCount = 0
         ghostCellsDowngraded = 0; preEndgameTimeouts = 0; modalOverlays = 0
+        patternFallbacks = 0; learnLowCoverageCount = 0; strategyMissedPts = 0; strategyAuditedMatches = 0
         warningBuckets.clear()
     }
 

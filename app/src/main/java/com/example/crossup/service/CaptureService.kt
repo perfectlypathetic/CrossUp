@@ -385,12 +385,17 @@ class CaptureService : Service() {
             val tStart = System.currentTimeMillis()
             GameLog.section("ANALİZ (Analiz tuşu)")
             var frame: ScreenCapturer.CapturedFrame? = null
+            var oppGuardLogged = false
             try {
                 val cap = capturer ?: error("ScreenCapturer başlatılmamış")
                 val (captured, a) = try {
                     runSingleAnalyze(cap, gen)
                 } catch (e: BoardReadException) {
                     if (e.reason == BoardReadReason.RACK_ON_BOARD) throw e
+                    if (e.reason == BoardReadReason.OPP_PLAYING) {
+                        GameLog.event("opp_live_guarded", mapOf("retry" to true, "msg" to (e.message ?: "")))
+                        oppGuardLogged = true
+                    }
                     GameLog.w("Analyze", "geçici okuma kesintisi reason=${e.reason} → 700ms sonra otomatik tekrar")
                     overlay?.setStatus("Bildirim/animasyon bekleniyor, tekrar deneniyor…")
                     delay(700)
@@ -409,7 +414,9 @@ class CaptureService : Service() {
                 when (e.reason) {
                     BoardReadReason.RACK_EMPTY -> GameLog.event("rack_empty", mapOf("msg" to (e.message ?: "")))
                     BoardReadReason.RACK_ON_BOARD -> GameLog.event("rack_on_board", mapOf("msg" to (e.message ?: "")))
-                    BoardReadReason.OPP_PLAYING -> GameLog.event("opp_live_guarded", mapOf("msg" to (e.message ?: "")))
+                    BoardReadReason.OPP_PLAYING -> if (!oppGuardLogged) {
+                        GameLog.event("opp_live_guarded", mapOf("retry" to false, "msg" to (e.message ?: "")))
+                    }
                     else -> Unit
                 }
                 overlay?.setStatus(e.message ?: "Izgara okunamadı.")

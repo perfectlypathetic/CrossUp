@@ -635,6 +635,13 @@ class TdkMatcher(
         return res
     }
 
+    /** Yüksek doluluklu (en az %50 harfi bilinen, 1-2 boşluklu) yuvalarda TDK/ikon çözemezse desen yedeği arar. */
+    fun solveByPatternOnly(length: Int, pattern: String, exactAt: BooleanArray? = null): MatchResult {
+        val res = solver.solveByPatternOnly(length, pattern, exactAt)
+        lastReason = res.reason
+        return res
+    }
+
     /**
      * OCR metninden aday üretir.
      * null  = güven düşük / yazı yok / TDK'da uygun kelime yok.

@@ -48,6 +48,7 @@ class GameController(
     private val scoreTracker = ScoreTracker()
     private val noteManager = BoardNoteManager()
     private val matchTurnAudits = ArrayList<TurnAuditEntry>()
+    private val matchStrategySnapshots = ArrayList<TurnStrategySnapshot>()
     private var matchScoreDrifts = 0
     private var matchAnimGuards = 0
     private var matchAuditDone = false
@@ -143,7 +144,9 @@ class GameController(
         GameLog.i("Game", "sıfırlanmadan önce: ${scoreLabel()} | ${turns.label}")
         if (!matchAuditDone && matchTurnAudits.isNotEmpty() && letterCache.isNotEmpty()) {
             matchAuditDone = true
-            AnalysisFrameHelper.logMatchAudit(matchSeq, matchTurnAudits, HashMap(letterCache), matchScoreDrifts, matchAnimGuards)
+            val cachedTruth = HashMap(letterCache)
+            AnalysisFrameHelper.logMatchAudit(matchSeq, matchTurnAudits, cachedTruth, matchScoreDrifts, matchAnimGuards)
+            AnalysisFrameHelper.logMatchStrategyAudit(matchSeq, canonicalBoard, matchStrategySnapshots, cachedTruth)
         }
         val proj = lastProjectedFinalScore
         if (proj != null) {
@@ -169,6 +172,7 @@ class GameController(
         picAffixCache.clear(); picAffixFallbackCache.clear(); picSubClues.clear()
         matchTracker.reset()
         matchTurnAudits.clear()
+        matchStrategySnapshots.clear()
         matchScoreDrifts = 0
         matchAnimGuards = 0
         matchAuditDone = false
@@ -346,6 +350,7 @@ class GameController(
                 gameClues.clear()
                 matchTracker.reset()
                 matchTurnAudits.clear()
+                matchStrategySnapshots.clear()
                 matchScoreDrifts = 0
                 matchAnimGuards = 0
                 matchAuditDone = false
@@ -730,9 +735,13 @@ class GameController(
                 scr.opp ?: scoreTracker.oppScore,
                 complete = boardComplete
             )
-            if (!matchAuditDone && matchTurnAudits.isNotEmpty()) {
+            if (!matchAuditDone && (matchTurnAudits.isNotEmpty() || matchStrategySnapshots.isNotEmpty())) {
                 matchAuditDone = true
-                AnalysisFrameHelper.logMatchAudit(matchSeq, matchTurnAudits, known, matchScoreDrifts, matchAnimGuards)
+                val mergedTruth = HashMap(letterCache).apply { putAll(known) }
+                if (matchTurnAudits.isNotEmpty()) {
+                    AnalysisFrameHelper.logMatchAudit(matchSeq, matchTurnAudits, mergedTruth, matchScoreDrifts, matchAnimGuards)
+                }
+                AnalysisFrameHelper.logMatchStrategyAudit(matchSeq, board, matchStrategySnapshots, mergedTruth)
             }
         }
 
@@ -753,6 +762,7 @@ class GameController(
                     "summaryScreen" to summaryBars.isSummaryScreen
                 )
             )
+            AnalysisFrameHelper.reportLearnSummaryCoverage(summaryBars.isSummaryScreen, fullSlots, board, filled.size)
             return LearnResult(fullSlots, 0, unreadCells, db.size(), true, pr.words, pr.unsolved)
         }
 
@@ -786,6 +796,7 @@ class GameController(
                 "summaryScreen" to summaryBars.isSummaryScreen
             )
         )
+        AnalysisFrameHelper.reportLearnSummaryCoverage(summaryBars.isSummaryScreen, full, board, filled.size)
         return LearnResult(full, after - before, unread, after)
     }
 
@@ -1047,6 +1058,18 @@ class GameController(
                 .filter { it.p >= 0.60 }
                 .map { TurnAuditPlacement(it.cell, it.letter, (it.p * 100).toInt()) }
             if (audited.isNotEmpty()) matchTurnAudits.add(TurnAuditEntry(runNo, audited))
+            val isExactPhase = turns.endgame || autoEndgameEligible ||
+                plan.lines.any { it.startsWith("SON4 KESİN HESAP") || it.startsWith("ÖN-SON4 KESİN HESAP") }
+            matchStrategySnapshots.add(
+                TurnStrategySnapshot(
+                    runNo = runNo,
+                    emptyBefore = emptyCount,
+                    filledBefore = filled.toSet(),
+                    rack = reading.rack.toList(),
+                    plannedCells = plan.placements.map { it.cell },
+                    isPreEndgameOrEndgame = isExactPhase
+                )
+            )
         }
 
         noteManager.applyPlanGuesses(effectiveBoard, plan.guesses)
@@ -1223,6 +1246,16 @@ class GameController(
                 AnalysisFrameHelper.classifyPictureIcon(
                     iconClassifier, tdk, s, ckey, pattern, crop, DEBUG_TDK
                 )?.let { return SlotLocalResult(s, it.first, iconHit = true, debugLine = it.second) }
+            }
+            val patRes = tdk.solveByPatternOnly(s.length, pattern)
+            val patCands = patRes.candidates
+            if (patCands != null) {
+                GameLog.i("Clue", "${slotName(s)} desen=$pattern ipucu=${ClueDb.shortId(ckey)} → ${patRes.reason}")
+                GameLog.event(
+                    "pattern_fallback_hit",
+                    mapOf("slot" to slotName(s), "pattern" to pattern, "top" to patCands.first().word, "count" to patCands.size)
+                )
+                return SlotLocalResult(s, patCands, tdkHit = true, debugLine = "${s.length}h → ${patRes.reason}")
             }
             return SlotLocalResult(s, null, debugLine = dbg)
         }

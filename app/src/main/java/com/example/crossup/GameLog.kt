@@ -274,6 +274,10 @@ object GameLog {
                 "pre_endgame_decision" -> {
                     if (fields["timedOut"] == true) sessionHealth.recordPreEndgameTimeout()
                 }
+                "match_strategy_audit" -> {
+                    val missed = (fields["missedPts"] as? Number)?.toInt() ?: 0
+                    sessionHealth.recordStrategyAudit(missed)
+                }
             }
             val ts = System.currentTimeMillis()
             val trace = AnalysisTrace.currentId

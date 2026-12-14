@@ -622,4 +622,27 @@ class TdkDb(private val loader: ((TdkDb) -> Boolean)? = null) {
         }
         return (exact + fuzzy).distinct()
     }
+
+    /** Yalnızca harf deseniyle (ör. "M??A?GOZ" → MARANGOZ) sözlükteki az sayılı eşleşmeleri döndürür. */
+    fun findByPattern(pattern: String, exactAt: BooleanArray? = null, limit: Int = 3): List<String> {
+        if (!isLoaded || pattern.length !in 1..MAX_LEN || limit <= 0) return emptyList()
+        val b = buckets[pattern.length]
+        val exact = ArrayList<String>()
+        val fuzzy = ArrayList<String>()
+        for (w in b.words) {
+            if (!fits(w, pattern, exactAt)) continue
+            val isExact = w.indices.all { pattern[it] == '?' || w[it] == pattern[it] }
+            if (isExact) {
+                exact.add(w)
+                if (exact.size > limit) return emptyList()
+            } else if (fuzzy.size <= limit) {
+                fuzzy.add(w)
+            }
+        }
+        return when {
+            exact.isNotEmpty() -> exact
+            fuzzy.size <= limit -> fuzzy
+            else -> emptyList()
+        }
+    }
 }

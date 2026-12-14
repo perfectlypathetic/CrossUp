@@ -456,8 +456,9 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             if (r == 0 || c == 0) kinds[r][c] = CellKind.CLUE
         }
         val greenTileCells = HashSet<CellPos>()
-        for (r in 0 until rows) for (c in 0 until cfg.cols) {
-            if (kinds[r][c] == CellKind.FILLED && isGreenTile(src, rects[r][c])) {
+        for (r in 1 until rows) for (c in 1 until cfg.cols) {
+            if (kinds[r][c] != CellKind.CLUE && isGreenTile(src, rects[r][c])) {
+                kinds[r][c] = CellKind.FILLED
                 greenTileCells.add(CellPos(r, c))
             }
         }
@@ -492,7 +493,7 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             }
             slotResolver.promoteMiddlePictureClue(src, rc, kinds, r, c, rows)
         }
-        val hasAnimBadge = detectAnyAnimBadge(src, rects, rows, kinds)
+        val hasAnimBadge = !summaryMode && detectAnyAnimBadge(src, rects, rows, kinds)
         return ClassifiedBoardCells(
             kinds, orangeCells, oppLiveCells, greenTileCells, summaryOrangeCells, orangeSkipped, summaryMode, hasAnimBadge
         )
@@ -567,7 +568,7 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             }
             y += 3
         }
-        if (count < 6) return null
+        if (count < 10) return null
         val pad = 6
         return Rect(
             maxOf(rc.x0, bx0 - pad),
@@ -697,10 +698,10 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
         return g - r >= 8 && g - b >= 15
     }
 
-    /** Canlı yeşil "+1" animasyon puan rozeti pikseli (pastel ipucu yeşilinden ayrılır). */
+    /** Canlı yeşil "+1" animasyon puan rozeti pikseli (pastel ipucu yeşilinden ve ok üçgenlerinden ayrılır). */
     private fun isAnimBadgeGreen(p: Int): Boolean {
         val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
-        return g >= 115 && g - r >= 40 && g - b >= 22 && r < 145
+        return g >= 130 && g - r >= 65 && g - b >= 45 && r < 110
     }
 
     /** İpucu yeşili: yeni (0xDBEDDE) veya eski (0xD7F1CA) ipucu arka planı. */

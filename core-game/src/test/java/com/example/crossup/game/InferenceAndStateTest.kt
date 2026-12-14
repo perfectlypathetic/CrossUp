@@ -345,4 +345,60 @@ class InferenceAndStateTest {
         val distK = inf.cellDist(CellPos(2, 2), refined)['K'] ?: 0.0
         assertTrue("DB destekli BUKET kesişiminde K >= 0.65 olmalı, got $distK", distK >= 0.65)
     }
+
+    @Test
+    fun corroboratedSingleTdkSlotRisesFrom72ByAnchorCount() {
+        val kinds = listOf(
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.EMPTY)
+        )
+        val across = WordSlot(
+            Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10),
+            listOf(CellPos(0, 1), CellPos(0, 2), CellPos(0, 3))
+        )
+        val downCross = WordSlot(
+            Dir.DOWN, CellPos(0, 3), Rect(30, 0, 40, 10),
+            listOf(CellPos(0, 3), CellPos(1, 3))
+        )
+        val board0 = simpleBoard(2, 4, kinds, listOf(across))
+        val st0 = GameState(board0)
+        st0.cands[across] = listOf(Candidate("LOŞ", 1.0, fromDb = false))
+        val inf0 = Inference(st0)
+        val p0 = inf0.cellDist(CellPos(0, 2), inf0.refine(st0.known))['O'] ?: 0.0
+        assertEquals(0.72, p0, 0.01)
+
+        // 1 fiziksel dayanak (L dolu) -> 0.88
+        val kinds1 = listOf(
+            listOf(CellKind.CLUE, CellKind.FILLED, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.EMPTY)
+        )
+        val st1 = GameState(simpleBoard(2, 4, kinds1, listOf(across)))
+        st1.known[CellPos(0, 1)] = 'L'
+        st1.cands[across] = listOf(Candidate("LOŞ", 1.0, fromDb = false))
+        val inf1 = Inference(st1)
+        val p1 = inf1.cellDist(CellPos(0, 2), inf1.refine(st1.known))['O'] ?: 0.0
+        assertEquals(0.88, p1, 0.01)
+
+        // 2 fiziksel dayanak (L ve Ş dolu -> LOŞ) -> 0.95
+        val kinds2 = listOf(
+            listOf(CellKind.CLUE, CellKind.FILLED, CellKind.EMPTY, CellKind.FILLED),
+            listOf(CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.EMPTY)
+        )
+        val st2 = GameState(simpleBoard(2, 4, kinds2, listOf(across)))
+        st2.known[CellPos(0, 1)] = 'L'
+        st2.known[CellPos(0, 3)] = 'Ş'
+        st2.cands[across] = listOf(Candidate("LOŞ", 1.0, fromDb = false))
+        val inf2 = Inference(st2)
+        val p2 = inf2.cellDist(CellPos(0, 2), inf2.refine(st2.known))['O'] ?: 0.0
+        assertEquals(0.95, p2, 0.01)
+
+        // 1 fiziksel + 1 çapraz onaylı dayanak (NEY: N dolu, Y dik DB yuvasıyla %100) -> 0.95
+        val stCross = GameState(simpleBoard(2, 4, kinds1, listOf(across, downCross)))
+        stCross.known[CellPos(0, 1)] = 'N'
+        stCross.cands[across] = listOf(Candidate("NEY", 1.0, fromDb = false))
+        stCross.cands[downCross] = listOf(Candidate("YÖ", 1.0, fromDb = true))
+        val infCross = Inference(stCross)
+        val pCross = infCross.cellDist(CellPos(0, 2), infCross.refine(stCross.known))['E'] ?: 0.0
+        assertEquals(0.95, pCross, 0.01)
+    }
 }

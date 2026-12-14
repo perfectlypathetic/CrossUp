@@ -26,7 +26,10 @@ class ClueSolverTest {
             "İĞ\tyun bukm ekir",
             "PİJAMA\tgecelik giysi",
             "ÇAĞMAK\tgun gibi asikar",
-            "IŞIMAK\tgun gibi aydin"
+            "IŞIMAK\tgun gibi aydin",
+            "EŞELEMEK\tkaristirmak esmek",
+            "MARANGOZ\tagac isleri ustasi",
+            "ERİŞTE\tbir cesit ev hamuru"
         ) + (1..120).map { idx -> "KEL$idx\tdolgu tanim$idx ornek$idx" } +
             (1..8).map { idx -> "DEN$idx\tbulunca gorulur $idx" }
     )
@@ -132,5 +135,20 @@ class ClueSolverTest {
         assertEquals("E", solver.solve("CİLT VİTAMİNİ", 1, "?").candidates?.single()?.word)
         assertEquals("HG", solver.solve("100 GRAM", 2, "??").candidates?.single()?.word)
         assertEquals("PR", solver.solve("LANSMAN İŞİ", 2, "??").candidates?.single()?.word)
+
+        // ADB oturumu gerçek kaçan ipuçları: PRATİK KARŞITI, SAHTE DEĞİL, 21. HARF (2h), UYKU HARFİ, DE'NİN SERTİ, sıkı desen EŞELEM?K & desen yedeği
+        assertEquals("TEORİ", solver.solve("PRATİK KARŞITI", 5, "?????").candidates?.firstOrNull()?.word)
+        assertEquals("HAS", solver.solve("SAHTE DEĞİL", 3, "???").candidates?.single()?.word)
+        assertEquals("RE", solver.solve("21. HARF", 2, "??").candidates?.single()?.word)
+        assertEquals("Z", solver.solve("UYKU HARFİ", 1, "?").candidates?.single()?.word)
+        assertEquals("TE", solver.solve("DE'NİN SERTİ", 2, "??").candidates?.single()?.word)
+        assertEquals("T", solver.solve("DE'NİN SERTİ", 1, "?").candidates?.single()?.word)
+        assertEquals("GE", solver.solve("KE'NİN YUMUŞAĞI", 2, "??").candidates?.single()?.word)
+        assertEquals("EŞELEMEK", solver.solve("KARIŞTIRMAK", 8, "EŞELEM?K").candidates?.single()?.word)
+
+        assertEquals("MARANGOZ", solver.solveByPatternOnly(8, "M??A?GOZ").candidates?.single()?.word)
+        assertEquals("ERİŞTE", solver.solveByPatternOnly(6, "?R?ŞTE").candidates?.single()?.word)
+        assertNull(solver.solveByPatternOnly(6, "??????").candidates)
+        assertNull(solver.solveByPatternOnly(5, "K????").candidates)
     }
 }
