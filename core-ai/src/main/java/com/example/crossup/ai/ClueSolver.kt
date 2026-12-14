@@ -299,13 +299,14 @@ class ClueSolver(private val db: TdkDb) {
         )
     }
 
-    /** Yüksek doluluklu (en az %50 harfi bilinen, 1-2 boşluklu) yuvalarda yazısız/resimli ipucu için desen yedeği. */
+    /** Yüksek doluluklu (en az %50 harfi bilinen, 1-2 veya 7+ harfte 3 boşluklu) yuvalarda yazısız/resimli ipucu için desen yedeği. */
     fun solveByPatternOnly(length: Int, pattern: String, exactAt: BooleanArray? = null): MatchResult {
         if (!db.isLoaded) return MatchResult(null, "sözlük yüklü değil")
         if (length < 4 || pattern.length != length) return MatchResult(null, "desen yedeği: kısa")
         val knownCount = pattern.count { it != '?' }
         val blanks = length - knownCount
-        if (blanks !in 1..2 || knownCount < (length + 1) / 2) {
+        val maxBlanks = if (length >= 7) 3 else 2
+        if (blanks !in 1..maxBlanks || knownCount < (length + 1) / 2) {
             return MatchResult(null, "desen yedeği: yetersiz harf")
         }
         val matches = db.findByPattern(pattern, exactAt, limit = 2)
