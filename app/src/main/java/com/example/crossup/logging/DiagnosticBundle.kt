@@ -178,6 +178,51 @@ object DiagnosticBundle {
         }
     }
 
+    private fun readJsonString(s: String, startQuote: Int): Pair<String, Int> {
+        val sb = StringBuilder()
+        var i = startQuote + 1
+        while (i < s.length) {
+            val c = s[i]
+            if (c == '\\' && i + 1 < s.length) {
+                sb.append(s[i + 1])
+                i += 2
+            } else if (c == '"') {
+                return sb.toString() to (i + 1)
+            } else {
+                sb.append(c)
+                i++
+            }
+        }
+        return sb.toString() to s.length
+    }
+
+    private fun parseFlatJsonObject(line: String): Map<String, String> {
+        val out = HashMap<String, String>()
+        var i = line.indexOf('{') + 1
+        while (i in 1 until line.length) {
+            while (i < line.length && (line[i].isWhitespace() || line[i] == ',')) i++
+            if (i >= line.length || line[i] == '}') break
+            if (line[i] != '"') { i++; continue }
+            val (key, afterKey) = readJsonString(line, i)
+            i = afterKey
+            while (i < line.length && line[i] != ':') i++
+            if (i >= line.length) break
+            i++
+            while (i < line.length && line[i].isWhitespace()) i++
+            if (i >= line.length) break
+            if (line[i] == '"') {
+                val (v, afterVal) = readJsonString(line, i)
+                out[key] = v
+                i = afterVal
+            } else {
+                val start = i
+                while (i < line.length && line[i] != ',' && line[i] != '}') i++
+                out[key] = line.substring(start, i).trim()
+            }
+        }
+        return out
+    }
+
     internal fun buildEventsSummary(jsonl: String): String = buildString {
         var matches = 0
         var wins = 0
@@ -193,50 +238,52 @@ object DiagnosticBundle {
         val matchLines = ArrayList<String>()
         for (rawLine in jsonl.lineSequence()) {
             val line = rawLine.trim()
-            val obj = if (line.startsWith("{")) runCatching { org.json.JSONObject(line) }.getOrNull() else null
-            if (obj != null) {
-                when (obj.optString("type")) {
-                    "turn_plan" -> {
-                        val ms = obj.optLong("durationMs", -1L)
-                        if (ms >= 0L) durations.add(ms)
-                    }
-                    "score_drift" -> drifts++
-                    "score_animation_guarded" -> animGuards++
-                    "ghost_cell_downgraded" -> ghostCells += obj.optInt("count", 1)
-                    "modal_overlay_detected" -> modalOverlays++
-                    "opp_live_guarded" -> oppLiveGuards++
-                    "learn_low_coverage" -> learnLowCoverage++
-                    "pattern_fallback_hit" -> patternFallbacks++
-                    "match_strategy_audit" -> {
-                        matchLines.add(
-                            "  Strateji #${obj.optInt("match")}: ${obj.optInt("playedPts")}/${obj.optInt("optimalPts")} " +
-                                "(%${obj.optInt("efficiencyPct")}), kaçırılan=+${obj.optInt("missedPts")}"
-                        )
-                    }
-                    "pre_endgame_decision" -> {
-                        preEndgames++
-                        matchLines.add(
-                            "Ön-Son4 [${obj.optString("trace")}]: boş=${obj.optInt("empty")} torba=${obj.optInt("bag")} " +
-                                "seçim=${obj.optInt("chosenN")}h ort=${obj.optString("chosenFinal")} " +
-                                "kazanma=%${obj.optInt("winPct")} dal=${obj.optInt("evaluatedMoves")}/${obj.optInt("totalMoves")} " +
-                                "zamanAşımı=${obj.optBoolean("timedOut")}"
-                        )
-                    }
-                    "match_end" -> {
-                        matches++
-                        val out = obj.optString("outcome")
-                        if (out == "WIN") wins++
-                        matchLines.add(
-                            "Maç #${obj.optInt("matchNo")}: ${obj.optInt("myScore")}-${obj.optInt("oppScore")} ($out, " +
-                                "tur=${obj.optInt("turns")}, yanlış=${obj.optInt("wrong")}, ort=${obj.optInt("avgMs")}ms)"
-                        )
-                    }
-                    "match_audit" -> {
-                        matchLines.add(
-                            "  Denetim #${obj.optInt("match")}: ${obj.optInt("correct")}/${obj.optInt("recommended")} " +
-                                "(%${obj.optInt("accuracyPct")}), sapma=${obj.optInt("drifts")}, animKoruma=${obj.optInt("animGuards")}"
-                        )
-                    }
+            val obj = if (line.startsWith("{")) parseFlatJsonObject(line) else emptyMap()
+            when (obj["type"].orEmpty()) {
+                "turn_plan" -> {
+                    val ms = obj["durationMs"]?.toLongOrNull() ?: -1L
+                    if (ms >= 0L) durations.add(ms)
+                }
+                "score_drift" -> drifts++
+                "score_animation_guarded" -> animGuards++
+                "ghost_cell_downgraded" -> ghostCells += obj["count"]?.toIntOrNull() ?: 1
+                "modal_overlay_detected" -> modalOverlays++
+                "opp_live_guarded" -> oppLiveGuards++
+                "learn_low_coverage" -> learnLowCoverage++
+                "pattern_fallback_hit" -> patternFallbacks++
+                "match_strategy_audit" -> {
+                    matchLines.add(
+                        "  Strateji #${obj["match"]?.toIntOrNull() ?: 0}: " +
+                            "${obj["playedPts"]?.toIntOrNull() ?: 0}/${obj["optimalPts"]?.toIntOrNull() ?: 0} " +
+                            "(%${obj["efficiencyPct"]?.toIntOrNull() ?: 0}), kaçırılan=+${obj["missedPts"]?.toIntOrNull() ?: 0}"
+                    )
+                }
+                "pre_endgame_decision" -> {
+                    preEndgames++
+                    matchLines.add(
+                        "Ön-Son4 [${obj["trace"].orEmpty()}]: boş=${obj["empty"]?.toIntOrNull() ?: 0} " +
+                            "torba=${obj["bag"]?.toIntOrNull() ?: 0} seçim=${obj["chosenN"]?.toIntOrNull() ?: 0}h " +
+                            "ort=${obj["chosenFinal"].orEmpty()} kazanma=%${obj["winPct"]?.toIntOrNull() ?: 0} " +
+                            "dal=${obj["evaluatedMoves"]?.toIntOrNull() ?: 0}/${obj["totalMoves"]?.toIntOrNull() ?: 0} " +
+                            "zamanAşımı=${obj["timedOut"] == "true"}"
+                    )
+                }
+                "match_end" -> {
+                    matches++
+                    val out = obj["outcome"].orEmpty()
+                    if (out == "WIN") wins++
+                    matchLines.add(
+                        "Maç #${obj["matchNo"]?.toIntOrNull() ?: 0}: ${obj["myScore"]?.toIntOrNull() ?: 0}-" +
+                            "${obj["oppScore"]?.toIntOrNull() ?: 0} ($out, tur=${obj["turns"]?.toIntOrNull() ?: 0}, " +
+                            "yanlış=${obj["wrong"]?.toIntOrNull() ?: 0}, ort=${obj["avgMs"]?.toIntOrNull() ?: 0}ms)"
+                    )
+                }
+                "match_audit" -> {
+                    matchLines.add(
+                        "  Denetim #${obj["match"]?.toIntOrNull() ?: 0}: ${obj["correct"]?.toIntOrNull() ?: 0}/" +
+                            "${obj["recommended"]?.toIntOrNull() ?: 0} (%${obj["accuracyPct"]?.toIntOrNull() ?: 0}), " +
+                            "sapma=${obj["drifts"]?.toIntOrNull() ?: 0}, animKoruma=${obj["animGuards"]?.toIntOrNull() ?: 0}"
+                    )
                 }
             }
         }
