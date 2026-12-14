@@ -258,22 +258,6 @@ class PendingStore private constructor(
         return fresh.size to s.id
     }
 
-    /**
-     * Hiç okunmuş kelimesi olmayan ve kullanıcının elle taslak yazmadığı (ör. hükmen biten)
-     * eski boş oturumları temizler.
-     */
-    @Synchronized
-    fun pruneOrphanEmptySessions(keepSessionId: String? = null): Int {
-        ensureLoaded()
-        val victims = sessions.filter { s ->
-            s.id != keepSessionId && s.items.all { it.word.isEmpty() && it.typed.isBlank() }
-        }
-        if (victims.isEmpty()) return 0
-        for (v in victims) removeSession(v)
-        GameLog.i(TAG, "eski boş bekleyen oturum temizlendi: ${victims.size} (${victims.joinToString(",") { it.id }})")
-        return victims.size
-    }
-
     /** Bir yuvayı listeden çıkarır (kaydedildi veya atıldı). dismiss=true ise aynı bulmacada tekrar sorulmaz. */
     @Synchronized
     fun removeItem(sessionId: String, itemId: String, dismiss: Boolean) {

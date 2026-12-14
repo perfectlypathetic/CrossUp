@@ -2,7 +2,6 @@ package com.example.crossup.game
 
 import android.content.Context
 import android.graphics.Bitmap
-import com.example.crossup.AppScope
 import com.example.crossup.CrossUpApp
 import com.example.crossup.GameLog
 import com.example.crossup.ai.AskLetter
@@ -19,7 +18,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.ConcurrentHashMap
@@ -182,7 +180,6 @@ class GameController(
         matchScoreDrifts = 0
         matchAnimGuards = 0
         matchAuditDone = false
-        AppScope.launch { pendingStore.pruneOrphanEmptySessions() }
         startNextMatchTrace()
         return "Sıfırlandı. " + scoreLabel()
     }
@@ -363,7 +360,6 @@ class GameController(
                 matchScoreDrifts = 0
                 matchAnimGuards = 0
                 matchAuditDone = false
-                pendingStore.pruneOrphanEmptySessions()
                 startNextMatchTrace()
             } else if (wasInitial && matchSeq == 0) {
                 startNextMatchTrace()
@@ -1019,8 +1015,7 @@ class GameController(
         val heldEst = scoreTracker.estimateOppHeld()
         val oppHeld: Int       // rakibin şu an elinde tuttuğu harf sayısı
         val pool: Int          // torbada kalan harf sayısı
-        val isBagEmptyByState = (myTiles < 6 && rest <= 6) ||
-            (emptyCount <= ENDGAME_EMPTY_LIMIT && rest <= 6 && histKnown)
+        val isBagEmptyByState = rest <= 6 && emptyCount <= ENDGAME_EMPTY_LIMIT
         if (effectiveSon4Banner || isBagEmptyByState) {
             // "Son 4 hamle!" bildirimi göründüyse, raf dolmadıysa veya son12'de torba boşaldıysa kalan tüm harfler rakipte.
             oppHeld = rest; pool = 0
@@ -1223,7 +1218,7 @@ class GameController(
             autoEndgameRemaining != null ->
                 (autoEndgameRemaining ?: 4) to "auto_cached"
             else -> when (matchTracker.currentWentFirst) {
-                false -> if (preEndgameEmptiedBag) 3 to "auto_even_round" else 5 to "auto_odd_round"
+                false -> if (preEndgameEmptiedBag || myTiles < 6) 3 to "auto_even_round" else 5 to "auto_odd_round"
                 true -> 4 to "auto_even_round"
                 null -> 4 to "auto_default"
             }

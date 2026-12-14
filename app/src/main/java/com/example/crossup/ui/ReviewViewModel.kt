@@ -388,8 +388,12 @@ class ReviewViewModel @Inject constructor(
             }
             if (remaining == 0) {
                 _toasts.tryEmit("$saved kelime kaydedildi. Bulmaca tamamlandı, görüntü silindi.")
-                wantId = null
-                load()
+                if (fromLearnMode) {
+                    _closeScreen.tryEmit(Unit)
+                } else {
+                    wantId = null
+                    load()
+                }
                 return@launch
             }
             _uiState.update { it.copy(confirmDiscardCount = remaining) }
@@ -411,9 +415,13 @@ class ReviewViewModel @Inject constructor(
                 GameLog.i("Review", "bulmaca bitirildi: kalan $rem yuva atıldı")
                 store.finishSession(sid)
             }
-            wantId = null
             _uiState.update { it.copy(confirmDiscardCount = null) }
-            load()
+            if (fromLearnMode) {
+                _closeScreen.tryEmit(Unit)
+            } else {
+                wantId = null
+                load()
+            }
         }
     }
 
