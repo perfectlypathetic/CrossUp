@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import com.example.crossup.GameLog
 import com.example.crossup.ai.IconClassifier
 import com.example.crossup.ai.TdkMatcher
+import com.example.crossup.logging.AnalysisTrace
 import com.example.crossup.logging.PerfSample
 import com.example.crossup.logging.SessionAnalysisSample
 import com.example.crossup.logging.TelemetryStore
@@ -357,6 +358,22 @@ internal object AnalysisFrameHelper {
         return report
     }
 
+    internal fun guardSummaryScore(screenScore: Int?, trackedScore: Int, side: String): Int {
+        if (screenScore == null) return trackedScore
+        if (trackedScore >= 6 && screenScore < trackedScore - 5) {
+            GameLog.w(
+                "Learn",
+                "Maç Özeti $side skoru tutarsız (ekran=$screenScore < takip=$trackedScore) → takip korundu"
+            )
+            GameLog.event(
+                "summary_score_guarded",
+                mapOf("side" to side, "screen" to screenScore, "tracked" to trackedScore)
+            )
+            return trackedScore
+        }
+        return screenScore
+    }
+
     suspend fun finalizeLearnMatchIfNeeded(
         appCtx: Context,
         tdk: TdkMatcher,
@@ -379,8 +396,8 @@ internal object AnalysisFrameHelper {
         }
         if (board.cellsOf(CellKind.EMPTY).isEmpty() || summaryBars.isSummaryScreen) {
             val scr = readReconciledScores(tdk, bmp, null, board, scoreTracker)
-            val myFin = scr.my ?: scoreTracker.myScore
-            val oppFin = scr.opp ?: scoreTracker.oppScore
+            val myFin = guardSummaryScore(scr.my, scoreTracker.myScore, "ben")
+            val oppFin = guardSummaryScore(scr.opp, scoreTracker.oppScore, "rakip")
             val fullSlotsNow = board.slots.count { s -> s.cells.all { it in known } }
             val boardComplete = board.cellsOf(CellKind.EMPTY).isEmpty() &&
                 fullSlotsNow == board.slots.size &&
@@ -641,6 +658,7 @@ internal object AnalysisFrameHelper {
         fields["ghostDowngraded"] = meta.ghostDowngraded
         fields["durationMs"] = meta.totalMs
         if (meta.endgameSource.isNotEmpty()) fields["endgameSource"] = meta.endgameSource
+        if (AnalysisTrace.lastShotName.isNotEmpty()) fields["shot"] = AnalysisTrace.lastShotName
         GameLog.event("turn_plan", fields)
     }
 }

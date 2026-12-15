@@ -580,4 +580,20 @@ class GridParserTest {
         assertEquals(CellKind.EMPTY, board!!.kinds[1][1])
         assertFalse("İpucu ok üçgeni animasyon rozeti sanılmamalı", board.hasAnimBadge)
     }
+
+    @Test
+    fun fullWidthPaleGreenCountdownScreenIsRejected() {
+        // M#2 "Maç başlıyor 3" (18_ogren.jpg) regresyonu: sol=0 sağ=width tam genişlikte
+        // soluk yeşil geri sayım ekranı sahte ızgara olarak kabul edilmemeli.
+        val w = 720
+        val h = 1100
+        val src = ArrayPixelSource(w, h, 0xDCEFE0)
+        // Ortada büyük beyaz daire ve koyu yeşil çerçeve (geri sayım sayacı gibi)
+        src.fillRect(210, 380, 510, 680, 0xFFFFFF)
+        src.fillRect(210, 380, 510, 392, 0x3A9E56)
+        src.fillRect(210, 668, 510, 680, 0x3A9E56)
+
+        val board = GridParser().parse(src)
+        assertNull("Tam genişlikteki soluk yeşil arka plan ızgara sanılmamalı", board)
+    }
 }

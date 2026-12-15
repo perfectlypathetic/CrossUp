@@ -510,4 +510,30 @@ class InferenceAndStateTest {
         val conflicts = Inference(st).findDbConflictSlots(st.cands)
         assertEquals(setOf(badDown), conflicts)
     }
+
+    @Test
+    fun corroboratedSingleCapLiftsCrossAnchoredFallbackCandidate() {
+        // M#3 A#13 (TERE, ham ağırlık=0.75) regresyonu: 3/4 hücresi çapraz doğrulanmış
+        // tek adaylı yuvada ham ağırlık < 0.95 olsa bile güven 0.72 tavanında kalmamalı.
+        val kinds = List(5) { List(5) { CellKind.EMPTY } }
+        val targetDown = WordSlot(
+            Dir.DOWN, CellPos(0, 2), Rect(20, 0, 30, 10),
+            listOf(CellPos(1, 2), CellPos(2, 2), CellPos(3, 2), CellPos(4, 2))
+        )
+        val cross1 = WordSlot(Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20), listOf(CellPos(1, 1), CellPos(1, 2)))
+        val cross2 = WordSlot(Dir.ACROSS, CellPos(2, 0), Rect(0, 20, 10, 30), listOf(CellPos(2, 1), CellPos(2, 2)))
+        val cross4 = WordSlot(Dir.ACROSS, CellPos(4, 0), Rect(0, 40, 10, 50), listOf(CellPos(4, 1), CellPos(4, 2)))
+        val board = simpleBoard(5, 5, kinds, listOf(targetDown, cross1, cross2, cross4))
+
+        val st = GameState(board)
+        st.cands[targetDown] = listOf(Candidate("TERE", 0.75, fromDb = false))
+        st.cands[cross1] = listOf(Candidate("AT", 1.0, fromDb = true))
+        st.cands[cross2] = listOf(Candidate("BE", 1.0, fromDb = true))
+        st.cands[cross4] = listOf(Candidate("KE", 1.0, fromDb = true))
+
+        val inf = Inference(st)
+        val refined = inf.refine(st.known)
+        val pR = inf.cellDist(CellPos(3, 2), refined)['R'] ?: 0.0
+        assertTrue("3/4 çapraz destekli TERE[2]=R >= %90 olmalı: got $pR", pR >= 0.90)
+    }
 }

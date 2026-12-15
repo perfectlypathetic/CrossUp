@@ -60,6 +60,7 @@ class EndgameSolver(
     private val ttKeys = LongArray(ttCap).apply { fill(EMPTY_KEY) }
     private val ttVals = LongArray(ttCap)
     private var collectRootMoves = false
+    private var lastRootMask = 0
     val rootMoves = ArrayList<RootMove>()
 
     init {
@@ -409,6 +410,7 @@ class EndgameSolver(
 
     /** Sıra bende (seq[0] = true) iken tüm hamleleri dener; rootMoves dolar. */
     fun solveRoot(mask: Int): Int {
+        lastRootMask = mask
         rootMoves.clear()
         collectRootMoves = true
         return try {
@@ -430,16 +432,91 @@ class EndgameSolver(
         return solveAt(mask)
     }
 
-    /** En iyi hamle: önce değer, eşitse anlık puan, eşitse çok harf. */
-    fun bestRoot(): RootMove? {
+    /** En iyi hamle: önce değer, eşitlikte hamle yapmayı koruyarak açgözlü rakip sömürüsü, ardından anlık puan ve çok harf. */
+    fun bestRoot(preferGreedyExploit: Boolean = true): RootMove? {
+        if (rootMoves.isEmpty()) return null
+        val maxVal = rootMoves.maxOf { it.value }
+        val tiedAll = rootMoves.filter { it.value == maxVal }
+        val tied = tiedAll.filter { it.n > 0 }.ifEmpty { tiedAll }
+        if (tied.size == 1 || !preferGreedyExploit || seq.size < 2 || seq[1]) {
+            return tied.maxWithOrNull(compareBy<RootMove> { it.gain }.thenBy { it.n })
+        }
         var best: RootMove? = null
-        for (m in rootMoves) {
-            val b = best
-            if (b == null || m.value > b.value ||
-                (m.value == b.value && (m.gain > b.gain || (m.gain == b.gain && m.n > b.n)))
-            ) best = m
+        var bestExploit = Int.MIN_VALUE
+        for (m in tied) {
+            val exploit = greedyExploitScore(m)
+            if (isBetterRoot(m, exploit, best, bestExploit)) {
+                best = m
+                bestExploit = exploit
+            }
         }
         return best
+    }
+
+    private fun isBetterRoot(m: RootMove, exploit: Int, best: RootMove?, bestExploit: Int): Boolean {
+        if (best == null || exploit != bestExploit) return best == null || exploit > bestExploit
+        if (m.gain != best.gain) return m.gain > best.gain
+        return m.n > best.n
+    }
+
+    private fun greedyExploitScore(m: RootMove): Int {
+        val nextMask = lastRootMask and m.taken.inv()
+        if (nextMask == 0 || oppTotal == 0) return m.value
+        adjustCounts(m.taken, -1, myCnt, true)
+        return try {
+            val (maxOppGain, greedyTakens) = collectGreedyOppTakens(nextMask)
+            if (greedyTakens.isEmpty()) {
+                m.gain + solve(nextMask, 2, NEG_INF, POS_INF)
+            } else {
+                var worstAfter = Int.MAX_VALUE
+                for (oppTaken in greedyTakens) {
+                    adjustCounts(oppTaken, -1, oppCnt, false)
+                    val sub = solve(nextMask and oppTaken.inv(), 2, NEG_INF, POS_INF)
+                    adjustCounts(oppTaken, 1, oppCnt, false)
+                    val tot = m.gain - maxOppGain + sub
+                    if (tot < worstAfter) worstAfter = tot
+                }
+                worstAfter
+            }
+        } finally {
+            adjustCounts(m.taken, 1, myCnt, true)
+        }
+    }
+
+    private fun collectGreedyOppTakens(nextMask: Int): Pair<Int, List<Int>> {
+        val avail = availBuf[1]
+        var availCount = 0
+        for (pos in 0 until nc) {
+            if (((nextMask shr pos) and 1) == 1 && oppCnt[lidx[pos]] > 0) avail[availCount++] = pos
+        }
+        if (availCount == 0) return 0 to emptyList()
+        val activeSlots = collectActiveSlots(nextMask)
+        var maxOppGain = -1
+        val greedyTakens = ArrayList<Int>(4)
+        fun collectOpp(ai: Int, taken: Int, n: Int) {
+            if (ai == availCount || n == MAX_TILES_PER_TURN) {
+                if (n == 0) return
+                val g = pointsFast(taken, n, activeSlots)
+                if (g > maxOppGain) {
+                    maxOppGain = g
+                    greedyTakens.clear()
+                    greedyTakens.add(taken)
+                } else if (g == maxOppGain && greedyTakens.size < 16) {
+                    greedyTakens.add(taken)
+                }
+                return
+            }
+            val pos = avail[ai]
+            val li = lidx[pos]
+            if (oppCnt[li] > 0) {
+                oppCnt[li]--
+                collectOpp(ai + 1, taken or (1 shl pos), n + 1)
+                oppCnt[li]++
+            }
+            collectOpp(ai + 1, taken, n)
+        }
+        collectOpp(0, 0, 0)
+        return maxOppGain to greedyTakens
     }
 
     fun valueOf(taken: Int): Int? {

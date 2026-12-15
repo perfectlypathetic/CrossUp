@@ -41,13 +41,13 @@ internal object OpeningRolloutEvaluator {
 
     private const val MIN_EMPTY_FOR_ROLLOUT = 15
     private const val TOP_K = 8
-    private const val ROLLOUT_SAMPLES = 24
+    private const val ROLLOUT_SAMPLES = 40
     private const val MAX_ALT_PER_TILE = 3
     private const val MIN_ALT_P = 0.70
     private const val MAX_STATIC_GAP = 2.0
     private const val OVERRIDE_MARGIN = 0.15
     private const val ROLLOUT_WEIGHT = 0.55
-    private const val TIME_BUDGET_MS = 120L
+    private const val TIME_BUDGET_MS = 180L
     private const val MAX_PAIR_TRIALS = 12
     private const val MIN_GUESS_COVERAGE_PCT = 70
 
@@ -68,6 +68,7 @@ internal object OpeningRolloutEvaluator {
         val openSlots: List<IndexedSlot>,
         val orderShort: List<IndexedSlot>,
         val orderSynergy: List<IndexedSlot>,
+        val orderDensity: List<IndexedSlot>,
         val openCellCount: Int,
         val openCellLetterIdx: IntArray,
         val alphabet: CharArray
@@ -388,7 +389,13 @@ internal object OpeningRolloutEvaluator {
         val orderSynergy = openSlots.sortedWith(
             compareByDescending<IndexedSlot> { it.touchSum }.thenBy { it.size }
         )
-        return BoardOppSetup(openSlots, orderShort, orderSynergy, openCells.size, openCellLetterIdx, alphabet)
+        val orderDensity = openSlots.sortedWith(
+            compareByDescending<IndexedSlot> { (it.touchSum.toDouble() + it.size) / it.size }
+                .thenBy { it.size }
+        )
+        return BoardOppSetup(
+            openSlots, orderShort, orderSynergy, orderDensity, openCells.size, openCellLetterIdx, alphabet
+        )
     }
 
     private fun estimateOppBestScore(
@@ -406,7 +413,8 @@ internal object OpeningRolloutEvaluator {
         }
         val s1 = packGreedyOppScore(setup.orderShort, setup, handCounts, maxPlace, cfg)
         val s2 = packGreedyOppScore(setup.orderSynergy, setup, handCounts, maxPlace, cfg)
-        return maxOf(s1, s2)
+        val s3 = packGreedyOppScore(setup.orderDensity, setup, handCounts, maxPlace, cfg)
+        return maxOf(s1, maxOf(s2, s3))
     }
 
     private fun packGreedyOppScore(

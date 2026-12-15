@@ -787,4 +787,41 @@ class PlannerTest {
         assertEquals(6, plan.placements.size)
         assertTrue("Katmanlı beam AŞ+Xİ+YA+ZD+N sinerjisini seçmeli: EV=${plan.expectedValue}", plan.expectedValue >= 16.0)
     }
+
+    @Test
+    fun crossWordDictionaryValidationLiftsUnsolvedSlotAndDetectsDoubleTrap() {
+        // M#3 A#13 FES regresyonu: kelimesiz yuvanın hücreleri (F dolu, E/S dikeyden güçlü)
+        // sözlükteki "FES" kelimesini oluşturuyorsa planlayıcı bunu >= %94 güvenle oynamalı.
+        val kinds = listOf(
+            listOf(CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.CLUE),
+            listOf(CellKind.CLUE, CellKind.FILLED, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY)
+        )
+        val acrossUnsolved = WordSlot(
+            Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20),
+            listOf(CellPos(1, 1), CellPos(1, 2), CellPos(1, 3))
+        )
+        val downE = WordSlot(Dir.DOWN, CellPos(0, 2), Rect(20, 0, 30, 10), listOf(CellPos(1, 2), CellPos(2, 2)))
+        val downS = WordSlot(Dir.DOWN, CellPos(0, 3), Rect(30, 0, 40, 10), listOf(CellPos(1, 3), CellPos(2, 3)))
+        val board = simpleBoard(3, 4, kinds, listOf(acrossUnsolved, downE, downS))
+        val st = GameState(board).apply {
+            known[CellPos(1, 1)] = 'F'
+        }
+        // Dikey adaylar tek-yön (db=false) olduğu için normalde 0.72 tavanında kalırdı; "FES" doğrulamalı.
+        st.cands[downE] = listOf(Candidate("EL", 1.0, fromDb = false))
+        st.cands[downS] = listOf(Candidate("SU", 1.0, fromDb = false))
+        val dict = setOf("FES", "EL", "SU")
+
+        val plan = Planner(st, isDictWord = { it in dict }, hasDictMatch = { true }).plan(
+            rack = listOf('E', 'S'),
+            ctx = TurnContext(endgame = false, myMovesLeft = 99, opponentMovesAfterMe = 1, poolSize = 10)
+        )
+        assertEquals(2, plan.placements.size)
+        assertTrue(plan.placements.all { it.p >= 0.94 })
+
+        val doubleTrapMul = PlannerLocalSearch.slotThreatMultiplier(
+            st, acrossUnsolved, listOf(CellPos(1, 2)), setOf(CellPos(2, 2)), 0.50
+        )
+        assertEquals(1.95, doubleTrapMul, 1e-6)
+    }
 }

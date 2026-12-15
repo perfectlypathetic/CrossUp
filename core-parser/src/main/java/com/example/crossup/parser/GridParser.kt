@@ -323,24 +323,44 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             }
 
             if (maxX >= 0) {
-                val left = minX
-                val expectedRight = src.width - left          // ızgara ekranda ortalı
-                var right = maxX + 1
-                if (abs(right - expectedRight) > symTol) right = expectedRight   // sağ köşe resimliydi veya sağ kenardan +1 rozeti taştı
-                val cw = (right - left) / cfg.cols.toDouble()
-                val bottom = lastGreen + 2
-                val rows = if (cw > 0) ((bottom - top) / cw).roundToInt() else 0
-                if (cw >= 20 && rows >= 2) {
-                    CoreLog.i(GP, "ızgara sınırları: üst=$top sol=$left sağ=$right (beklenen sağ=$expectedRight, yeşilden bulunan sağ=${maxX + 1}) alt=$bottom hücre=${CoreLog.f(cw)}px satır=$rows sütun=${cfg.cols}")
-                    return GridBounds(top, left, right, bottom, cw, rows)
-                }
-                lastReject = "üst=$top alt=$bottom sol=$left sağ=$right cw=${CoreLog.f(cw)} rows=$rows"
-                CoreLog.d(GP, "aday ızgara reddedildi: $lastReject")
+                val validated = validateCandidateBounds(src, top, minX, maxX, lastGreen, symTol)
+                if (validated.first != null) return validated.first
+                lastReject = validated.second
             }
             y = maxOf(y + 1, lastGreen + 4)
         }
         lastBoundDiag = "minG=$minG maxYeşilSatır=$maxG3" + (if (lastReject.isNotEmpty()) " sonRed=$lastReject" else "")
         return null
+    }
+
+    private fun validateCandidateBounds(
+        src: PixelSource,
+        top: Int,
+        minX: Int,
+        maxX: Int,
+        lastGreen: Int,
+        symTol: Int
+    ): Pair<GridBounds?, String> {
+        val left = minX
+        val expectedRight = src.width - left          // ızgara ekranda ortalı
+        var right = maxX + 1
+        if (abs(right - expectedRight) > symTol) right = expectedRight   // sağ köşe resimliydi veya sağ kenardan +1 rozeti taştı
+        val cw = (right - left) / cfg.cols.toDouble()
+        val bottom = lastGreen + 2
+        val rows = if (cw > 0) ((bottom - top) / cw).roundToInt() else 0
+        val fullWidthBg = left <= 2 && right >= src.width - 2
+        if (!fullWidthBg && cw >= 20 && rows >= 2) {
+            CoreLog.i(
+                GP,
+                "ızgara sınırları: üst=$top sol=$left sağ=$right (beklenen sağ=$expectedRight, " +
+                    "yeşilden bulunan sağ=${maxX + 1}) alt=$bottom hücre=${CoreLog.f(cw)}px satır=$rows sütun=${cfg.cols}"
+            )
+            return GridBounds(top, left, right, bottom, cw, rows) to ""
+        }
+        val tag = if (fullWidthBg) " tamGenişlik" else ""
+        val reject = "üst=$top alt=$bottom sol=$left sağ=$right cw=${CoreLog.f(cw)} rows=$rows$tag"
+        CoreLog.d(GP, "aday ızgara reddedildi: $reject")
+        return null to reject
     }
 
     /** Izgara bulunamazsa null döner (ör. oyun ekranı açık değil). */

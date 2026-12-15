@@ -2,6 +2,7 @@ package com.example.crossup.game
 
 import com.example.crossup.logging.CoreLog
 import com.example.crossup.parser.CellPos
+import com.example.crossup.parser.Dir
 import com.example.crossup.parser.WordSlot
 
 /**
@@ -93,16 +94,34 @@ internal object PlannerLocalSearch {
     ): Double {
         if (rem.size == 1) {
             val cell = rem[0]
-            val crossHotspot = st.slotsAt(cell).any { other ->
-                other != slot && other.cells.any { c -> c != cell && !st.isFilled(c) && c !in placedOrDraft }
+            var crossHotspot = false
+            var doubleTrap = false
+            for (other in st.slotsAt(cell)) {
+                if (other != slot) {
+                    val otherRem = other.cells.count { c -> !st.isFilled(c) && c !in placedOrDraft }
+                    if (otherRem == 1) doubleTrap = true else if (otherRem >= 2) crossHotspot = true
+                }
             }
             return when {
-                pMix >= 0.45 -> if (crossHotspot) 1.75 else 1.55
-                crossHotspot -> 1.60
+                doubleTrap -> if (pMix >= 0.45) 1.95 else 1.80
+                crossHotspot -> if (pMix >= 0.45) 1.75 else 1.60
+                pMix >= 0.45 -> 1.55
                 else -> 1.45
             }
         }
-        return if (rem.size == 2 && pMix >= 0.45) 1.25 else 1.0
+        if (rem.size == 2) {
+            val crossOneCell = rem.any { cell ->
+                st.slotsAt(cell).any { other ->
+                    other != slot && other.cells.count { c -> !st.isFilled(c) && c !in placedOrDraft } == 1
+                }
+            }
+            return when {
+                crossOneCell -> if (pMix >= 0.45) 1.40 else 1.20
+                pMix >= 0.45 -> 1.25
+                else -> 1.0
+            }
+        }
+        return 1.0
     }
 
     fun endgameParityPenalty(
@@ -537,5 +556,86 @@ internal object PlannerLocalSearch {
             }
         }
         return cur
+    }
+
+    fun boostCrossValidatedUnsolvedSlots(
+        st: GameState,
+        baseRefined: Map<WordSlot, List<Candidate>>,
+        baseDist: MutableMap<CellPos, Map<Char, Double>>,
+        guess: MutableMap<CellPos, Char>,
+        guessP: MutableMap<CellPos, Double>,
+        isDictWord: ((String) -> Boolean)?
+    ) = CrossWordSlotBooster.boost(st, baseRefined, baseDist, guess, guessP, isDictWord)
+}
+
+private object CrossWordSlotBooster {
+    fun boost(
+        st: GameState,
+        baseRefined: Map<WordSlot, List<Candidate>>,
+        baseDist: MutableMap<CellPos, Map<Char, Double>>,
+        guess: MutableMap<CellPos, Char>,
+        guessP: MutableMap<CellPos, Double>,
+        isDictWord: ((String) -> Boolean)?
+    ) {
+        val dictCheck = isDictWord ?: return
+        for (slot in st.board.slots) {
+            if (slot.length >= 3 && st.emptyIn(slot) > 0 && baseRefined[slot].isNullOrEmpty()) {
+                val candidate = buildCrossValidatedSlotWord(st, slot, baseDist)
+                if (candidate != null && dictCheck(candidate.first)) {
+                    for ((c, ch) in candidate.second) {
+                        val updated = LinkedHashMap(baseDist[c].orEmpty())
+                        val lifted = maxOf(updated[ch] ?: 0.0, 0.94)
+                        updated[ch] = lifted
+                        baseDist[c] = updated
+                        guess[c] = ch
+                        guessP[c] = lifted
+                    }
+                    val arrow = if (slot.dir == Dir.ACROSS) "→" else "↓"
+                    CoreLog.i(
+                        "Planner",
+                        "çapraz sözlük doğrulaması: (${slot.clueCell.r + 1},${slot.clueCell.c + 1})$arrow${slot.length}=\"${candidate.first}\""
+                    )
+                }
+            }
+        }
+    }
+
+    private fun buildCrossValidatedSlotWord(
+        st: GameState,
+        slot: WordSlot,
+        baseDist: Map<CellPos, Map<Char, Double>>
+    ): Pair<String, List<Pair<CellPos, Char>>>? {
+        val wordChars = CharArray(slot.length)
+        val liftCells = ArrayList<Pair<CellPos, Char>>()
+        for (i in slot.cells.indices) {
+            val c = slot.cells[i]
+            val knownCh = st.known[c]
+            if (knownCh != null) {
+                wordChars[i] = knownCh
+            } else {
+                val top = strongUniqueTopLetter(baseDist[c]) ?: return null
+                if (st.isForbidden(c, top.first)) return null
+                wordChars[i] = top.first
+                if (top.second < 0.94) liftCells.add(c to top.first)
+            }
+        }
+        return if (liftCells.isEmpty()) null else String(wordChars) to liftCells
+    }
+
+    private fun strongUniqueTopLetter(dist: Map<Char, Double>?): Pair<Char, Double>? {
+        if (dist.isNullOrEmpty()) return null
+        var topCh = ' '
+        var topP = 0.0
+        var secondP = 0.0
+        for ((ch, p) in dist) {
+            if (p > topP) {
+                secondP = topP
+                topP = p
+                topCh = ch
+            } else if (p > secondP) {
+                secondP = p
+            }
+        }
+        return if (topP >= 0.70 && secondP <= 0.15) topCh to topP else null
     }
 }

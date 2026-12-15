@@ -316,4 +316,56 @@ class LogSupportAndTelemetryTest {
         assertTrue(summary.contains("açılışDeğişim=1"))
         assertTrue(summary.contains("dbÇelişki=1"))
     }
+
+    @Test
+    fun structuredEventsIncludeSchemaVersionSeqShotAndMarkdownReport() {
+        AnalysisTrace.resetMatch()
+        try {
+            AnalysisTrace.nextMatch(3)
+            AnalysisTrace.nextRun(12)
+            AnalysisTrace.setLastShot("crossup_shot_test_12_analiz.jpg")
+            assertEquals("crossup_shot_test_12_analiz.jpg", AnalysisTrace.lastShotName)
+
+            val jsonLine = StructuredEventSerializer.formatJsonLine(
+                timestampMs = 1000L,
+                type = "turn_plan",
+                traceId = AnalysisTrace.currentId,
+                fields = mapOf("shot" to AnalysisTrace.lastShotName),
+                sessionId = "20261215_120000",
+                matchNo = AnalysisTrace.currentMatchNo,
+                seq = 7L
+            )
+            assertTrue(jsonLine.contains("\"v\":2"))
+            assertTrue(jsonLine.contains("\"seq\":7"))
+            assertTrue(jsonLine.contains("\"shot\":\"crossup_shot_test_12_analiz.jpg\""))
+        } finally {
+            AnalysisTrace.resetMatch()
+        }
+
+        val acc = SessionHealthAccumulator()
+        acc.recordAnalysisSample(
+            SessionAnalysisSample(50L, 60L, 40L, 100L, 20L, 2800L, 2, 3, 0, 1, false, false)
+        )
+        acc.recordEventCounter("stale_status_dropped")
+        acc.recordEventCounter("summary_score_guarded")
+        acc.recordDroppedLogLines(4L)
+        val digest = acc.formatDigest(matches = 1, analyses = 1, warns = 0, errors = 0)
+        assertTrue(digest.contains("MAX=2800ms"))
+        assertTrue(digest.contains("yavaş=1"))
+        assertTrue(digest.contains("eskiDurum=1"))
+        assertTrue(digest.contains("özetSkorKoruma=1"))
+        assertTrue(digest.contains("düşenLog=4"))
+
+        val md = DiagnosticBundle.buildMarkdownReport(
+            summaryText = "CrossUp v329",
+            digestText = digest,
+            jsonl = listOf(
+                """{"ts":1,"v":2,"seq":1,"type":"match_end","matchNo":1,"myScore":61,"oppScore":55,"outcome":"WIN","wentFirst":false}""",
+                """{"ts":2,"v":2,"seq":2,"type":"match_audit","match":1,"recommended":19,"correct":19,"accuracyPct":100,"drifts":0,"animGuards":2}""",
+                """{"ts":3,"v":2,"seq":3,"type":"match_strategy_audit","match":1,"efficiencyPct":100,"missedPts":0}"""
+            ).joinToString("\n")
+        )
+        assertTrue(md.contains("# CrossUp Teşhis Raporu"))
+        assertTrue(md.contains("| #1 | 61-55 | WIN | false | %100 (19/19) | %100 (-0p) | 0/2 |"))
+    }
 }

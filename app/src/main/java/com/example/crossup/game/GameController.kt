@@ -760,14 +760,15 @@ class GameController(
             GameLog.i("Learn", "ÖĞREN (onay modu): dolu yuva=$fullSlots onay bekleyen=${pr.words} çözülmemiş=${pr.unsolved} okunamayan hücre=$unreadCells")
             GameLog.event(
                 "learn_complete",
-                mapOf(
-                    "fullSlots" to fullSlots,
-                    "totalSlots" to board.slots.size,
-                    "pendingWords" to pr.words,
-                    "unsolved" to pr.unsolved,
-                    "unreadCells" to unreadCells,
-                    "summaryScreen" to isSummaryScreen
-                )
+                buildMap {
+                    put("fullSlots", fullSlots)
+                    put("totalSlots", board.slots.size)
+                    put("pendingWords", pr.words)
+                    put("unsolved", pr.unsolved)
+                    put("unreadCells", unreadCells)
+                    put("summaryScreen", isSummaryScreen)
+                    if (AnalysisTrace.lastShotName.isNotEmpty()) put("shot", AnalysisTrace.lastShotName)
+                }
             )
             AnalysisFrameHelper.reportLearnSummaryCoverage(isSummaryScreen, fullSlots, board, filled.size)
             return LearnResult(fullSlots, 0, unreadCells, db.size(), true, pr.words, pr.unsolved, pr.sessionId)
@@ -794,14 +795,15 @@ class GameController(
         GameLog.i("Learn", "ÖĞREN sonucu: dolu yuva=$full yeni kelime=${after - before} okunamayan hücre=$unread toplam kayıt=$after")
         GameLog.event(
             "learn_complete",
-            mapOf(
-                "fullSlots" to full,
-                "totalSlots" to board.slots.size,
-                "pendingWords" to 0,
-                "unsolved" to (board.slots.size - full),
-                "unreadCells" to unread,
-                "summaryScreen" to isSummaryScreen
-            )
+            buildMap {
+                put("fullSlots", full)
+                put("totalSlots", board.slots.size)
+                put("pendingWords", 0)
+                put("unsolved", board.slots.size - full)
+                put("unreadCells", unread)
+                put("summaryScreen", isSummaryScreen)
+                if (AnalysisTrace.lastShotName.isNotEmpty()) put("shot", AnalysisTrace.lastShotName)
+            }
         )
         AnalysisFrameHelper.reportLearnSummaryCoverage(isSummaryScreen, full, board, filled.size)
         return LearnResult(full, after - before, unread, after)

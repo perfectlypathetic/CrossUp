@@ -15,6 +15,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.example.crossup.GameLog
 import com.example.crossup.game.TurnTracker
+import java.util.concurrent.atomic.AtomicLong
 
 data class OverlayActions(
     val statusLogLabel: () -> String,
@@ -65,6 +66,9 @@ class OverlayPanelController(
     private var btnOppSwap: Button? = null
 
     private var panelCollapsed = false
+    private val statusSeq = AtomicLong(0L)
+    private val statusLock = Any()
+    private var pendingStatusRunnable: Runnable? = null
 
     fun attach(
         initialStatus: String,
@@ -136,6 +140,11 @@ class OverlayPanelController(
     }
 
     fun detach() {
+        statusSeq.incrementAndGet()
+        synchronized(statusLock) {
+            pendingStatusRunnable?.let { statusView?.removeCallbacks(it) }
+            pendingStatusRunnable = null
+        }
         panel?.let { runCatching { wm.removeView(it) } }
         panel = null
         panelLp = null
@@ -145,13 +154,37 @@ class OverlayPanelController(
     }
 
     fun setStatus(text: CharSequence) {
+        statusSeq.incrementAndGet()
+        synchronized(statusLock) {
+            pendingStatusRunnable?.let { statusView?.removeCallbacks(it) }
+            pendingStatusRunnable = null
+        }
         val preview = text.toString().lineSequence().firstOrNull().orEmpty().take(90)
         GameLog.d("Panel", "panel metni: $preview")
         statusView?.text = text
     }
 
-    fun postStatus(text: CharSequence) {
-        statusView?.post { setStatus(text) }
+    fun postStatus(text: CharSequence, guard: (() -> Boolean)? = null) {
+        val tv = statusView ?: return
+        val seq = statusSeq.get()
+        val preview = text.toString().lineSequence().firstOrNull().orEmpty().take(90)
+        lateinit var runnable: Runnable
+        runnable = Runnable {
+            synchronized(statusLock) {
+                if (pendingStatusRunnable === runnable) pendingStatusRunnable = null
+            }
+            if (statusSeq.get() != seq || (guard != null && !guard())) {
+                GameLog.d("Panel", "eski durum güncellemesi atlandı: $preview")
+                GameLog.event("stale_status_dropped", mapOf("preview" to preview))
+                return@Runnable
+            }
+            setStatus(text)
+        }
+        synchronized(statusLock) {
+            pendingStatusRunnable?.let { tv.removeCallbacks(it) }
+            pendingStatusRunnable = runnable
+        }
+        tv.post(runnable)
     }
 
     fun setCollapsed(collapsed: Boolean) {

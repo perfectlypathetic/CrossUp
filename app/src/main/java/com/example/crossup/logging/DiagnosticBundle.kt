@@ -102,11 +102,12 @@ object DiagnosticBundle {
             entries["last_crash.txt"] = crashFile.readBytes()
         }
         val eventsFile = File(logsDir, "events.jsonl")
+        var eventsText = ""
         if (eventsFile.exists() && eventsFile.length() > 0L) {
             val eventBytes = eventsFile.readBytes()
+            eventsText = eventBytes.toString(Charsets.UTF_8)
             entries["events.jsonl"] = eventBytes
-            entries["events_summary.txt"] = buildEventsSummary(eventBytes.toString(Charsets.UTF_8))
-                .toByteArray(Charsets.UTF_8)
+            entries["events_summary.txt"] = buildEventsSummary(eventsText).toByteArray(Charsets.UTF_8)
         }
         val prevEventsFile = File(logsDir, "events.prev.jsonl")
         if (prevEventsFile.exists() && prevEventsFile.length() > 0L) {
@@ -119,8 +120,11 @@ object DiagnosticBundle {
         entries["telemetry.json"] = TelemetryStore.exportJson(ctx).toByteArray(Charsets.UTF_8)
         entries["integrity.json"] = AppIntegrityChecker.check(ctx).toJson().toByteArray(Charsets.UTF_8)
         entries["sync_status.txt"] = buildSyncStatus(ctx).toByteArray(Charsets.UTF_8)
-        entries["session_digest.txt"] = GameLog.sessionDigest().toByteArray(Charsets.UTF_8)
-        entries["summary.txt"] = buildSummary(ctx, extraSummary).toByteArray(Charsets.UTF_8)
+        val digestText = GameLog.sessionDigest()
+        entries["session_digest.txt"] = digestText.toByteArray(Charsets.UTF_8)
+        val summaryText = buildSummary(ctx, extraSummary)
+        entries["summary.txt"] = summaryText.toByteArray(Charsets.UTF_8)
+        entries["report.md"] = buildMarkdownReport(summaryText, digestText, eventsText).toByteArray(Charsets.UTF_8)
 
         val zipBytes = buildZipBytes(entries)
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
@@ -262,6 +266,8 @@ object DiagnosticBundle {
         var reviewEdited = 0
         var reviewManual = 0
         var endgamePasses = 0
+        var staleStatusDropped = 0
+        var summaryScoreGuarded = 0
         val durations = ArrayList<Long>()
         val matchLines = ArrayList<String>()
 
@@ -284,32 +290,37 @@ object DiagnosticBundle {
             }
         }
 
-        private fun recordCounterEvent(type: String, obj: Map<String, String>): Boolean {
-            when (type) {
-                "turn_plan" -> {
-                    obj["durationMs"]?.toLongOrNull()?.takeIf { it >= 0L }?.let { durations.add(it) }
-                    if (obj["mode"] == "SON4" && obj["placed"] == "0" && obj["swap"] == "0") endgamePasses++
-                }
-                "score_drift" -> drifts++
-                "opp_wrong_guess" -> oppWrongGuesses++
-                "score_animation_guarded" -> animGuards++
-                "score_reconciled" -> scoreReconciled++
-                "ghost_cell_downgraded" -> ghostCells += obj["count"]?.toIntOrNull() ?: 1
-                "modal_overlay_detected" -> modalOverlays++
-                "opp_live_guarded" -> oppLiveGuards++
-                "opp_live_preview" -> oppLivePreviews++
-                "learn_modal_retry" -> learnModalRetries++
-                "learn_low_coverage" -> learnLowCoverage++
-                "pattern_fallback_hit" -> patternFallbacks++
-                "db_conflict_fallback" -> dbConflictFallbacks++
-                "opening_rollout_switch" -> openingRolloutSwitches++
-                "review_saved" -> {
-                    reviewEdited += obj["edited"]?.toIntOrNull() ?: 0
-                    reviewManual += obj["manual"]?.toIntOrNull() ?: 0
-                }
-                else -> return false
+        private fun recordCounterEvent(type: String, obj: Map<String, String>): Boolean = when (type) {
+            "turn_plan" -> {
+                obj["durationMs"]?.toLongOrNull()?.takeIf { it >= 0L }?.let { durations.add(it) }
+                if (obj["mode"] == "SON4" && obj["placed"] == "0" && obj["swap"] == "0") endgamePasses++
+                true
             }
-            return true
+            "score_drift" -> { drifts++; true }
+            "opp_wrong_guess" -> { oppWrongGuesses++; true }
+            "score_animation_guarded" -> { animGuards++; true }
+            "score_reconciled" -> { scoreReconciled++; true }
+            "ghost_cell_downgraded" -> { ghostCells += obj["count"]?.toIntOrNull() ?: 1; true }
+            "modal_overlay_detected" -> { modalOverlays++; true }
+            "opp_live_guarded" -> { oppLiveGuards++; true }
+            "opp_live_preview" -> { oppLivePreviews++; true }
+            else -> recordSecondaryCounterEvent(type, obj)
+        }
+
+        private fun recordSecondaryCounterEvent(type: String, obj: Map<String, String>): Boolean = when (type) {
+            "learn_modal_retry" -> { learnModalRetries++; true }
+            "learn_low_coverage" -> { learnLowCoverage++; true }
+            "pattern_fallback_hit" -> { patternFallbacks++; true }
+            "db_conflict_fallback" -> { dbConflictFallbacks++; true }
+            "opening_rollout_switch" -> { openingRolloutSwitches++; true }
+            "review_saved" -> {
+                reviewEdited += obj["edited"]?.toIntOrNull() ?: 0
+                reviewManual += obj["manual"]?.toIntOrNull() ?: 0
+                true
+            }
+            "stale_status_dropped" -> { staleStatusDropped++; true }
+            "summary_score_guarded" -> { summaryScoreGuarded++; true }
+            else -> false
         }
     }
 
@@ -357,11 +368,76 @@ object DiagnosticBundle {
                 "stratejiKaçan=+${acc.strategyMissedPts}, rakipCanlı=${acc.oppLiveGuards}, " +
                 "rakipÖnizleme=${acc.oppLivePreviews}, onayDüzen=${acc.reviewEdited}, " +
                 "onayElle=${acc.reviewManual}, son4Pas=${acc.endgamePasses}, " +
-                "ogrenDüşükKapsam=${acc.learnLowCoverage}, desenYedeği=${acc.patternFallbacks}"
+                "ogrenDüşükKapsam=${acc.learnLowCoverage}, desenYedeği=${acc.patternFallbacks}, " +
+                "eskiDurum=${acc.staleStatusDropped}, özetSkorKoruma=${acc.summaryScoreGuarded}"
         )
         if (acc.matchLines.isNotEmpty()) {
             appendLine("---")
             for (ml in acc.matchLines) appendLine(ml)
+        }
+    }
+
+    internal fun buildMarkdownReport(
+        summaryText: String,
+        digestText: String,
+        jsonl: String
+    ): String = buildString {
+        val acc = EventSummaryAccumulator()
+        val matchEnds = ArrayList<Map<String, String>>()
+        val audits = HashMap<String, Map<String, String>>()
+        val strategies = HashMap<String, Map<String, String>>()
+        for (rawLine in jsonl.lineSequence()) {
+            val line = rawLine.trim()
+            if (!line.startsWith("{")) continue
+            val obj = parseFlatJsonObject(line)
+            acc.record(obj)
+            when (obj["type"]) {
+                "match_end" -> matchEnds.add(obj)
+                "match_audit" -> audits[str(obj, "match")] = obj
+                "match_strategy_audit" -> strategies[str(obj, "match")] = obj
+            }
+        }
+        val (p50, p95) = SessionLatencySummary.percentiles(acc.durations)
+        appendLine("# CrossUp Teşhis Raporu")
+        appendLine()
+        appendLine("## Sistem ve Özet")
+        appendLine("```text")
+        appendLine(summaryText.trim())
+        appendLine("```")
+        appendLine()
+        if (digestText.isNotBlank()) {
+            appendLine("## Oturum Sağlığı")
+            appendLine("```text")
+            appendLine(digestText.trim())
+            appendLine("```")
+            appendLine()
+        }
+        appendLine("## Performans ve Anomaliler")
+        appendLine("- Maç: **${acc.matches}** (Galibiyet: **${acc.wins}**)")
+        appendLine("- Plan analizleri: **${acc.durations.size}** (P50=${p50}ms, P95=${p95}ms)")
+        appendLine(
+            "- Anomaliler: skorSapması=${acc.drifts}, animKoruma=${acc.animGuards}, " +
+                "dbÇelişki=${acc.dbConflictFallbacks}, pencere=${acc.modalOverlays}, " +
+                "eskiDurum=${acc.staleStatusDropped}, özetSkorKoruma=${acc.summaryScoreGuarded}, " +
+                "stratejiKaçan=+${acc.strategyMissedPts}"
+        )
+        if (matchEnds.isNotEmpty()) {
+            appendLine()
+            appendLine("## Maç Tablosu")
+            appendLine("| Maç | Skor | Sonuç | İlk | Doğruluk | Strateji | Sapma/Anim |")
+            appendLine("| --- | --- | --- | --- | --- | --- | --- |")
+            for (m in matchEnds) {
+                val no = str(m, "matchNo")
+                val a = audits[no]
+                val s = strategies[no]
+                val accCell = a?.let { "%${str(it, "accuracyPct")} (${str(it, "correct")}/${str(it, "recommended")})" } ?: "-"
+                val stratCell = s?.let { "%${str(it, "efficiencyPct")} (-${str(it, "missedPts")}p)" } ?: "-"
+                val anomCell = a?.let { "${str(it, "drifts")}/${str(it, "animGuards")}" } ?: "-"
+                appendLine(
+                    "| #$no | ${str(m, "myScore")}-${str(m, "oppScore")} | ${str(m, "outcome", "-")} | " +
+                        "${str(m, "wentFirst", "-")} | $accCell | $stratCell | $anomCell |"
+                )
+            }
         }
     }
 }

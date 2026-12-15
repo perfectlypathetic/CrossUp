@@ -25,7 +25,10 @@ class Inference(private val st: GameState) {
         private const val ANCHORED_SINGLE_CAP_MED = 0.92
         private const val ANCHORED_SINGLE_CAP_HIGH = 0.95
         private const val CROSS_ANCHOR_MIN_PROB = 0.90
-        private const val MIN_CORROBORATED_RAW_WEIGHT = 0.95
+        private const val CROSS_ANCHOR_MIN_SLOT_CONF = 0.90
+        private const val MIN_RAW_WEIGHT_FULL_ANCHOR = 0.35
+        private const val MIN_RAW_WEIGHT_MULTI_ANCHOR = 0.55
+        private const val MIN_RAW_WEIGHT_SINGLE_ANCHOR = 0.85
 
         /** Başka bir hücrede veya bu hücrede çapraz çelişkisi olan güvenilmez TDK yuvası tavanı (%58). */
         private const val UNTRUSTED_CONFLICT_CAP = 0.58
@@ -232,7 +235,7 @@ class Inference(private val st: GameState) {
         slotConf: Map<WordSlot, Double>
     ): Boolean {
         for (other in st.slotsAt(c)) {
-            if (other == ownerSlot || (slotConf[other] ?: 1.0) < 0.999) continue
+            if (other == ownerSlot || (slotConf[other] ?: 1.0) < CROSS_ANCHOR_MIN_SLOT_CONF) continue
             val list = refined[other].orEmpty()
             if (list.isEmpty()) continue
             val total = list.sumOf { it.weight }
@@ -255,9 +258,8 @@ class Inference(private val st: GameState) {
     ): Double {
         if ((slotConf[s] ?: 1.0) < 0.999) return UNTRUSTED_CONFLICT_CAP
         val list = refined[s] ?: return UNTRUSTED_SINGLE_CAP
-        if (list.size != 1 || (cachedTopRawWeight[s] ?: 0.0) < MIN_CORROBORATED_RAW_WEIGHT) {
-            return UNTRUSTED_SINGLE_CAP
-        }
+        if (list.size != 1) return UNTRUSTED_SINGLE_CAP
+        val rawW = cachedTopRawWeight[s] ?: 0.0
         val word = list[0].word.uppercase(TR)
         var filledAnchors = 0
         var crossAnchors = 0
@@ -271,10 +273,11 @@ class Inference(private val st: GameState) {
             }
         }
         val totalAnchors = filledAnchors + crossAnchors
+        val allOthersAnchored = totalAnchors >= 2 && totalAnchors >= s.cells.size - 1
         return when {
-            filledAnchors >= 2 || (totalAnchors >= 2 && totalAnchors >= s.cells.size - 1) -> ANCHORED_SINGLE_CAP_HIGH
-            totalAnchors >= 2 -> ANCHORED_SINGLE_CAP_MED
-            totalAnchors == 1 -> ANCHORED_SINGLE_CAP_LOW
+            (filledAnchors >= 2 || allOthersAnchored) && rawW >= MIN_RAW_WEIGHT_FULL_ANCHOR -> ANCHORED_SINGLE_CAP_HIGH
+            totalAnchors >= 2 && rawW >= MIN_RAW_WEIGHT_MULTI_ANCHOR -> ANCHORED_SINGLE_CAP_MED
+            totalAnchors == 1 && rawW >= MIN_RAW_WEIGHT_SINGLE_ANCHOR -> ANCHORED_SINGLE_CAP_LOW
             else -> UNTRUSTED_SINGLE_CAP
         }
     }

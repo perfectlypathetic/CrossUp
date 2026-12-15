@@ -118,15 +118,25 @@ object AnalysisTrace {
     var currentId: String = ""
         private set
 
+    @Volatile
+    var lastShotName: String = ""
+        private set
+
     fun nextMatch(matchNo: Int): String {
         currentMatchNo = matchNo
+        lastShotName = ""
         return if (matchNo > 0) "M#$matchNo" else ""
     }
 
     fun nextRun(runNo: Int): String {
         val id = if (currentMatchNo > 0) "M#$currentMatchNo A#$runNo" else "A#$runNo"
         currentId = id
+        lastShotName = ""
         return id
+    }
+
+    fun setLastShot(name: String) {
+        lastShotName = name
     }
 
     /** Aktif analiz yoksa bile maç kimliğini log önekinde korur. */
@@ -139,11 +149,13 @@ object AnalysisTrace {
 
     fun clear() {
         currentId = ""
+        lastShotName = ""
     }
 
     fun resetMatch() {
         currentMatchNo = 0
         currentId = ""
+        lastShotName = ""
     }
 }
 
@@ -182,10 +194,14 @@ object StructuredEventSerializer {
         traceId: String,
         fields: Map<String, Any?>,
         sessionId: String = "",
-        matchNo: Int = 0
+        matchNo: Int = 0,
+        seq: Long = 0L,
+        schemaVersion: Int = 2
     ): String {
         val sb = StringBuilder(160)
         sb.append("{\"ts\":").append(timestampMs)
+        sb.append(",\"v\":").append(schemaVersion)
+        if (seq > 0L) sb.append(",\"seq\":").append(seq)
         sb.append(",\"type\":\"").append(escape(type)).append("\"")
         if (sessionId.isNotEmpty() && "session" !in fields) {
             sb.append(",\"session\":\"").append(escape(sessionId)).append("\"")
@@ -290,6 +306,11 @@ class SessionHealthAccumulator {
     private var oppWrongGuesses = 0
     private var openingRolloutSwitches = 0
     private var scoreReconciledCount = 0
+    private var maxTotalMs = 0L
+    private var slowAnalysisCount = 0
+    private var staleStatusDropped = 0
+    private var summaryScoreGuarded = 0
+    private var droppedLogLines = 0L
     private val warningBuckets = HashMap<String, Int>()
 
     @Synchronized
@@ -300,6 +321,8 @@ class SessionHealthAccumulator {
         clueSamples.add(sample.clueMs)
         planSamples.add(sample.planMs)
         totalSamples.add(sample.totalMs)
+        if (sample.totalMs > maxTotalMs) maxTotalMs = sample.totalMs
+        if (sample.totalMs >= SLOW_ANALYSIS_MS) slowAnalysisCount++
         dbHits += sample.dbHits
         tdkHits += sample.tdkHits
         iconHits += sample.iconHits
@@ -337,7 +360,14 @@ class SessionHealthAccumulator {
             "opp_wrong_guess" -> oppWrongGuesses++
             "opening_rollout_switch" -> openingRolloutSwitches++
             "score_reconciled" -> scoreReconciledCount++
+            "stale_status_dropped" -> staleStatusDropped++
+            "summary_score_guarded" -> summaryScoreGuarded++
         }
+    }
+
+    @Synchronized
+    fun recordDroppedLogLines(count: Long) {
+        droppedLogLines += count.coerceAtLeast(0L)
     }
 
     @Synchronized
@@ -401,7 +431,9 @@ class SessionHealthAccumulator {
             .append(" analiz=").append(analyses)
             .append(" P50=").append(p50).append("ms")
             .append(" P95=").append(p95).append("ms")
-            .append(" uyarı=").append(warns)
+        if (maxTotalMs > 0L) sb.append(" MAX=").append(maxTotalMs).append("ms")
+        if (slowAnalysisCount > 0) sb.append(" yavaş=").append(slowAnalysisCount)
+        sb.append(" uyarı=").append(warns)
             .append(" hata=").append(errors)
         if (totalSamples.isNotEmpty()) {
             val (g50, g95) = SessionLatencySummary.percentiles(gridSamples)
@@ -452,8 +484,9 @@ class SessionHealthAccumulator {
             dbConflictFallbacks, oppLiveGuards, oppLivePreviews, ghostCellsDowngraded,
             preEndgameTimeouts, modalOverlays, learnModalRetries, patternFallbacks,
             learnLowCoverageCount, reviewEdited, reviewManual, endgamePasses,
-            oppWrongGuesses, openingRolloutSwitches, scoreReconciledCount
-        ).any { it > 0 }
+            oppWrongGuesses, openingRolloutSwitches, scoreReconciledCount,
+            staleStatusDropped, summaryScoreGuarded
+        ).any { it > 0 } || droppedLogLines > 0L
         if (hasEventStats || topWarns.isNotEmpty()) {
             sb.append("\nolaylar: skorSapması=").append(scoreDrifts)
                 .append(" rakipYanlış=").append(oppWrongGuesses)
@@ -474,6 +507,9 @@ class SessionHealthAccumulator {
                 .append(" onayDüzen=").append(reviewEdited)
                 .append(" onayElle=").append(reviewManual)
                 .append(" son4Pas=").append(endgamePasses)
+                .append(" eskiDurum=").append(staleStatusDropped)
+                .append(" özetSkorKoruma=").append(summaryScoreGuarded)
+                .append(" düşenLog=").append(droppedLogLines)
             if (topWarns.isNotEmpty()) sb.append(" | uyarılar=[").append(topWarns).append(']')
         }
         return sb.toString()
@@ -526,7 +562,12 @@ class SessionHealthAccumulator {
             "endgamePasses" to endgamePasses,
             "oppWrongGuesses" to oppWrongGuesses,
             "openingRolloutSwitches" to openingRolloutSwitches,
-            "scoreReconciled" to scoreReconciledCount
+            "scoreReconciled" to scoreReconciledCount,
+            "maxMs" to maxTotalMs,
+            "slowAnalyses" to slowAnalysisCount,
+            "staleStatusDropped" to staleStatusDropped,
+            "summaryScoreGuarded" to summaryScoreGuarded,
+            "droppedLogLines" to droppedLogLines
         )
     }
 
@@ -545,10 +586,12 @@ class SessionHealthAccumulator {
         patternFallbacks = 0; learnLowCoverageCount = 0; strategyMissedPts = 0; strategyAuditedMatches = 0
         reviewEdited = 0; reviewManual = 0; endgamePasses = 0
         oppWrongGuesses = 0; openingRolloutSwitches = 0; scoreReconciledCount = 0
+        maxTotalMs = 0L; slowAnalysisCount = 0; staleStatusDropped = 0; summaryScoreGuarded = 0; droppedLogLines = 0L
         warningBuckets.clear()
     }
 
     companion object {
+        private const val SLOW_ANALYSIS_MS = 2500L
         internal fun normalizeWarningReason(msg: String): String {
             val noTrace = msg.replace(Regex("^\\[[^\\]]+]\\s*"), "")
             val head = noTrace.substringBefore('\n').substringBefore(':').trim()

@@ -47,6 +47,7 @@ class Planner(
             }
             if (bp >= 0.6) { guess[c] = bl; guessP[c] = bp }
         }
+        PlannerLocalSearch.boostCrossValidatedUnsolvedSlots(st, baseRefined, baseDist, guess, guessP, isDictWord)
         logInference()
     }
 
@@ -953,7 +954,9 @@ class Planner(
 
         val placements = ArrayList<Placement>()
         for (i in 0 until e) {
-            if (((best.taken shr i) and 1) == 1) placements.add(Placement(letterOf[i], empties[i], 1.0))
+            if (((best.taken shr i) and 1) == 1) {
+                placements.add(Placement(letterOf[i], empties[i], guessP[empties[i]] ?: 1.0))
+            }
         }
 
         // Oynanmayan harflerin nedeni: koysaydım sonuç ne olurdu?
@@ -1410,7 +1413,9 @@ class Planner(
                 recomputeChainProbs = ::recomputeChainProbs,
                 evalCandidate = { seq ->
                     val ev = evalFull(seq, rack, ctx)
-                    RolloutEval(ev.letterPts + ev.finishBonus + ev.rackBonus, ev.risk, ev.total)
+                    val rawNetRisk = ev.riskAfter - ev.riskBefore
+                    val nonRiskEv = ev.total + ev.risk
+                    RolloutEval(nonRiskEv, rawNetRisk, ev.total)
                 },
                 extraCandidates = extraBeamCandidates
             )

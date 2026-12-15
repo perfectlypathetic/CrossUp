@@ -76,6 +76,26 @@ class TdkMatcher(
         const val MAX_TIED_SHORT = ClueSolver.MAX_TIED_SHORT
         const val MIN_LETTERS = ClueSolver.MIN_LETTERS
         internal val ANTONYMS: Map<String, List<String>> get() = ClueSolver.ANTONYMS
+
+        internal fun extractScoreNumber(text: String, isLeft: Boolean): Int? {
+            val standaloneNum = Regex("(?<![\\p{L}\\d])(\\d+)(?![\\p{L}\\d])")
+            val raw = if (isLeft) {
+                val nums = standaloneNum.findAll(text)
+                    .mapNotNull { it.groupValues[1].toIntOrNull() }
+                    .filter { it in 0..300 }
+                    .toList()
+                when {
+                    nums.size >= 2 && nums.last() in 0..9 && nums[nums.size - 2] >= 10 -> nums[nums.size - 2]
+                    nums.isNotEmpty() -> nums.last()
+                    Regex("(?:^|\\s)[Oo][^\\p{L}\\d]*$").containsMatchIn(text) -> 0
+                    else -> null
+                }
+            } else {
+                Regex("^[^\\p{L}\\d]*(\\d+)(?![\\p{L}\\d])").find(text)?.groupValues?.get(1)?.toIntOrNull()
+                    ?: if (Regex("^[^\\p{L}\\d]*[Oo](?:\\s|$)").containsMatchIn(text)) 0 else null
+            }
+            return if (raw != null && raw in 0..300) raw else null
+        }
     }
 
     /** Sözlüğü yükler (ilk seferde ~0,5 sn). Başarılıysa true. */
@@ -500,8 +520,8 @@ class TdkMatcher(
             val y0 = (top - cw * 1.08).toInt().coerceIn(0, bmp.height - 8)
             val y1 = (top - cw * 0.24).toInt().coerceIn(y0 + 8, bmp.height)
             val lx0 = (left + cw * 0.60).toInt().coerceIn(0, mid - 8)
-            val lx1 = (mid - cw * 0.68).toInt().coerceIn(lx0 + 8, bmp.width)
-            val rx0 = (mid + cw * 0.72).toInt().coerceIn(0, bmp.width - 8)
+            val lx1 = (mid - cw * 0.78).toInt().coerceIn(lx0 + 8, bmp.width)
+            val rx0 = (mid + cw * 0.78).toInt().coerceIn(0, bmp.width - 8)
             val rx1 = (right - cw * 0.60).toInt().coerceIn(rx0 + 8, bmp.width)
 
             val (lTxt, lEls) = ocrScoreRegion(bmp, Rect(lx0, y0, lx1, y1))
@@ -530,8 +550,8 @@ class TdkMatcher(
 
             val lxScoreMin = (mid - cw * 1.75).toInt().coerceIn(lx0, lx1 - 8)
             val rxScoreMax = (mid + cw * 1.85).toInt().coerceIn(rx0 + 8, rx1)
-            val (my, myFallback) = resolveSideScore(bmp, Rect(lxScoreMin, y0, lx1, y1), lEls, isLeft = true, bannerBlocked)
-            val (opp, oppFallback) = resolveSideScore(bmp, Rect(rx0, y0, rxScoreMax, y1), rEls, isLeft = false, bannerBlocked)
+            val (my, myFallback) = resolveSideScore(bmp, Rect(lxScoreMin, y0, lx1, y1), lEls, isLeft = true, bannerBlocked, cw)
+            val (opp, oppFallback) = resolveSideScore(bmp, Rect(rx0, y0, rxScoreMax, y1), rEls, isLeft = false, bannerBlocked, cw)
             val bannerNote = when {
                 son4Banner && son4Remaining != null ->
                     " [Son $son4Remaining hamle bildirimi algılandı → torba=0 | banner=\"${fullBannerTxt.replace('\n', ' ')}\"]"
@@ -597,18 +617,38 @@ class TdkMatcher(
         }
     }
 
+    private fun filterLeftEdgeNoise(
+        filtered: List<Triple<String, Double, Double>>,
+        numRect: Rect,
+        isLeft: Boolean,
+        cw: Double
+    ): List<Triple<String, Double, Double>> {
+        if (!isLeft) return filtered
+        val numericEls = filtered.filter { it.first.isNotEmpty() && it.first.all(Char::isDigit) }
+        if (numericEls.size < 2) return filtered
+        val widest = numericEls.maxOf { it.third - it.second }
+        if (widest < cw * 0.16) return filtered
+        return filtered.filterNot { el ->
+            val isNum = el.first.isNotEmpty() && el.first.all(Char::isDigit)
+            val w = el.third - el.second
+            val nearRightEdge = el.third >= numRect.x1 - cw * 0.16
+            isNum && w < cw * 0.14 && nearRightEdge
+        }
+    }
+
     private suspend fun resolveSideScore(
         bmp: Bitmap,
         numRect: Rect,
         els: List<Triple<String, Double, Double>>,
         isLeft: Boolean,
-        bannerBlocked: Boolean
+        bannerBlocked: Boolean,
+        cw: Double
     ): Pair<Int?, String> {
         if (bannerBlocked) return null to ""
-        val scoreTxt = els
+        val filtered = els
             .filter { val midX = (it.second + it.third) * 0.5; if (isLeft) midX >= numRect.x0 else midX <= numRect.x1 }
             .sortedBy { it.second }
-            .joinToString(" ") { it.first }
+        val scoreTxt = filterLeftEdgeNoise(filtered, numRect, isLeft, cw).joinToString(" ") { it.first }
         var value = extractScoreNumber(scoreTxt, isLeft)
         var note = ""
         if (value == null) {
@@ -634,18 +674,6 @@ class TdkMatcher(
             }
         }
         return value to note
-    }
-
-    private fun extractScoreNumber(text: String, isLeft: Boolean): Int? {
-        val standaloneNum = Regex("(?<![\\p{L}\\d])(\\d+)(?![\\p{L}\\d])")
-        val raw = if (isLeft) {
-            standaloneNum.findAll(text).lastOrNull()?.groupValues?.get(1)?.toIntOrNull()
-                ?: if (Regex("(?:^|\\s)[Oo][^\\p{L}\\d]*$").containsMatchIn(text)) 0 else null
-        } else {
-            Regex("^[^\\p{L}\\d]*(\\d+)(?![\\p{L}\\d])").find(text)?.groupValues?.get(1)?.toIntOrNull()
-                ?: if (Regex("^[^\\p{L}\\d]*[Oo](?:\\s|$)").containsMatchIn(text)) 0 else null
-        }
-        return if (raw != null && raw in 0..300) raw else null
     }
 
     /**

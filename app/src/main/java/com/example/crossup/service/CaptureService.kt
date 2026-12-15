@@ -371,7 +371,7 @@ class CaptureService : Service() {
             val a = withTimeoutOrNull(300_000) {
                 withContext(Dispatchers.Default) {
                     controller.analyze(captured.primary, { c, g, n -> askLetter(c, g, n) }) { msg ->
-                        if (progressGen == gen) overlay?.postStatus(msg)
+                        if (progressGen == gen) overlay?.postStatus(msg) { progressGen == gen }
                     }
                 }
             } ?: error("Analiz zaman aşımına uğradı.")
@@ -471,7 +471,7 @@ class CaptureService : Service() {
                 val res = withTimeoutOrNull(300_000) {
                     withContext(Dispatchers.Default) {
                         controller.learn(bmp, ask) { msg ->
-                            if (progressGen == gen) overlay?.postStatus(msg)
+                            if (progressGen == gen) overlay?.postStatus(msg) { progressGen == gen }
                         }
                     }
                 } ?: error("Zaman aşımı.")

@@ -35,6 +35,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * CrossUp günlüğü (log).
@@ -103,6 +104,8 @@ object GameLog {
     @Volatile private var currentBytes = 0L
     @Volatile private var crashHooked = false
     private val shotSeq = AtomicInteger(0)
+    private val eventSeq = AtomicLong(0L)
+    private val droppedLines = AtomicLong(0L)
     private val sessionAnalyses = AtomicInteger(0)
     private val sessionMatches = AtomicInteger(0)
     private val sessionWarns = AtomicInteger(0)
@@ -193,6 +196,8 @@ object GameLog {
         synchronized(sessionDurations) { sessionDurations.clear() }
         if (aCnt == 0 && mCnt == 0 && wCnt == 0 && eCnt == 0) return
         sessionHealth.ensureStartupDbFromLatest()
+        val dropped = droppedLines.getAndSet(0L)
+        if (dropped > 0L) sessionHealth.recordDroppedLogLines(dropped)
         val digest = sessionHealth.formatDigest(mCnt, aCnt, wCnt, eCnt)
         val eventMap = sessionHealth.toEventMap(mCnt, aCnt, wCnt, eCnt)
         sessionHealth.reset()
@@ -302,7 +307,9 @@ object GameLog {
             val matchNo = AnalysisTrace.currentMatchNo
             val sess = sessionStamp
             eventRing.add(StructuredEvent(ts, type, trace, matchNo, HashMap(fields)))
-            val line = StructuredEventSerializer.formatJsonLine(ts, type, trace, fields, sessionId = sess, matchNo = matchNo)
+            val line = StructuredEventSerializer.formatJsonLine(
+                ts, type, trace, fields, sessionId = sess, matchNo = matchNo, seq = eventSeq.incrementAndGet()
+            )
             exec.execute {
                 runCatching {
                     val a = app ?: return@runCatching
@@ -324,9 +331,11 @@ object GameLog {
     fun statusLine(): String {
         val hasCrash = app?.let { File(File(it.filesDir, "logs"), CRASH_FILE).exists() } == true
         val crashNote = if (hasCrash) " · son çökme raporu mevcut" else ""
-        if (!enabled) return "Log kaydı: kapalı (son ${ring.size()} olay bellekte$crashNote)"
-        if (currentName.isEmpty()) return "Log: henüz başlamadı (seviye: ${minLevel.labelTr}$crashNote)"
-        return "Log: $currentName (${currentBytes / 1024} KB · ${minLevel.labelTr}$crashNote)\nKonum: İndirilenler/$DIR"
+        val dropped = droppedLines.get()
+        val dropNote = if (dropped > 0L) " · atlananLog=$dropped" else ""
+        if (!enabled) return "Log kaydı: kapalı (son ${ring.size()} olay bellekte$crashNote$dropNote)"
+        if (currentName.isEmpty()) return "Log: henüz başlamadı (seviye: ${minLevel.labelTr}$crashNote$dropNote)"
+        return "Log: $currentName (${currentBytes / 1024} KB · ${minLevel.labelTr}$crashNote$dropNote)\nKonum: İndirilenler/$DIR"
     }
 
     /** Bekleyen satırların yazılmasını ve akışların diske boşaltılmasını (en fazla 1,5 sn) bekler. */
@@ -347,6 +356,7 @@ object GameLog {
         val n = shotSeq.incrementAndGet()
         val safe = label.filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '_' }.take(20)
         val name = "crossup_shot_${sessionStamp}_${n}_$safe.jpg"
+        AnalysisTrace.setLastShot(name)
         val trace = AnalysisTrace.tagPrefix
         try {
             exec.execute {
@@ -500,7 +510,9 @@ object GameLog {
             val tsStr = synchronized(fmt) { fmt.format(Date(ts)) }
             val line = "$tsStr $level [$th] $tag: ${text.replace("\n", "\n        ")}\n"
             if (!ready) {
-                if (enabled && pre.size < 3000) pre.add(line)
+                if (enabled) {
+                    if (pre.size < 3000) pre.add(line) else droppedLines.incrementAndGet()
+                }
                 return
             }
             val urgent = level == "E" || level == "W" || tag == "===="
@@ -509,7 +521,10 @@ object GameLog {
     }
 
     private fun append(line: String, urgent: Boolean = false) {
-        if (capped) return
+        if (capped) {
+            droppedLines.incrementAndGet()
+            return
+        }
         val b = line.toByteArray(Charsets.UTF_8)
         if (bytes + b.size > ROTATE_BYTES) {
             rotateInternalLog()

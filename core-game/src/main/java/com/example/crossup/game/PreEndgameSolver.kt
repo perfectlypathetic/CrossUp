@@ -53,12 +53,12 @@ class PreEndgameSolver(
     companion object {
         private const val MAX_TILES_PER_TURN = 6
         private const val MAX_BAG_OUTCOMES = 28
-        private const val MAX_BAG_OUTCOMES_BAG3 = 12
+        private const val MAX_BAG_OUTCOMES_BAG3 = 14
         private const val MAX_INTERMEDIATE_PER_N = 8
         private const val MAX_INTERMEDIATE_BAG3 = 4
         private const val MAX_PRIMARY_PER_N = 16
         private const val MAX_PRIMARY_BAG3 = 10
-        private const val TIME_BUDGET_MS = 1300L
+        private const val TIME_BUDGET_MS = 1800L
         private val SON4_OPP_FIRST_SEQ = booleanArrayOf(false, true, false, true)
     }
 

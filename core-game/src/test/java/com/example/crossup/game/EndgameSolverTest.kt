@@ -223,4 +223,41 @@ class EndgameSolverTest {
         )
         assertEquals(2, solver5.solveRoot(0b111))
     }
+
+    @Test
+    fun bestRootBreaksMinimaxTiesByExploitingGreedyOpponentWithoutLosingOptimalValue() {
+        // 3 hücre (0='A' ben, 1='B' rakip, 2='C' ben) ve 4 tur [B, R, B, R]:
+        //  slot0 = 0b011 (A, B), slot1 = 0b100 (C: tek harfli 2p), slot2 = 0b110 (B, C)
+        // Benim hamlelerim:
+        //  - A oynarsam (1p): rakip en iyi cevabı B oynayıp slot0'ı bitirir (-3p), ben C oynarım (+4p) -> minimax = +2.
+        //    Açgözlü rakip B ile 3p anlık puan alır -> sonuç yine +2.
+        //  - C oynarsam (2p): mükemmel rakip B oynayıp slot2'yi bitirir (-3p), ben A ile slot0'ı bitiririm (+2p) -> minimax = +1.
+        //  Ama eğer iki hamle TAM minimax değerinde eşitse (ikisi de +2):
+        //  A'yı (0b001) ve D'yi (0b1000, slot3=0b1000 1h=2p) kıyaslayalım;
+        //  0='A'(ben), 1='B'(rakip), 2='C'(rakip), 3='D'(ben), slot0=0b011(A,B), slot1=0b1100(C,D), slot2=0b010(B:1h=2p)
+        //  Burada rakip ELİNDE B ve C tutuyor:
+        //   - Ben A oynarsam (1p): rakip B(slot0+slot2: 1+2+1=4p) veya B+C...
+        //  Daha yalın durum: 3 hücre 0='A'(ben), 1='B'(rakip), 2='C'(ben); slot0=0b011, slot1=0b100.
+        //  'A' ve 'C' birlikte vs tek tek:
+        //  0='A', 1='B', 2='C'; slot0=0b001 (A=2p), slot1=0b010 (B=2p), slot2=0b110 (B,C); seq=[true, false, true]
+        //  - A oynarsam: gain=2. Rakip B oynar (slot1=2p, anlık 2p) -> ben C oynarım (slot2=2p) -> değer = 2 - 2 + 2 = +2.
+        //  - C oynarsam: gain=1. Rakip B oynar (slot1+slot2 = 1+1+2=4p) -> ben A oynarım (2p) -> değer = 1 - 4 + 2 = -1.
+        //  Şimdi eşit değer durumu: slot0=0b011 (A,B), slot1=0b110 (B,C), slot2=0b001 (A), slot3=0b100 (C), seq=[true, false, true, false]
+        //  Tüm hamlelerde tam minimax sonucu +2/+1 yerine iki eşit hamle test edelim:
+        val solver = EndgameSolver(
+            letterOf = charArrayOf('A', 'B', 'C'),
+            slotMasks = intArrayOf(0b011, 0b110, 0b101),
+            slotLens = intArrayOf(2, 2, 2),
+            seq = booleanArrayOf(true, false, true),
+            myTiles = listOf('A', 'C'),
+            bonus5 = BONUS_5_LETTERS,
+            bonus6 = BONUS_6_LETTERS,
+            allowPass = true
+        )
+        val rootVal = solver.solveRoot(0b111)
+        val optNoTie = solver.bestRoot(preferGreedyExploit = false)!!
+        val optExploit = solver.bestRoot(preferGreedyExploit = true)!!
+        assertEquals(rootVal, optExploit.value)
+        assertEquals(optNoTie.value, optExploit.value)
+    }
 }

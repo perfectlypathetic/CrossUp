@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
 import android.view.View
 import com.example.crossup.game.Analysis
 import com.example.crossup.parser.CellKind
@@ -27,6 +28,21 @@ class MarkerView(ctx: Context) : View(ctx) {
     var wordCells: List<CellPos> = emptyList()
 
     private val bg = Paint().apply { color = 0xCCE53935.toInt(); style = Paint.Style.FILL }
+    private val uncertainRing = Paint().apply {
+        color = 0xFFFFB300.toInt(); style = Paint.Style.STROKE; strokeWidth = 5f; isAntiAlias = true
+    }
+    private val probTx = Paint().apply {
+        color = 0xFFFFF8E1.toInt(); textAlign = Paint.Align.CENTER; isFakeBoldText = true; isAntiAlias = true
+    }
+    private val pillBg = Paint().apply { color = 0xE01B5E20.toInt(); style = Paint.Style.FILL; isAntiAlias = true }
+    private val swapPillBg = Paint().apply { color = 0xE03949AB.toInt(); style = Paint.Style.FILL; isAntiAlias = true }
+    private val pillBorder = Paint().apply {
+        color = 0xFFFFD54F.toInt(); style = Paint.Style.STROKE; strokeWidth = 3f; isAntiAlias = true
+    }
+    private val pillTx = Paint().apply {
+        color = Color.WHITE; textAlign = Paint.Align.CENTER; isFakeBoldText = true; isAntiAlias = true
+    }
+    private val pillRect = RectF()
     private val tx = Paint().apply { color = Color.WHITE; textAlign = Paint.Align.CENTER; isFakeBoldText = true; isAntiAlias = true }
     // Kelimesi bilinmeyen (bilgi yok) hücreler: küçük sarı nokta.
     private val unk = Paint().apply { color = 0xCCFFC107.toInt(); style = Paint.Style.FILL; isAntiAlias = true }
@@ -91,8 +107,42 @@ class MarkerView(ctx: Context) : View(ctx) {
             val cx = (r.x0 + r.x1) / 2f; val cy = (r.y0 + r.y1) / 2f
             val rad = (r.x1 - r.x0) * 0.38f
             c.drawCircle(cx, cy, rad, bg)
-            tx.textSize = rad * 1.2f
-            c.drawText(pl.letter.toString(), cx, cy + tx.textSize * 0.35f, tx)
+            if (pl.p < 0.85) {
+                c.drawCircle(cx, cy, rad + 2f, uncertainRing)
+                tx.textSize = rad * 1.05f
+                c.drawText(pl.letter.toString(), cx, cy + tx.textSize * 0.22f, tx)
+                probTx.textSize = rad * 0.48f
+                c.drawText("%${(pl.p * 100).toInt()}", cx, cy + rad * 0.82f, probTx)
+            } else {
+                tx.textSize = rad * 1.2f
+                c.drawText(pl.letter.toString(), cx, cy + tx.textSize * 0.35f, tx)
+            }
         }
+        drawPlanBanner(c, an)
+    }
+
+    private fun drawPlanBanner(c: Canvas, an: Analysis) {
+        val label = when {
+            an.plan.swap.isNotEmpty() -> "DEĞİŞTİR: ${an.plan.swap.joinToString(" ")}"
+            an.plan.pass -> "PAS GEÇ"
+            else -> return
+        }
+        val b = an.board
+        val firstCell = b.cellRects[0][0]
+        val lastCell = b.cellRects[b.rows - 1][b.cols - 1]
+        val cx = (firstCell.x0 + lastCell.x1) / 2f
+        val cw = (firstCell.x1 - firstCell.x0).toFloat().coerceAtLeast(1f)
+        pillTx.textSize = (cw * 0.26f).coerceIn(24f, 44f)
+        val padX = pillTx.textSize * 0.9f
+        val padY = pillTx.textSize * 0.45f
+        val textW = pillTx.measureText(label)
+        val halfW = textW / 2f + padX
+        val pillH = pillTx.textSize + padY * 2f
+        val topY = (firstCell.y0 - pillH * 0.45f).coerceAtLeast(12f)
+        pillRect.set(cx - halfW, topY, cx + halfW, topY + pillH)
+        val radius = pillH / 2f
+        c.drawRoundRect(pillRect, radius, radius, if (an.plan.swap.isNotEmpty()) swapPillBg else pillBg)
+        c.drawRoundRect(pillRect, radius, radius, pillBorder)
+        c.drawText(label, cx, pillRect.centerY() + pillTx.textSize * 0.35f, pillTx)
     }
 }
