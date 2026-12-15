@@ -749,7 +749,8 @@ class PlannerTest {
             listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY)
         )
         // s1 (3 boş): NİŞ -> bitirir (+3 bitir, +3 harf = 6p)
-        val s1 = WordSlot(Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10), listOf(CellPos(0, 1), CellPos(0, 2), CellPos(0, 3)))
+        val s1 =
+            WordSlot(Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10), listOf(CellPos(0, 1), CellPos(0, 2), CellPos(0, 3)))
         // s2 (2 boş): AŞ -> bitirir (+2 bitir, +2 harf = 4p)
         val s2 = WordSlot(Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20), listOf(CellPos(1, 1), CellPos(1, 2)))
         // s3 (2 boş, (2,1) dolu 'X'): Xİ -> bitirir (+1 bitir, +1 harf = 2p)
@@ -761,7 +762,8 @@ class PlannerTest {
         // s6 (3 boş): NKL -> sadece 1 harf (K) konursa bitmez (+1p), ama s2+s3+s4+s5 = 4+2+2+2 = 10p!
         // s1(3h)+s3(1h)+s4(1h)+s6(1h) = 6+2+2+1 = 11p vs s2(2h)+s3(1h)+s4(1h)+s5(1h)+...
         // Burada s2+s3+s4+s5 + bir tekil D/A = toplam 4 kelime bitirir (5 harf + 5 bitir = 10p) vs s1(3h) + tekiller (daha az bitirme)!
-        val s6 = WordSlot(Dir.ACROSS, CellPos(5, 0), Rect(0, 50, 10, 60), listOf(CellPos(5, 1), CellPos(5, 2), CellPos(5, 3)))
+        val s6 =
+            WordSlot(Dir.ACROSS, CellPos(5, 0), Rect(0, 50, 10, 60), listOf(CellPos(5, 1), CellPos(5, 2), CellPos(5, 3)))
         val board = simpleBoard(6, 4, kinds, listOf(s1, s2, s3, s4, s5, s6))
         val st = GameState(board).apply {
             known[CellPos(2, 1)] = 'X'

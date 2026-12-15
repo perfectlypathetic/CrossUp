@@ -8,6 +8,7 @@ package com.example.crossup.game
  * Puan: harf başına +1; kelimeyi bitiren hamlede o kelimedeki harfler +2'şer (kelimenin tamamı için ayrı puan yok).
  * Değer = (benim puanım - rakibin puanı) farkı; ben maksimize, rakip minimize eder.
  */
+@Suppress("LongParameterList")
 class EndgameSolver(
     private val letterOf: CharArray,
     private val slotMasks: IntArray,
@@ -17,7 +18,8 @@ class EndgameSolver(
     private val bonus5: Int,
     private val bonus6: Int,
     private val allowPass: Boolean = false,
-    initialMask: Int = (1 shl letterOf.size) - 1
+    initialMask: Int = (1 shl letterOf.size) - 1,
+    ttBits: Int = DEFAULT_TT_BITS
 ) {
     class RootMove(val taken: Int, val value: Int, val gain: Int, val n: Int)
 
@@ -28,9 +30,9 @@ class EndgameSolver(
         private const val FLAG_LOWER = 1L
         private const val FLAG_UPPER = 2L
         private const val MAX_TILES_PER_TURN = 6
-        private const val TT_BITS = 16
-        private const val TT_CAP = 1 shl TT_BITS
-        private const val TT_MASK = TT_CAP - 1
+        private const val DEFAULT_TT_BITS = 14
+        private const val MIN_TT_BITS = 10
+        private const val MAX_TT_BITS = 16
         private const val TT_MAX_PROBE = 8
         private const val EMPTY_KEY = -1L
         private const val TT_MISSING = Long.MIN_VALUE
@@ -46,11 +48,17 @@ class EndgameSolver(
     private val lastNeed = IntArray(nl)
     private val availBuf = Array(seq.size + 1) { IntArray(nc) }
     private val moveBuf = Array(seq.size + 1) { LongArray(256) }
+    private val activeNeedBuf = IntArray(slotMasks.size)
+    private val activeBonusBuf = IntArray(slotMasks.size)
     private var myTotal = 0
     private var oppTotal = 0
+
+    private val ttCap = 1 shl ttBits.coerceIn(MIN_TT_BITS, MAX_TT_BITS)
+    private val ttMask = ttCap - 1
+
     /** Açık adreslemeli ilkel transposition table: key -> (value << 2) | boundFlag. */
-    private val ttKeys = LongArray(TT_CAP) { EMPTY_KEY }
-    private val ttVals = LongArray(TT_CAP)
+    private val ttKeys = LongArray(ttCap).apply { fill(EMPTY_KEY) }
+    private val ttVals = LongArray(ttCap)
     private var collectRootMoves = false
     val rootMoves = ArrayList<RootMove>()
 
@@ -110,13 +118,13 @@ class EndgameSolver(
     private fun ttHash(k: Long): Int {
         var h = k xor (k ushr 33)
         h *= 0x62a9d9ed799705f5L
-        return ((h xor (h ushr 28)).toInt()) and TT_MASK
+        return ((h xor (h ushr 28)).toInt()) and ttMask
     }
 
     private fun ttGet(k: Long): Long {
         val start = ttHash(k)
         for (i in 0 until TT_MAX_PROBE) {
-            val slot = (start + i) and TT_MASK
+            val slot = (start + i) and ttMask
             val tk = ttKeys[slot]
             if (tk == k) return ttVals[slot]
             if (tk == EMPTY_KEY) return TT_MISSING
@@ -127,7 +135,7 @@ class EndgameSolver(
     private fun ttPut(k: Long, packed: Long) {
         val start = ttHash(k)
         for (i in 0 until TT_MAX_PROBE) {
-            val slot = (start + i) and TT_MASK
+            val slot = (start + i) and ttMask
             val tk = ttKeys[slot]
             if (tk == k || tk == EMPTY_KEY) {
                 ttKeys[slot] = k
@@ -135,7 +143,7 @@ class EndgameSolver(
                 return
             }
         }
-        val vic = (start + (k.toInt() and (TT_MAX_PROBE - 1))) and TT_MASK
+        val vic = (start + (k.toInt() and (TT_MAX_PROBE - 1))) and ttMask
         ttKeys[vic] = k
         ttVals[vic] = packed
     }
@@ -164,36 +172,37 @@ class EndgameSolver(
         return if (isMe) g else -g
     }
 
+    private fun isTtCut(flag: Long, ttVal: Int, alpha: Int, beta: Int): Boolean =
+        flag == FLAG_EXACT ||
+            (flag == FLAG_LOWER && ttVal >= beta) ||
+            (flag == FLAG_UPPER && ttVal <= alpha)
+
+    private fun tryImmediateFinish(mask: Int, remCount: Int, isMe: Boolean): Int? {
+        val curTotal = if (isMe) myTotal else oppTotal
+        val otherTotal = if (isMe) oppTotal else myTotal
+        if (otherTotal != 0 || curTotal != remCount || curTotal !in 1..MAX_TILES_PER_TURN) return null
+        val g = points(mask, curTotal, mask)
+        return if (isMe) g else -g
+    }
+
     private fun solve(mask: Int, idx: Int, alpha0: Int, beta0: Int): Int {
         if (idx >= seq.size || mask == 0) return 0
         val isMe = seq[idx]
-        val curTotal = if (isMe) myTotal else oppTotal
-        val otherTotal = if (isMe) oppTotal else myTotal
         val remCount = mask.countOneBits()
-        if (otherTotal == 0 && curTotal == remCount && curTotal in 1..MAX_TILES_PER_TURN) {
-            val g = points(mask, curTotal, mask)
-            return if (isMe) g else -g
-        }
+        tryImmediateFinish(mask, remCount, isMe)?.let { return it }
         if (idx == seq.size - 1 && !(idx == 0 && collectRootMoves)) {
             tryLastTurnFast(mask, isMe)?.let { return it }
         }
+        val k = key(mask, idx)
         var alpha = alpha0
         var beta = beta0
-        val k = key(mask, idx)
         val hit = ttGet(k)
         if (hit != TT_MISSING) {
-            val ttVal = (hit shr 2).toInt()
-            when (hit and 3L) {
-                FLAG_EXACT -> return ttVal
-                FLAG_LOWER -> {
-                    if (ttVal >= beta) return ttVal
-                    if (ttVal > alpha) alpha = ttVal
-                }
-                FLAG_UPPER -> {
-                    if (ttVal <= alpha) return ttVal
-                    if (ttVal < beta) beta = ttVal
-                }
-            }
+            val vHit = (hit shr 2).toInt()
+            val flag = hit and 3L
+            if (isTtCut(flag, vHit, alpha0, beta0)) return vHit
+            if (flag == FLAG_LOWER && vHit > alpha) alpha = vHit
+            else if (flag == FLAG_UPPER && vHit < beta) beta = vHit
         }
         val start = if (isMe) NEG_INF else POS_INF
         val v = if (remCount >= 5) {
@@ -275,6 +284,34 @@ class EndgameSolver(
         return best
     }
 
+    private fun collectActiveSlots(mask: Int): Int {
+        var count = 0
+        for (s in slotMasks.indices) {
+            val need = slotMasks[s] and mask
+            if (need != 0) {
+                val cntNeed = need.countOneBits()
+                if (cntNeed <= MAX_TILES_PER_TURN) {
+                    activeNeedBuf[count] = need
+                    activeBonusBuf[count] = cntNeed * (FINISH_LETTER_POINTS - 1)
+                    count++
+                }
+            }
+        }
+        return count
+    }
+
+    private fun pointsFast(taken: Int, n: Int, activeCount: Int): Int {
+        if (n == 0) return 0
+        var pts = n
+        for (si in 0 until activeCount) {
+            if ((taken and activeNeedBuf[si]) == activeNeedBuf[si]) {
+                pts += activeBonusBuf[si]
+            }
+        }
+        if (n >= 6) pts += bonus6 else if (n == 5) pts += bonus5
+        return pts
+    }
+
     private fun searchOrdered(mask: Int, idx: Int, isMe: Boolean, alpha0: Int, beta0: Int): Int {
         val cnt = if (isMe) myCnt else oppCnt
         val avail = availBuf[idx]
@@ -284,12 +321,13 @@ class EndgameSolver(
         }
         if (availCount == 0) return solve(mask, idx + 1, alpha0, beta0)
 
+        val activeSlotCount = collectActiveSlots(mask)
         var moves = moveBuf[idx]
         var moveCount = 0
         fun collectMoves(ai: Int, taken: Int, n: Int) {
             if (ai == availCount || n == MAX_TILES_PER_TURN) {
                 if (n > 0 || allowPass) {
-                    val g = points(taken, n, mask)
+                    val g = pointsFast(taken, n, activeSlotCount)
                     val scoreKey = (g.toLong() shl 20) or (n.toLong() shl 16) or taken.toLong()
                     if (moveCount == moves.size) {
                         moves = moves.copyOf(moves.size * 2)
@@ -310,12 +348,12 @@ class EndgameSolver(
         }
         collectMoves(0, 0, 0)
         if (moveCount == 0) return solve(mask, idx + 1, alpha0, beta0)
-        sortLongDesc(moves, moveCount)
+        sortMovesAsc(moves, moveCount)
 
         var best = if (isMe) NEG_INF else POS_INF
         var alpha = alpha0
         var beta = beta0
-        for (mi in 0 until moveCount) {
+        for (mi in (moveCount - 1) downTo 0) {
             val packed = moves[mi]
             val taken = (packed and 0xFFFFL).toInt()
             val gain = (packed shr 20).toInt()
@@ -336,15 +374,19 @@ class EndgameSolver(
         return best
     }
 
-    private fun sortLongDesc(arr: LongArray, size: Int) {
-        for (i in 1 until size) {
-            val key = arr[i]
-            var j = i - 1
-            while (j >= 0 && arr[j] < key) {
-                arr[j + 1] = arr[j]
-                j--
+    private fun sortMovesAsc(arr: LongArray, size: Int) {
+        if (size <= 32) {
+            for (i in 1 until size) {
+                val key = arr[i]
+                var j = i - 1
+                while (j >= 0 && arr[j] > key) {
+                    arr[j + 1] = arr[j]
+                    j--
+                }
+                arr[j + 1] = key
             }
-            arr[j + 1] = key
+        } else {
+            java.util.Arrays.sort(arr, 0, size)
         }
     }
 

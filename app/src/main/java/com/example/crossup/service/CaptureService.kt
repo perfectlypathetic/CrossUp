@@ -397,6 +397,10 @@ class CaptureService : Service() {
         }
     }
 
+    private fun checkActiveGen(gen: Int, msg: String) {
+        if (progressGen != gen) throw CancellationException(msg)
+    }
+
     private fun analyze() {
         if (busy) { GameLog.w("Analyze", "ANALİZ isteği yok sayıldı: başka işlem sürüyor"); return }
         overlay?.setCollapsed(false)
@@ -416,10 +420,10 @@ class CaptureService : Service() {
                     GameLog.w("Analyze", "geçici okuma kesintisi reason=${e.reason} → 700ms sonra otomatik tekrar")
                     overlay?.setStatus("Bildirim/animasyon bekleniyor, tekrar deneniyor…")
                     delay(700)
-                    if (progressGen != gen) throw CancellationException("Analiz iptal edildi")
+                    checkActiveGen(gen, "Analiz iptal edildi")
                     runSingleAnalyze(cap, gen)
                 }
-                if (progressGen != gen) throw CancellationException("Analiz iptal edildi")
+                checkActiveGen(gen, "Analiz iptal edildi")
                 frame = captured
                 progressGen++
                 show(a)
@@ -461,7 +465,7 @@ class CaptureService : Service() {
     ): LearnResult {
         var modalRetries = 0
         while (true) {
-            if (progressGen != gen) throw CancellationException("Öğren iptal edildi")
+            checkActiveGen(gen, "Öğren iptal edildi")
             val bmp = capture("ogren")
             try {
                 val res = withTimeoutOrNull(300_000) {
@@ -471,7 +475,7 @@ class CaptureService : Service() {
                         }
                     }
                 } ?: error("Zaman aşımı.")
-                if (progressGen != gen) throw CancellationException("Öğren iptal edildi")
+                checkActiveGen(gen, "Öğren iptal edildi")
                 if (modalRetries > 0) {
                     if (res.fullSlots == 0 && res.queued == 0) {
                         GameLog.i("Learn", "açılır pencere sonrası yeni/boş tahta algılandı — öğrenme atlandı (deneme=$modalRetries)")
@@ -485,7 +489,7 @@ class CaptureService : Service() {
                 }
                 return res
             } catch (e: BoardReadException) {
-                if (progressGen != gen) throw CancellationException("Öğren iptal edildi")
+                checkActiveGen(gen, "Öğren iptal edildi")
                 if (e.reason != BoardReadReason.GRID_PARTIAL || modalRetries >= LEARN_MODAL_MAX_RETRIES) {
                     if (modalRetries > 0 && e.reason == BoardReadReason.GRID_PARTIAL) {
                         GameLog.event("learn_modal_retry", mapOf("attempts" to modalRetries, "recovered" to false))
@@ -502,7 +506,7 @@ class CaptureService : Service() {
                     overlay?.setStatus(waitMsg)
                 }
                 delay(LEARN_MODAL_RETRY_MS)
-                if (progressGen != gen) throw CancellationException("Öğren iptal edildi")
+                checkActiveGen(gen, "Öğren iptal edildi")
             }
         }
     }

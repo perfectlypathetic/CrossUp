@@ -537,7 +537,7 @@ class Inference(private val st: GameState) {
         var f = minOf(winConf, 1.0 - 0.5 * rivalMax)
         if (!winnerTrusted) {
             val hasTrustedCorrob = winSupport >= 2 && rivalSupport == 0
-            val hasSoftCorrob = winSoftSupport >= 3 && rivalSoftSupport == 0 && winConf >= 0.85 && rivalConf <= 0.60
+            val hasSoftCorrob = winSoftSupport >= 3 && rivalSoftSupport == 0 && winConf >= 0.75 && rivalConf <= 0.60
             val cap = if (hasTrustedCorrob || hasSoftCorrob) CORROBORATED_CONFLICT_CAP else UNTRUSTED_CONFLICT_CAP
             f = minOf(f, cap)
         }
@@ -587,50 +587,34 @@ class Inference(private val st: GameState) {
         if (pairs.isEmpty()) return emptySet()
         val out = HashSet<WordSlot>()
         for ((sa, sb) in pairs) {
-            val ca = conflictCounts[sa] ?: 0
-            val cb = conflictCounts[sb] ?: 0
-            when {
-                ca > cb -> out.add(sa)
-                cb > ca -> out.add(sb)
-                else -> {
-                    val supA = slotDbSupport(sa, cellLetters, refined)
-                    val supB = slotDbSupport(sb, cellLetters, refined)
-                    when {
-                        supA >= supB + 2 -> out.add(sb)
-                        supB >= supA + 2 -> out.add(sa)
-                        else -> { out.add(sa); out.add(sb) }
-                    }
-                }
-            }
+            resolveDbConflictPair(sa, sb, conflictCounts, cellLetters, refined, out)
         }
         return out
     }
 
-    private fun computeTrustedSupport(
-        slotCellDist: Map<WordSlot, Array<Map<Char, Double>>>,
-        trusted: Map<WordSlot, Boolean>
-    ): Map<WordSlot, Int> {
-        val out = HashMap<WordSlot, Int>()
-        for ((s, distsArr) in slotCellDist) {
-            if (trusted[s] == true) continue
-            var sup = 0
-            for (i in s.cells.indices) {
-                val cell = s.cells[i]
-                val topCh = distsArr[i].maxByOrNull { it.value }?.key ?: continue
-                val knownCh = st.known[cell]
-                if (knownCh != null) {
-                    if (boardLetterFits(knownCh, topCh)) sup++
-                    continue
-                }
-                for (r in st.slotsAt(cell)) {
-                    if (r == s || trusted[r] != true) continue
-                    val rd = slotCellDist[r]?.getOrNull(r.cells.indexOf(cell)) ?: continue
-                    if ((rd[topCh] ?: 0.0) >= 0.5) sup++
+    private fun resolveDbConflictPair(
+        sa: WordSlot,
+        sb: WordSlot,
+        conflictCounts: Map<WordSlot, Int>,
+        cellLetters: Map<WordSlot, Array<Set<Char>>>,
+        refined: Map<WordSlot, List<Candidate>>,
+        out: MutableSet<WordSlot>
+    ) {
+        val ca = conflictCounts[sa] ?: 0
+        val cb = conflictCounts[sb] ?: 0
+        when {
+            ca > cb -> out.add(sa)
+            cb > ca -> out.add(sb)
+            else -> {
+                val supA = slotDbSupport(sa, cellLetters, refined)
+                val supB = slotDbSupport(sb, cellLetters, refined)
+                when {
+                    supA >= supB + 2 -> out.add(sb)
+                    supB >= supA + 2 -> out.add(sa)
+                    else -> { out.add(sa); out.add(sb) }
                 }
             }
-            out[s] = sup
         }
-        return out
     }
 
     private fun slotDbSupport(

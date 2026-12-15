@@ -130,16 +130,25 @@ class OpeningRolloutEvaluatorTest {
     @Test
     fun rolloutEvaluatesExtraBeamCandidatesAndCanSwitchToThem() {
         val (st, baseChoice, ctx) = buildSixteenEmptyComboBoard()
+        val inf = Inference(st)
+        val refined = inf.refine(st.known)
+        val empties = st.emptyCells()
+        val baseDist = empties.associateWith { inf.cellDist(it, refined) }
+        val guess = HashMap<CellPos, Char>()
+        for (c in empties) {
+            val best = baseDist[c]?.maxByOrNull { it.value }
+            if (best != null && best.value >= 0.6) guess[c] = best.key
+        }
         // Ek aday doğrudan (1,3) hücresine A koyarak rakibin hızlı tamamlamasını engeller.
         val extraAlt = listOf(
-            Placement('K', CellPos(0, 1), 1.0),
+            Placement('K', CellPos(1, 1), 1.0),
             Placement('A', CellPos(1, 3), 1.0)
         )
         val input = RolloutInput(
             st = st,
-            empties = st.emptyCells(),
-            activeEmpties = st.emptyCells(),
-            guess = st.emptyCells().associateWith { 'A' },
+            empties = empties,
+            activeEmpties = empties,
+            guess = guess,
             rackInferred = emptyMap(),
             baseDist = emptyMap(),
             occupiedDraftCells = emptySet(),

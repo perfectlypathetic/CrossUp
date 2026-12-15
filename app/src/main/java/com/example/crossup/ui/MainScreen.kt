@@ -216,12 +216,7 @@ fun MainScreen(
         onDismissFilterBlocked = onDismissFilterBlocked
     )
     if (state.showLogViewerDialog) {
-        LogViewerDialog(
-            entries = state.logEntries,
-            onRefresh = onRefreshLogViewer,
-            onDismiss = onDismissLogViewer,
-            onShareBundle = onShareDiagBundle
-        )
+        LogViewerDialog(state.logEntries, onRefreshLogViewer, onDismissLogViewer, onShareDiagBundle)
     }
 }
 

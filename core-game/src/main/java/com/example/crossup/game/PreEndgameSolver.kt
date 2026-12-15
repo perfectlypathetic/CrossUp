@@ -53,8 +53,11 @@ class PreEndgameSolver(
     companion object {
         private const val MAX_TILES_PER_TURN = 6
         private const val MAX_BAG_OUTCOMES = 28
-        private const val MAX_BAG_OUTCOMES_BAG3 = 16
+        private const val MAX_BAG_OUTCOMES_BAG3 = 12
         private const val MAX_INTERMEDIATE_PER_N = 8
+        private const val MAX_INTERMEDIATE_BAG3 = 4
+        private const val MAX_PRIMARY_PER_N = 16
+        private const val MAX_PRIMARY_BAG3 = 10
         private const val TIME_BUDGET_MS = 1300L
         private val SON4_OPP_FIRST_SEQ = booleanArrayOf(false, true, false, true)
     }
@@ -201,17 +204,23 @@ class PreEndgameSolver(
             dfs(pos + 1, taken, n)
         }
         dfs(0, 0, 0)
-        // Sıralama: önce en yüksek anlık puanlı 6'lı (tam raf) hamleler, ardından torba boşaltan minimum n (bagAfterOppDraw),
-        // ardından ara n değerleri (en iyi MAX_INTERMEDIATE_PER_N aday).
+        // Sıralama: önce en iyi tam raf hamle (ilk win budaması için), ardından torba boşaltan minimum n,
+        // ardından kalan tam raf hamleler ve ara n değerleri.
+        val maxPrimary = if (bagAfterOppDraw >= 3) MAX_PRIMARY_BAG3 else MAX_PRIMARY_PER_N
+        val maxInter = if (bagAfterOppDraw >= 3) MAX_INTERMEDIATE_BAG3 else MAX_INTERMEDIATE_PER_N
         val byN = moves.groupBy { it.n }
         val pruned = ArrayList<RootChoice>(moves.size)
-        byN[fullN]?.sortedByDescending { it.gain }?.let { pruned.addAll(it) }
+        val fullSorted = byN[fullN]?.sortedByDescending { it.gain }?.take(maxPrimary).orEmpty()
+        fullSorted.firstOrNull()?.let { pruned.add(it) }
         if (bagAfterOppDraw != fullN) {
-            byN[bagAfterOppDraw]?.sortedByDescending { it.gain }?.let { pruned.addAll(it) }
+            byN[bagAfterOppDraw]?.sortedByDescending { it.gain }?.take(maxPrimary)?.let {
+                pruned.addAll(it)
+            }
         }
+        if (fullSorted.size > 1) pruned.addAll(fullSorted.subList(1, fullSorted.size))
         for ((nVal, group) in byN.entries.sortedBy { it.key }) {
             if (nVal == fullN || nVal == bagAfterOppDraw) continue
-            pruned.addAll(group.sortedByDescending { it.gain }.take(MAX_INTERMEDIATE_PER_N))
+            pruned.addAll(group.sortedByDescending { it.gain }.take(maxInter))
         }
         return pruned
     }
@@ -262,7 +271,8 @@ class PreEndgameSolver(
         var wins = 0
 
         val solver = EndgameSolver(
-            subLetterOf, subSlotMasks, subSlotLens, postSeq, emptyList(), bonus5, bonus6, allowPass = true
+            subLetterOf, subSlotMasks, subSlotLens, postSeq, emptyList(), bonus5, bonus6,
+            allowPass = true, ttBits = 12
         )
         for (oi in bagOutcomes.indices) {
             val (drawn, w) = bagOutcomes[oi]

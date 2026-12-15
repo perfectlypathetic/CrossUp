@@ -267,6 +267,24 @@ object DiagnosticBundle {
 
         fun record(obj: Map<String, String>) {
             val type = obj["type"].orEmpty()
+            if (recordCounterEvent(type, obj)) return
+            formatSummaryDetail(type, obj)?.let { line ->
+                when (type) {
+                    "pre_endgame_decision" -> {
+                        preEndgames++
+                        if (obj["timedOut"] == "true") preEndgameTimeouts++
+                    }
+                    "match_strategy_audit" -> strategyMissedPts += obj["missedPts"]?.toIntOrNull() ?: 0
+                    "match_end" -> {
+                        matches++
+                        if (obj["outcome"] == "WIN") wins++
+                    }
+                }
+                matchLines.add(line)
+            }
+        }
+
+        private fun recordCounterEvent(type: String, obj: Map<String, String>): Boolean {
             when (type) {
                 "turn_plan" -> {
                     obj["durationMs"]?.toLongOrNull()?.takeIf { it >= 0L }?.let { durations.add(it) }
@@ -289,21 +307,9 @@ object DiagnosticBundle {
                     reviewEdited += obj["edited"]?.toIntOrNull() ?: 0
                     reviewManual += obj["manual"]?.toIntOrNull() ?: 0
                 }
-                else -> formatSummaryDetail(type, obj)?.let { line ->
-                    if (type == "pre_endgame_decision") {
-                        preEndgames++
-                        if (obj["timedOut"] == "true") preEndgameTimeouts++
-                    }
-                    if (type == "match_strategy_audit") {
-                        strategyMissedPts += obj["missedPts"]?.toIntOrNull() ?: 0
-                    }
-                    if (type == "match_end") {
-                        matches++
-                        if (obj["outcome"] == "WIN") wins++
-                    }
-                    matchLines.add(line)
-                }
+                else -> return false
             }
+            return true
         }
     }
 

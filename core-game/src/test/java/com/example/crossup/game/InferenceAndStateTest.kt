@@ -439,8 +439,10 @@ class InferenceAndStateTest {
             listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.CLUE, CellKind.EMPTY),
             listOf(CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.EMPTY)
         )
-        val dbRow0 = WordSlot(Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10), listOf(CellPos(0, 1), CellPos(0, 2), CellPos(0, 3)))
-        val brokenDown = WordSlot(Dir.DOWN, CellPos(0, 3), Rect(30, 0, 40, 10), listOf(CellPos(0, 3), CellPos(1, 3), CellPos(2, 3)))
+        val dbRow0 =
+            WordSlot(Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10), listOf(CellPos(0, 1), CellPos(0, 2), CellPos(0, 3)))
+        val brokenDown =
+            WordSlot(Dir.DOWN, CellPos(0, 3), Rect(30, 0, 40, 10), listOf(CellPos(0, 3), CellPos(1, 3), CellPos(2, 3)))
         val iconAcross = WordSlot(Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20), listOf(CellPos(1, 1), CellPos(1, 3)))
         val board = simpleBoard(3, 4, kinds, listOf(dbRow0, brokenDown, iconAcross))
 
@@ -482,8 +484,8 @@ class InferenceAndStateTest {
 
         val inf = Inference(st)
         val refined = inf.refine(st.known)
-        val pN = inf.cellDist(CellPos(1, 2), refined)['N'] ?: 0.0
-        assertTrue("Çapraz destekli 6 harfli kelime >= %70 olmalı: got $pN", pN >= 0.70)
+        val pA = inf.cellDist(CellPos(1, 2), refined)['A'] ?: 0.0
+        assertTrue("Çapraz destekli 6 harfli kelime >= %70 olmalı: got $pA", pA >= 0.70)
     }
 
     @Test

@@ -157,12 +157,14 @@ internal object OpeningRolloutEvaluator {
 
         val variants = ArrayList<CandidateChain>(TOP_K + MAX_PAIR_TRIALS)
         for (extra in extraCandidates) {
-            if (extra.isEmpty()) continue
-            val key = extra.mapTo(HashSet()) { it.cell }
-            if (!seenKeys.add(key)) continue
-            val ev = evalCandidate(extra)
-            if (ev.staticTotal >= minStatic) {
-                variants.add(CandidateChain(extra, ev))
+            if (extra.isNotEmpty()) {
+                val key = extra.mapTo(HashSet()) { it.cell }
+                if (seenKeys.add(key)) {
+                    val ev = evalCandidate(extra)
+                    if (ev.staticTotal >= minStatic) {
+                        variants.add(CandidateChain(extra, ev))
+                    }
+                }
             }
         }
 
