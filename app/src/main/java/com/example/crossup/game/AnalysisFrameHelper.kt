@@ -579,7 +579,7 @@ internal object AnalysisFrameHelper {
         val (pat, ckey) = meta
         val ocrText = ocrCache[ckey] ?: ""
         val demoted = orig.map { c ->
-            if (c.fromDb) Candidate(c.word, minOf(c.weight, 0.50), fromDb = false, fromNote = c.fromNote) else c
+            if (c.fromDb) Candidate(c.word, minOf(c.weight, 0.60), fromDb = false, fromNote = c.fromNote) else c
         }.toMutableList()
         var added = 0
         if (tdk.ready && ocrText.isNotBlank()) {
@@ -587,6 +587,15 @@ internal object AnalysisFrameHelper {
             for (e in extra) {
                 if (demoted.none { it.word.equals(e.word, ignoreCase = true) }) {
                     demoted.add(Candidate(e.word, minOf(0.75, e.weight), fromDb = false))
+                    added++
+                }
+            }
+        }
+        if (tdk.ready && added == 0 && pat.any { it != '?' }) {
+            val patExtra = tdk.solveByPatternOnly(s.length, pat).candidates.orEmpty().take(12)
+            for (e in patExtra) {
+                if (demoted.none { it.word.equals(e.word, ignoreCase = true) }) {
+                    demoted.add(Candidate(e.word, 0.22, fromDb = false))
                     added++
                 }
             }

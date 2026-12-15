@@ -62,6 +62,7 @@ class CaptureService : Service() {
     private lateinit var markersLp: WindowManager.LayoutParams
     private var noteOverlay: NoteOverlayController? = null
     private var busy = false
+    private var activeOpJob: Job? = null
     @Volatile private var progressGen = 0
 
     override fun onBind(i: Intent?): IBinder? = null
@@ -202,6 +203,7 @@ class CaptureService : Service() {
                 onNoteMode = ::enterNoteMode,
                 onLearn = ::learn,
                 onResetGame = {
+                    cancelActiveOp("Yeni oyun")
                     overlay?.setStatus(controller.resetGame())
                     noteOverlay?.clearBoard()
                     markers.board = null
@@ -381,12 +383,27 @@ class CaptureService : Service() {
         }
     }
 
+    private fun cancelActiveOp(reason: String) {
+        val job = activeOpJob
+        val wasBusy = busy || job?.isActive == true
+        progressGen++
+        activeOpJob = null
+        busy = false
+        if (job != null && job.isActive) {
+            job.cancel(CancellationException(reason))
+        }
+        if (wasBusy) {
+            GameLog.i("Service", "aktif işlem iptal edildi: $reason")
+        }
+    }
+
     private fun analyze() {
         if (busy) { GameLog.w("Analyze", "ANALİZ isteği yok sayıldı: başka işlem sürüyor"); return }
         overlay?.setCollapsed(false)
         busy = true; overlay?.setStatus("Ekran yakalanıyor…")
         val gen = ++progressGen
-        scope.launch {
+        lateinit var job: Job
+        job = scope.launch {
             val tStart = System.currentTimeMillis()
             GameLog.section("ANALİZ (Analiz tuşu)")
             var frame: ScreenCapturer.CapturedFrame? = null
@@ -395,21 +412,23 @@ class CaptureService : Service() {
                 val (captured, a) = try {
                     runSingleAnalyze(cap, gen)
                 } catch (e: BoardReadException) {
-                    if (e.reason == BoardReadReason.RACK_ON_BOARD) throw e
+                    if (e.reason == BoardReadReason.RACK_ON_BOARD || progressGen != gen) throw e
                     GameLog.w("Analyze", "geçici okuma kesintisi reason=${e.reason} → 700ms sonra otomatik tekrar")
                     overlay?.setStatus("Bildirim/animasyon bekleniyor, tekrar deneniyor…")
                     delay(700)
+                    if (progressGen != gen) throw CancellationException("Analiz iptal edildi")
                     runSingleAnalyze(cap, gen)
                 }
+                if (progressGen != gen) throw CancellationException("Analiz iptal edildi")
                 frame = captured
                 progressGen++
                 show(a)
                 GameLog.i("Analyze", "ANALİZ bitti, toplam süre=${System.currentTimeMillis() - tStart}ms")
             } catch (e: CancellationException) {
-                progressGen++
+                if (progressGen == gen) progressGen++
                 throw e
             } catch (e: BoardReadException) {
-                progressGen++
+                if (progressGen == gen) progressGen++
                 GameLog.w("Analyze", "analiz tamamlanamadı reason=${e.reason}: ${e.message}")
                 when (e.reason) {
                     BoardReadReason.RACK_EMPTY -> GameLog.event("rack_empty", mapOf("msg" to (e.message ?: "")))
@@ -418,7 +437,7 @@ class CaptureService : Service() {
                 }
                 overlay?.setStatus(e.message ?: "Izgara okunamadı.")
             } catch (e: Throwable) {
-                progressGen++
+                if (progressGen == gen) progressGen++
                 android.util.Log.e("CrossUp", "analyze", e)
                 GameLog.e("Analyze", "ANALİZ HATASI", e)
                 overlay?.setStatus("Hata: ${e.message ?: e.javaClass.simpleName}")
@@ -428,10 +447,12 @@ class CaptureService : Service() {
                 frame?.previous?.let { prev ->
                     if (prev !== frame.primary) runCatching { prev.recycle() }
                 }
+                if (activeOpJob === job) activeOpJob = null
                 busy = false
                 refreshOverlayUi()
             }
         }
+        activeOpJob = job
     }
 
     private suspend fun runLearnWithModalRetry(
@@ -440,6 +461,7 @@ class CaptureService : Service() {
     ): LearnResult {
         var modalRetries = 0
         while (true) {
+            if (progressGen != gen) throw CancellationException("Öğren iptal edildi")
             val bmp = capture("ogren")
             try {
                 val res = withTimeoutOrNull(300_000) {
@@ -449,12 +471,21 @@ class CaptureService : Service() {
                         }
                     }
                 } ?: error("Zaman aşımı.")
+                if (progressGen != gen) throw CancellationException("Öğren iptal edildi")
                 if (modalRetries > 0) {
-                    GameLog.i("Learn", "açılır pencere kapandı, Öğren otomatik devam etti (deneme=$modalRetries)")
-                    GameLog.event("learn_modal_retry", mapOf("attempts" to modalRetries, "recovered" to true))
+                    if (res.fullSlots == 0 && res.queued == 0) {
+                        GameLog.i("Learn", "açılır pencere sonrası yeni/boş tahta algılandı — öğrenme atlandı (deneme=$modalRetries)")
+                    } else {
+                        GameLog.i("Learn", "açılır pencere kapandı, Öğren otomatik devam etti (deneme=$modalRetries)")
+                    }
+                    GameLog.event(
+                        "learn_modal_retry",
+                        mapOf("attempts" to modalRetries, "recovered" to (res.fullSlots > 0 || res.queued > 0))
+                    )
                 }
                 return res
             } catch (e: BoardReadException) {
+                if (progressGen != gen) throw CancellationException("Öğren iptal edildi")
                 if (e.reason != BoardReadReason.GRID_PARTIAL || modalRetries >= LEARN_MODAL_MAX_RETRIES) {
                     if (modalRetries > 0 && e.reason == BoardReadReason.GRID_PARTIAL) {
                         GameLog.event("learn_modal_retry", mapOf("attempts" to modalRetries, "recovered" to false))
@@ -471,6 +502,7 @@ class CaptureService : Service() {
                     overlay?.setStatus(waitMsg)
                 }
                 delay(LEARN_MODAL_RETRY_MS)
+                if (progressGen != gen) throw CancellationException("Öğren iptal edildi")
             }
         }
     }
@@ -480,7 +512,8 @@ class CaptureService : Service() {
         if (busy) { GameLog.w("Learn", "ÖĞREN isteği yok sayıldı: başka işlem sürüyor"); return }
         busy = true; overlay?.setStatus("Ekran yakalanıyor…")
         val gen = ++progressGen
-        scope.launch {
+        lateinit var job: Job
+        job = scope.launch {
             GameLog.section("ÖĞREN (tuş)")
             try {
                 val r = runLearnWithModalRetry({ c, g, n -> askLetter(c, g, n) }, gen)
@@ -511,10 +544,10 @@ class CaptureService : Service() {
                     )
                 }
             } catch (e: CancellationException) {
-                progressGen++
+                if (progressGen == gen) progressGen++
                 throw e
             } catch (e: BoardReadException) {
-                progressGen++
+                if (progressGen == gen) progressGen++
                 if (e.reason == BoardReadReason.GRID_NOT_FOUND) {
                     GameLog.w("Learn", "ÖĞREN: ızgara görünmüyor")
                     overlay?.setStatus("Izgara görünmüyor — Maç Özeti ekranını açıp Öğren'e bas.")
@@ -523,12 +556,18 @@ class CaptureService : Service() {
                     overlay?.setStatus(e.message ?: "Izgara okunamadı")
                 }
             } catch (e: Throwable) {
-                progressGen++
+                if (progressGen == gen) progressGen++
                 android.util.Log.e("CrossUp", "learn", e)
                 GameLog.e("Learn", "ÖĞREN HATASI", e)
                 overlay?.setStatus("Hata: ${e.message ?: e.javaClass.simpleName}")
-            } finally { busy = false; cloudPush(); refreshOverlayUi() }
+            } finally {
+                if (activeOpJob === job) activeOpJob = null
+                busy = false
+                cloudPush()
+                refreshOverlayUi()
+            }
         }
+        activeOpJob = job
     }
 
     /** Sonucu göster: ekranda koyulacak harfler işaretlenir, panelde plan ve nedenler yazar. */
@@ -616,6 +655,7 @@ class CaptureService : Service() {
 
     override fun onDestroy() {
         GameLog.section("SERVİS KAPANIYOR")
+        cancelActiveOp("servis kapanıyor")
         if (::controller.isInitialized) controller.onServiceStopping()
         _isRunning.value = false
         scope.cancel()

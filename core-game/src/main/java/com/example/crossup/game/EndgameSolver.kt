@@ -28,6 +28,12 @@ class EndgameSolver(
         private const val FLAG_LOWER = 1L
         private const val FLAG_UPPER = 2L
         private const val MAX_TILES_PER_TURN = 6
+        private const val TT_BITS = 16
+        private const val TT_CAP = 1 shl TT_BITS
+        private const val TT_MASK = TT_CAP - 1
+        private const val TT_MAX_PROBE = 8
+        private const val EMPTY_KEY = -1L
+        private const val TT_MISSING = Long.MIN_VALUE
     }
 
     private val nc = letterOf.size
@@ -37,10 +43,14 @@ class EndgameSolver(
     private val myCnt = IntArray(nl)
     private val oppCnt = IntArray(nl)
     private val cellTotals = IntArray(nl)
+    private val lastNeed = IntArray(nl)
+    private val availBuf = Array(seq.size + 1) { IntArray(nc) }
+    private val moveBuf = Array(seq.size + 1) { LongArray(256) }
     private var myTotal = 0
     private var oppTotal = 0
-    /** Transposition table: key -> (value << 2) | boundFlag (EXACT/LOWER/UPPER). */
-    private val tt = HashMap<Long, Long>()
+    /** Açık adreslemeli ilkel transposition table: key -> (value << 2) | boundFlag. */
+    private val ttKeys = LongArray(TT_CAP) { EMPTY_KEY }
+    private val ttVals = LongArray(TT_CAP)
     private var collectRootMoves = false
     val rootMoves = ArrayList<RootMove>()
 
@@ -97,6 +107,63 @@ class EndgameSolver(
         return pts
     }
 
+    private fun ttHash(k: Long): Int {
+        var h = k xor (k ushr 33)
+        h *= 0x62a9d9ed799705f5L
+        return ((h xor (h ushr 28)).toInt()) and TT_MASK
+    }
+
+    private fun ttGet(k: Long): Long {
+        val start = ttHash(k)
+        for (i in 0 until TT_MAX_PROBE) {
+            val slot = (start + i) and TT_MASK
+            val tk = ttKeys[slot]
+            if (tk == k) return ttVals[slot]
+            if (tk == EMPTY_KEY) return TT_MISSING
+        }
+        return TT_MISSING
+    }
+
+    private fun ttPut(k: Long, packed: Long) {
+        val start = ttHash(k)
+        for (i in 0 until TT_MAX_PROBE) {
+            val slot = (start + i) and TT_MASK
+            val tk = ttKeys[slot]
+            if (tk == k || tk == EMPTY_KEY) {
+                ttKeys[slot] = k
+                ttVals[slot] = packed
+                return
+            }
+        }
+        val vic = (start + (k.toInt() and (TT_MAX_PROBE - 1))) and TT_MASK
+        ttKeys[vic] = k
+        ttVals[vic] = packed
+    }
+
+    private fun tryLastTurnFast(mask: Int, isMe: Boolean): Int? {
+        val cnt = if (isMe) myCnt else oppCnt
+        lastNeed.fill(0)
+        var availMask = 0
+        var availCount = 0
+        for (pos in 0 until nc) {
+            if (((mask shr pos) and 1) == 1) {
+                val li = lidx[pos]
+                if (cnt[li] > 0) {
+                    availMask = availMask or (1 shl pos)
+                    availCount++
+                    lastNeed[li]++
+                }
+            }
+        }
+        if (availCount == 0) return 0
+        if (availCount > MAX_TILES_PER_TURN) return null
+        for (li in 0 until nl) {
+            if (lastNeed[li] > cnt[li]) return null
+        }
+        val g = points(availMask, availCount, mask)
+        return if (isMe) g else -g
+    }
+
     private fun solve(mask: Int, idx: Int, alpha0: Int, beta0: Int): Int {
         if (idx >= seq.size || mask == 0) return 0
         val isMe = seq[idx]
@@ -107,11 +174,14 @@ class EndgameSolver(
             val g = points(mask, curTotal, mask)
             return if (isMe) g else -g
         }
+        if (idx == seq.size - 1 && !(idx == 0 && collectRootMoves)) {
+            tryLastTurnFast(mask, isMe)?.let { return it }
+        }
         var alpha = alpha0
         var beta = beta0
         val k = key(mask, idx)
-        val hit = tt[k]
-        if (hit != null) {
+        val hit = ttGet(k)
+        if (hit != TT_MISSING) {
             val ttVal = (hit shr 2).toInt()
             when (hit and 3L) {
                 FLAG_EXACT -> return ttVal
@@ -136,7 +206,7 @@ class EndgameSolver(
             v >= beta0 -> FLAG_LOWER
             else -> FLAG_EXACT
         }
-        tt[k] = (v.toLong() shl 2) or flag
+        ttPut(k, (v.toLong() shl 2) or flag)
         return v
     }
 
@@ -207,21 +277,24 @@ class EndgameSolver(
 
     private fun searchOrdered(mask: Int, idx: Int, isMe: Boolean, alpha0: Int, beta0: Int): Int {
         val cnt = if (isMe) myCnt else oppCnt
-        val avail = IntArray(nc)
+        val avail = availBuf[idx]
         var availCount = 0
         for (pos in 0 until nc) {
             if (((mask shr pos) and 1) == 1 && cnt[lidx[pos]] > 0) avail[availCount++] = pos
         }
         if (availCount == 0) return solve(mask, idx + 1, alpha0, beta0)
 
-        var moves = LongArray(64)
+        var moves = moveBuf[idx]
         var moveCount = 0
         fun collectMoves(ai: Int, taken: Int, n: Int) {
             if (ai == availCount || n == MAX_TILES_PER_TURN) {
                 if (n > 0 || allowPass) {
                     val g = points(taken, n, mask)
                     val scoreKey = (g.toLong() shl 20) or (n.toLong() shl 16) or taken.toLong()
-                    if (moveCount == moves.size) moves = moves.copyOf(moves.size * 2)
+                    if (moveCount == moves.size) {
+                        moves = moves.copyOf(moves.size * 2)
+                        moveBuf[idx] = moves
+                    }
                     moves[moveCount++] = scoreKey
                 }
                 return

@@ -75,15 +75,26 @@ class PreEndgameSolver(
         val myMoves = generateMyMoves()
         if (myMoves.isEmpty()) return null
 
+        val suffixWeight = IntArray(bagOutcomes.size + 1)
+        for (i in bagOutcomes.indices.reversed()) {
+            suffixWeight[i] = suffixWeight[i + 1] + bagOutcomes[i].second
+        }
+        val fullN = myTiles.size.coerceAtMost(MAX_TILES_PER_TURN)
         val t0 = System.currentTimeMillis()
         val evaluated = ArrayList<CandidateMove>(myMoves.size)
         var timedOut = false
+        var bestWinsSoFar = -1
         for ((taken, n, remRack) in myMoves) {
             if (System.currentTimeMillis() - t0 > timeBudgetMs && evaluated.isNotEmpty()) {
                 timedOut = true
                 break
             }
-            evaluated.add(evaluateMove(taken, n, remRack, bagOutcomes))
+            val pruneWins = if (n != fullN && bestWinsSoFar > 0) bestWinsSoFar else -1
+            val cand = evaluateMove(taken, n, remRack, bagOutcomes, suffixWeight, pruneWins)
+            if (cand != null) {
+                evaluated.add(cand)
+                if (cand.winCount > bestWinsSoFar) bestWinsSoFar = cand.winCount
+            }
         }
         val elapsedMs = System.currentTimeMillis() - t0
         if (evaluated.isEmpty()) return null
@@ -95,7 +106,7 @@ class PreEndgameSolver(
                 .thenByDescending { it.gain }
         )
         val best = evaluated.first()
-        val bestFull = evaluated.firstOrNull { it.n == myTiles.size.coerceAtMost(MAX_TILES_PER_TURN) }
+        val bestFull = evaluated.firstOrNull { it.n == fullN }
         return SolveResult(
             best = best,
             bestFullRack = bestFull,
@@ -207,8 +218,10 @@ class PreEndgameSolver(
         taken: Int,
         n: Int,
         remRack: List<Char>,
-        bagOutcomes: List<Pair<List<Char>, Int>>
-    ): CandidateMove {
+        bagOutcomes: List<Pair<List<Char>, Int>>,
+        suffixWeight: IntArray,
+        pruneWinsTarget: Int
+    ): CandidateMove? {
         val gain = points(taken, n, fullMask)
         val nextMask = fullMask and taken.inv()
         val oldToSub = IntArray(nc) { -1 }
@@ -249,7 +262,8 @@ class PreEndgameSolver(
         val solver = EndgameSolver(
             subLetterOf, subSlotMasks, subSlotLens, postSeq, emptyList(), bonus5, bonus6, allowPass = true
         )
-        for ((drawn, w) in bagOutcomes) {
+        for (oi in bagOutcomes.indices) {
+            val (drawn, w) = bagOutcomes[oi]
             val myAfter = ArrayList<Char>(remRack.size + drawn.size)
             myAfter.addAll(remRack)
             myAfter.addAll(drawn)
@@ -258,6 +272,9 @@ class PreEndgameSolver(
             totalWeight += w
             if (v < worst) worst = v
             if (diffNow + v > 0) wins += w
+            if (pruneWinsTarget > 0 && wins + suffixWeight[oi + 1] < pruneWinsTarget) {
+                return null
+            }
         }
         val expected = if (totalWeight == 0) 0.0 else weightedSum / totalWeight
         return CandidateMove(taken, n, gain, expected, worst, wins, totalWeight)

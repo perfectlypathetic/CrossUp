@@ -61,6 +61,10 @@ class ScoreTracker {
     var lastWrongFromScore = 0
         private set
 
+    /** Rakip ekran skoru hesaplanandan küçük geldiğinde tahmin edilen rakip yanlış harf cezası. */
+    var lastOppWrongFromScore = 0
+        private set
+
     /** Rakibin 6/6 harfli kesin hesabı mid-animasyon düşük ekran skoruna karşı korundu mu. */
     var lastOppAnimGuarded = false
         private set
@@ -104,7 +108,7 @@ class ScoreTracker {
         prevScreenMyScore = null; prevScreenOppScore = null
         oppLastPlayed = -1; oppSwapPending = 0; oppSwapApplied = 0
         turnChanged = false; oppCellsNow = 0; lastMineCells = emptySet(); lastIPlayed = false
-        lastWrongFromScore = 0; lastOppAnimGuarded = false
+        lastWrongFromScore = 0; lastOppWrongFromScore = 0; lastOppAnimGuarded = false
         lastScoreDriftCount = 0
         lastPlanDeviations = emptyList()
         opponentProfile.reset()
@@ -256,7 +260,7 @@ class ScoreTracker {
         oppLastPlayed = opp.size
         oppCellsNow = opp.size
         if (opp.isNotEmpty()) {
-            opponentProfile.observeTurn(opp.size, deltas.finOppCount, shownOpp.coerceAtLeast(0))
+            opponentProfile.observeTurn(opp.size, deltas.finOppCount, shownOpp.coerceAtLeast(0), lastOppWrongFromScore)
         }
         turnChanged = true
         return "son hamleler: ben ${fmtSigned(shownMine)}, rakip ${fmtSigned(shownOpp)}"
@@ -453,6 +457,23 @@ class ScoreTracker {
             )
             return
         }
+        val oppWrongPenalty = !animGuard &&
+            screenOpp < oppScore &&
+            screenOpp >= prevOpp &&
+            oppCount in 1..6 &&
+            oppFinLetters == 0 &&
+            (oppScore - screenOpp) in 1..maxOf(2, 6 - oppCount)
+        if (oppWrongPenalty) {
+            val est = oppScore - screenOpp
+            lastOppWrongFromScore = est
+            CoreLog.i("Score", "rakip yanlış harf cezası (-$est): hesap=$oppScore → ekran=$screenOpp")
+            CoreLog.event(
+                "opp_wrong_guess",
+                mapOf("calc" to oppScore, "screen" to screenOpp, "wrongEst" to est, "oppTiles" to oppCount)
+            )
+            oppScore = screenOpp
+            return
+        }
         lastScoreDriftCount++
         CoreLog.i("Score", "rakip skoru ekran skoruyla eşitlendi: tahmin=$oppScore → ekran=$screenOpp")
         CoreLog.event(
@@ -520,7 +541,8 @@ class ScoreTracker {
         val rackNow = rack.map { it.uppercaseChar() }.sorted().joinToString("")
         var msg = ""
         turnChanged = false; oppCellsNow = 0; lastMineCells = emptySet()
-        lastIPlayed = false; lastWrongFromScore = 0; lastOppAnimGuarded = false; lastScoreDriftCount = 0
+        lastIPlayed = false; lastWrongFromScore = 0; lastOppWrongFromScore = 0
+        lastOppAnimGuarded = false; lastScoreDriftCount = 0
         lastPlanDeviations = emptyList()
         val psm = prevScreenMyScore
         val pso = prevScreenOppScore

@@ -1048,13 +1048,93 @@ class Planner(
             val logEntry = "#${bundle.size}:$tag(%${(minP * 100).toInt()},EV=${CoreLog.f(evObj.total)})"
             seeds.add(Beam(bundle, assumed, avail, evObj.total, listOf(logEntry)))
         }
-        return seeds.sortedByDescending { it.ev }.take(4)
+        return seeds.sortedByDescending { it.ev }.take(6)
+    }
+
+    private fun selectDiverseBeams(candidates: Collection<Beam>, limit: Int): List<Beam> {
+        val ranked = candidates.sortedWith(
+            compareByDescending<Beam> { it.ev }.thenByDescending { it.chosen.size }
+        )
+        if (ranked.size <= limit) return ranked
+        val selected = ArrayList<Beam>(limit)
+        val usedCellSets = ArrayList<Set<CellPos>>(limit)
+        val deferred = ArrayList<Beam>()
+        for (b in ranked) {
+            if (selected.size >= limit) break
+            val cells = b.chosen.mapTo(HashSet()) { it.cell }
+            val tooSimilar = selected.size >= 2 && usedCellSets.any { prev ->
+                val overlap = cells.count { it in prev }
+                overlap * 5 >= cells.size * 4
+            }
+            if (tooSimilar) {
+                deferred.add(b)
+            } else {
+                selected.add(b)
+                usedCellSets.add(cells)
+            }
+        }
+        for (b in deferred) {
+            if (selected.size >= limit) break
+            selected.add(b)
+        }
+        return selected
+    }
+
+    private fun runOneOptRefinement(
+        chosen: MutableList<Placement>,
+        base: Map<CellPos, Char>,
+        activeEmpties: List<CellPos>,
+        rackInferred: Map<CellPos, Char>,
+        rack: List<Char>,
+        ctx: TurnContext,
+        recomputeChainProbs: (List<Placement>, Int) -> List<Placement>,
+        logImprovement: Boolean = true
+    ) {
+        for (iter in 0 until 3) {
+            var curEv = evalFull(chosen, rack, ctx).total
+            var improved = false
+            for (i in chosen.indices) {
+                val old = chosen[i]
+                val others = HashMap<CellPos, Char>(base)
+                for (j in chosen.indices) if (j != i) others[chosen[j].cell] = chosen[j].letter
+                val prefixBoard = HashMap<CellPos, Char>(base)
+                for (j in 0 until i) prefixBoard[chosen[j].cell] = chosen[j].letter
+                val refPrefix = inf.refine(prefixBoard)
+                var bestNewChain: List<Placement>? = null
+                var bestNewEv = curEv
+                for (altCell in activeEmpties) {
+                    if (altCell == old.cell || altCell in others) continue
+                    val d = rackInferred[altCell]?.let { mapOf(it to 1.0) } ?: inf.cellDist(altCell, refPrefix)
+                    val p = d[old.letter] ?: 0.0
+                    if (p <= 0.05) continue
+                    if (!fitsDict(altCell, old.letter, others)) continue
+                    val rawTrial = chosen.toMutableList().also { it[i] = Placement(old.letter, altCell, p) }
+                    val trial = recomputeChainProbs(rawTrial, i + 1)
+                    if (trial.any { it.p <= 0.05 }) continue
+                    val ev = evalFull(trial, rack, ctx).total
+                    if (ev > bestNewEv + 1e-6) {
+                        bestNewEv = ev
+                        bestNewChain = trial
+                    }
+                }
+                if (bestNewChain != null) {
+                    if (logImprovement) {
+                        CoreLog.i("Planner", "yerel iyileştirme: ${old.letter} ${cellLabel(old.cell)} → ${cellLabel(bestNewChain[i].cell)} (EV ${CoreLog.f(curEv)} → ${CoreLog.f(bestNewEv)})")
+                    }
+                    chosen.clear()
+                    chosen.addAll(bestNewChain)
+                    curEv = bestNewEv
+                    improved = true
+                }
+            }
+            if (!improved) break
+        }
     }
 
     private fun planHeuristic(rack: List<Char>, ctx: TurnContext): Plan {
-        // 1) Beam Search (genişlik=6): tek yollu açgözlü zincir yerine en iyi kısmi hamleleri paralel
-        //    izler; 6 harf bonusu (+6) ve çapraz kelime tamamlama sinerjilerini yakalar.
-        val beamWidth = 8
+        // 1) Uzunluk-katmanlı Beam Search: 1-2 harflik yüksek potansiyelli tohumların ara turlarda
+        //    3+ harfli tohumlarca elenmesini önlemek için her uzunluk kendi katmanında genişletilir.
+        val beamWidth = 6
         val branchPerBeam = 6
         val base = HashMap<CellPos, Char>(st.known.size + draftKnownCells.size).apply {
             putAll(st.known)
@@ -1079,14 +1159,23 @@ class Planner(
                 .joinToString(";") { "${it.cell.r},${it.cell.c}:${it.letter}" }
 
         val rootBeam = Beam(emptyList(), emptyMap(), rack.toList(), 0.0, emptyList())
-        val seedBeams = buildWordCompletionSeeds(rack, ctx, base)
-        var beams = (listOf(rootBeam) + seedBeams).distinctBy { beamSig(it.chosen) }
-        var bestBeam = beams.maxByOrNull { it.ev } ?: rootBeam
-        var deepestBest: Beam? = null
+        val activeByLen = Array(maxAdditional + 1) { LinkedHashMap<String, Beam>() }
+        activeByLen[0][""] = rootBeam
+        for (seed in buildWordCompletionSeeds(rack, ctx, base)) {
+            if (seed.chosen.size <= maxAdditional) {
+                val sig = beamSig(seed.chosen)
+                val prev = activeByLen[seed.chosen.size][sig]
+                if (prev == null || seed.ev > prev.ev + 1e-6) {
+                    activeByLen[seed.chosen.size][sig] = seed
+                }
+            }
+        }
+        var bestBeam = rootBeam
 
-        for (round in 0 until 6) {
-            val nextBySig = LinkedHashMap<String, Beam>()
-            var expandedAny = false
+        for (len in 0 until maxAdditional) {
+            val bucket = activeByLen[len]
+            if (bucket.isEmpty()) continue
+            val beams = selectDiverseBeams(bucket.values, beamWidth)
             for (beam in beams) {
                 if (beam.left.isEmpty() || beam.chosen.size >= maxAdditional) continue
                 val boardNow = HashMap<CellPos, Char>(base.size + beam.assumed.size)
@@ -1127,9 +1216,8 @@ class Planner(
                     }
                 }
 
-                // Çok harfli kelime tamamlama paketleri (2..min(5, kalan): tek tek bakıldığında ara risk
-                // yüzünden elenen ama birlikte kelime bitiren çiftler/çoklular, örn. ABİYE için İ+Y veya MİNÖR)
-                val maxBundle = minOf(5, 6 - beam.chosen.size, beam.left.size)
+                // Çok harfli kelime tamamlama paketleri (2..min(5, kalan))
+                val maxBundle = minOf(5, maxAdditional - beam.chosen.size, beam.left.size)
                 if (maxBundle >= 2) {
                     for (slot in st.board.slots) {
                         if (slot.cells.any { it in occupiedDraftCells && it !in base }) continue
@@ -1160,7 +1248,6 @@ class Planner(
                 }
 
                 if (exps.isEmpty()) continue
-                expandedAny = true
                 exps.sortWith(
                     compareByDescending<CandExp> { it.rate }
                         .thenByDescending { it.evObj.total }
@@ -1180,38 +1267,48 @@ class Planner(
                     val logEntry = "#${nextChosen.size}:$tag(%${(exp.minP * 100).toInt()},EV=${CoreLog.f(exp.evObj.total)},harf=${CoreLog.f(exp.evObj.letterPts)},bitir=${CoreLog.f(exp.evObj.finishBonus)},risk=${CoreLog.f(exp.evObj.risk)})"
                     val candBeam = Beam(nextChosen, nextAssumed, nextLeft, exp.evObj.total, beam.stepLogs + logEntry)
                     val sig = beamSig(nextChosen)
-                    val prev = nextBySig[sig]
+                    val targetBucket = activeByLen[nextChosen.size]
+                    val prev = targetBucket[sig]
                     if (prev == null || candBeam.ev > prev.ev + 1e-6) {
-                        nextBySig[sig] = candBeam
+                        targetBucket[sig] = candBeam
+                    }
+                    if (candBeam.ev > bestBeam.ev + 1e-6 || (kotlin.math.abs(candBeam.ev - bestBeam.ev) <= 1e-6 && candBeam.chosen.size > bestBeam.chosen.size)) {
+                        bestBeam = candBeam
                     }
                 }
             }
-            if (!expandedAny || nextBySig.isEmpty()) {
-                if (bestBeam.chosen.isEmpty()) {
-                    stopReason = if (!anyAboveMinPGlobal) "p>0.05 aday kalmadı" else "uygun adayların tümü sözlükle elendi"
-                }
-                break
-            }
-            val ranked = nextBySig.values.sortedWith(
-                compareByDescending<Beam> { it.ev }.thenByDescending { it.chosen.size }
-            )
-            beams = ranked.take(beamWidth)
-            val top = beams[0]
-            deepestBest = top
-            if (top.ev > bestBeam.ev + 1e-6 || (kotlin.math.abs(top.ev - bestBeam.ev) <= 1e-6 && top.chosen.size > bestBeam.chosen.size)) {
-                bestBeam = top
-            }
         }
 
-        // En iyi tam zinciri seç: derinlik sonundaki en iyi beam ile ara turlardaki en yüksek EV'yi kıyasla;
-        // eşit veya çok yakınsa daha uzun zinciri al (adım 2'deki alt küme değerlendirmesi fazlalıkları budar).
-        val db = deepestBest
-        val selectedBeam = if (db != null && db.ev >= bestBeam.ev - 1e-6) db else bestBeam
+        val terminalPool = ArrayList<Beam>()
+        terminalPool.addAll(activeByLen[maxAdditional].values)
+        for (len in 1 until maxAdditional) {
+            for (b in activeByLen[len].values) {
+                if (b.left.isEmpty()) terminalPool.add(b)
+            }
+        }
+        val rankedTerminal = if (terminalPool.isNotEmpty()) {
+            selectDiverseBeams(terminalPool, 4)
+        } else {
+            val highest = (maxAdditional downTo 1).firstOrNull { activeByLen[it].isNotEmpty() }
+            if (highest != null) selectDiverseBeams(activeByLen[highest].values, 4) else emptyList()
+        }
+        val topTerminal = rankedTerminal.firstOrNull()
+        val selectedBeam = when {
+            topTerminal == null -> bestBeam
+            topTerminal.ev >= bestBeam.ev - 1e-6 -> topTerminal
+            else -> bestBeam
+        }
         val chosen = selectedBeam.chosen.toMutableList()
         val stepLogs = selectedBeam.stepLogs.toMutableList()
-        if (selectedBeam.left.isEmpty()) stopReason = "raftaki tüm harfler yerleştirildi"
-        else if (chosen.size >= 6) stopReason = "6 harf sınırına ulaşıldı"
-        else if (chosen.isNotEmpty()) stopReason = "beam arama tamamlandı (genişlik=$beamWidth)"
+        if (chosen.isEmpty()) {
+            stopReason = if (!anyAboveMinPGlobal) "p>0.05 aday kalmadı" else "uygun adayların tümü sözlükle elendi"
+        } else if (selectedBeam.left.isEmpty()) {
+            stopReason = "raftaki tüm harfler yerleştirildi"
+        } else if (chosen.size >= 6) {
+            stopReason = "6 harf sınırına ulaşıldı"
+        } else {
+            stopReason = "katmanlı beam arama tamamlandı (genişlik=$beamWidth)"
+        }
 
         // Sıralı koşullu olasılıkları baştan (veya startIdx'ten) yeniden hesapla;
         // yerel iyileştirme ve alt küme değerlendirmesinde döngüsel koşullamayı önler.
@@ -1234,57 +1331,24 @@ class Planner(
             return out
         }
 
-        // 1b) Yerel iyileştirme (1-opt): yerleştirilmiş bir harfi başka bir geçerli boş hücreye
-        //     taşımak toplam EV'yi artırıyorsa (ör. mevcut başka bir harfle kelime tamamlamak), uygula.
+        // 1b) Yerel iyileştirme (1-opt ve 2-opt):
         if (chosen.size >= 2) {
-            for (iter in 0 until 3) {
-                var curEv = evalFull(chosen, rack, ctx).total
-                var improved = false
-                for (i in chosen.indices) {
-                    val old = chosen[i]
-                    val others = HashMap<CellPos, Char>(base)
-                    for (j in chosen.indices) if (j != i) others[chosen[j].cell] = chosen[j].letter
-                    val prefixBoard = HashMap<CellPos, Char>(base)
-                    for (j in 0 until i) prefixBoard[chosen[j].cell] = chosen[j].letter
-                    val refPrefix = inf.refine(prefixBoard)
-                    var bestNewChain: List<Placement>? = null
-                    var bestNewEv = curEv
-                    for (altCell in activeEmpties) {
-                        if (altCell == old.cell || altCell in others) continue
-                        val d = rackInferred[altCell]?.let { mapOf(it to 1.0) } ?: inf.cellDist(altCell, refPrefix)
-                        val p = d[old.letter] ?: 0.0
-                        if (p <= 0.05) continue
-                        if (!fitsDict(altCell, old.letter, others)) continue
-                        val rawTrial = chosen.toMutableList().also { it[i] = Placement(old.letter, altCell, p) }
-                        val trial = recomputeChainProbs(rawTrial, i + 1)
-                        if (trial.any { it.p <= 0.05 }) continue
-                        val ev = evalFull(trial, rack, ctx).total
-                        if (ev > bestNewEv + 1e-6) {
-                            bestNewEv = ev
-                            bestNewChain = trial
-                        }
-                    }
-                    if (bestNewChain != null) {
-                        CoreLog.i("Planner", "yerel iyileştirme: ${old.letter} ${cellLabel(old.cell)} → ${cellLabel(bestNewChain[i].cell)} (EV ${CoreLog.f(curEv)} → ${CoreLog.f(bestNewEv)})")
-                        chosen.clear()
-                        chosen.addAll(bestNewChain)
-                        curEv = bestNewEv
-                        improved = true
-                    }
-                }
-                if (!improved) break
-            }
-            // 1c) 2-opt yerel iyileştirme: iki yerleştirilmiş harfi aynı anda alternatif hücrelere taşıyarak
-            //     1-opt ile yakalanamayan ortak risk düşüşü / eş zamanlı kelime bitirme sinerjilerini bul.
-            if (chosen.size >= 2) {
-                PlannerLocalSearch.runTwoOptRefinement(
-                    chosen, base, activeEmpties, rackInferred, baseDist,
-                    { c, l, b -> fitsDict(c, l, b) },
-                    ::recomputeChainProbs,
-                    { trial -> evalFull(trial, rack, ctx).total }
-                )
-            }
+            runOneOptRefinement(chosen, base, activeEmpties, rackInferred, rack, ctx, ::recomputeChainProbs, logImprovement = true)
+            PlannerLocalSearch.runTwoOptRefinement(
+                chosen, base, activeEmpties, rackInferred, baseDist,
+                { c, l, b -> fitsDict(c, l, b) },
+                ::recomputeChainProbs,
+                { trial -> evalFull(trial, rack, ctx).total }
+            )
         }
+        val extraBeamCandidates = rankedTerminal.drop(1)
+            .filter { it.ev >= selectedBeam.ev - 2.0 && it.chosen.size >= 2 }
+            .take(3)
+            .map { alt ->
+                val list = alt.chosen.toMutableList()
+                runOneOptRefinement(list, base, activeEmpties, rackInferred, rack, ctx, ::recomputeChainProbs, logImprovement = false)
+                list
+            }
 
         CoreLog.i("Planner", "açgözlü zincir: " +
             (if (chosen.isEmpty()) "BOŞ ($stopReason)" else chosen.joinToString("  ") { "${it.letter}→${cellLabel(it.cell)} %${(it.p * 100).toInt()}" } + " | bitiş=$stopReason") +
@@ -1358,7 +1422,8 @@ class Planner(
                 evalCandidate = { seq ->
                     val ev = evalFull(seq, rack, ctx)
                     RolloutEval(ev.letterPts + ev.finishBonus + ev.rackBonus, ev.risk, ev.total)
-                }
+                },
+                extraCandidates = extraBeamCandidates
             )
             if (rolloutRes != null) {
                 val action = if (rolloutRes.switched) " → HAMLE GÜNCELLENDİ" else " (mevcut korundu)"

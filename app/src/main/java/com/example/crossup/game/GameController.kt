@@ -52,6 +52,7 @@ class GameController(
     private var matchScoreDrifts = 0
     private var matchAnimGuards = 0
     private var matchAuditDone = false
+    private var lastAuditedRackKey: String? = null
     private var lastProjectedFinalScore: Pair<Int, Int>? = null
 
     /** Kullanıcının kalem notları (tahmin harfleri). */
@@ -184,6 +185,7 @@ class GameController(
         matchScoreDrifts = 0
         matchAnimGuards = 0
         matchAuditDone = false
+        lastAuditedRackKey = null
         startNextMatchTrace()
         return "Sıfırlandı. " + scoreLabel()
     }
@@ -366,6 +368,7 @@ class GameController(
                 matchScoreDrifts = 0
                 matchAnimGuards = 0
                 matchAuditDone = false
+                lastAuditedRackKey = null
                 startNextMatchTrace()
             } else if (wasInitial && matchSeq == 0) {
                 startNextMatchTrace()
@@ -1138,7 +1141,16 @@ class GameController(
                 val audited = plan.placements
                     .filter { it.p >= 0.60 }
                     .map { TurnAuditPlacement(it.cell, it.letter, (it.p * 100).toInt()) }
-                if (audited.isNotEmpty()) matchTurnAudits.add(TurnAuditEntry(runNo, audited))
+                val rackKey = reading.rack.map { it.uppercaseChar() }.sorted().joinToString("")
+                if (audited.isNotEmpty()) {
+                    val entry = TurnAuditEntry(runNo, audited)
+                    if (rackKey == lastAuditedRackKey && matchTurnAudits.isNotEmpty()) {
+                        matchTurnAudits[matchTurnAudits.lastIndex] = entry
+                    } else {
+                        matchTurnAudits.add(entry)
+                        lastAuditedRackKey = rackKey
+                    }
+                }
                 val isExactPhase = turns.endgame || autoEndgameEligible ||
                     plan.lines.any { it.startsWith("SON4 KESİN HESAP") || it.startsWith("ÖN-SON4 KESİN HESAP") }
                 matchStrategySnapshots.add(

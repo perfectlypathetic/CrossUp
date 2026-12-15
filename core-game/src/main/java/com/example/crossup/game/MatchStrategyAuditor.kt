@@ -98,8 +98,7 @@ object MatchStrategyAuditor {
     ): Pair<Int, Int>? {
         val snap = snapshots[i]
         val isDupBeforeOpp = i + 1 < snapshots.size &&
-            snapshots[i + 1].filledBefore == snap.filledBefore &&
-            snapshots[i + 1].rack == snap.rack
+            snapshots[i + 1].rack.sorted() == snap.rack.sorted()
         if (isDupBeforeOpp || snap.isPreEndgameOrEndgame || snap.plannedCells.isEmpty()) return null
         val openCells = playCells.filter { it !in snap.filledBefore }
         val targetK = minOf(snap.rack.size, openCells.size)

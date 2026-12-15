@@ -35,6 +35,9 @@ class Inference(private val st: GameState) {
 
         /** Kesişen güvenilmez yuvaların ikisi de düşük güvenilirlikteyse tavan eşiği. */
         private const val LOW_SLOT_CONF_THRESHOLD = 0.35
+        private const val LOW_RIVAL_INTERSECT_CAP = 0.72
+        private const val UNTRUSTED_NOISY_OR_PRIOR = 0.88
+        private const val BP_MIN_RIVAL_CONF = 0.15
 
         /** Yumuşak inanç yayılımı (soft BP) için güvenilmez/güvenilir rakip gürültü tabanı. */
         private const val BP_EPS_UNTRUSTED = 0.25
@@ -46,10 +49,12 @@ class Inference(private val st: GameState) {
         list.any { it.fromDb || it.fromNote }
 
     private data class SlotConflict(val rival: WordSlot, val rivalPeak: Double, val rivalTrusted: Boolean)
+    private data class BpRival(val trusted: Boolean, val conf: Double, val dist: Map<Char, Double>)
 
     private var cachedConfRefined: Map<WordSlot, List<Candidate>>? = null
     private var cachedSlotConf: Map<WordSlot, Double> = emptyMap()
     private var cachedTrustedSupport: Map<WordSlot, Int> = emptyMap()
+    private var cachedSoftSupport: Map<WordSlot, Int> = emptyMap()
     private var cachedTopRawWeight: Map<WordSlot, Double> = emptyMap()
 
     /**
@@ -122,9 +127,12 @@ class Inference(private val st: GameState) {
             cachedConfRefined = refined
             cachedSlotConf = emptyMap()
             cachedTrustedSupport = trustedSupport
+            cachedSoftSupport = emptyMap()
             cachedTopRawWeight = topRawWeight
             return cachedSlotConf
         }
+
+        val softSupport = computeSoftSupport(slotCellDist, trusted, conflicts)
 
         val rawConf = HashMap<WordSlot, Double>()
         for (s in slotCellDist.keys) {
@@ -173,8 +181,39 @@ class Inference(private val st: GameState) {
         cachedConfRefined = refined
         cachedSlotConf = finalConf
         cachedTrustedSupport = trustedSupport
+        cachedSoftSupport = softSupport
         cachedTopRawWeight = topRawWeight
         return finalConf
+    }
+
+    private fun computeSoftSupport(
+        slotCellDist: Map<WordSlot, Array<Map<Char, Double>>>,
+        trusted: Map<WordSlot, Boolean>,
+        conflicts: Map<WordSlot, MutableList<SlotConflict>>
+    ): Map<WordSlot, Int> {
+        val out = HashMap<WordSlot, Int>()
+        for ((s, distsArr) in slotCellDist) {
+            if (trusted[s] == true) continue
+            var sup = 0
+            for (i in s.cells.indices) {
+                val cell = s.cells[i]
+                val topCh = distsArr[i].maxByOrNull { it.value }?.key ?: continue
+                val knownCh = st.known[cell]
+                if (knownCh != null) {
+                    if (boardLetterFits(knownCh, topCh)) sup++
+                    continue
+                }
+                val supported = st.slotsAt(cell).any { r ->
+                    if (r == s || !conflicts[r].isNullOrEmpty()) return@any false
+                    val rd = slotCellDist[r]?.getOrNull(r.cells.indexOf(cell)) ?: return@any false
+                    val peak = rd.values.maxOrNull() ?: 0.0
+                    peak >= 0.80 && (rd[topCh] ?: 0.0) >= 0.80
+                }
+                if (supported) sup++
+            }
+            out[s] = sup
+        }
+        return out
     }
 
     private fun isCrossAnchoredCell(
@@ -313,6 +352,7 @@ class Inference(private val st: GameState) {
     ): Map<WordSlot, List<Candidate>> {
         var cur = initial
         repeat(BP_PASSES) {
+            val bpConf = slotConfidences(cur)
             val trusted = HashMap<WordSlot, Boolean>(cur.size * 2)
             val slotDists = HashMap<WordSlot, Array<Map<Char, Double>>>(cur.size * 2)
             for ((s, list) in cur) {
@@ -340,17 +380,19 @@ class Inference(private val st: GameState) {
                     continue
                 }
                 // Kesişen rakipleri hücre bazında önceden topla.
-                val crossRivals = arrayOfNulls<List<Pair<Boolean, Map<Char, Double>>>>(s.length)
+                val crossRivals = arrayOfNulls<List<BpRival>>(s.length)
                 var hasAnyRival = false
                 for (i in s.cells.indices) {
                     val cell = s.cells[i]
                     if (cell in fixed) continue
-                    val rivals = ArrayList<Pair<Boolean, Map<Char, Double>>>(2)
+                    val rivals = ArrayList<BpRival>(2)
                     for (r in st.slotsAt(cell)) {
                         if (r == s) continue
                         val rd = slotDists[r] ?: continue
                         val ri = r.cells.indexOf(cell)
-                        if (ri in rd.indices) rivals.add((trusted[r] == true) to rd[ri])
+                        if (ri in rd.indices) {
+                            rivals.add(BpRival(trusted[r] == true, bpConf[r] ?: 1.0, rd[ri]))
+                        }
                     }
                     if (rivals.isNotEmpty()) {
                         crossRivals[i] = rivals
@@ -370,9 +412,13 @@ class Inference(private val st: GameState) {
                     for (i in s.cells.indices) {
                         val rivals = crossRivals[i] ?: continue
                         val ch = w[i]
-                        for ((rTrusted, rDist) in rivals) {
-                            val eps = if (rTrusted) BP_EPS_TRUSTED else BP_EPS_UNTRUSTED
-                            val pCross = rDist[ch] ?: 0.0
+                        for (rival in rivals) {
+                            val eps = if (rival.trusted) {
+                                BP_EPS_TRUSTED
+                            } else {
+                                1.0 - (1.0 - BP_EPS_UNTRUSTED) * rival.conf.coerceIn(BP_MIN_RIVAL_CONF, 1.0)
+                            }
+                            val pCross = rival.dist[ch] ?: 0.0
                             factor *= (eps + (1.0 - eps) * pCross)
                         }
                     }
@@ -439,10 +485,13 @@ class Inference(private val st: GameState) {
             } else {
                 val zConf = if (z < UNTRUSTED_Z_FULL) z / UNTRUSTED_Z_FULL else 1.0
                 val slotConfs = dists.map { (s, _, _) -> slotConf[s] ?: 1.0 }
-                val slotCap = if (slotConfs.all { it < LOW_SLOT_CONF_THRESHOLD }) {
+                var slotCap = if (slotConfs.all { it < LOW_SLOT_CONF_THRESHOLD }) {
                     slotConfs.maxOrNull() ?: 0.0
                 } else {
-                    1.0 - slotConfs.fold(1.0) { acc, c -> acc * (1.0 - c) }
+                    1.0 - slotConfs.fold(1.0) { acc, c -> acc * (1.0 - c * UNTRUSTED_NOISY_OR_PRIOR) }
+                }
+                if (slotConfs.any { it < 0.50 }) {
+                    slotCap = minOf(slotCap, LOW_RIVAL_INTERSECT_CAP)
                 }
                 minOf(zConf, slotCap)
             }
@@ -473,11 +522,15 @@ class Inference(private val st: GameState) {
         val winConf = slotConf[sorted[0].first] ?: 1.0
         val winSupport = cachedTrustedSupport[sorted[0].first] ?: 0
         val rivalSupport = cachedTrustedSupport[sorted[1].first] ?: 0
+        val winSoftSupport = cachedSoftSupport[sorted[0].first] ?: 0
+        val rivalSoftSupport = cachedSoftSupport[sorted[1].first] ?: 0
         val rivalConf = slotConf[sorted[1].first] ?: 1.0
         val rivalMax = (sorted[1].third.values.maxOrNull() ?: 0.0) * rivalConf
         var f = minOf(winConf, 1.0 - 0.5 * rivalMax)
         if (!winnerTrusted) {
-            val cap = if (winSupport >= 2 && rivalSupport == 0) CORROBORATED_CONFLICT_CAP else UNTRUSTED_CONFLICT_CAP
+            val strongCorroboration = (winSupport >= 2 && rivalSupport == 0) ||
+                (winSoftSupport >= 3 && rivalSoftSupport == 0 && winConf >= 0.85 && rivalConf <= 0.60)
+            val cap = if (strongCorroboration) CORROBORATED_CONFLICT_CAP else UNTRUSTED_CONFLICT_CAP
             f = minOf(f, cap)
         }
         if (logConflict) {
@@ -531,9 +584,49 @@ class Inference(private val st: GameState) {
             when {
                 ca > cb -> out.add(sa)
                 cb > ca -> out.add(sb)
-                else -> { out.add(sa); out.add(sb) }
+                else -> {
+                    val supA = slotDbSupport(sa, cellLetters, refined)
+                    val supB = slotDbSupport(sb, cellLetters, refined)
+                    when {
+                        supA >= supB + 2 -> out.add(sb)
+                        supB >= supA + 2 -> out.add(sa)
+                        else -> { out.add(sa); out.add(sb) }
+                    }
+                }
             }
         }
         return out
+    }
+
+    private fun slotDbSupport(
+        s: WordSlot,
+        dbCellLetters: Map<WordSlot, Array<Set<Char>>>,
+        allCands: Map<WordSlot, List<Candidate>>
+    ): Int {
+        val letters = dbCellLetters[s] ?: return 0
+        var sup = 0
+        for (i in s.cells.indices) {
+            val cell = s.cells[i]
+            val chs = letters[i]
+            val knownCh = st.known[cell]
+            if (knownCh != null) {
+                if (chs.any { boardLetterFits(knownCh, it) }) sup++
+                continue
+            }
+            for (other in st.slotsAt(cell)) {
+                if (other == s) continue
+                val oList = allCands[other].orEmpty()
+                if (oList.isEmpty()) continue
+                val total = oList.sumOf { it.weight }
+                if (total <= 0.0) continue
+                val oi = other.cells.indexOf(cell)
+                val matchW = oList.sumOf { c ->
+                    val och = c.word.uppercase(TR)[oi]
+                    if (chs.any { boardLetterFits(it, och) }) c.weight else 0.0
+                }
+                if (matchW / total >= 0.50) sup++
+            }
+        }
+        return sup
     }
 }

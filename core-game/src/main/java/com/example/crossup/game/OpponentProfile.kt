@@ -28,21 +28,26 @@ class OpponentProfile {
     var totalPoints: Int = 0
         private set
 
+    var totalWrongGuesses: Int = 0
+        private set
+
     private var strengthSum: Double = 0.0
 
-    fun observeTurn(tilesPlayed: Int, finishLetters: Int, turnPoints: Int) {
+    fun observeTurn(tilesPlayed: Int, finishLetters: Int, turnPoints: Int, wrongGuesses: Int = 0) {
         val t = tilesPlayed.coerceIn(0, 6)
         val fin = finishLetters.coerceIn(0, 4)
         val pts = turnPoints.coerceIn(0, 16)
+        val wg = wrongGuesses.coerceIn(0, 6)
         val tileRatio = t / 6.0
         val finishRatio = fin / 4.0
         val scoreRatio = pts / 16.0
         val turnStrength = 0.50 * tileRatio + 0.30 * finishRatio + 0.20 * scoreRatio
-        val rawKnows = (0.45 + 0.55 * turnStrength).coerceIn(0.45, MAX_OPP_KNOWS)
+        val rawKnows = (0.45 + 0.55 * turnStrength - wg * 0.06).coerceIn(0.45, MAX_OPP_KNOWS)
         turnsObserved++
         totalTiles += t
         totalFinishLetters += fin
         totalPoints += pts
+        totalWrongGuesses += wg
         strengthSum += rawKnows
     }
 
@@ -67,7 +72,8 @@ class OpponentProfile {
         val avgTiles = if (turnsObserved == 0) 0.0 else totalTiles.toDouble() / turnsObserved
         val avgPts = if (turnsObserved == 0) 0.0 else totalPoints.toDouble() / turnsObserved
         return "oppKnows=${CoreLog.f(k)} (${labelTr(base)}, tur=$turnsObserved, " +
-            "ortTaş=${CoreLog.f(avgTiles, 1)}, ortPuan=${CoreLog.f(avgPts, 1)})"
+            "ortTaş=${CoreLog.f(avgTiles, 1)}, ortPuan=${CoreLog.f(avgPts, 1)}" +
+            (if (totalWrongGuesses > 0) ", yanlış=$totalWrongGuesses" else "") + ")"
     }
 
     fun reset() {
@@ -75,6 +81,7 @@ class OpponentProfile {
         totalTiles = 0
         totalFinishLetters = 0
         totalPoints = 0
+        totalWrongGuesses = 0
         strengthSum = 0.0
     }
 }

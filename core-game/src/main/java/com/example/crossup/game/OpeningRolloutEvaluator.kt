@@ -40,7 +40,7 @@ internal data class RolloutResult(
 internal object OpeningRolloutEvaluator {
 
     private const val MIN_EMPTY_FOR_ROLLOUT = 15
-    private const val TOP_K = 6
+    private const val TOP_K = 8
     private const val ROLLOUT_SAMPLES = 24
     private const val MAX_ALT_PER_TILE = 3
     private const val MIN_ALT_P = 0.70
@@ -78,14 +78,17 @@ internal object OpeningRolloutEvaluator {
         baseChoice: List<Placement>,
         fitsDict: (CellPos, Char, Map<CellPos, Char>) -> Boolean,
         recomputeChainProbs: (List<Placement>, Int) -> List<Placement>,
-        evalCandidate: (List<Placement>) -> RolloutEval
+        evalCandidate: (List<Placement>) -> RolloutEval,
+        extraCandidates: List<List<Placement>> = emptyList()
     ): RolloutResult? {
         if (input.ctx.endgame || input.empties.size < MIN_EMPTY_FOR_ROLLOUT) return null
         if (input.ctx.opponentMovesAfterMe <= 0 || baseChoice.size < 2) return null
         if (input.guess.size * 100 < input.empties.size * MIN_GUESS_COVERAGE_PCT) return null
 
         val t0 = System.currentTimeMillis()
-        val candidates = buildTopCandidates(input, baseChoice, fitsDict, recomputeChainProbs, evalCandidate)
+        val candidates = buildTopCandidates(
+            input, baseChoice, fitsDict, recomputeChainProbs, evalCandidate, extraCandidates
+        )
         if (candidates.size < 2) return null
 
         val unseenPool = buildUnseenPool(input)
@@ -141,7 +144,8 @@ internal object OpeningRolloutEvaluator {
         baseChoice: List<Placement>,
         fitsDict: (CellPos, Char, Map<CellPos, Char>) -> Boolean,
         recomputeChainProbs: (List<Placement>, Int) -> List<Placement>,
-        evalCandidate: (List<Placement>) -> RolloutEval
+        evalCandidate: (List<Placement>) -> RolloutEval,
+        extraCandidates: List<List<Placement>> = emptyList()
     ): List<CandidateChain> {
         val baseEval = evalCandidate(baseChoice)
         val baseCand = CandidateChain(baseChoice, baseEval)
@@ -150,6 +154,17 @@ internal object OpeningRolloutEvaluator {
         val singles = ArrayList<Pair<Int, CandidateChain>>()
         val seenKeys = HashSet<Set<CellPos>>()
         seenKeys.add(chosenCells)
+
+        val variants = ArrayList<CandidateChain>(TOP_K + MAX_PAIR_TRIALS)
+        for (extra in extraCandidates) {
+            if (extra.isEmpty()) continue
+            val key = extra.mapTo(HashSet()) { it.cell }
+            if (!seenKeys.add(key)) continue
+            val ev = evalCandidate(extra)
+            if (ev.staticTotal >= minStatic) {
+                variants.add(CandidateChain(extra, ev))
+            }
+        }
 
         for (i in baseChoice.indices) {
             val pl = baseChoice[i]
@@ -165,7 +180,6 @@ internal object OpeningRolloutEvaluator {
         }
         singles.sortByDescending { it.second.eval.staticTotal }
 
-        val variants = ArrayList<CandidateChain>(singles.size + MAX_PAIR_TRIALS)
         for ((_, c) in singles) variants.add(c)
         addPairVariants(input, baseChoice, singles, minStatic, seenKeys, fitsDict, recomputeChainProbs, evalCandidate, variants)
 
