@@ -408,7 +408,7 @@ class GameController(
         var added = 0
         for (s in board.slots) {
             val sk = slotKey(s)
-            if (sk in gameClues) continue
+            if (gameClues.containsKey(sk)) continue
             val belowClue = CellPos(s.clueCell.r + 1, s.clueCell.c)
             if (belowClue in board.oppLiveCells) continue
             val clue = bmp.crop(s.clueRect)
