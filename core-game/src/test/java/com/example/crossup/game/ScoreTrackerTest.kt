@@ -462,8 +462,9 @@ class ScoreTrackerTest {
             known[CellPos(1, 2)] = 'A'
             known[CellPos(2, 3)] = 'Z'
         }
-        tracker.track(b2, st2, listOf('M', 'A', 'B', 'C', 'D', 'E'), scrMy = 4, scrOpp = 5, oppScoreStable = true)
+        tracker.track(b2, st2, listOf('M', 'A', 'B', 'C', 'D', 'E'), scrMy = 3, scrOpp = 5, oppScoreStable = true)
         assertEquals(0, tracker.lastScoreDriftCount)
+        assertEquals(3, tracker.myScore)
         assertEquals(5, tracker.oppScore)
     }
 }

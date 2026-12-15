@@ -371,25 +371,30 @@ class LogSupportAndTelemetryTest {
 
     @Test
     fun monotonicMatchTraceAndPhaseLatencySplitWorkAcrossRuns() {
-        val run1 = AnalysisTrace.startServiceRun()
-        val run2 = AnalysisTrace.startServiceRun()
-        assertTrue(run2 > run1)
-        val m1 = AnalysisTrace.allocateNextMatchNo()
-        val m2 = AnalysisTrace.allocateNextMatchNo()
-        assertTrue(m2 == m1 + 1)
+        AnalysisTrace.resetMatch()
+        try {
+            val run1 = AnalysisTrace.startServiceRun()
+            val run2 = AnalysisTrace.startServiceRun()
+            assertTrue(run2 > run1)
+            val m1 = AnalysisTrace.allocateNextMatchNo()
+            val m2 = AnalysisTrace.allocateNextMatchNo()
+            assertTrue(m2 == m1 + 1)
 
-        val line = StructuredEventSerializer.formatJsonLine(
-            timestampMs = 5000L,
-            type = "match_end",
-            traceId = "M#$m2",
-            fields = mapOf("myScore" to 60, "oppScore" to 40, "outcome" to "WIN"),
-            sessionId = "20261215_170000",
-            matchNo = m2,
-            seq = 1L,
-            serviceRun = run2
-        )
-        assertTrue(line.contains("\"runId\":$run2"))
-        assertTrue(line.contains("\"matchUid\":\"20261215_170000-M$m2\""))
+            val line = StructuredEventSerializer.formatJsonLine(
+                timestampMs = 5000L,
+                type = "match_end",
+                traceId = "M#$m2",
+                fields = mapOf("myScore" to 60, "oppScore" to 40, "outcome" to "WIN"),
+                sessionId = "20261215_170000",
+                matchNo = m2,
+                seq = 1L,
+                serviceRun = run2
+            )
+            assertTrue(line.contains("\"runId\":$run2"))
+            assertTrue(line.contains("\"matchUid\":\"20261215_170000-M$m2\""))
+        } finally {
+            AnalysisTrace.resetMatch()
+        }
 
         val jsonl = listOf(
             """{"ts":1,"type":"turn_plan","empty":42,"durationMs":2100}""",
