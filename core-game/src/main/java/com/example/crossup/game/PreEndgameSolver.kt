@@ -84,11 +84,13 @@ class PreEndgameSolver(
         val evaluated = ArrayList<CandidateMove>(myMoves.size)
         var timedOut = false
         var bestWinsSoFar = -1
+        var processedMoves = 0
         for ((taken, n, remRack) in myMoves) {
             if (System.currentTimeMillis() - t0 > timeBudgetMs && evaluated.isNotEmpty()) {
                 timedOut = true
                 break
             }
+            processedMoves++
             val pruneWins = if (n != fullN && bestWinsSoFar > 0) bestWinsSoFar else -1
             val cand = evaluateMove(taken, n, remRack, bagOutcomes, suffixWeight, pruneWins)
             if (cand != null) {
@@ -111,7 +113,7 @@ class PreEndgameSolver(
             best = best,
             bestFullRack = bestFull,
             topMoves = evaluated.take(6),
-            evaluatedMoves = evaluated.size,
+            evaluatedMoves = processedMoves,
             totalMoves = myMoves.size,
             timedOut = timedOut,
             bagOutcomeCount = bagOutcomes.size,

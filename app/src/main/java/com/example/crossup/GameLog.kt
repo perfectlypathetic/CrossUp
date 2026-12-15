@@ -15,6 +15,7 @@ import android.os.Looper
 import android.provider.BaseColumns
 import android.provider.MediaStore
 import com.example.crossup.logging.AnalysisTrace
+import com.example.crossup.logging.EventRingBuffer
 import com.example.crossup.logging.LogEntry
 import com.example.crossup.logging.LogLevel
 import com.example.crossup.logging.LogRedactor
@@ -22,6 +23,7 @@ import com.example.crossup.logging.LogRingBuffer
 import com.example.crossup.logging.LogRotationPolicy
 import com.example.crossup.logging.SessionAnalysisSample
 import com.example.crossup.logging.SessionHealthAccumulator
+import com.example.crossup.logging.StructuredEvent
 import com.example.crossup.logging.StructuredEventSerializer
 import com.example.crossup.logging.TelemetryStore
 import java.io.File
@@ -66,7 +68,7 @@ object GameLog {
     private const val EVENTS_DL_NAME = "crossup_events.jsonl"
     private const val EVENTS_ROTATE_BYTES = 2L * 1024 * 1024
     private const val CRASH_FILE = "last_crash.txt"
-    private const val MAX_SHOTS = 200
+    private const val MAX_SHOTS = 400
 
     private val exec = Executors.newSingleThreadExecutor { r ->
         Thread(r, "GameLogWriter").apply { isDaemon = true }
@@ -88,6 +90,7 @@ object GameLog {
     private var dlEventsBytes = 0L
     private var dlErr = ""
     private var bytes = 0L
+    private var dlBytes = 0L
     private var capped = false
     private var shotsSaved = 0
     private var unflushedLines = 0
@@ -112,7 +115,8 @@ object GameLog {
 
     @Volatile var minLevel = LogLevel.DEBUG
         private set
-    private val ring = LogRingBuffer(1000)
+    private val ring = LogRingBuffer(4000)
+    private val eventRing = EventRingBuffer(500)
     private const val PREFS = "crossup_log"
     private const val KEY_ON = "enabled"
     private const val KEY_LEVEL = "min_level"
@@ -145,6 +149,8 @@ object GameLog {
 
     fun recentFormatted(limit: Int = 100): List<String> =
         ring.tailFormatted(limit) { ts -> synchronized(fmt) { fmt.format(Date(ts)) } }
+
+    fun recentEvents(limit: Int = 200): List<StructuredEvent> = eventRing.snapshot(limit = limit)
 
     fun isEnabled(ctx: Context): Boolean {
         loadSetting(ctx.applicationContext)
@@ -293,7 +299,10 @@ object GameLog {
             }
             val ts = System.currentTimeMillis()
             val trace = AnalysisTrace.currentId
-            val line = StructuredEventSerializer.formatJsonLine(ts, type, trace, fields)
+            val matchNo = AnalysisTrace.currentMatchNo
+            val sess = sessionStamp
+            eventRing.add(StructuredEvent(ts, type, trace, matchNo, HashMap(fields)))
+            val line = StructuredEventSerializer.formatJsonLine(ts, type, trace, fields, sessionId = sess, matchNo = matchNo)
             exec.execute {
                 runCatching {
                     val a = app ?: return@runCatching
@@ -338,23 +347,24 @@ object GameLog {
         val n = shotSeq.incrementAndGet()
         val safe = label.filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '_' }.take(20)
         val name = "crossup_shot_${sessionStamp}_${n}_$safe.jpg"
+        val trace = AnalysisTrace.tagPrefix
         try {
             exec.execute {
                 try {
                     if (shotsSaved >= MAX_SHOTS) {
-                        direct("W", "Shot", "ekran görüntüsü atlandı (en fazla $MAX_SHOTS): $name")
+                        direct("W", "Shot", "ekran görüntüsü atlandı (en fazla $MAX_SHOTS): $name", trace)
                         return@execute
                     }
                     val u = insertDownload(a, name, "image/jpeg")
                     if (u == null) {
-                        direct("W", "Shot", "ekran görüntüsü kaydedilemedi (MediaStore): $name")
+                        direct("W", "Shot", "ekran görüntüsü kaydedilemedi (MediaStore): $name", trace)
                         return@execute
                     }
                     a.contentResolver.openOutputStream(u)?.use { copy.compress(Bitmap.CompressFormat.JPEG, 75, it) }
                     shotsSaved++
-                    direct("I", "Shot", "ekran görüntüsü kaydedildi: İndirilenler/$DIR/$name (${copy.width}x${copy.height})")
+                    direct("I", "Shot", "ekran görüntüsü kaydedildi: İndirilenler/$DIR/$name (${copy.width}x${copy.height})", trace)
                 } catch (ex: Throwable) {
-                    direct("E", "Shot", "ekran görüntüsü hatası: ${ex.message}")
+                    direct("E", "Shot", "ekran görüntüsü hatası: ${ex.message}", trace)
                 } finally {
                     runCatching { copy.recycle() }
                 }
@@ -477,8 +487,12 @@ object GameLog {
     }
 
     /** Yazıcı iş parçacığının kendi içinden doğrudan satır yazar. */
-    private fun direct(level: String, tag: String, text: String) {
-        write(System.currentTimeMillis(), "GameLogWriter", level, tag, LogRedactor.redact(text))
+    private fun direct(level: String, tag: String, text: String, trace: String = "") {
+        val ts = System.currentTimeMillis()
+        val clean = LogRedactor.redact(text)
+        ring.add(LogEntry(ts, "GameLogWriter", LogLevel.fromCode(level), tag, trace, clean))
+        val formatted = if (trace.isNotEmpty()) "[$trace] $clean" else clean
+        write(ts, "GameLogWriter", level, tag, formatted)
     }
 
     private fun write(ts: Long, th: String, level: String, tag: String, text: String) {
@@ -594,6 +608,7 @@ object GameLog {
                 queryDisplayName(a, u)?.takeIf { it.isNotBlank() }?.let { realName ->
                     currentName = realName
                 }
+                dlBytes = if (existing != null) queryDisplaySize(a, u) else 0L
                 dlOut = a.contentResolver.openOutputStream(u, if (existing != null) "wa" else "w")
                 if (dlOut == null) dlErr = "akış açılamadı"
             } else {
@@ -613,8 +628,34 @@ object GameLog {
     }.getOrNull()
 
     private fun raw(b: ByteArray) {
-        try { internalOut?.write(b) } catch (ex: Throwable) { }
-        try { dlOut?.write(b) } catch (ex: Throwable) { }
+        runCatching { internalOut?.write(b) }
+        runCatching {
+            val out = dlOut ?: return@runCatching
+            if (LogRotationPolicy.shouldRotate(dlBytes + b.size)) {
+                runCatching { out.flush() }
+                runCatching { out.close() }
+                dlOut = null
+                val a = app
+                val oldUri = dlUri
+                if (a != null && oldUri != null) {
+                    val archName = LogRotationPolicy.archiveName(
+                        SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                    )
+                    runCatching {
+                        val cv = ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, archName) }
+                        a.contentResolver.update(oldUri, cv, null, null)
+                    }
+                    val newUri = insertDownload(a, sessionName, "text/plain")
+                    if (newUri != null) {
+                        dlUri = newUri
+                        dlBytes = 0L
+                        dlOut = a.contentResolver.openOutputStream(newUri, "w")
+                    }
+                }
+            }
+            dlOut?.write(b)
+            dlBytes += b.size
+        }
     }
 
     private fun startSession(a: Context) {
@@ -659,7 +700,8 @@ object GameLog {
                 System.currentTimeMillis(),
                 "session_start",
                 "",
-                mapOf("version" to BuildConfig.BUILD_NUMBER, "logFile" to currentName, "appended" to appended)
+                mapOf("version" to BuildConfig.BUILD_NUMBER, "logFile" to currentName, "appended" to appended),
+                sessionId = sessionStamp
             )
             runCatching {
                 val b = (startLine + "\n").toByteArray(Charsets.UTF_8)

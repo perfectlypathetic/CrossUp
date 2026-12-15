@@ -352,7 +352,9 @@ class PreEndgameSolverTest {
             bonus6 = BONUS_6_LETTERS
         ).solve()
         assertNotNull(res)
-        assertTrue(res!!.best.n in 3..6)
+        assertFalse("15 boş / 3 torba zaman aşımına uğramamalı (${res!!.elapsedMs}ms)", res.timedOut)
+        assertEquals(res.totalMoves, res.evaluatedMoves)
+        assertTrue(res.best.n in 3..6)
         assertTrue(res.bagOutcomeCount in 1..36)
     }
 

@@ -82,4 +82,43 @@ class MatchStrategyAuditorTest {
         assertEquals(100, report.efficiencyPct)
         assertEquals(0, report.gaps.size)
     }
+
+    @Test
+    fun skipsPreOpponentSnapshotEvenWhenOpponentPlacedTilesInBetween() {
+        // S2 M#4 A#15 -> A#17 regresyonu: benim rafım değişmediyse rakip araya harf koymuş olsa bile A#15 atlanmalı.
+        val row1 = WordSlot(
+            Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20),
+            listOf(CellPos(1, 1), CellPos(1, 2), CellPos(1, 3))
+        )
+        val row2 = WordSlot(
+            Dir.ACROSS, CellPos(2, 0), Rect(0, 20, 10, 30),
+            listOf(CellPos(2, 1), CellPos(2, 2), CellPos(2, 3))
+        )
+        val board = simpleBoard(3, 4, listOf(row1, row2))
+        val truth = mapOf(
+            CellPos(1, 1) to 'L', CellPos(1, 2) to 'O', CellPos(1, 3) to 'Ş',
+            CellPos(2, 1) to 'K', CellPos(2, 2) to 'O', CellPos(2, 3) to 'L'
+        )
+        val snaps = listOf(
+            TurnStrategySnapshot(
+                runNo = 15,
+                emptyBefore = 6,
+                filledBefore = emptySet(),
+                rack = listOf('L', 'O', 'Ş'),
+                plannedCells = listOf(CellPos(2, 1)), // sahte/ön-tur önerisi
+                isPreEndgameOrEndgame = false
+            ),
+            TurnStrategySnapshot(
+                runNo = 17,
+                emptyBefore = 3,
+                filledBefore = setOf(CellPos(2, 1), CellPos(2, 2), CellPos(2, 3)),
+                rack = listOf('Ş', 'L', 'O'), // sıra farklı ama aynı raf!
+                plannedCells = listOf(CellPos(1, 1), CellPos(1, 2), CellPos(1, 3)),
+                isPreEndgameOrEndgame = false
+            )
+        )
+        val report = MatchStrategyAuditor.evaluate(board, snaps, truth)
+        assertEquals(1, report.turnsEvaluated)
+        assertEquals(0, report.totalMissedPts)
+    }
 }

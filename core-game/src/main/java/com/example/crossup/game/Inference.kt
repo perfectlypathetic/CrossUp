@@ -81,26 +81,7 @@ class Inference(private val st: GameState) {
             }
         }
 
-        val trustedSupport = HashMap<WordSlot, Int>()
-        for ((s, distsArr) in slotCellDist) {
-            if (trusted[s] == true) continue
-            var sup = 0
-            for (i in s.cells.indices) {
-                val cell = s.cells[i]
-                val topCh = distsArr[i].maxByOrNull { it.value }?.key ?: continue
-                val knownCh = st.known[cell]
-                if (knownCh != null) {
-                    if (boardLetterFits(knownCh, topCh)) sup++
-                    continue
-                }
-                for (r in st.slotsAt(cell)) {
-                    if (r == s || trusted[r] != true) continue
-                    val rd = slotCellDist[r]?.getOrNull(r.cells.indexOf(cell)) ?: continue
-                    if ((rd[topCh] ?: 0.0) >= 0.5) sup++
-                }
-            }
-            trustedSupport[s] = sup
-        }
+        val trustedSupport = computeTrustedSupport(slotCellDist, trusted)
 
         val conflicts = HashMap<WordSlot, MutableList<SlotConflict>>()
         for (p in st.emptyCells()) {
@@ -210,6 +191,33 @@ class Inference(private val st: GameState) {
                     peak >= 0.80 && (rd[topCh] ?: 0.0) >= 0.80
                 }
                 if (supported) sup++
+            }
+            out[s] = sup
+        }
+        return out
+    }
+
+    private fun computeTrustedSupport(
+        slotCellDist: Map<WordSlot, Array<Map<Char, Double>>>,
+        trusted: Map<WordSlot, Boolean>
+    ): Map<WordSlot, Int> {
+        val out = HashMap<WordSlot, Int>()
+        for ((s, distsArr) in slotCellDist) {
+            if (trusted[s] == true) continue
+            var sup = 0
+            for (i in s.cells.indices) {
+                val cell = s.cells[i]
+                val topCh = distsArr[i].maxByOrNull { it.value }?.key ?: continue
+                val knownCh = st.known[cell]
+                if (knownCh != null) {
+                    if (boardLetterFits(knownCh, topCh)) sup++
+                    continue
+                }
+                for (r in st.slotsAt(cell)) {
+                    if (r == s || trusted[r] != true) continue
+                    val rd = slotCellDist[r]?.getOrNull(r.cells.indexOf(cell)) ?: continue
+                    if ((rd[topCh] ?: 0.0) >= 0.5) sup++
+                }
             }
             out[s] = sup
         }
@@ -528,9 +536,9 @@ class Inference(private val st: GameState) {
         val rivalMax = (sorted[1].third.values.maxOrNull() ?: 0.0) * rivalConf
         var f = minOf(winConf, 1.0 - 0.5 * rivalMax)
         if (!winnerTrusted) {
-            val strongCorroboration = (winSupport >= 2 && rivalSupport == 0) ||
-                (winSoftSupport >= 3 && rivalSoftSupport == 0 && winConf >= 0.85 && rivalConf <= 0.60)
-            val cap = if (strongCorroboration) CORROBORATED_CONFLICT_CAP else UNTRUSTED_CONFLICT_CAP
+            val hasTrustedCorrob = winSupport >= 2 && rivalSupport == 0
+            val hasSoftCorrob = winSoftSupport >= 3 && rivalSoftSupport == 0 && winConf >= 0.85 && rivalConf <= 0.60
+            val cap = if (hasTrustedCorrob || hasSoftCorrob) CORROBORATED_CONFLICT_CAP else UNTRUSTED_CONFLICT_CAP
             f = minOf(f, cap)
         }
         if (logConflict) {
@@ -594,6 +602,33 @@ class Inference(private val st: GameState) {
                     }
                 }
             }
+        }
+        return out
+    }
+
+    private fun computeTrustedSupport(
+        slotCellDist: Map<WordSlot, Array<Map<Char, Double>>>,
+        trusted: Map<WordSlot, Boolean>
+    ): Map<WordSlot, Int> {
+        val out = HashMap<WordSlot, Int>()
+        for ((s, distsArr) in slotCellDist) {
+            if (trusted[s] == true) continue
+            var sup = 0
+            for (i in s.cells.indices) {
+                val cell = s.cells[i]
+                val topCh = distsArr[i].maxByOrNull { it.value }?.key ?: continue
+                val knownCh = st.known[cell]
+                if (knownCh != null) {
+                    if (boardLetterFits(knownCh, topCh)) sup++
+                    continue
+                }
+                for (r in st.slotsAt(cell)) {
+                    if (r == s || trusted[r] != true) continue
+                    val rd = slotCellDist[r]?.getOrNull(r.cells.indexOf(cell)) ?: continue
+                    if ((rd[topCh] ?: 0.0) >= 0.5) sup++
+                }
+            }
+            out[s] = sup
         }
         return out
     }

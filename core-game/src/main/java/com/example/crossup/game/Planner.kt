@@ -1051,87 +1051,31 @@ class Planner(
         return seeds.sortedByDescending { it.ev }.take(6)
     }
 
-    private fun selectDiverseBeams(candidates: Collection<Beam>, limit: Int): List<Beam> {
-        val ranked = candidates.sortedWith(
-            compareByDescending<Beam> { it.ev }.thenByDescending { it.chosen.size }
-        )
-        if (ranked.size <= limit) return ranked
-        val selected = ArrayList<Beam>(limit)
-        val usedCellSets = ArrayList<Set<CellPos>>(limit)
-        val deferred = ArrayList<Beam>()
-        for (b in ranked) {
-            if (selected.size >= limit) break
-            val cells = b.chosen.mapTo(HashSet()) { it.cell }
-            val tooSimilar = selected.size >= 2 && usedCellSets.any { prev ->
-                val overlap = cells.count { it in prev }
-                overlap * 5 >= cells.size * 4
-            }
-            if (tooSimilar) {
-                deferred.add(b)
-            } else {
-                selected.add(b)
-                usedCellSets.add(cells)
-            }
-        }
-        for (b in deferred) {
-            if (selected.size >= limit) break
-            selected.add(b)
-        }
-        return selected
-    }
-
-    private fun runOneOptRefinement(
-        chosen: MutableList<Placement>,
-        base: Map<CellPos, Char>,
-        activeEmpties: List<CellPos>,
-        rackInferred: Map<CellPos, Char>,
-        rack: List<Char>,
-        ctx: TurnContext,
-        recomputeChainProbs: (List<Placement>, Int) -> List<Placement>,
-        logImprovement: Boolean = true
-    ) {
-        for (iter in 0 until 3) {
-            var curEv = evalFull(chosen, rack, ctx).total
-            var improved = false
-            for (i in chosen.indices) {
-                val old = chosen[i]
-                val others = HashMap<CellPos, Char>(base)
-                for (j in chosen.indices) if (j != i) others[chosen[j].cell] = chosen[j].letter
-                val prefixBoard = HashMap<CellPos, Char>(base)
-                for (j in 0 until i) prefixBoard[chosen[j].cell] = chosen[j].letter
-                val refPrefix = inf.refine(prefixBoard)
-                var bestNewChain: List<Placement>? = null
-                var bestNewEv = curEv
-                for (altCell in activeEmpties) {
-                    if (altCell == old.cell || altCell in others) continue
-                    val d = rackInferred[altCell]?.let { mapOf(it to 1.0) } ?: inf.cellDist(altCell, refPrefix)
-                    val p = d[old.letter] ?: 0.0
-                    if (p <= 0.05) continue
-                    if (!fitsDict(altCell, old.letter, others)) continue
-                    val rawTrial = chosen.toMutableList().also { it[i] = Placement(old.letter, altCell, p) }
-                    val trial = recomputeChainProbs(rawTrial, i + 1)
-                    if (trial.any { it.p <= 0.05 }) continue
-                    val ev = evalFull(trial, rack, ctx).total
-                    if (ev > bestNewEv + 1e-6) {
-                        bestNewEv = ev
-                        bestNewChain = trial
-                    }
-                }
-                if (bestNewChain != null) {
-                    if (logImprovement) {
-                        CoreLog.i("Planner", "yerel iyileştirme: ${old.letter} ${cellLabel(old.cell)} → ${cellLabel(bestNewChain[i].cell)} (EV ${CoreLog.f(curEv)} → ${CoreLog.f(bestNewEv)})")
-                    }
-                    chosen.clear()
-                    chosen.addAll(bestNewChain)
-                    curEv = bestNewEv
-                    improved = true
-                }
-            }
-            if (!improved) break
-        }
-    }
-
     private fun planHeuristic(rack: List<Char>, ctx: TurnContext): Plan {
+        fun selectDiverseBeams(candidates: Collection<Beam>, limit: Int): List<Beam> {
+            val ranked = candidates.sortedWith(
+                compareByDescending<Beam> { it.ev }.thenByDescending { it.chosen.size }
+            )
+            if (ranked.size <= limit) return ranked
+            val selected = ArrayList<Beam>(limit)
+            val usedCellSets = ArrayList<Set<CellPos>>(limit)
+            val deferred = ArrayList<Beam>()
+            for (b in ranked) {
+                if (selected.size >= limit) break
+                val cells = b.chosen.mapTo(HashSet()) { it.cell }
+                val tooSimilar = selected.size >= 2 && usedCellSets.any { prev ->
+                    val overlap = cells.count { it in prev }
+                    overlap * 5 >= cells.size * 4
+                }
+                if (tooSimilar) deferred.add(b) else { selected.add(b); usedCellSets.add(cells) }
+            }
+            for (b in deferred) {
+                if (selected.size >= limit) break
+                selected.add(b)
+            }
+            return selected
+        }
+
         // 1) Uzunluk-katmanlı Beam Search: 1-2 harflik yüksek potansiyelli tohumların ara turlarda
         //    3+ harfli tohumlarca elenmesini önlemek için her uzunluk kendi katmanında genişletilir.
         val beamWidth = 6
@@ -1272,7 +1216,9 @@ class Planner(
                     if (prev == null || candBeam.ev > prev.ev + 1e-6) {
                         targetBucket[sig] = candBeam
                     }
-                    if (candBeam.ev > bestBeam.ev + 1e-6 || (kotlin.math.abs(candBeam.ev - bestBeam.ev) <= 1e-6 && candBeam.chosen.size > bestBeam.chosen.size)) {
+                    val sameEvLonger = kotlin.math.abs(candBeam.ev - bestBeam.ev) <= 1e-6 &&
+                        candBeam.chosen.size > bestBeam.chosen.size
+                    if (candBeam.ev > bestBeam.ev + 1e-6 || sameEvLonger) {
                         bestBeam = candBeam
                     }
                 }
@@ -1331,9 +1277,52 @@ class Planner(
             return out
         }
 
+        fun runOneOpt(target: MutableList<Placement>, logImprovement: Boolean) {
+            for (iter in 0 until 3) {
+                var curEv = evalFull(target, rack, ctx).total
+                var improved = false
+                for (i in target.indices) {
+                    val old = target[i]
+                    val others = HashMap<CellPos, Char>(base)
+                    for (j in target.indices) if (j != i) others[target[j].cell] = target[j].letter
+                    val prefixBoard = HashMap<CellPos, Char>(base)
+                    for (j in 0 until i) prefixBoard[target[j].cell] = target[j].letter
+                    val refPrefix = inf.refine(prefixBoard)
+                    var bestNewChain: List<Placement>? = null
+                    var bestNewEv = curEv
+                    for (altCell in activeEmpties) {
+                        if (altCell == old.cell || altCell in others) continue
+                        val d = rackInferred[altCell]?.let { mapOf(it to 1.0) }
+                            ?: inf.cellDist(altCell, refPrefix)
+                        val p = d[old.letter] ?: 0.0
+                        if (p <= 0.05 || !fitsDict(altCell, old.letter, others)) continue
+                        val rawTrial = target.toMutableList().also { it[i] = Placement(old.letter, altCell, p) }
+                        val trial = recomputeChainProbs(rawTrial, i + 1)
+                        if (trial.any { it.p <= 0.05 }) continue
+                        val ev = evalFull(trial, rack, ctx).total
+                        if (ev > bestNewEv + 1e-6) { bestNewEv = ev; bestNewChain = trial }
+                    }
+                    if (bestNewChain != null) {
+                        if (logImprovement) {
+                            val from = cellLabel(old.cell)
+                            val to = cellLabel(bestNewChain[i].cell)
+                            CoreLog.i(
+                                "Planner",
+                                "yerel iyileştirme: ${old.letter} $from → $to " +
+                                    "(EV ${CoreLog.f(curEv)} → ${CoreLog.f(bestNewEv)})"
+                            )
+                        }
+                        target.clear(); target.addAll(bestNewChain)
+                        curEv = bestNewEv; improved = true
+                    }
+                }
+                if (!improved) break
+            }
+        }
+
         // 1b) Yerel iyileştirme (1-opt ve 2-opt):
         if (chosen.size >= 2) {
-            runOneOptRefinement(chosen, base, activeEmpties, rackInferred, rack, ctx, ::recomputeChainProbs, logImprovement = true)
+            runOneOpt(chosen, logImprovement = true)
             PlannerLocalSearch.runTwoOptRefinement(
                 chosen, base, activeEmpties, rackInferred, baseDist,
                 { c, l, b -> fitsDict(c, l, b) },
@@ -1346,7 +1335,7 @@ class Planner(
             .take(3)
             .map { alt ->
                 val list = alt.chosen.toMutableList()
-                runOneOptRefinement(list, base, activeEmpties, rackInferred, rack, ctx, ::recomputeChainProbs, logImprovement = false)
+                runOneOpt(list, logImprovement = false)
                 list
             }
 

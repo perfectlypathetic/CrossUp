@@ -457,11 +457,9 @@ class ScoreTracker {
             )
             return
         }
-        val oppWrongPenalty = !animGuard &&
-            screenOpp < oppScore &&
-            screenOpp >= prevOpp &&
-            oppCount in 1..6 &&
-            oppFinLetters == 0 &&
+        val canBeOppWrong = !animGuard && oppCount in 1..6 && oppFinLetters == 0
+        val oppWrongPenalty = canBeOppWrong &&
+            screenOpp in prevOpp until oppScore &&
             (oppScore - screenOpp) in 1..maxOf(2, 6 - oppCount)
         if (oppWrongPenalty) {
             val est = oppScore - screenOpp

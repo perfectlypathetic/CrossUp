@@ -244,15 +244,21 @@ object DiagnosticBundle {
         var matches = 0
         var wins = 0
         var drifts = 0
+        var oppWrongGuesses = 0
         var animGuards = 0
         var ghostCells = 0
         var modalOverlays = 0
         var preEndgames = 0
+        var preEndgameTimeouts = 0
         var oppLiveGuards = 0
         var oppLivePreviews = 0
         var learnModalRetries = 0
         var learnLowCoverage = 0
         var patternFallbacks = 0
+        var dbConflictFallbacks = 0
+        var openingRolloutSwitches = 0
+        var scoreReconciled = 0
+        var strategyMissedPts = 0
         var reviewEdited = 0
         var reviewManual = 0
         var endgamePasses = 0
@@ -267,7 +273,9 @@ object DiagnosticBundle {
                     if (obj["mode"] == "SON4" && obj["placed"] == "0" && obj["swap"] == "0") endgamePasses++
                 }
                 "score_drift" -> drifts++
+                "opp_wrong_guess" -> oppWrongGuesses++
                 "score_animation_guarded" -> animGuards++
+                "score_reconciled" -> scoreReconciled++
                 "ghost_cell_downgraded" -> ghostCells += obj["count"]?.toIntOrNull() ?: 1
                 "modal_overlay_detected" -> modalOverlays++
                 "opp_live_guarded" -> oppLiveGuards++
@@ -275,12 +283,20 @@ object DiagnosticBundle {
                 "learn_modal_retry" -> learnModalRetries++
                 "learn_low_coverage" -> learnLowCoverage++
                 "pattern_fallback_hit" -> patternFallbacks++
+                "db_conflict_fallback" -> dbConflictFallbacks++
+                "opening_rollout_switch" -> openingRolloutSwitches++
                 "review_saved" -> {
                     reviewEdited += obj["edited"]?.toIntOrNull() ?: 0
                     reviewManual += obj["manual"]?.toIntOrNull() ?: 0
                 }
                 else -> formatSummaryDetail(type, obj)?.let { line ->
-                    if (type == "pre_endgame_decision") preEndgames++
+                    if (type == "pre_endgame_decision") {
+                        preEndgames++
+                        if (obj["timedOut"] == "true") preEndgameTimeouts++
+                    }
+                    if (type == "match_strategy_audit") {
+                        strategyMissedPts += obj["missedPts"]?.toIntOrNull() ?: 0
+                    }
                     if (type == "match_end") {
                         matches++
                         if (obj["outcome"] == "WIN") wins++
@@ -327,10 +343,14 @@ object DiagnosticBundle {
         appendLine("CrossUp Yapılandırılmış Olay Özeti")
         appendLine("Maçlar: ${acc.matches} (galibiyet=${acc.wins}) | Plan analizleri: ${acc.durations.size} (P50=${p50}ms, P95=${p95}ms)")
         appendLine(
-            "Anomaliler: skorSapması=${acc.drifts}, animKoruma=${acc.animGuards}, hayaletBoş=${acc.ghostCells}, " +
-                "pencere=${acc.modalOverlays}, ogrenTekrar=${acc.learnModalRetries}, önSon4=${acc.preEndgames}, " +
-                "rakipCanlı=${acc.oppLiveGuards}, rakipÖnizleme=${acc.oppLivePreviews}, " +
-                "onayDüzen=${acc.reviewEdited}, onayElle=${acc.reviewManual}, son4Pas=${acc.endgamePasses}, " +
+            "Anomaliler: skorSapması=${acc.drifts}, rakipYanlış=${acc.oppWrongGuesses}, " +
+                "animKoruma=${acc.animGuards}, skorUzlaşma=${acc.scoreReconciled}, hayaletBoş=${acc.ghostCells}, " +
+                "pencere=${acc.modalOverlays}, ogrenTekrar=${acc.learnModalRetries}, " +
+                "önSon4=${acc.preEndgames}(zamanAşımı=${acc.preEndgameTimeouts}), " +
+                "dbÇelişki=${acc.dbConflictFallbacks}, açılışDeğişim=${acc.openingRolloutSwitches}, " +
+                "stratejiKaçan=+${acc.strategyMissedPts}, rakipCanlı=${acc.oppLiveGuards}, " +
+                "rakipÖnizleme=${acc.oppLivePreviews}, onayDüzen=${acc.reviewEdited}, " +
+                "onayElle=${acc.reviewManual}, son4Pas=${acc.endgamePasses}, " +
                 "ogrenDüşükKapsam=${acc.learnLowCoverage}, desenYedeği=${acc.patternFallbacks}"
         )
         if (acc.matchLines.isNotEmpty()) {

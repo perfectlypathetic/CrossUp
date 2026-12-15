@@ -335,7 +335,7 @@ class MainViewModel @Inject constructor(
 
     fun openLogViewer() {
         _uiState.update {
-            it.copy(showLogViewerDialog = true, logEntries = GameLog.recentEntries(500))
+            it.copy(showLogViewerDialog = true, logEntries = GameLog.recentEntries(2000))
         }
     }
 

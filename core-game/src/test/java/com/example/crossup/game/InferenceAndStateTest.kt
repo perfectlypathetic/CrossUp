@@ -429,4 +429,83 @@ class InferenceAndStateTest {
         val pOtherCell = inf.cellDist(CellPos(2, 3), refined)['Ü'] ?: 0.0
         assertTrue("Kaybeden yuvanın diğer hücresi düşük güvene çekilmeli: got $pOtherCell", pOtherCell < 0.25)
     }
+
+    @Test
+    fun conflictedUntrustedIntersectionNeverProducesNearCertainty() {
+        // M#10 A#50 (3,5) regresyonu: başka hücrede çelişkisi olan güvenilmez TDK yuvası (slotConf < 0.50),
+        // başka bir güvenilmez yuvayla tesadüfen aynı harfte kesişse bile >= %90 kesinlik üretmemeli.
+        val kinds = listOf(
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.CLUE, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.CLUE, CellKind.CLUE, CellKind.EMPTY)
+        )
+        val dbRow0 = WordSlot(Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10), listOf(CellPos(0, 1), CellPos(0, 2), CellPos(0, 3)))
+        val brokenDown = WordSlot(Dir.DOWN, CellPos(0, 3), Rect(30, 0, 40, 10), listOf(CellPos(0, 3), CellPos(1, 3), CellPos(2, 3)))
+        val iconAcross = WordSlot(Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20), listOf(CellPos(1, 1), CellPos(1, 3)))
+        val board = simpleBoard(3, 4, kinds, listOf(dbRow0, brokenDown, iconAcross))
+
+        val st = GameState(board)
+        st.cands[dbRow0] = listOf(Candidate("ZZZ", 1.0, fromDb = true))
+        // brokenDown (0,3)'te 'Z' yerine 'X' diyor -> DB ile çelişkili (slotConf < 0.50), (1,3)'te 'A' diyor.
+        st.cands[brokenDown] = listOf(Candidate("XAB", 1.0, fromDb = false))
+        // iconAcross güvenilmez ve (1,3)'te 'A' öneriyor (diğer harfi 'T' de olabilir).
+        st.cands[iconAcross] = listOf(Candidate("SA", 0.61, fromDb = false), Candidate("ST", 0.72, fromDb = false))
+
+        val inf = Inference(st)
+        val refined = inf.refine(st.known)
+        val dist13 = inf.cellDist(CellPos(1, 3), refined)
+        val pA = dist13['A'] ?: 0.0
+        assertTrue("Çelişkili yuvayla kesişim >= %90 üretmemeli: got $pA", pA <= 0.75)
+    }
+
+    @Test
+    fun softCorroboratedSixLetterUntrustedSlotSurvivesWeakTwoLetterConflictAboveSeventyPercent() {
+        // M#5 A#22 (2,3) regresyonu: 3+ temiz çapraz yuvayla doğrulanan 6 harfli güvenilmez KANEPE,
+        // doğrulamasız tek zayıf 2 harfli EZ (g<=0.60) ile çeliştiğinde >= %70 güvenle hayatta kalmalı.
+        val kinds = List(3) { List(7) { CellKind.EMPTY } }
+        val across6 = WordSlot(
+            Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20),
+            listOf(CellPos(1, 1), CellPos(1, 2), CellPos(1, 3), CellPos(1, 4), CellPos(1, 5), CellPos(1, 6))
+        )
+        val weakDown = WordSlot(Dir.DOWN, CellPos(0, 2), Rect(20, 0, 30, 10), listOf(CellPos(1, 2), CellPos(2, 2)))
+        val sup1 = WordSlot(Dir.DOWN, CellPos(0, 1), Rect(10, 0, 20, 10), listOf(CellPos(1, 1), CellPos(2, 1)))
+        val sup2 = WordSlot(Dir.DOWN, CellPos(0, 4), Rect(40, 0, 50, 10), listOf(CellPos(1, 4), CellPos(2, 4)))
+        val sup3 = WordSlot(Dir.DOWN, CellPos(0, 5), Rect(50, 0, 60, 10), listOf(CellPos(1, 5), CellPos(2, 5)))
+        val board = simpleBoard(3, 7, kinds, listOf(across6, weakDown, sup1, sup2, sup3))
+
+        val st = GameState(board)
+        st.cands[across6] = listOf(Candidate("KANEPE", 1.0, fromDb = false))
+        st.cands[weakDown] = listOf(Candidate("EZ", 0.80, fromDb = false))
+        st.cands[sup1] = listOf(Candidate("KA", 1.0, fromDb = false))
+        st.cands[sup2] = listOf(Candidate("EB", 1.0, fromDb = false))
+        st.cands[sup3] = listOf(Candidate("PL", 1.0, fromDb = false))
+
+        val inf = Inference(st)
+        val refined = inf.refine(st.known)
+        val pN = inf.cellDist(CellPos(1, 2), refined)['N'] ?: 0.0
+        assertTrue("Çapraz destekli 6 harfli kelime >= %70 olmalı: got $pN", pN >= 0.70)
+    }
+
+    @Test
+    fun findDbConflictSlotsBreaksOneToOneTieUsingBoardSupport() {
+        // M#13 A#61 (OTLAMA vs PIT) regresyonu: 1'e 1 DB çelişkisinde desteklenen DB yuvası korunmalı.
+        val kinds = List(3) { List(5) { CellKind.EMPTY } }
+        val goodAcross = WordSlot(
+            Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20),
+            listOf(CellPos(1, 1), CellPos(1, 2), CellPos(1, 3), CellPos(1, 4))
+        )
+        val badDown = WordSlot(Dir.DOWN, CellPos(0, 3), Rect(30, 0, 40, 10), listOf(CellPos(1, 3), CellPos(2, 3)))
+        val helper1 = WordSlot(Dir.DOWN, CellPos(0, 1), Rect(10, 0, 20, 10), listOf(CellPos(1, 1), CellPos(2, 1)))
+        val helper2 = WordSlot(Dir.DOWN, CellPos(0, 2), Rect(20, 0, 30, 10), listOf(CellPos(1, 2), CellPos(2, 2)))
+        val board = simpleBoard(3, 5, kinds, listOf(goodAcross, badDown, helper1, helper2))
+
+        val st = GameState(board)
+        st.cands[goodAcross] = listOf(Candidate("OTLA", 1.0, fromDb = true))
+        st.cands[badDown] = listOf(Candidate("IT", 1.0, fromDb = true))
+        st.cands[helper1] = listOf(Candidate("OK", 1.0, fromDb = false))
+        st.cands[helper2] = listOf(Candidate("TL", 1.0, fromDb = false))
+
+        val conflicts = Inference(st).findDbConflictSlots(st.cands)
+        assertEquals(setOf(badDown), conflicts)
+    }
 }

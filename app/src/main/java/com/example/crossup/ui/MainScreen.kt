@@ -219,7 +219,8 @@ fun MainScreen(
         LogViewerDialog(
             entries = state.logEntries,
             onRefresh = onRefreshLogViewer,
-            onDismiss = onDismissLogViewer
+            onDismiss = onDismissLogViewer,
+            onShareBundle = onShareDiagBundle
         )
     }
 }

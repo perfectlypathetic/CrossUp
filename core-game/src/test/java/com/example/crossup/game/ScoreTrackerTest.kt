@@ -398,4 +398,27 @@ class ScoreTrackerTest {
         assertEquals(0.85, strong.effectiveOppKnows(), 1e-6)
         assertEquals(0, strong.turnsObserved)
     }
+
+    @Test
+    fun opponentWrongGuessPenaltyDoesNotIncrementDriftAndLowersProfile() {
+        val tracker = ScoreTracker()
+        val s1 = WordSlot(
+            Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20),
+            listOf(CellPos(1, 1), CellPos(1, 2), CellPos(1, 3), CellPos(1, 4))
+        )
+        val b0 = makeBoard(2, 5, emptySet(), listOf(s1))
+        tracker.track(b0, GameState(b0), listOf('A', 'B', 'C', 'D', 'E', 'F'), scrMy = 0, scrOpp = 0)
+
+        // Rakip 3 harf koydu (biten kelime yok -> +3p), ancak 2 yanlış deneme yaptığı için ekran skoru 1 gösteriyor.
+        val filled = setOf(CellPos(1, 1), CellPos(1, 2), CellPos(1, 3))
+        val b1 = makeBoard(2, 5, filled, listOf(s1))
+        val st1 = GameState(b1).apply { for (c in filled) known[c] = 'K' }
+        tracker.track(b1, st1, listOf('A', 'B', 'C', 'D', 'E', 'F'), scrMy = 0, scrOpp = 1, oppScoreStable = true)
+
+        assertEquals(1, tracker.oppScore)
+        assertEquals(2, tracker.lastOppWrongFromScore)
+        assertEquals(0, tracker.lastScoreDriftCount)
+        assertEquals(2, tracker.opponentProfile.totalWrongGuesses)
+        assertTrue(tracker.opponentProfile.effectiveOppKnows() < 0.85)
+    }
 }

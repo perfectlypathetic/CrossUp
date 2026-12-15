@@ -734,4 +734,55 @@ class PlannerTest {
         assertFalse("Düşük güvenli marjinal U bırakılmalı: ${plan.placements}", plan.placements.any { it.letter == 'U' })
         assertTrue(plan.placements.any { it.letter == 'A' })
     }
+
+    @Test
+    fun stratifiedBeamSearchDoesNotStarveTwoTilePlusSinglesAgainstThreeTileSeed() {
+        // S2 M#4 A#17 senaryosu: 3 harfli NİŞ tohumu + 3 tekil harf (EV daha düşük / daha riskli)
+        // karşısında, 2 harfli AŞ + 1 harfli İ + 1 harfli AİT tohumu + diğerleri ara katmanlarda
+        // elenmeden son katmanda yarışabilmeli ve daha yüksek EV'li tam-raf planını seçebilmelidir.
+        val kinds = listOf(
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.CLUE),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY)
+        )
+        // s1 (3 boş): NİŞ -> bitirir (+3 bitir, +3 harf = 6p)
+        val s1 = WordSlot(Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10), listOf(CellPos(0, 1), CellPos(0, 2), CellPos(0, 3)))
+        // s2 (2 boş): AŞ -> bitirir (+2 bitir, +2 harf = 4p)
+        val s2 = WordSlot(Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20), listOf(CellPos(1, 1), CellPos(1, 2)))
+        // s3 (2 boş, (2,1) dolu 'X'): Xİ -> bitirir (+1 bitir, +1 harf = 2p)
+        val s3 = WordSlot(Dir.ACROSS, CellPos(2, 0), Rect(0, 20, 10, 30), listOf(CellPos(2, 1), CellPos(2, 2)))
+        // s4 (2 boş, (3,1) dolu 'Y'): YA -> bitirir (+1 bitir, +1 harf = 2p)
+        val s4 = WordSlot(Dir.ACROSS, CellPos(3, 0), Rect(0, 30, 10, 40), listOf(CellPos(3, 1), CellPos(3, 2)))
+        // s5 (2 boş, (4,1) dolu 'Z'): ZD -> bitirir (+1 bitir, +1 harf = 2p)
+        val s5 = WordSlot(Dir.ACROSS, CellPos(4, 0), Rect(0, 40, 10, 50), listOf(CellPos(4, 1), CellPos(4, 2)))
+        // s6 (3 boş): NKL -> sadece 1 harf (K) konursa bitmez (+1p), ama s2+s3+s4+s5 = 4+2+2+2 = 10p!
+        // s1(3h)+s3(1h)+s4(1h)+s6(1h) = 6+2+2+1 = 11p vs s2(2h)+s3(1h)+s4(1h)+s5(1h)+...
+        // Burada s2+s3+s4+s5 + bir tekil D/A = toplam 4 kelime bitirir (5 harf + 5 bitir = 10p) vs s1(3h) + tekiller (daha az bitirme)!
+        val s6 = WordSlot(Dir.ACROSS, CellPos(5, 0), Rect(0, 50, 10, 60), listOf(CellPos(5, 1), CellPos(5, 2), CellPos(5, 3)))
+        val board = simpleBoard(6, 4, kinds, listOf(s1, s2, s3, s4, s5, s6))
+        val st = GameState(board).apply {
+            known[CellPos(2, 1)] = 'X'
+            known[CellPos(3, 1)] = 'Y'
+            known[CellPos(4, 1)] = 'Z'
+        }
+        st.cands[s1] = listOf(Candidate("NİŞ", 1.0, fromDb = true))
+        st.cands[s2] = listOf(Candidate("AŞ", 1.0, fromDb = true))
+        st.cands[s3] = listOf(Candidate("Xİ", 1.0, fromDb = true))
+        st.cands[s4] = listOf(Candidate("YA", 1.0, fromDb = true))
+        st.cands[s5] = listOf(Candidate("ZD", 1.0, fromDb = true))
+        st.cands[s6] = listOf(Candidate("NKL", 1.0, fromDb = true))
+        val valid = setOf("NİŞ", "AŞ", "Xİ", "YA", "ZD", "NKL")
+        // Raf: A, Ş, İ, A, D, N -> 6 harfle:
+        // Yol A (s1 tohum): N,İ,Ş (s1 biter=6p) + A(s4 biter=2p) + D(s5 biter=2p) + A(boş=0, konamaz!)
+        // Yol B (s2 tohum): A,Ş (s2 biter=4p) + İ(s3 biter=2p) + A(s4 biter=2p) + D(s5 biter=2p) + N(s6=1p) = 6h + 5 bitir + 6 bonus = 17p!
+        val plan = Planner(st, isDictWord = { it in valid }, hasDictMatch = { true }).plan(
+            rack = listOf('A', 'Ş', 'İ', 'A', 'D', 'N'),
+            ctx = TurnContext(endgame = false, myMovesLeft = 99, opponentMovesAfterMe = 1, poolSize = 20)
+        )
+        assertEquals(6, plan.placements.size)
+        assertTrue("Katmanlı beam AŞ+Xİ+YA+ZD+N sinerjisini seçmeli: EV=${plan.expectedValue}", plan.expectedValue >= 16.0)
+    }
 }

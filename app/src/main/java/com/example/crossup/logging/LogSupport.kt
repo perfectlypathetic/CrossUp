@@ -180,11 +180,19 @@ object StructuredEventSerializer {
         timestampMs: Long,
         type: String,
         traceId: String,
-        fields: Map<String, Any?>
+        fields: Map<String, Any?>,
+        sessionId: String = "",
+        matchNo: Int = 0
     ): String {
         val sb = StringBuilder(160)
         sb.append("{\"ts\":").append(timestampMs)
         sb.append(",\"type\":\"").append(escape(type)).append("\"")
+        if (sessionId.isNotEmpty() && "session" !in fields) {
+            sb.append(",\"session\":\"").append(escape(sessionId)).append("\"")
+        }
+        if (matchNo > 0 && "match" !in fields && "matchNo" !in fields) {
+            sb.append(",\"matchNo\":").append(matchNo)
+        }
         if (traceId.isNotEmpty()) {
             sb.append(",\"trace\":\"").append(escape(traceId)).append("\"")
         }
@@ -279,6 +287,9 @@ class SessionHealthAccumulator {
     private var reviewEdited = 0
     private var reviewManual = 0
     private var endgamePasses = 0
+    private var oppWrongGuesses = 0
+    private var openingRolloutSwitches = 0
+    private var scoreReconciledCount = 0
     private val warningBuckets = HashMap<String, Int>()
 
     @Synchronized
@@ -323,6 +334,9 @@ class SessionHealthAccumulator {
             "learn_low_coverage" -> learnLowCoverageCount++
             "opp_live_preview" -> oppLivePreviews++
             "learn_modal_retry" -> learnModalRetries++
+            "opp_wrong_guess" -> oppWrongGuesses++
+            "opening_rollout_switch" -> openingRolloutSwitches++
+            "score_reconciled" -> scoreReconciledCount++
         }
     }
 
@@ -437,15 +451,19 @@ class SessionHealthAccumulator {
             scoreDrifts, animGuards, rackEmptyCount, rackOnBoardCount, planDeviations,
             dbConflictFallbacks, oppLiveGuards, oppLivePreviews, ghostCellsDowngraded,
             preEndgameTimeouts, modalOverlays, learnModalRetries, patternFallbacks,
-            learnLowCoverageCount, reviewEdited, reviewManual, endgamePasses
+            learnLowCoverageCount, reviewEdited, reviewManual, endgamePasses,
+            oppWrongGuesses, openingRolloutSwitches, scoreReconciledCount
         ).any { it > 0 }
         if (hasEventStats || topWarns.isNotEmpty()) {
             sb.append("\nolaylar: skorSapması=").append(scoreDrifts)
+                .append(" rakipYanlış=").append(oppWrongGuesses)
                 .append(" animKoruma=").append(animGuards)
+                .append(" skorUzlaşma=").append(scoreReconciledCount)
                 .append(" planDışı=").append(planDeviations)
                 .append(" rafBoş=").append(rackEmptyCount)
                 .append(" tahtaTaslak=").append(rackOnBoardCount)
                 .append(" dbÇelişkiYedek=").append(dbConflictFallbacks)
+                .append(" açılışDeğişim=").append(openingRolloutSwitches)
                 .append(" rakipCanlıKoruma=").append(oppLiveGuards)
                 .append(" rakipÖnizleme=").append(oppLivePreviews)
                 .append(" hayaletBoş=").append(ghostCellsDowngraded)
@@ -505,7 +523,10 @@ class SessionHealthAccumulator {
             "learnModalRetries" to learnModalRetries,
             "reviewEdited" to reviewEdited,
             "reviewManual" to reviewManual,
-            "endgamePasses" to endgamePasses
+            "endgamePasses" to endgamePasses,
+            "oppWrongGuesses" to oppWrongGuesses,
+            "openingRolloutSwitches" to openingRolloutSwitches,
+            "scoreReconciled" to scoreReconciledCount
         )
     }
 
@@ -523,6 +544,7 @@ class SessionHealthAccumulator {
         ghostCellsDowngraded = 0; preEndgameTimeouts = 0; modalOverlays = 0; learnModalRetries = 0
         patternFallbacks = 0; learnLowCoverageCount = 0; strategyMissedPts = 0; strategyAuditedMatches = 0
         reviewEdited = 0; reviewManual = 0; endgamePasses = 0
+        oppWrongGuesses = 0; openingRolloutSwitches = 0; scoreReconciledCount = 0
         warningBuckets.clear()
     }
 

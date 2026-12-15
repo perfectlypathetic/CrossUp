@@ -273,4 +273,47 @@ class LogSupportAndTelemetryTest {
         assertTrue(summary.contains("desenYedeği=1"))
         assertTrue(summary.contains("Strateji #3: 52/55 (%94), kaçırılan=+3"))
     }
+
+    @Test
+    fun eventRingBufferAndNewSessionCountersTrackOppWrongAndSessionMetadata() {
+        val ring = EventRingBuffer(capacity = 16)
+        ring.add(StructuredEvent(10L, "turn_plan", "M#1 A#1", 1, mapOf("ev" to "12.00")))
+        ring.add(StructuredEvent(20L, "opp_wrong_guess", "M#2 A#3", 2, mapOf("wrongEst" to 2)))
+        assertEquals(2, ring.size())
+        assertEquals(1, ring.snapshot(matchNo = 2).size)
+
+        val line = StructuredEventSerializer.formatJsonLine(
+            timestampMs = 999L,
+            type = "opp_wrong_guess",
+            traceId = "M#2 A#3",
+            fields = mapOf("wrongEst" to 1),
+            sessionId = "20261215_030000",
+            matchNo = 2
+        )
+        assertTrue(line.contains("\"session\":\"20261215_030000\""))
+        assertTrue(line.contains("\"matchNo\":2"))
+
+        val acc = SessionHealthAccumulator()
+        acc.recordAnalysisSample(
+            SessionAnalysisSample(10L, 10L, 10L, 10L, 10L, 50L, 1, 1, 0, 0, false, false)
+        )
+        acc.recordEventCounter("opp_wrong_guess")
+        acc.recordEventCounter("opening_rollout_switch")
+        acc.recordEventCounter("score_reconciled")
+        val digest = acc.formatDigest(matches = 1, analyses = 1, warns = 0, errors = 0)
+        assertTrue(digest.contains("rakipYanlış=1"))
+        assertTrue(digest.contains("açılışDeğişim=1"))
+        assertTrue(digest.contains("skorUzlaşma=1"))
+
+        val summary = DiagnosticBundle.buildEventsSummary(
+            listOf(
+                """{"ts":1,"type":"opp_wrong_guess","wrongEst":2}""",
+                """{"ts":2,"type":"opening_rollout_switch"}""",
+                """{"ts":3,"type":"db_conflict_fallback"}"""
+            ).joinToString("\n")
+        )
+        assertTrue(summary.contains("rakipYanlış=1"))
+        assertTrue(summary.contains("açılışDeğişim=1"))
+        assertTrue(summary.contains("dbÇelişki=1"))
+    }
 }

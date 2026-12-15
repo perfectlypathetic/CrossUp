@@ -126,4 +126,40 @@ class OpeningRolloutEvaluatorTest {
         st.known[CellPos(4, 4)] = 'S'
         assertNull(runEval(st, baseChoice, ctx, oppKnows = 0.85))
     }
+
+    @Test
+    fun rolloutEvaluatesExtraBeamCandidatesAndCanSwitchToThem() {
+        val (st, baseChoice, ctx) = buildSixteenEmptyComboBoard()
+        // Ek aday doğrudan (1,3) hücresine A koyarak rakibin hızlı tamamlamasını engeller.
+        val extraAlt = listOf(
+            Placement('K', CellPos(0, 1), 1.0),
+            Placement('A', CellPos(1, 3), 1.0)
+        )
+        val input = RolloutInput(
+            st = st,
+            empties = st.emptyCells(),
+            activeEmpties = st.emptyCells(),
+            guess = st.emptyCells().associateWith { 'A' },
+            rackInferred = emptyMap(),
+            baseDist = emptyMap(),
+            occupiedDraftCells = emptySet(),
+            rack = listOf('K', 'A'),
+            ctx = ctx,
+            cfg = PlannerConfig(oppKnows = 0.90),
+            riskMul = 1.0
+        )
+        val res = OpeningRolloutEvaluator.refineTopK(
+            input = input,
+            baseChoice = baseChoice,
+            fitsDict = { _, _, _ -> true },
+            recomputeChainProbs = { seq, _ -> seq },
+            evalCandidate = { seq ->
+                RolloutEval(immediateEv = seq.size.toDouble(), staticNetRisk = 0.0, staticTotal = seq.size.toDouble())
+            },
+            extraCandidates = listOf(extraAlt)
+        )
+        assertNotNull(res)
+        assertTrue(res!!.switched)
+        assertTrue(res.bestPlacements.any { it.cell == CellPos(1, 3) && it.letter == 'A' })
+    }
 }
