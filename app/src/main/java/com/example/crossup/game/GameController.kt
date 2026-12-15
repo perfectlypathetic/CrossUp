@@ -122,10 +122,6 @@ class GameController(
     private var prevTurnWallMs: Long? = null
     private val matchTracker = MatchSessionTracker()
 
-    private fun startNextMatchTrace() {
-        matchSeq = AnalysisTrace.allocateNextMatchNo()
-    }
-
     @Volatile
     private var pendingFrameCtx: CaptureFrameContext? = null
 
@@ -191,7 +187,7 @@ class GameController(
         matchAnimGuards = 0
         matchAuditDone = false
         lastAuditedRackKey = null
-        startNextMatchTrace()
+        matchSeq = AnalysisTrace.allocateNextMatchNo()
         return "Sıfırlandı. " + scoreLabel()
     }
 
@@ -281,8 +277,6 @@ class GameController(
             }
         }
     }
-
-    private fun candsText(c: List<Candidate>?): String = AnalysisFrameHelper.candsText(c)
 
     private fun mergeWithCanonical(can: ParsedBoard, cur: ParsedBoard): ParsedBoard =
         AnalysisFrameHelper.mergeWithCanonical(can, cur)
@@ -378,9 +372,9 @@ class GameController(
                 matchAnimGuards = 0
                 matchAuditDone = false
                 lastAuditedRackKey = null
-                startNextMatchTrace()
+                matchSeq = AnalysisTrace.allocateNextMatchNo()
             } else if (wasInitial && matchSeq == 0) {
-                startNextMatchTrace()
+                matchSeq = AnalysisTrace.allocateNextMatchNo()
             }
         }
         return board
@@ -1023,7 +1017,9 @@ class GameController(
         }
         val dbConflictCount = conflictedSlots.size
         GameLog.i("Game", "yuva adayları (nihai):\n" + effectiveBoard.slots.joinToString("\n") { s ->
-            "  ${slotName(s)} desen=${s.cells.map { st.known[it] ?: '?' }.joinToString("")} boş=${st.emptyIn(s)} → " + (if (st.emptyIn(s) == 0) "(dolu)" else candsText(st.cands[s]))
+            val tail =
+                if (st.emptyIn(s) == 0) "(dolu)" else AnalysisFrameHelper.candsText(st.cands[s])
+            "  ${slotName(s)} desen=${s.cells.map { st.known[it] ?: '?' }.joinToString("")} boş=${st.emptyIn(s)} → $tail"
         })
 
         progress("Hamle planlanıyor…")

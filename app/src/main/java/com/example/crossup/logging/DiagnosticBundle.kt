@@ -455,28 +455,40 @@ object DiagnosticBundle {
                 "stratejiKaçan=+${acc.strategyMissedPts} (gerçek=+${acc.strategyTrueMissedPts}, savunma=${acc.defensiveTradeoffs})"
         )
         if (matchEnds.isNotEmpty()) {
-            appendLine()
-            appendLine("## Maç Tablosu")
-            appendLine("| Maç | Skor | Sonuç | İlk | Doğruluk | Strateji | Sapma/Anim |")
-            appendLine("| --- | --- | --- | --- | --- | --- | --- |")
-            for (m in matchEnds) {
-                val no = str(m, "matchNo")
-                val uid = m["matchUid"] ?: no
-                val a = audits[uid] ?: audits[no]
-                val s = strategies[uid] ?: strategies[no]
-                val accCell = a?.let { "%${str(it, "accuracyPct")} (${str(it, "correct")}/${str(it, "recommended")})" } ?: "-"
-                val stratCell = s?.let {
-                    val def = str(it, "defensiveTradeoffs", "0").toIntOrNull() ?: 0
-                    val tru = str(it, "trueMissedPts", str(it, "missedPts"))
-                    if (def > 0) "%${str(it, "efficiencyPct")} (-${str(it, "missedPts")}p, gerçek=-${tru}p)"
-                    else "%${str(it, "efficiencyPct")} (-${str(it, "missedPts")}p)"
-                } ?: "-"
-                val anomCell = a?.let { "${str(it, "drifts")}/${str(it, "animGuards")}" } ?: "-"
-                appendLine(
-                    "| #$no | ${str(m, "myScore")}-${str(m, "oppScore")} | ${str(m, "outcome", "-")} | " +
-                        "${str(m, "wentFirst", "-")} | $accCell | $stratCell | $anomCell |"
-                )
-            }
+            appendMatchTable(matchEnds, audits, strategies)
         }
+    }
+
+    private fun StringBuilder.appendMatchTable(
+        matchEnds: List<Map<String, String>>,
+        audits: Map<String, Map<String, String>>,
+        strategies: Map<String, Map<String, String>>
+    ) {
+        appendLine()
+        appendLine("## Maç Tablosu")
+        appendLine("| Maç | Skor | Sonuç | İlk | Doğruluk | Strateji | Sapma/Anim |")
+        appendLine("| --- | --- | --- | --- | --- | --- | --- |")
+        for (m in matchEnds) {
+            val no = str(m, "matchNo")
+            val uid = m["matchUid"] ?: no
+            val a = audits[uid] ?: audits[no]
+            val s = strategies[uid] ?: strategies[no]
+            val accCell = a?.let {
+                "%${str(it, "accuracyPct")} (${str(it, "correct")}/${str(it, "recommended")})"
+            } ?: "-"
+            val stratCell = s?.let { formatStrategyCell(it) } ?: "-"
+            val anomCell = a?.let { "${str(it, "drifts")}/${str(it, "animGuards")}" } ?: "-"
+            appendLine(
+                "| #$no | ${str(m, "myScore")}-${str(m, "oppScore")} | ${str(m, "outcome", "-")} | " +
+                    "${str(m, "wentFirst", "-")} | $accCell | $stratCell | $anomCell |"
+            )
+        }
+    }
+
+    private fun formatStrategyCell(s: Map<String, String>): String {
+        val def = str(s, "defensiveTradeoffs", "0").toIntOrNull() ?: 0
+        val tru = str(s, "trueMissedPts", str(s, "missedPts"))
+        return if (def > 0) "%${str(s, "efficiencyPct")} (-${str(s, "missedPts")}p, gerçek=-${tru}p)"
+        else "%${str(s, "efficiencyPct")} (-${str(s, "missedPts")}p)"
     }
 }

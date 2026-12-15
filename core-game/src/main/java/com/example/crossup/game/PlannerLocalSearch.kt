@@ -700,12 +700,13 @@ private object PreEndgameUncertainHelper {
         var bestEv = Double.NEGATIVE_INFINITY
         var bestWin = -1.0
         for (m1 in r1.topMoves) {
-            if (((m1.taken shr uIdx) and 1) != 0) continue
-            val m2 = map2[m1.taken] ?: continue
-            val wWin = (w1 * m1.winRate + w2 * m2.winRate) / wSum
-            val wEv = (w1 * m1.expectedValue + w2 * m2.expectedValue) / wSum
-            if (wWin > bestWin + 1e-6 || (kotlin.math.abs(wWin - bestWin) <= 1e-6 && wEv > bestEv)) {
-                bestWin = wWin; bestEv = wEv; bestM1 = m1
+            val m2 = if (((m1.taken shr uIdx) and 1) == 0) map2[m1.taken] else null
+            if (m2 != null) {
+                val wWin = (w1 * m1.winRate + w2 * m2.winRate) / wSum
+                val wEv = (w1 * m1.expectedValue + w2 * m2.expectedValue) / wSum
+                if (wWin > bestWin + 1e-6 || (kotlin.math.abs(wWin - bestWin) <= 1e-6 && wEv > bestEv)) {
+                    bestWin = wWin; bestEv = wEv; bestM1 = m1
+                }
             }
         }
         val chosen = bestM1 ?: return null

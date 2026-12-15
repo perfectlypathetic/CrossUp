@@ -209,23 +209,10 @@ class ScoreTracker {
             }
         }
         val opp = newCells.filterTo(HashSet()) { it !in mine }
-        val myBaseline = if (prevMyScreenFresh && psm != null) psm else myScore
-        val oppBaseline = if (prevOppScreenFresh && pso != null) pso else oppScore
-        val myScreenReliable = safeScrMy != null && safeScrMy >= myBaseline
-        val oppScreenReliable = safeScrOpp != null && !board.hasAnimBadge && oppScoreStable && safeScrOpp >= oppBaseline
-        val plannedCells = oldPlan?.placements?.map { it.cell }?.toSet().orEmpty()
-        if (iPlayed && mine.size < 6 && rackUnread == 0 && prevRack.isNotEmpty() && myScreenReliable) {
-            val actMy = safeScrMy!! - myBaseline
-            val actOpp = if (oppScreenReliable) safeScrOpp!! - oppBaseline else null
-            reconcileRedrawnMineCells(
-                ReconcileInput(board, st, filledNow, mine, opp, plannedCells, prevRack, actMy, actOpp)
-            )
-        }
-        if (iPlayed && mine.isNotEmpty() && opp.isNotEmpty() && myScreenReliable) {
-            val actMy = safeScrMy!! - myBaseline
-            val actOpp = if (oppScreenReliable) safeScrOpp!! - oppBaseline else null
-            reconcileSameLetterSwaps(
-                ReconcileInput(board, st, filledNow, mine, opp, plannedCells, prevRack, actMy, actOpp)
+        if (iPlayed) {
+            reconcileOwnershipByScore(
+                board, st, filledNow, mine, opp, oldPlan,
+                rackUnread, safe, psm, pso, oppScoreStable
             )
         }
         lastMineCells = mine
@@ -656,120 +643,43 @@ class ScoreTracker {
         return DeltaBreakdown(dMine, dOpp, finMineCount, finOppCount)
     }
 
-    private class ReconcileInput(
-        val board: ParsedBoard,
-        val st: GameState,
-        val filledNow: Set<CellPos>,
-        val mine: MutableSet<CellPos>,
-        val opp: MutableSet<CellPos>,
-        val plannedCells: Set<CellPos>,
-        val prevRack: String,
-        val actualMyDelta: Int,
-        val actualOppDelta: Int?
-    )
-
-    private fun reconcileRedrawnMineCells(inp: ReconcileInput) {
-        val base = calcDeltas(inp.board, inp.st, inp.filledNow, inp.mine, inp.opp, logCompleted = false)
-        val curMyErr = kotlin.math.abs(base.dMine - inp.actualMyDelta)
-        val curOppErr = inp.actualOppDelta?.let { kotlin.math.abs(base.dOpp - it) } ?: 0
-        val curErr = curMyErr + curOppErr
-        val oppReliable = inp.actualOppDelta != null
-        if (curMyErr < 2 && (!oppReliable || curErr < 2)) return
-
-        val remPool = remainingRackPool(inp.prevRack, inp.mine, inp.st)
-        val candidates = inp.opp.filter { c ->
-            val ch = inp.st.known[c]?.uppercaseChar()
-            ch != null && (remPool[ch] ?: 0) > 0
-        }
-        if (candidates.isEmpty()) return
-
-        val (bestPick, bestErr) = findBestRedrawnPick(inp, candidates, remPool, curErr)
-        val bestMyErr = if (bestPick.isEmpty()) curMyErr else {
-            val pickSet = bestPick.toSet()
-            val d = calcDeltas(inp.board, inp.st, inp.filledNow, inp.mine + pickSet, inp.opp - pickSet, logCompleted = false)
-            kotlin.math.abs(d.dMine - inp.actualMyDelta)
-        }
-        val accept = bestPick.isNotEmpty() &&
-            bestMyErr <= curMyErr &&
-            (oppReliable || bestMyErr < curMyErr) &&
-            (bestErr <= 1 || curErr - bestErr >= 4)
-        if (accept) {
-            inp.mine.addAll(bestPick)
-            inp.opp.removeAll(bestPick.toSet())
-            val joined = bestPick.joinToString(" ") { "${inp.st.known[it] ?: '?'}@(${it.r + 1},${it.c + 1})" }
-            CoreLog.i("Score", "ekran skoru farkıyla sahiplik düzeltildi (torbadan aynı harf): $joined (hata $curErr → $bestErr)")
-            CoreLog.event(
-                "score_reconciled",
-                mapOf("moved" to joined, "errBefore" to curErr, "errAfter" to bestErr, "myDelta" to inp.actualMyDelta, "oppDelta" to (inp.actualOppDelta ?: -1))
-            )
-        }
-    }
-
-    private fun remainingRackPool(prevRack: String, mine: Set<CellPos>, st: GameState): Map<Char, Int> {
-        val remPool = HashMap<Char, Int>()
-        for (ch in prevRack) remPool[ch] = (remPool[ch] ?: 0) + 1
-        for (c in mine) {
-            val ch = st.known[c]?.uppercaseChar() ?: continue
-            val v = remPool[ch] ?: 0
-            if (v > 1) remPool[ch] = v - 1 else remPool.remove(ch)
-        }
-        return remPool
-    }
-
-    private fun reconcileSameLetterSwaps(inp: ReconcileInput) {
-        val base = calcDeltas(inp.board, inp.st, inp.filledNow, inp.mine, inp.opp, logCompleted = false)
-        val curMyErr = kotlin.math.abs(base.dMine - inp.actualMyDelta)
-        val curOppErr = inp.actualOppDelta?.let { kotlin.math.abs(base.dOpp - it) } ?: 0
-        val curErr = curMyErr + curOppErr
-        val oppReliable = inp.actualOppDelta != null
-        if (curMyErr < 2 && (!oppReliable || curErr < 2)) return
-
-        var bestSwap: Pair<CellPos, CellPos>? = null
-        var bestErr = curErr
-        var bestMyErr = curMyErr
-        var bestOppErr = curOppErr
-        for (mCell in inp.mine) {
-            val mCh = inp.st.known[mCell]?.uppercaseChar() ?: continue
-            for (oCell in inp.opp) {
-                val oCh = inp.st.known[oCell]?.uppercaseChar() ?: continue
-                if (mCh != oCh) continue
-                val trialMine = inp.mine - mCell + oCell
-                val trialOpp = inp.opp - oCell + mCell
-                val d = calcDeltas(inp.board, inp.st, inp.filledNow, trialMine, trialOpp, logCompleted = false)
-                val myErr = kotlin.math.abs(d.dMine - inp.actualMyDelta)
-                val oppErr = inp.actualOppDelta?.let { kotlin.math.abs(d.dOpp - it) } ?: 0
-                val err = myErr + oppErr
-                if (err < bestErr || (err == bestErr && myErr < bestMyErr)) {
-                    bestErr = err
-                    bestMyErr = myErr
-                    bestOppErr = oppErr
-                    bestSwap = mCell to oCell
-                }
+    private fun reconcileOwnershipByScore(
+        board: ParsedBoard,
+        st: GameState,
+        filledNow: Set<CellPos>,
+        mine: MutableSet<CellPos>,
+        opp: MutableSet<CellPos>,
+        oldPlan: Plan?,
+        rackUnread: Int,
+        safe: SafeScreenScores,
+        psm: Int?,
+        pso: Int?,
+        oppScoreStable: Boolean
+    ) {
+        val safeScrMy = safe.scrMy
+        val safeScrOpp = safe.scrOpp
+        val myBaseline = if (prevMyScreenFresh && psm != null) psm else myScore
+        val oppBaseline = if (prevOppScreenFresh && pso != null) pso else oppScore
+        if (safeScrMy == null || safeScrMy < myBaseline) return
+        val oppScreenReliable =
+            safeScrOpp != null && !board.hasAnimBadge && oppScoreStable && safeScrOpp >= oppBaseline
+        val actMy = safeScrMy - myBaseline
+        val actOpp = if (oppScreenReliable) safeScrOpp!! - oppBaseline else null
+        val tryRedrawn = mine.size < 6 && rackUnread == 0 && prevRack.isNotEmpty()
+        val ctx = ReconcileContext(
+            st = st,
+            mine = mine,
+            opp = opp,
+            plannedCells = oldPlan?.placements?.map { it.cell }?.toSet().orEmpty(),
+            prevRack = prevRack,
+            actualMyDelta = actMy,
+            actualOppDelta = actOpp,
+            evalDeltas = { m, o ->
+                val d = calcDeltas(board, st, filledNow, m, o, logCompleted = false)
+                d.dMine to d.dOpp
             }
-        }
-        val swap = bestSwap ?: return
-        val movesPlannedCell = swap.first in inp.plannedCells
-        val strictOk = if (movesPlannedCell && curMyErr == 0) {
-            oppReliable && bestMyErr == 0 && bestOppErr == 0 && curOppErr >= 2
-        } else {
-            bestErr < curErr &&
-                bestMyErr <= curMyErr &&
-                (oppReliable || bestMyErr < curMyErr) &&
-                (bestErr <= 1 || curErr - bestErr >= 2)
-        }
-        if (strictOk) {
-            inp.mine.remove(swap.first)
-            inp.mine.add(swap.second)
-            inp.opp.remove(swap.second)
-            inp.opp.add(swap.first)
-            val ch = inp.st.known[swap.second]?.uppercaseChar() ?: '?'
-            val desc = "$ch@(${swap.first.r + 1},${swap.first.c + 1})↔(${swap.second.r + 1},${swap.second.c + 1})"
-            CoreLog.i("Score", "ekran skoru farkıyla aynı-harf sahiplik takası: $desc (hata $curErr → $bestErr)")
-            CoreLog.event(
-                "score_reconciled",
-                mapOf("swapped" to desc, "errBefore" to curErr, "errAfter" to bestErr, "myDelta" to inp.actualMyDelta, "oppDelta" to (inp.actualOppDelta ?: -1))
-            )
-        }
+        )
+        ScoreReconciler.reconcileAll(ctx, tryRedrawn)
     }
 
     private fun recordPlanDeviations(
@@ -793,41 +703,5 @@ class ScoreTracker {
             "plan_deviation",
             mapOf("planned" to plannedTxt, "actual" to actualTxt, "myDelta" to shownMine, "calcDelta" to calcMine)
         )
-    }
-
-    private fun findBestRedrawnPick(
-        inp: ReconcileInput,
-        candidates: List<CellPos>,
-        remPool: Map<Char, Int>,
-        curErr: Int
-    ): Pair<List<CellPos>, Int> {
-        val maxPick = minOf(2, 6 - inp.mine.size, candidates.size)
-        var bestPick: List<CellPos> = emptyList()
-        var bestErr = curErr
-
-        fun trySubset(pick: List<CellPos>) {
-            val pickSet = pick.toSet()
-            val d = calcDeltas(inp.board, inp.st, inp.filledNow, inp.mine + pickSet, inp.opp - pickSet, logCompleted = false)
-            val myErr = kotlin.math.abs(d.dMine - inp.actualMyDelta)
-            val oppErr = inp.actualOppDelta?.let { kotlin.math.abs(d.dOpp - it) } ?: 0
-            val err = myErr + oppErr
-            if (err < bestErr) {
-                bestErr = err
-                bestPick = pick
-            }
-        }
-
-        for (i in candidates.indices) {
-            trySubset(listOf(candidates[i]))
-            if (maxPick < 2) continue
-            val c1 = inp.st.known[candidates[i]]?.uppercaseChar() ?: continue
-            for (j in i + 1 until candidates.size) {
-                val c2 = inp.st.known[candidates[j]]?.uppercaseChar() ?: continue
-                if (c1 != c2 || (remPool[c1] ?: 0) >= 2) {
-                    trySubset(listOf(candidates[i], candidates[j]))
-                }
-            }
-        }
-        return bestPick to bestErr
     }
 }

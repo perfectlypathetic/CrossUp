@@ -121,18 +121,17 @@ internal class GridSlotResolver(
         val rightOpen = rightNonClue && !rightIsOrange
         val downOpen = downNonClue && !downIsOrange
 
-        var ratioRight = if (rightOpen) rightArrowRatio(src, rc) else null
-        var ratioDown = if (downOpen) downArrowPresent(src, rc) else false
         val note = StringBuilder()
-
-        if (rightOpen && ratioRight == null && isRightEdgeOrangeCovered(src, rc)) {
-            ratioRight = recoverRightRatio(downOpen, ratioDown, hasHorizontalDivider(src, rc))
-            if (ratioRight != null) note.append(" (sağ ok turuncu çerçeveyle örtülü → eklendi)")
-        }
-        if (downOpen && !ratioDown && isBottomEdgeOrangeCovered(src, rc) && recoverDownFlag(rightOpen, ratioRight)) {
-            ratioDown = true
-            note.append(" (aşağı ok turuncu çerçeveyle örtülü → eklendi)")
-        }
+        var (ratioRight, ratioDown) =
+            recoverEdgeCoveredArrows(
+                src,
+                rc,
+                rightOpen,
+                downOpen,
+                if (rightOpen) rightArrowRatio(src, rc) else null,
+                if (downOpen) downArrowPresent(src, rc) else false,
+                note
+            )
         val coveredRight = recoverCoveredRight(
             src, rc, rightCovered, ratioRight, downNonClue, c == 0 && r > 0, ratioDown || downCovered
         )
@@ -145,10 +144,47 @@ internal class GridSlotResolver(
             note.append(" (altta örtücü karo → aşağı yuva korundu)")
         }
         if (verboseLog || note.isNotEmpty()) {
-            val ratioTxt = if (ratioRight == null) "yok" else CoreLog.f(ratioRight)
-            CoreLog.d(TAG, "ipucu hücresi (${r + 1},${c + 1}): sağAçık=$rightOpen sağOkOranı=$ratioTxt aşağıAçık=$downOpen aşağıOk=$ratioDown$note")
+            logArrowDecision(r, c, rightOpen, ratioRight, downOpen, ratioDown, note.toString())
         }
         return ArrowOutcome(ratioRight, ratioDown, note.toString())
+    }
+
+    private fun recoverEdgeCoveredArrows(
+        src: PixelSource,
+        rc: Rect,
+        rightOpen: Boolean,
+        downOpen: Boolean,
+        initRight: Double?,
+        initDown: Boolean,
+        note: StringBuilder
+    ): Pair<Double?, Boolean> {
+        var ratioRight = initRight
+        var ratioDown = initDown
+        if (rightOpen && ratioRight == null && isRightEdgeOrangeCovered(src, rc)) {
+            ratioRight = recoverRightRatio(downOpen, ratioDown, hasHorizontalDivider(src, rc))
+            if (ratioRight != null) note.append(" (sağ ok turuncu çerçeveyle örtülü → eklendi)")
+        }
+        if (downOpen && !ratioDown && isBottomEdgeOrangeCovered(src, rc) && recoverDownFlag(rightOpen, ratioRight)) {
+            ratioDown = true
+            note.append(" (aşağı ok turuncu çerçeveyle örtülü → eklendi)")
+        }
+        return ratioRight to ratioDown
+    }
+
+    private fun logArrowDecision(
+        r: Int,
+        c: Int,
+        rightOpen: Boolean,
+        ratioRight: Double?,
+        downOpen: Boolean,
+        ratioDown: Boolean,
+        note: String
+    ) {
+        val ratioTxt = if (ratioRight == null) "yok" else CoreLog.f(ratioRight)
+        CoreLog.d(
+            TAG,
+            "ipucu hücresi (${r + 1},${c + 1}): sağAçık=$rightOpen sağOkOranı=$ratioTxt aşağıAçık=$downOpen aşağıOk=$ratioDown$note"
+        )
     }
 
     private fun recoverCoveredRight(

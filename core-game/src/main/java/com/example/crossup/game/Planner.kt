@@ -356,32 +356,14 @@ class Planner(
             val effP = minOf(x.p, maxOf(marg, prefixJoint * x.p))
             letterPts += 2 * effP - 1
         }
-        var finishBonus = 0.0
         val finishedSlots = ArrayList<String>()
         val cells = HashMap<CellPos, Placement>()
         for (x in pl) cells[x.cell] = x
         // Bir kelimeyi bitiren hamlede o kelimedeki harflerin her biri +1 yerine +2 (fazladan +1).
         // Birden fazla kelimeyi bitiren harf her kelime için ayrı sayılır; kelimedeki TÜM harfler doğru olmalı.
-        for (slot in st.board.slots) {
-            val before = st.emptyIn(slot)
-            if (before == 0) continue
-            val slotPlacements = ArrayList<Placement>(before)
-            var coveredByDraft = 0
-            for (c in slot.cells) {
-                val x = cells[c]
-                if (x != null) slotPlacements.add(x) else if (c in occupiedDraftCells) coveredByDraft++
-            }
-            val mineCount = slotPlacements.size
-            if (mineCount + coveredByDraft == before) {
-                val domWord = PlannerLocalSearch.dominantCandidateWord(baseRefined[slot] ?: st.cands[slot])
-                val prod = if (mineCount == 0) 1.0
-                else if (domWord != null) slotPlacements.minOf { it.p }
-                else jointProbOf(slotPlacements)
-                val bonusLetters = mineCount + coveredByDraft
-                finishBonus += (FINISH_LETTER_POINTS - 1) * bonusLetters * prod
-                finishedSlots.add("${slotLabel(slot)}(+${bonusLetters}h,%${(prod * 100).toInt()})")
-            }
-        }
+        val finishBonus = PlannerEvalHelper.evalSlotFinishBonus(
+            st, baseRefined, occupiedDraftCells, cells, finishedSlots, ::jointProbOf, ::slotLabel
+        )
         var rackBonus = 0.0
         val turnTileCount = pl.size + currentDrafts
         if (pl.isNotEmpty() && turnTileCount >= 5) {
@@ -404,14 +386,9 @@ class Planner(
         val risk = riskMul(ctx) * (riskAfter - riskBefore)
         ev -= risk
         // Son 4 ele önde girmek önemli (13..15 boş ise PreEndgameSolver zaten kesin hesaplar).
-        if (!ctx.endgame && pl.isNotEmpty()) {
-            val e0 = empties.size
-            if (e0 >= ENDGAME_EMPTY_LIMIT && e0 - pl.size < ENDGAME_EMPTY_LIMIT) {
-                val leadAfter = ctx.myScore - ctx.oppScore + ev
-                if (leadAfter > 0) ev += cfg.leadEntryBonus else if (leadAfter < 0) ev -= cfg.leadEntryBonus
-            }
-            ev -= PlannerLocalSearch.endgameParityPenalty(e0, pl.size, occupiedDraftCells.size, rack.size, ctx.oppRackSize)
-        }
+        ev += PlannerEvalHelper.endgameTransitionAdjustment(
+            ctx, empties.size, pl.size, occupiedDraftCells.size, rack.size, ev, cfg.leadEntryBonus
+        )
         return Ev(ev, risk, letterPts, finishBonus, rackBonus, riskBefore, riskAfter, finishedSlots)
     }
 
@@ -1093,26 +1070,15 @@ class Planner(
             val logEntry = "#${bundle.size}:$tag(%${(minP * 100).toInt()},EV=${CoreLog.f(evObj.total)})"
             seeds.add(Beam(bundle, assumed, avail, evObj.total, listOf(logEntry)))
         }
-        val singles = seeds.toList()
-        val seenPairs = HashSet<Set<CellPos>>()
-        for (i in singles.indices) {
-            for (j in (i + 1) until singles.size) {
-                val a = singles[i]
-                val b = singles[j]
-                if (a.chosen.size + b.chosen.size > maxSeedLen) continue
-                if (a.chosen.any { it.cell in b.assumed }) continue
-                val mergedRack = rack.toMutableList()
-                val combined = a.chosen + b.chosen
-                if (!combined.all { mergedRack.remove(it.letter) }) continue
-                val cellSet = combined.mapTo(HashSet(combined.size)) { it.cell }
-                if (!seenPairs.add(cellSet)) continue
-                val evObj = evalFull(combined, rack, ctx)
-                val assumed = a.assumed + b.assumed
-                val minP = combined.minOf { it.p }
-                val tag = "[2-tohum:${combined.joinToString("+") { "${it.letter}→${cellLabel(it.cell)}" }}]"
-                val logEntry = "#${combined.size}:$tag(%${(minP * 100).toInt()},EV=${CoreLog.f(evObj.total)})"
-                seeds.add(Beam(combined, assumed, mergedRack, evObj.total, listOf(logEntry)))
-            }
+        val pairCombos = PlannerEvalHelper.buildPairSeedCombos(
+            singles = seeds.map { PlannerEvalHelper.SeedSummary(it.chosen, it.assumed) },
+            rack = rack,
+            maxSeedLen = maxSeedLen,
+            evalEv = { evalFull(it, rack, ctx).total },
+            cellLabel = ::cellLabel
+        )
+        for (p in pairCombos) {
+            seeds.add(Beam(p.chosen, p.assumed, p.remain, p.ev, listOf(p.logEntry)))
         }
         return seeds.sortedByDescending { it.ev }.take(10)
     }

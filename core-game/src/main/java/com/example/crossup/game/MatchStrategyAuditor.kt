@@ -98,8 +98,10 @@ object MatchStrategyAuditor {
                     val snap = snapshots[i]
                     val playedSet = snap.plannedCells.toSet()
                     val optSet = optCells.toSet()
-                    val playedRisk = estimateTrueBoardOppRisk(board.slots, snap.filledBefore, playedSet, truthBoard, playCells)
-                    val optRisk = estimateTrueBoardOppRisk(board.slots, snap.filledBefore, optSet, truthBoard, playCells)
+                    val playedRisk =
+                        estimateTrueBoardOppRisk(board.slots, snap.filledBefore, playedSet, truthBoard, playCells)
+                    val optRisk =
+                        estimateTrueBoardOppRisk(board.slots, snap.filledBefore, optSet, truthBoard, playCells)
                     val missed = optPts - playedPts
                     val isDef = (optRisk - playedRisk) >= missed * 0.65
                     gaps.add(
@@ -167,10 +169,12 @@ object MatchStrategyAuditor {
         val unseen = HashMap<Char, Int>()
         var u = 0
         for (c in playCells) {
-            if (c in filledBefore || c in placed) continue
-            val ch = truthBoard[c]?.uppercaseChar() ?: continue
-            unseen[ch] = (unseen[ch] ?: 0) + 1
-            u++
+            if (c !in filledBefore && c !in placed) {
+                truthBoard[c]?.uppercaseChar()?.let { ch ->
+                    unseen[ch] = (unseen[ch] ?: 0) + 1
+                    u++
+                }
+            }
         }
         if (u <= 0) return 0.0
         val draws = minOf(6, u)
