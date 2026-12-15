@@ -50,6 +50,7 @@ fun LogViewerDialog(
 ) {
     var minLevel by remember { mutableStateOf(LogLevel.DEBUG) }
     var selectedTag by remember { mutableStateOf("") }
+    var selectedEventCat by remember { mutableStateOf("") }
     var selectedMatch by remember { mutableStateOf("") }
     var anomaliesOnly by remember { mutableStateOf(false) }
     var showDigest by remember { mutableStateOf(false) }
@@ -65,8 +66,8 @@ fun LogViewerDialog(
     val filtered = remember(entries, minLevel, selectedTag, selectedMatch, anomaliesOnly, query) {
         filterLogEntries(entries, minLevel, selectedTag, selectedMatch, anomaliesOnly, query)
     }
-    val filteredEvents = remember(events, selectedMatch, query, anomaliesOnly) {
-        filterStructuredEvents(events, selectedMatch, anomaliesOnly, query)
+    val filteredEvents = remember(events, selectedEventCat, selectedMatch, query, anomaliesOnly) {
+        filterStructuredEvents(events, selectedEventCat, selectedMatch, anomaliesOnly, query)
     }
 
     AlertDialog(
@@ -89,6 +90,8 @@ fun LogViewerDialog(
                 onDigestToggle = { showDigest = !showDigest },
                 selectedTag = selectedTag,
                 onTagChange = { selectedTag = it },
+                selectedEventCat = selectedEventCat,
+                onEventCatChange = { selectedEventCat = it },
                 matchChips = matchChips,
                 selectedMatch = selectedMatch,
                 onMatchChange = { selectedMatch = it },
@@ -115,6 +118,8 @@ fun LogViewerDialog(
             LogViewerActions(
                 entries = entries,
                 filtered = filtered,
+                eventsMode = eventsMode,
+                filteredEvents = filteredEvents,
                 selectedMatch = selectedMatch,
                 timeFmt = timeFmt,
                 onCopied = { copiedNotice = true },
@@ -135,6 +140,31 @@ private val LOG_ANOMALY_RX = Regex(
     RegexOption.IGNORE_CASE
 )
 
+private val EVENT_CATEGORY_CHIPS = listOf(
+    "" to "Tümü", "match" to "Maçlar", "plan" to "Plan", "score" to "Skor", "warn" to "Hata/Uyarı"
+)
+
+private fun matchesEventCategory(type: String, cat: String): Boolean = when (cat) {
+    "" -> true
+    "match" -> type in setOf("match_end", "match_audit", "match_strategy_audit", "session_summary", "service_run_start")
+    "plan" -> type in setOf("turn_plan", "pre_endgame_decision", "opening_rollout_switch", "plan_deviation")
+    "score" -> type in setOf("score_drift", "score_reconciled", "score_animation_guarded", "opp_wrong_guess", "summary_score_guarded")
+    "warn" -> type in setOf(
+        "db_conflict_fallback", "modal_overlay_detected", "learn_modal_retry",
+        "learn_low_coverage", "ghost_cell_downgraded", "stale_status_dropped"
+    )
+    else -> true
+}
+
+private fun formatEventLine(ev: StructuredEvent, timeFmt: SimpleDateFormat): String {
+    val prefix = listOfNotNull(
+        timeFmt.format(Date(ev.timestampMs)),
+        if (ev.matchNo > 0) "M#${ev.matchNo}" else null,
+        ev.traceId.takeIf { it.isNotEmpty() && !it.startsWith("M#${ev.matchNo}") }
+    ).joinToString(" · ")
+    val details = ev.fields.entries.joinToString(" ") { "${it.key}=${it.value}" }
+    return if (details.isEmpty()) "$prefix [${ev.type}]" else "$prefix [${ev.type}] $details"
+}
 private val LOG_TAG_CHIPS = listOf(
     "" to "Tümü", "Perf" to "Perf", "Score" to "Score", "Planner" to "Planner",
     "Learn" to "Öğren", "Audit" to "Audit", "Clue" to "Clue", "Vision" to "Vision",
@@ -172,6 +202,7 @@ private fun filterLogEntries(
 
 private fun filterStructuredEvents(
     events: List<StructuredEvent>,
+    selectedEventCat: String,
     selectedMatch: String,
     anomaliesOnly: Boolean,
     query: String
@@ -179,7 +210,8 @@ private fun filterStructuredEvents(
     val matchNum = selectedMatch.removePrefix("M#").toIntOrNull() ?: 0
     val needle = query.trim().lowercase()
     return events.filter { ev ->
-        (matchNum == 0 || ev.matchNo == matchNum || ev.traceId.contains(selectedMatch)) &&
+        matchesEventCategory(ev.type, selectedEventCat) &&
+            (matchNum == 0 || ev.matchNo == matchNum || ev.traceId.contains(selectedMatch)) &&
             (!anomaliesOnly || isHighlightEvent(ev.type)) &&
             (needle.isEmpty() ||
                 ev.type.lowercase().contains(needle) ||
@@ -200,6 +232,8 @@ private fun LogViewerDialogBody(
     onDigestToggle: () -> Unit,
     selectedTag: String,
     onTagChange: (String) -> Unit,
+    selectedEventCat: String,
+    onEventCatChange: (String) -> Unit,
     matchChips: List<Pair<String, String>>,
     selectedMatch: String,
     onMatchChange: (String) -> Unit,
@@ -224,6 +258,8 @@ private fun LogViewerDialogBody(
             tagChips = LOG_TAG_CHIPS,
             selectedTag = selectedTag,
             onTagChange = onTagChange,
+            selectedEventCat = selectedEventCat,
+            onEventCatChange = onEventCatChange,
             matchChips = matchChips,
             selectedMatch = selectedMatch,
             onMatchChange = onMatchChange,
@@ -266,6 +302,8 @@ private fun isHighlightEvent(type: String): Boolean = type in setOf(
 private fun LogViewerActions(
     entries: List<LogEntry>,
     filtered: List<LogEntry>,
+    eventsMode: Boolean,
+    filteredEvents: List<StructuredEvent>,
     selectedMatch: String,
     timeFmt: SimpleDateFormat,
     onCopied: () -> Unit,
@@ -290,7 +328,11 @@ private fun LogViewerActions(
         }
         item {
             OutlinedButton(onClick = {
-                val txt = filtered.joinToString("\n") { it.formatLine(timeFmt.format(Date(it.timestampMs))) }
+                val txt = if (eventsMode) {
+                    filteredEvents.joinToString("\n") { formatEventLine(it, timeFmt) }
+                } else {
+                    filtered.joinToString("\n") { it.formatLine(timeFmt.format(Date(it.timestampMs))) }
+                }
                 clipboard.setText(AnnotatedString(txt))
                 onCopied()
             }) { Text("Kopyala") }
@@ -418,6 +460,8 @@ private fun LogViewerFilterBar(
     tagChips: List<Pair<String, String>>,
     selectedTag: String,
     onTagChange: (String) -> Unit,
+    selectedEventCat: String,
+    onEventCatChange: (String) -> Unit,
     matchChips: List<Pair<String, String>>,
     selectedMatch: String,
     onMatchChange: (String) -> Unit,
@@ -459,7 +503,20 @@ private fun LogViewerFilterBar(
             )
         }
     }
-    if (!eventsMode) {
+    if (eventsMode) {
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            items(EVENT_CATEGORY_CHIPS) { (cat, label) ->
+                FilterChip(
+                    selected = selectedEventCat == cat,
+                    onClick = { onEventCatChange(cat) },
+                    label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                )
+            }
+        }
+    } else {
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)

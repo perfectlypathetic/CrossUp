@@ -421,4 +421,49 @@ class ScoreTrackerTest {
         assertEquals(2, tracker.opponentProfile.totalWrongGuesses)
         assertTrue(tracker.opponentProfile.effectiveOppKnows() < 0.85)
     }
+
+    @Test
+    fun animBadgeAndStaleOppBaselinePreventFalseSameLetterSwap() {
+        val tracker = ScoreTracker()
+        // M#4 A#19 benzeri senaryo: iki ayrı S hücresinde benim planlı S@(1,1) ve rakibin S@(2,1).
+        val s1 = WordSlot(Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20), listOf(CellPos(1, 1), CellPos(1, 2)))
+        val s2 = WordSlot(Dir.ACROSS, CellPos(2, 0), Rect(0, 20, 10, 30), listOf(CellPos(2, 1), CellPos(2, 2)))
+        val b0 = makeBoard(3, 4, emptySet(), listOf(s1, s2))
+        tracker.track(b0, GameState(b0), listOf('S', 'A', 'B', 'C', 'D', 'E'), scrMy = 0, scrOpp = 0)
+        tracker.recordPlan(Plan(listOf(Placement('S', CellPos(1, 1), 1.0)), 1.0, false))
+
+        // Ekran rakip skoru animasyonda/eksik okunmuş ve hasAnimBadge=true; benim skorum kesin 1.
+        // Eski kod rakip skoru uyuşmadığı için planlı S@(1,1) ile rakibin S@(2,1)'ini takas ediyordu.
+        val filled1 = setOf(CellPos(1, 1), CellPos(2, 1), CellPos(2, 2))
+        val b1 = ParsedBoard(
+            3, 4,
+            List(3) { r -> List(4) { c -> if (CellPos(r, c) in filled1) CellKind.FILLED else CellKind.EMPTY } },
+            List(3) { r -> List(4) { c -> Rect(c * 10, r * 10, (c + 1) * 10, (r + 1) * 10) } },
+            listOf(s1, s2),
+            hasAnimBadge = true
+        )
+        val st1 = GameState(b1).apply {
+            known[CellPos(1, 1)] = 'S'
+            known[CellPos(2, 1)] = 'S'
+            known[CellPos(2, 2)] = 'U'
+        }
+        tracker.track(b1, st1, listOf('K', 'A', 'B', 'C', 'D', 'E'), scrMy = 1, scrOpp = 2, oppScoreStable = true)
+        assertTrue(CellPos(1, 1) in tracker.lastMineCells)
+        assertFalse(CellPos(2, 1) in tracker.lastMineCells)
+        assertEquals(4, tracker.oppScore)
+        assertTrue(tracker.lastOppAnimGuarded)
+
+        // Sonraki turda animasyon bittiğinde rakip baz puanı 4 olarak kullanılmalı (ekran 4 -> 5, +1 yeni harf).
+        tracker.recordPlan(Plan(listOf(Placement('A', CellPos(1, 2), 1.0)), 3.0, false))
+        val filled2 = filled1 + CellPos(1, 2) + CellPos(2, 3)
+        val b2 = makeBoard(3, 4, filled2, listOf(s1, s2))
+        val st2 = GameState(b2).apply {
+            known.putAll(st1.known)
+            known[CellPos(1, 2)] = 'A'
+            known[CellPos(2, 3)] = 'Z'
+        }
+        tracker.track(b2, st2, listOf('M', 'A', 'B', 'C', 'D', 'E'), scrMy = 4, scrOpp = 5, oppScoreStable = true)
+        assertEquals(0, tracker.lastScoreDriftCount)
+        assertEquals(5, tracker.oppScore)
+    }
 }

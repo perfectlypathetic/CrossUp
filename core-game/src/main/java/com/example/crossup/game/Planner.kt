@@ -35,6 +35,23 @@ class Planner(
     private val guess = HashMap<CellPos, Char>()
     private val guessP = HashMap<CellPos, Double>()
     private val dictMatchCache = HashMap<String, Boolean>()
+    private var cachedRiskBefore: Double = Double.NaN
+    private var cachedRiskBeforeKey: String = ""
+
+    companion object {
+        private const val CHOOSE_MAX_N = 42
+        private const val CHOOSE_MAX_K = 6
+        private val CHOOSE_TABLE: Array<DoubleArray> = Array(CHOOSE_MAX_N + 1) { n ->
+            DoubleArray(CHOOSE_MAX_K + 1)
+        }.also { tbl ->
+            for (n in 0..CHOOSE_MAX_N) {
+                tbl[n][0] = 1.0
+                for (k in 1..minOf(n, CHOOSE_MAX_K)) {
+                    tbl[n][k] = if (k == n) 1.0 else tbl[n - 1][k - 1] + tbl[n - 1][k]
+                }
+            }
+        }
+    }
 
     init {
         for (c in empties) {
@@ -182,6 +199,7 @@ class Planner(
     private fun choose(n: Int, k: Int): Double {
         if (k < 0 || k > n) return 0.0
         val kk = minOf(k, n - k)
+        if (n <= CHOOSE_MAX_N && kk <= CHOOSE_MAX_K) return CHOOSE_TABLE[n][kk]
         var r = 1.0
         for (i in 1..kk) r = r * (n - kk + i) / i
         return r
@@ -374,7 +392,15 @@ class Planner(
         val placed: Set<CellPos> = cells.keys
         val rackAfter = removeLetters(rack, pl.map { it.letter })
         val riskAfter = totalRisk(placed, rackAfter, ctx, collectSlots = collectRiskSlots)
-        val riskBefore = totalRisk(emptySet<CellPos>(), rack, ctx)
+        val riskKey = "${rack.size}:${ctx.oppHeld}:${ctx.opponentMovesAfterMe}:${occupiedDraftCells.size}"
+        val riskBefore = if (!collectRiskSlots && cachedRiskBeforeKey == riskKey && !cachedRiskBefore.isNaN()) {
+            cachedRiskBefore
+        } else {
+            totalRisk(emptySet<CellPos>(), rack, ctx).also {
+                cachedRiskBefore = it
+                cachedRiskBeforeKey = riskKey
+            }
+        }
         val risk = riskMul(ctx) * (riskAfter - riskBefore)
         ev -= risk
         // Son 4 ele önde girmek önemli (13..15 boş ise PreEndgameSolver zaten kesin hesaplar).
@@ -835,7 +861,23 @@ class Planner(
 
     private fun planPreEndgame(rack: List<Char>, ctx: TurnContext, bagAfterOpp: Int): Plan? {
         val e = empties.size
-        val data = buildExactBoardData(rack, "Ön-Son4", isEndgame = false) ?: return null
+        val data = buildExactBoardData(rack, "Ön-Son4", isEndgame = false)
+            ?: return PlannerLocalSearch.solveSingleUncertainPreEndgame(
+                PlannerLocalSearch.SingleUncertainInput(
+                    empties = empties,
+                    guess = guess,
+                    guessP = guessP,
+                    baseDist = baseDist,
+                    rack = rack,
+                    ctx = ctx,
+                    cfg = cfg
+                ) { arr, lbl, eg, skipIdx ->
+                    buildExactBoardDataFromLetters(arr, rack, lbl, eg, skipIdx)?.let {
+                        PlannerLocalSearch.ExactDataRef(it.letterOf, it.slotMasks, it.slotLens, it.have)
+                    }
+                },
+                bagAfterOpp
+            )
         val diffNow = ctx.myScore - ctx.oppScore
         val postSeq = if (ctx.wentFirst == true) {
             booleanArrayOf(false, true, false, true, false)
@@ -1051,7 +1093,28 @@ class Planner(
             val logEntry = "#${bundle.size}:$tag(%${(minP * 100).toInt()},EV=${CoreLog.f(evObj.total)})"
             seeds.add(Beam(bundle, assumed, avail, evObj.total, listOf(logEntry)))
         }
-        return seeds.sortedByDescending { it.ev }.take(6)
+        val singles = seeds.toList()
+        val seenPairs = HashSet<Set<CellPos>>()
+        for (i in singles.indices) {
+            for (j in (i + 1) until singles.size) {
+                val a = singles[i]
+                val b = singles[j]
+                if (a.chosen.size + b.chosen.size > maxSeedLen) continue
+                if (a.chosen.any { it.cell in b.assumed }) continue
+                val mergedRack = rack.toMutableList()
+                val combined = a.chosen + b.chosen
+                if (!combined.all { mergedRack.remove(it.letter) }) continue
+                val cellSet = combined.mapTo(HashSet(combined.size)) { it.cell }
+                if (!seenPairs.add(cellSet)) continue
+                val evObj = evalFull(combined, rack, ctx)
+                val assumed = a.assumed + b.assumed
+                val minP = combined.minOf { it.p }
+                val tag = "[2-tohum:${combined.joinToString("+") { "${it.letter}→${cellLabel(it.cell)}" }}]"
+                val logEntry = "#${combined.size}:$tag(%${(minP * 100).toInt()},EV=${CoreLog.f(evObj.total)})"
+                seeds.add(Beam(combined, assumed, mergedRack, evObj.total, listOf(logEntry)))
+            }
+        }
+        return seeds.sortedByDescending { it.ev }.take(10)
     }
 
     private fun planHeuristic(rack: List<Char>, ctx: TurnContext): Plan {
@@ -1081,8 +1144,8 @@ class Planner(
 
         // 1) Uzunluk-katmanlı Beam Search: 1-2 harflik yüksek potansiyelli tohumların ara turlarda
         //    3+ harfli tohumlarca elenmesini önlemek için her uzunluk kendi katmanında genişletilir.
-        val beamWidth = 6
-        val branchPerBeam = 6
+        val beamWidth = 8
+        val branchPerBeam = 8
         val base = HashMap<CellPos, Char>(st.known.size + draftKnownCells.size).apply {
             putAll(st.known)
             putAll(draftKnownCells)
@@ -1446,10 +1509,10 @@ class Planner(
             }
         }
 
-        val chosenRiskAfter = if (bestSub.isNotEmpty()) {
+        val chosenEv = if (bestSub.isNotEmpty()) {
             evalFull(bestSub, rack, ctx, collectRiskSlots = true)
-            lastRiskSlots
-        } else ""
+        } else null
+        val chosenRiskAfter = if (chosenEv != null) lastRiskSlots else ""
         CoreLog.i("Planner", "alt küme değerlendirmesi (${evals.size} alt küme; EV = harf + bitir + bonus - netRisk; hiç oynamamak EV=0):\n" +
             evals.sortedByDescending { it.second.total }.take(8).joinToString("\n") { (lbl, ev) ->
                 "  [$lbl] EV=${CoreLog.f(ev.total)} (harf=${CoreLog.f(ev.letterPts)} bitir=${CoreLog.f(ev.finishBonus)}" +
@@ -1563,8 +1626,19 @@ class Planner(
             )
         }
 
-        val hp = Plan(finalPl, if (swap.isNotEmpty()) 0.0 else bestEv, finalPl.isEmpty() && swap.isEmpty(),
-            swap, held, unknownCells, lines, HashMap(guess))
+        val hp = Plan(
+            finalPl,
+            if (swap.isNotEmpty()) 0.0 else bestEv,
+            finalPl.isEmpty() && swap.isEmpty(),
+            swap,
+            held,
+            unknownCells,
+            lines,
+            HashMap(guess),
+            riskBefore = chosenEv?.riskBefore ?: 0.0,
+            riskAfter = chosenEv?.riskAfter ?: 0.0,
+            riskMul = riskMul(ctx)
+        )
         CoreLog.i("Planner", "SEZGİSEL plan: $hp\n" + lines.joinToString("\n"))
         return hp
     }

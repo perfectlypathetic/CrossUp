@@ -54,13 +54,14 @@ internal class GridSlotResolver(
         src: PixelSource,
         rects: List<List<Rect>>,
         rows: Int,
-        cl: ClassifiedBoardCells
+        cl: ClassifiedBoardCells,
+        verboseLog: Boolean = true
     ): List<WordSlot> {
         val slots = ArrayList<WordSlot>()
         for (r in 0 until rows) {
             for (c in 0 until cols) {
                 if (cl.kinds[r][c] != CellKind.CLUE) continue
-                addSlotsForClue(src, rects[r][c], r, c, rows, cl, slots)
+                addSlotsForClue(src, rects[r][c], r, c, rows, cl, slots, verboseLog)
             }
         }
         return slots
@@ -73,9 +74,10 @@ internal class GridSlotResolver(
         c: Int,
         rows: Int,
         cl: ClassifiedBoardCells,
-        slots: MutableList<WordSlot>
+        slots: MutableList<WordSlot>,
+        verboseLog: Boolean
     ) {
-        val arrows = resolveArrows(src, rc, r, c, rows, cl)
+        val arrows = resolveArrows(src, rc, r, c, rows, cl, verboseLog)
         val (acrossRect, downRect) = when {
             arrows.ratioRight != null && arrows.ratioDown && arrows.ratioRight < 0.4 -> halves(rc).let { it.first to it.second }
             arrows.ratioRight != null && arrows.ratioDown && arrows.ratioRight > 0.6 -> halves(rc).let { it.second to it.first }
@@ -107,7 +109,8 @@ internal class GridSlotResolver(
         r: Int,
         c: Int,
         rows: Int,
-        cl: ClassifiedBoardCells
+        cl: ClassifiedBoardCells,
+        verboseLog: Boolean
     ): ArrowOutcome {
         val rightNonClue = c + 1 < cols && cl.kinds[r][c + 1] != CellKind.CLUE
         val downNonClue = r + 1 < rows && cl.kinds[r + 1][c] != CellKind.CLUE
@@ -141,8 +144,10 @@ internal class GridSlotResolver(
             ratioDown = true
             note.append(" (altta örtücü karo → aşağı yuva korundu)")
         }
-        val ratioTxt = if (ratioRight == null) "yok" else CoreLog.f(ratioRight)
-        CoreLog.d(TAG, "ipucu hücresi (${r + 1},${c + 1}): sağAçık=$rightOpen sağOkOranı=$ratioTxt aşağıAçık=$downOpen aşağıOk=$ratioDown$note")
+        if (verboseLog || note.isNotEmpty()) {
+            val ratioTxt = if (ratioRight == null) "yok" else CoreLog.f(ratioRight)
+            CoreLog.d(TAG, "ipucu hücresi (${r + 1},${c + 1}): sağAçık=$rightOpen sağOkOranı=$ratioTxt aşağıAçık=$downOpen aşağıOk=$ratioDown$note")
+        }
         return ArrowOutcome(ratioRight, ratioDown, note.toString())
     }
 

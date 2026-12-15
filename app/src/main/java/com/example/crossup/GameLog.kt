@@ -308,7 +308,11 @@ object GameLog {
             val sess = sessionStamp
             eventRing.add(StructuredEvent(ts, type, trace, matchNo, HashMap(fields)))
             val line = StructuredEventSerializer.formatJsonLine(
-                ts, type, trace, fields, sessionId = sess, matchNo = matchNo, seq = eventSeq.incrementAndGet()
+                ts, type, trace, fields,
+                sessionId = sess,
+                matchNo = matchNo,
+                seq = eventSeq.incrementAndGet(),
+                serviceRun = AnalysisTrace.currentServiceRun
             )
             exec.execute {
                 runCatching {

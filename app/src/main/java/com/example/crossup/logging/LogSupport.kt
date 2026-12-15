@@ -107,59 +107,6 @@ class LogRingBuffer(private val capacity: Int = 1000) {
 }
 
 /**
- * Her maç ve analiz turuna korelasyon kimliği ("M#<m>" / "M#<m> A#<n>") atar.
- */
-object AnalysisTrace {
-    @Volatile
-    var currentMatchNo: Int = 0
-        private set
-
-    @Volatile
-    var currentId: String = ""
-        private set
-
-    @Volatile
-    var lastShotName: String = ""
-        private set
-
-    fun nextMatch(matchNo: Int): String {
-        currentMatchNo = matchNo
-        lastShotName = ""
-        return if (matchNo > 0) "M#$matchNo" else ""
-    }
-
-    fun nextRun(runNo: Int): String {
-        val id = if (currentMatchNo > 0) "M#$currentMatchNo A#$runNo" else "A#$runNo"
-        currentId = id
-        lastShotName = ""
-        return id
-    }
-
-    fun setLastShot(name: String) {
-        lastShotName = name
-    }
-
-    /** Aktif analiz yoksa bile maç kimliğini log önekinde korur. */
-    val tagPrefix: String
-        get() = when {
-            currentId.isNotEmpty() -> currentId
-            currentMatchNo > 0 -> "M#$currentMatchNo"
-            else -> ""
-        }
-
-    fun clear() {
-        currentId = ""
-        lastShotName = ""
-    }
-
-    fun resetMatch() {
-        currentMatchNo = 0
-        currentId = ""
-        lastShotName = ""
-    }
-}
-
-/**
  * İndirilenler/CrossUp metin logunun boyut tabanlı arşivleme politikası.
  */
 object LogRotationPolicy {
@@ -196,7 +143,8 @@ object StructuredEventSerializer {
         sessionId: String = "",
         matchNo: Int = 0,
         seq: Long = 0L,
-        schemaVersion: Int = 2
+        schemaVersion: Int = 2,
+        serviceRun: Int = 0
     ): String {
         val sb = StringBuilder(160)
         sb.append("{\"ts\":").append(timestampMs)
@@ -206,8 +154,14 @@ object StructuredEventSerializer {
         if (sessionId.isNotEmpty() && "session" !in fields) {
             sb.append(",\"session\":\"").append(escape(sessionId)).append("\"")
         }
+        if (serviceRun > 0 && "runId" !in fields) {
+            sb.append(",\"runId\":").append(serviceRun)
+        }
         if (matchNo > 0 && "match" !in fields && "matchNo" !in fields) {
             sb.append(",\"matchNo\":").append(matchNo)
+        }
+        if (sessionId.isNotEmpty() && matchNo > 0 && "matchUid" !in fields) {
+            sb.append(",\"matchUid\":\"").append(escape(sessionId)).append("-M").append(matchNo).append("\"")
         }
         if (traceId.isNotEmpty()) {
             sb.append(",\"trace\":\"").append(escape(traceId)).append("\"")

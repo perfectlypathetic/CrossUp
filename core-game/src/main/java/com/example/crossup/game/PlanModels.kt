@@ -45,7 +45,10 @@ data class Plan(
     val held: List<HeldLetter> = emptyList(),
     val unknownCells: List<CellPos> = emptyList(),
     val lines: List<String> = emptyList(),
-    val guesses: Map<CellPos, Char> = emptyMap()
+    val guesses: Map<CellPos, Char> = emptyMap(),
+    val riskBefore: Double = 0.0,
+    val riskAfter: Double = 0.0,
+    val riskMul: Double = 1.0
 ) {
     override fun toString(): String =
         if (swap.isNotEmpty()) "DEĞİŞTİR " + swap.joinToString("")

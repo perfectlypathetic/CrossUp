@@ -1,5 +1,6 @@
 package com.example.crossup.game
 
+import com.example.crossup.logging.CoreLog
 import com.example.crossup.parser.CellPos
 import com.example.crossup.parser.ParsedBoard
 import com.example.crossup.parser.WordSlot
@@ -18,7 +19,11 @@ data class TurnStrategyGap(
     val playedPts: Int,
     val bestPts: Int,
     val missedPts: Int,
-    val playedCount: Int
+    val playedCount: Int,
+    val bestCells: List<CellPos> = emptyList(),
+    val playedOppRisk: Double = 0.0,
+    val bestOppRisk: Double = 0.0,
+    val defensiveTradeoff: Boolean = false
 )
 
 data class MatchStrategyReport(
@@ -27,18 +32,31 @@ data class MatchStrategyReport(
     val totalOptimalPts: Int,
     val totalMissedPts: Int,
     val efficiencyPct: Int,
-    val gaps: List<TurnStrategyGap>
+    val gaps: List<TurnStrategyGap>,
+    val trueMissedPts: Int = totalMissedPts,
+    val defensiveTradeoffCount: Int = 0
 ) {
     fun formatLogBlock(matchNo: Int): String = buildString {
         append("M#").append(matchNo).append(" Strateji: tur=").append(turnsEvaluated)
             .append(" puan=").append(totalPlayedPts).append('/').append(totalOptimalPts)
             .append(" (%").append(efficiencyPct).append(")")
             .append(" kaçırılan=+").append(totalMissedPts)
+        if (defensiveTradeoffCount > 0) {
+            append(" (gerçek=+").append(trueMissedPts).append(", savunma=").append(defensiveTradeoffCount).append(")")
+        }
         for (g in gaps) {
             append("\n  A#").append(g.runNo).append(" (").append(g.playedCount).append("h): ")
                 .append("oynanan=+").append(g.playedPts)
                 .append(" enİyi=+").append(g.bestPts)
                 .append(" fark=+").append(g.missedPts)
+            if (g.bestCells.isNotEmpty()) {
+                append(" alternatif=[").append(g.bestCells.joinToString(",") { "(${it.r + 1},${it.c + 1})" }).append("]")
+            }
+            if (g.defensiveTradeoff) {
+                append(" [savunma takası: rakip riski +").append(CoreLog.f(g.bestOppRisk - g.playedOppRisk)).append("]")
+            } else if (g.missedPts > 0) {
+                append(" [gerçek fırsat]")
+            }
         }
     }
 }
@@ -72,20 +90,42 @@ object MatchStrategyAuditor {
                 board, snapshots, i, playCells, truthBoard, bonus5, bonus6
             )
             if (res != null) {
-                val (playedPts, optPts) = res
+                val (playedPts, optPts, optCells) = res
                 turnsEvaluated++
                 totalPlayed += playedPts
                 totalOptimal += optPts
                 if (optPts > playedPts) {
                     val snap = snapshots[i]
-                    gaps.add(TurnStrategyGap(snap.runNo, playedPts, optPts, optPts - playedPts, snap.plannedCells.size))
+                    val playedSet = snap.plannedCells.toSet()
+                    val optSet = optCells.toSet()
+                    val playedRisk = estimateTrueBoardOppRisk(board.slots, snap.filledBefore, playedSet, truthBoard, playCells)
+                    val optRisk = estimateTrueBoardOppRisk(board.slots, snap.filledBefore, optSet, truthBoard, playCells)
+                    val missed = optPts - playedPts
+                    val isDef = (optRisk - playedRisk) >= missed * 0.65
+                    gaps.add(
+                        TurnStrategyGap(
+                            runNo = snap.runNo,
+                            playedPts = playedPts,
+                            bestPts = optPts,
+                            missedPts = missed,
+                            playedCount = snap.plannedCells.size,
+                            bestCells = optCells,
+                            playedOppRisk = playedRisk,
+                            bestOppRisk = optRisk,
+                            defensiveTradeoff = isDef
+                        )
+                    )
                 }
             }
         }
         val missed = (totalOptimal - totalPlayed).coerceAtLeast(0)
         val effPct = if (totalOptimal <= 0) 100 else (totalPlayed * 100) / totalOptimal
-        return MatchStrategyReport(turnsEvaluated, totalPlayed, totalOptimal, missed, effPct, gaps)
+        val trueMissed = gaps.filter { !it.defensiveTradeoff }.sumOf { it.missedPts }
+        val defCount = gaps.count { it.defensiveTradeoff }
+        return MatchStrategyReport(turnsEvaluated, totalPlayed, totalOptimal, missed, effPct, gaps, trueMissed, defCount)
     }
+
+    private data class TurnEvalResult(val playedPts: Int, val bestPts: Int, val bestCells: List<CellPos>)
 
     private fun evaluateTurnSnapshot(
         board: ParsedBoard,
@@ -95,7 +135,7 @@ object MatchStrategyAuditor {
         truthBoard: Map<CellPos, Char>,
         bonus5: Int,
         bonus6: Int
-    ): Pair<Int, Int>? {
+    ): TurnEvalResult? {
         val snap = snapshots[i]
         val isDupBeforeOpp = i + 1 < snapshots.size &&
             snapshots[i + 1].rack.sorted() == snap.rack.sorted()
@@ -107,10 +147,81 @@ object MatchStrategyAuditor {
         val plannedSet = snap.plannedCells.toSet()
         if (plannedSet.any { it in snap.filledBefore || it !in truthBoard }) return null
         val playedPts = scoreMove(board.slots, snap.filledBefore, plannedSet, bonus5, bonus6)
-        val bestPts = bestFullRackScore(
+        val (bestPts, bestCells) = bestFullRackScore(
             board.slots, snap.filledBefore, openCells, truthBoard, snap.rack, targetK, bonus5, bonus6
         )
-        return playedPts to maxOf(playedPts, bestPts)
+        return if (bestPts >= playedPts) {
+            TurnEvalResult(playedPts, bestPts, bestCells)
+        } else {
+            TurnEvalResult(playedPts, playedPts, snap.plannedCells)
+        }
+    }
+
+    private fun estimateTrueBoardOppRisk(
+        slots: List<WordSlot>,
+        filledBefore: Set<CellPos>,
+        placed: Set<CellPos>,
+        truthBoard: Map<CellPos, Char>,
+        playCells: List<CellPos>
+    ): Double {
+        val unseen = HashMap<Char, Int>()
+        var u = 0
+        for (c in playCells) {
+            if (c in filledBefore || c in placed) continue
+            val ch = truthBoard[c]?.uppercaseChar() ?: continue
+            unseen[ch] = (unseen[ch] ?: 0) + 1
+            u++
+        }
+        if (u <= 0) return 0.0
+        val draws = minOf(6, u)
+        var risk = 0.0
+        for (slot in slots) {
+            val rem = slot.cells.filter { it !in filledBefore && it !in placed }
+            if (rem.isEmpty() || rem.size > draws) continue
+            val p = oppSlotProb(rem, unseen, truthBoard, u, draws)
+            risk += rem.size * (FINISH_LETTER_POINTS - 1) * p
+        }
+        return risk
+    }
+
+    private fun oppSlotProb(
+        rem: List<CellPos>,
+        unseen: Map<Char, Int>,
+        truthBoard: Map<CellPos, Char>,
+        u: Int,
+        draws: Int
+    ): Double {
+        val need = HashMap<Char, Int>()
+        for (c in rem) {
+            val ch = truthBoard[c]?.uppercaseChar() ?: return 0.0
+            need[ch] = (need[ch] ?: 0) + 1
+        }
+        var p = 1.0
+        for ((ch, k) in need) {
+            val avail = unseen[ch] ?: 0
+            if (avail < k) return 0.0
+            p *= atLeastHyper(u, avail, draws, k)
+        }
+        return p.coerceIn(0.0, 1.0)
+    }
+
+    private fun atLeastHyper(u: Int, c: Int, draws: Int, need: Int): Double {
+        if (need <= 0) return 1.0
+        val d = minOf(draws, u)
+        if (c < need || d < need) return 0.0
+        val total = comb(u, d)
+        if (total <= 0.0) return 0.0
+        var s = 0.0
+        for (k in need..minOf(c, d)) s += comb(c, k) * comb(u - c, d - k) / total
+        return s.coerceIn(0.0, 1.0)
+    }
+
+    private fun comb(n: Int, k: Int): Double {
+        if (k < 0 || k > n) return 0.0
+        val kk = minOf(k, n - k)
+        var r = 1.0
+        for (i in 1..kk) r = r * (n - kk + i) / i
+        return r
     }
 
     private fun scoreMove(
@@ -153,7 +264,7 @@ object MatchStrategyAuditor {
         targetK: Int,
         bonus5: Int,
         bonus6: Int
-    ): Int {
+    ): Pair<Int, List<CellPos>> {
         val byChar = HashMap<Char, MutableList<CellPos>>()
         for (c in openCells) {
             val ch = truthBoard[c]?.uppercaseChar() ?: continue
@@ -171,13 +282,13 @@ object MatchStrategyAuditor {
             val avail = minOf(counts[idx], byChar[chars[idx]]?.size ?: 0)
             maxAfter[idx] = maxAfter[idx + 1] + avail
         }
-        if (maxAfter[0] < targetK) return 0
+        if (maxAfter[0] < targetK) return 0 to emptyList()
 
         val ctx = SearchContext(
             slots, filledBefore, byChar, chars, counts, maxAfter, targetK, bonus5, bonus6
         )
         dfsChar(ctx, 0)
-        return ctx.best
+        return ctx.best to ctx.bestChosen.toList()
     }
 
     private class SearchContext(
@@ -194,6 +305,7 @@ object MatchStrategyAuditor {
         var best = 0
         var nodes = 0
         val chosen = ArrayList<CellPos>(targetK)
+        var bestChosen: List<CellPos> = emptyList()
     }
 
     private fun dfsChar(ctx: SearchContext, charIdx: Int) {
@@ -202,7 +314,10 @@ object MatchStrategyAuditor {
         if (needed == 0) {
             ctx.nodes++
             val pts = scoreMove(ctx.slots, ctx.filledBefore, ctx.chosen.toSet(), ctx.bonus5, ctx.bonus6)
-            if (pts > ctx.best) ctx.best = pts
+            if (pts > ctx.best) {
+                ctx.best = pts
+                ctx.bestChosen = ctx.chosen.toList()
+            }
             return
         }
         if (charIdx >= ctx.chars.size || ctx.maxAfter[charIdx] < needed) return

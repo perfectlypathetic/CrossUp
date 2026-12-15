@@ -58,7 +58,9 @@ internal data class TurnPlanSummaryMeta(
     val totalMs: Long,
     val animBadge: Boolean = false,
     val ghostDowngraded: Int = 0,
-    val endgameSource: String = ""
+    val endgameSource: String = "",
+    val planMs: Long = 0L,
+    val oppKnows: Double = 0.85
 )
 
 internal data class CaptureFrameContext(
@@ -351,8 +353,15 @@ internal object AnalysisFrameHelper {
                 "playedPts" to report.totalPlayedPts,
                 "optimalPts" to report.totalOptimalPts,
                 "missedPts" to report.totalMissedPts,
+                "trueMissedPts" to report.trueMissedPts,
+                "defensiveTradeoffs" to report.defensiveTradeoffCount,
                 "efficiencyPct" to report.efficiencyPct,
-                "gaps" to report.gaps.joinToString(",") { "A#${it.runNo}:${it.playedPts}/${it.bestPts}" }
+                "gaps" to report.gaps.joinToString(",") { g ->
+                    val tag = if (g.defensiveTradeoff) "def" else "miss"
+                    val cells = g.bestCells.joinToString("+") { "(${it.r + 1},${it.c + 1})" }
+                    if (cells.isEmpty()) "A#${g.runNo}:${g.playedPts}/${g.bestPts}:$tag"
+                    else "A#${g.runNo}:${g.playedPts}/${g.bestPts}:$tag[$cells]"
+                }
             )
         )
         return report
@@ -574,14 +583,14 @@ internal object AnalysisFrameHelper {
         clueBySlot: Map<WordSlot, Pair<String, String>>,
         ocrCache: Map<String, String>,
         tdk: TdkMatcher
-    ): Int {
+    ): Set<WordSlot> {
         val conflictSlots = Inference(st).findDbConflictSlots(st.cands)
-        if (conflictSlots.isEmpty()) return 0
-        var resolvedCount = 0
+        if (conflictSlots.isEmpty()) return emptySet()
+        val resolved = LinkedHashSet<WordSlot>(conflictSlots.size)
         for (s in conflictSlots) {
-            if (resolveSingleDbConflict(st, s, clueBySlot[s], ocrCache, tdk)) resolvedCount++
+            if (resolveSingleDbConflict(st, s, clueBySlot[s], ocrCache, tdk)) resolved.add(s)
         }
-        return resolvedCount
+        return resolved
     }
 
     private fun resolveSingleDbConflict(
@@ -657,6 +666,11 @@ internal object AnalysisFrameHelper {
         fields["animBadge"] = meta.animBadge
         fields["ghostDowngraded"] = meta.ghostDowngraded
         fields["durationMs"] = meta.totalMs
+        fields["planMs"] = meta.planMs
+        fields["riskBefore"] = GameLog.f(plan.riskBefore)
+        fields["riskAfter"] = GameLog.f(plan.riskAfter)
+        fields["riskMul"] = GameLog.f(plan.riskMul)
+        fields["oppKnows"] = GameLog.f(meta.oppKnows)
         if (meta.endgameSource.isNotEmpty()) fields["endgameSource"] = meta.endgameSource
         if (AnalysisTrace.lastShotName.isNotEmpty()) fields["shot"] = AnalysisTrace.lastShotName
         GameLog.event("turn_plan", fields)

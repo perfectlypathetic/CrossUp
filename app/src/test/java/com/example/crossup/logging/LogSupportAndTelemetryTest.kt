@@ -368,4 +368,40 @@ class LogSupportAndTelemetryTest {
         assertTrue(md.contains("# CrossUp Teşhis Raporu"))
         assertTrue(md.contains("| #1 | 61-55 | WIN | false | %100 (19/19) | %100 (-0p) | 0/2 |"))
     }
+
+    @Test
+    fun monotonicMatchTraceAndPhaseLatencySplitWorkAcrossRuns() {
+        val run1 = AnalysisTrace.startServiceRun()
+        val run2 = AnalysisTrace.startServiceRun()
+        assertTrue(run2 > run1)
+        val m1 = AnalysisTrace.allocateNextMatchNo()
+        val m2 = AnalysisTrace.allocateNextMatchNo()
+        assertTrue(m2 == m1 + 1)
+
+        val line = StructuredEventSerializer.formatJsonLine(
+            timestampMs = 5000L,
+            type = "match_end",
+            traceId = "M#$m2",
+            fields = mapOf("myScore" to 60, "oppScore" to 40, "outcome" to "WIN"),
+            sessionId = "20261215_170000",
+            matchNo = m2,
+            seq = 1L,
+            serviceRun = run2
+        )
+        assertTrue(line.contains("\"runId\":$run2"))
+        assertTrue(line.contains("\"matchUid\":\"20261215_170000-M$m2\""))
+
+        val jsonl = listOf(
+            """{"ts":1,"type":"turn_plan","empty":42,"durationMs":2100}""",
+            """{"ts":2,"type":"turn_plan","empty":20,"durationMs":450}""",
+            """{"ts":3,"type":"match_end","matchNo":1,"matchUid":"s-M1","myScore":60,"oppScore":45,"outcome":"WIN","wentFirst":true}""",
+            """{"ts":4,"type":"match_strategy_audit","match":1,"matchUid":"s-M1","efficiencyPct":98,"missedPts":1,"trueMissedPts":0,"defensiveTradeoffs":1}"""
+        ).joinToString("\n")
+        val summary = DiagnosticBundle.buildEventsSummary(jsonl)
+        assertTrue(summary.contains("Gecikme: ilkTur(n=1, P50=2100ms, P95=2100ms) | sonraki(n=1, P50=450ms, P95=450ms)"))
+        assertTrue(summary.contains("stratejiKaçan=+1(gerçek=+0,savunma=1)"))
+        val md = DiagnosticBundle.buildMarkdownReport("CrossUp", "", jsonl)
+        assertTrue(md.contains("Faz gecikmesi: İlk tur (n=1) P50=2100ms"))
+        assertTrue(md.contains("%98 (-1p, gerçek=-0p)"))
+    }
 }

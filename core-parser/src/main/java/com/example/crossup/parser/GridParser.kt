@@ -83,6 +83,7 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
     }
 
     private var lastBoundDiag = ""
+    private var lastLoggedGeometrySig = ""
 
     /**
      * Yeni tasarımın ızgara çizgileri (#ADC4B2 / #B2C1B6) üzerinden ızgara sınırlarını bulur.
@@ -390,7 +391,14 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             }
         }
         val cl = classifyBoardCells(src, rects, rows, includeOrangeAsFilled)
-        val slots = slotResolver.collectBoardSlots(src, rects, rows, cl)
+        val preSlotSig = buildString {
+            append(rows).append('x').append(cfg.cols).append(':')
+            for (r in 0 until rows) for (c in 0 until cfg.cols) {
+                if (cl.kinds[r][c] == CellKind.CLUE) append(r).append(',').append(c).append(';')
+            }
+        }
+        val verboseGeometry = preSlotSig != lastLoggedGeometrySig
+        val slots = slotResolver.collectBoardSlots(src, rects, rows, cl, verboseLog = verboseGeometry)
 
         var clueCnt = 0; var emptyCnt = 0; var filledCnt = 0
         for (r in 0 until rows) for (c in 0 until cfg.cols) when (cl.kinds[r][c]) {
@@ -402,12 +410,16 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             rows, cfg.cols, cl.kinds, rects, slots,
             cl.orangeSkipped, cl.orangeCells, cl.oppLiveCells, cl.hasAnimBadge
         )
+        val fullSig = "$preSlotSig#${slots.size}"
+        val includeSlotList = fullSig != lastLoggedGeometrySig
+        lastLoggedGeometrySig = fullSig
+        val slotDesc = if (includeSlotList) "\n" + pb.describeSlots() else ""
         CoreLog.i(
             GP,
             "Izgara okundu: $rows satır x ${cfg.cols} sütun, ${slots.size} yuva " +
                 "(ipucu=$clueCnt boş=$emptyCnt dolu=$filledCnt turuncuAtlanan=${cl.orangeSkipped} " +
                 "rakipCanlı=${cl.oppLiveCells.size} rozet=${cl.hasAnimBadge} ozetMod=${cl.summaryMode})\n" +
-                pb.dump() + "\n" + pb.describeSlots()
+                pb.dump() + slotDesc
         )
         return pb
     }

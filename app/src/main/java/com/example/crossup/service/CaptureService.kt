@@ -103,6 +103,8 @@ class CaptureService : Service() {
         }
         capturer?.stopSession()
 
+        val runId = AnalysisTrace.startServiceRun()
+        GameLog.event("service_run_start", mapOf("runId" to runId))
         startupPending = true
         startForeground(1, notification())          // Android 14: önce foreground, sonra projection
         _isRunning.value = true
@@ -501,8 +503,8 @@ class CaptureService : Service() {
                     GameLog.i("Learn", "açılır pencere algılandı — kapanması beklenerek otomatik tekrar edilecek")
                 }
                 if (progressGen == gen) {
-                    val waitMsg = "Açılır pencere (rövanş/diyalog) algılandı — " +
-                        "kapatınca Öğren otomatik devam edecek… ($modalRetries/$LEARN_MODAL_MAX_RETRIES)"
+                    val waitMsg = "Rövanş/açılır pencere algılandı — " +
+                        "Reddet veya kapatınca Öğren otomatik devam edecek… ($modalRetries/$LEARN_MODAL_MAX_RETRIES)"
                     overlay?.setStatus(waitMsg)
                 }
                 delay(LEARN_MODAL_RETRY_MS)

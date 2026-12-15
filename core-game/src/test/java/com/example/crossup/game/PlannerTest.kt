@@ -824,4 +824,52 @@ class PlannerTest {
         )
         assertEquals(1.95, doubleTrapMul, 1e-6)
     }
+
+    @Test
+    fun comboSeedsAndSingleUncertainPreEndgameWorkCleanly() {
+        // 2-slot combo seed + Plan risk alanları
+        val kinds = listOf(
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY)
+        )
+        val s1 = WordSlot(Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10), listOf(CellPos(0, 1), CellPos(0, 2)))
+        val s2 = WordSlot(Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20), listOf(CellPos(1, 1), CellPos(1, 2)))
+        val board = simpleBoard(2, 3, kinds, listOf(s1, s2))
+        val st = GameState(board)
+        st.cands[s1] = listOf(Candidate("EL", 1.0, fromDb = true))
+        st.cands[s2] = listOf(Candidate("AL", 1.0, fromDb = true))
+
+        val plan = Planner(st).plan(
+            rack = listOf('E', 'L', 'A', 'L'),
+            ctx = TurnContext(endgame = false, myMovesLeft = 99, opponentMovesAfterMe = 1, poolSize = 4)
+        )
+        assertEquals(4, plan.placements.size)
+        assertTrue(plan.riskBefore >= 0.0)
+        assertTrue(plan.riskMul > 0.0)
+
+        // 13 boş hücre, torbada 1 harf (PreEndgame) ve 1 belirsiz hücre (2-dal %50/%50)
+        val e13 = (0 until 13).map { CellPos(0, it) }
+        val preGuess = e13.drop(1).associateWith { 'A' }
+        val preGuessP = e13.drop(1).associateWith { 1.0 }
+        val baseDist = mapOf(e13[0] to mapOf('E' to 0.55, 'İ' to 0.45)) +
+            e13.drop(1).associateWith { mapOf('A' to 1.0) }
+        val sm = intArrayOf((1 shl 13) - 1)
+        val sl = intArrayOf(13)
+        val prePlan = PlannerLocalSearch.solveSingleUncertainPreEndgame(
+            PlannerLocalSearch.SingleUncertainInput(
+                empties = e13,
+                guess = preGuess,
+                guessP = preGuessP,
+                baseDist = baseDist,
+                rack = listOf('A', 'A', 'A', 'A', 'A', 'A'),
+                ctx = TurnContext(endgame = false, myMovesLeft = 99, opponentMovesAfterMe = 1, poolSize = 7, wentFirst = false),
+                cfg = PlannerConfig()
+            ) { arr, _, _, _ ->
+                PlannerLocalSearch.ExactDataRef(arr, sm, sl, mapOf('A' to 6))
+            },
+            bagAfterOpp = 1
+        )
+        assertTrue("Tek belirsiz hücreli Ön-Son4 çözüm üretmeli", prePlan != null)
+        assertTrue(prePlan!!.lines.first().contains("2-dal"))
+    }
 }

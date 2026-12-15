@@ -40,8 +40,8 @@ internal data class RolloutResult(
 internal object OpeningRolloutEvaluator {
 
     private const val MIN_EMPTY_FOR_ROLLOUT = 15
-    private const val TOP_K = 8
-    private const val ROLLOUT_SAMPLES = 40
+    private const val TOP_K = 10
+    private const val ROLLOUT_SAMPLES = 64
     private const val MAX_ALT_PER_TILE = 3
     private const val MIN_ALT_P = 0.70
     private const val MAX_STATIC_GAP = 2.0

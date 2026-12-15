@@ -87,6 +87,7 @@ class PreEndgameSolver(
         val evaluated = ArrayList<CandidateMove>(myMoves.size)
         var timedOut = false
         var bestWinsSoFar = -1
+        var bestEvForFullWin = Double.NEGATIVE_INFINITY
         var processedMoves = 0
         for ((taken, n, remRack) in myMoves) {
             if (System.currentTimeMillis() - t0 > timeBudgetMs && evaluated.isNotEmpty()) {
@@ -95,10 +96,16 @@ class PreEndgameSolver(
             }
             processedMoves++
             val pruneWins = if (n != fullN && bestWinsSoFar > 0) bestWinsSoFar else -1
-            val cand = evaluateMove(taken, n, remRack, bagOutcomes, suffixWeight, pruneWins)
+            val pruneEv = if (n != fullN && bestWinsSoFar == suffixWeight[0] && bestEvForFullWin.isFinite()) bestEvForFullWin else Double.NEGATIVE_INFINITY
+            val cand = evaluateMove(taken, n, remRack, bagOutcomes, suffixWeight, pruneWins, pruneEv)
             if (cand != null) {
                 evaluated.add(cand)
-                if (cand.winCount > bestWinsSoFar) bestWinsSoFar = cand.winCount
+                if (cand.winCount > bestWinsSoFar) {
+                    bestWinsSoFar = cand.winCount
+                    bestEvForFullWin = cand.expectedValue
+                } else if (cand.winCount == bestWinsSoFar && cand.expectedValue > bestEvForFullWin) {
+                    bestEvForFullWin = cand.expectedValue
+                }
             }
         }
         val elapsedMs = System.currentTimeMillis() - t0
@@ -231,7 +238,8 @@ class PreEndgameSolver(
         remRack: List<Char>,
         bagOutcomes: List<Pair<List<Char>, Int>>,
         suffixWeight: IntArray,
-        pruneWinsTarget: Int
+        pruneWinsTarget: Int,
+        pruneEvForFullWin: Double = Double.NEGATIVE_INFINITY
     ): CandidateMove? {
         val gain = points(taken, n, fullMask)
         val nextMask = fullMask and taken.inv()
@@ -274,6 +282,8 @@ class PreEndgameSolver(
             subLetterOf, subSlotMasks, subSlotLens, postSeq, emptyList(), bonus5, bonus6,
             allowPass = true, ttBits = 12
         )
+        val myRemMax = minOf(MAX_TILES_PER_TURN, remRack.size + bagAfterOppDraw)
+        val maxFinalRemaining = myRemMax * (1 + 2 * (FINISH_LETTER_POINTS - 1)) + bonus6
         for (oi in bagOutcomes.indices) {
             val (drawn, w) = bagOutcomes[oi]
             val myAfter = ArrayList<Char>(remRack.size + drawn.size)
@@ -285,6 +295,11 @@ class PreEndgameSolver(
             if (v < worst) worst = v
             if (diffNow + v > 0) wins += w
             if (pruneWinsTarget > 0 && wins + suffixWeight[oi + 1] < pruneWinsTarget) {
+                return null
+            }
+            if (pruneEvForFullWin.isFinite() && wins == totalWeight &&
+                (weightedSum + suffixWeight[oi + 1].toDouble() * (gain + maxFinalRemaining)) / suffixWeight[0] < pruneEvForFullWin - 1e-6
+            ) {
                 return null
             }
         }

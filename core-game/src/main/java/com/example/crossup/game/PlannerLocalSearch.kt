@@ -558,6 +558,11 @@ internal object PlannerLocalSearch {
         return cur
     }
 
+    fun solveSingleUncertainPreEndgame(
+        inp: SingleUncertainInput,
+        bagAfterOpp: Int
+    ): Plan? = PreEndgameUncertainHelper.solve(inp, bagAfterOpp)
+
     fun boostCrossValidatedUnsolvedSlots(
         st: GameState,
         baseRefined: Map<WordSlot, List<Candidate>>,
@@ -637,5 +642,82 @@ private object CrossWordSlotBooster {
             }
         }
         return if (topP >= 0.70 && secondP <= 0.15) topCh to topP else null
+    }
+}
+
+private object PreEndgameUncertainHelper {
+    private const val BUDGET_PER_BRANCH_MS = 800L
+
+    fun solve(inp: PlannerLocalSearch.SingleUncertainInput, bagAfterOpp: Int): Plan? {
+        if (bagAfterOpp !in 1..2 || inp.empties.size !in 13..15) return null
+        val uncertain = inp.empties.indices.filter { i ->
+            val c = inp.empties[i]
+            inp.guess[c] == null || (inp.guessP[c] ?: 0.0) < ENDGAME_MIN_GUESS_P
+        }
+        if (uncertain.size != 1) return null
+        val uIdx = uncertain[0]
+        val uCell = inp.empties[uIdx]
+        val top2 = inp.baseDist[uCell].orEmpty().entries.sortedByDescending { it.value }.take(2)
+        if (top2.size < 2 || top2.sumOf { it.value } < 0.85 || top2.any { it.value < 0.15 }) return null
+        val baseLetters = CharArray(inp.empties.size) { i ->
+            if (i == uIdx) '*' else (inp.guess[inp.empties[i]] ?: return null)
+        }
+        val diffNow = inp.ctx.myScore - inp.ctx.oppScore
+        val postSeq = if (inp.ctx.wentFirst == true) {
+            booleanArrayOf(false, true, false, true, false)
+        } else {
+            booleanArrayOf(false, true, false, true)
+        }
+        val branches = top2.mapNotNull { (ch, prob) ->
+            val arr = baseLetters.copyOf().apply { this[uIdx] = ch }
+            val bd = inp.buildData(arr, "Ön-Son4-dal($ch)", false, -1) ?: return@mapNotNull null
+            val res = PreEndgameSolver(
+                bd.letterOf, bd.slotMasks, bd.slotLens, inp.rack, bagAfterOpp, diffNow,
+                inp.cfg.bonus5, inp.cfg.bonus6, timeBudgetMs = BUDGET_PER_BRANCH_MS, postSeq = postSeq
+            ).solve() ?: return@mapNotNull null
+            Triple(ch, prob, res)
+        }
+        if (branches.size != 2) return null
+        return combineBranches(inp, bagAfterOpp, uIdx, uCell, baseLetters, diffNow, branches[0], branches[1])
+    }
+
+    @Suppress("LongParameterList")
+    private fun combineBranches(
+        inp: PlannerLocalSearch.SingleUncertainInput,
+        bagAfterOpp: Int,
+        uIdx: Int,
+        uCell: CellPos,
+        baseLetters: CharArray,
+        diffNow: Int,
+        b1: Triple<Char, Double, PreEndgameSolver.SolveResult>,
+        b2: Triple<Char, Double, PreEndgameSolver.SolveResult>
+    ): Plan? {
+        val (c1, w1, r1) = b1
+        val (c2, w2, r2) = b2
+        val wSum = w1 + w2
+        val map2 = r2.topMoves.associateBy { it.taken }
+        var bestM1: PreEndgameSolver.CandidateMove? = null
+        var bestEv = Double.NEGATIVE_INFINITY
+        var bestWin = -1.0
+        for (m1 in r1.topMoves) {
+            if (((m1.taken shr uIdx) and 1) != 0) continue
+            val m2 = map2[m1.taken] ?: continue
+            val wWin = (w1 * m1.winRate + w2 * m2.winRate) / wSum
+            val wEv = (w1 * m1.expectedValue + w2 * m2.expectedValue) / wSum
+            if (wWin > bestWin + 1e-6 || (kotlin.math.abs(wWin - bestWin) <= 1e-6 && wEv > bestEv)) {
+                bestWin = wWin; bestEv = wEv; bestM1 = m1
+            }
+        }
+        val chosen = bestM1 ?: return null
+        val placements = inp.empties.indices.filter { ((chosen.taken shr it) and 1) == 1 }
+            .map { Placement(baseLetters[it], inp.empties[it], 1.0) }
+        val desc = "$c1:%${(w1 * 100).toInt()}/$c2:%${(w2 * 100).toInt()}"
+        val cellRc = "(${uCell.r + 1},${uCell.c + 1})"
+        val lines = listOf(
+            "ÖN-SON4 KESİN HESAP (torbada $bagAfterOpp harf, $cellRc 2-dal $desc): " +
+                "${chosen.n} harf koy → ort. fark ${CoreLog.f(diffNow + bestEv)} (%${(bestWin * 100).toInt()} kazanma)"
+        )
+        CoreLog.i("Planner", "ÖN-SON4 2-dal Expectimax ($cellRc $desc): ${chosen.n}h EV=${CoreLog.f(bestEv)} win=%${(bestWin * 100).toInt()}")
+        return Plan(placements, bestEv, placements.isEmpty(), emptyList(), emptyList(), emptyList(), lines, HashMap(inp.guess))
     }
 }
