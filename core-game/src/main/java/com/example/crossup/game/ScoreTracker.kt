@@ -333,7 +333,7 @@ class ScoreTracker {
         if (mine.size >= 6) return
         val remCells = newCells.filter { it !in mine }
         if (remCells.isEmpty() || remCells.size > 6 - mine.size) return
-        val remPool = remainingRackPool(prevRack, mine, st).toMutableMap()
+        val remPool = ScoreReconciler.remainingRackPool(prevRack, mine, st).toMutableMap()
         val temp = HashMap(remPool)
         val allFit = remCells.all { c ->
             val ch = st.known[c]?.uppercaseChar() ?: return@all false

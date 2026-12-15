@@ -83,7 +83,7 @@ internal object ScoreReconciler {
         }
     }
 
-    private fun remainingRackPool(prevRack: String, mine: Set<CellPos>, st: GameState): Map<Char, Int> {
+    fun remainingRackPool(prevRack: String, mine: Set<CellPos>, st: GameState): Map<Char, Int> {
         val remPool = HashMap<Char, Int>()
         for (ch in prevRack) remPool[ch] = (remPool[ch] ?: 0) + 1
         for (c in mine) {

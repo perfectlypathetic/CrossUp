@@ -476,7 +476,7 @@ class GameController(
      */
     private fun applyNotes(st: GameState, board: ParsedBoard): Pair<String, String> {
         noteManager.prune(board)
-        noteManager.filterCandidatesByForbiddenAndRejected(st, board, ::candsText)
+        noteManager.filterCandidatesByForbiddenAndRejected(st, board, AnalysisFrameHelper::candsText)
         val snap = notes.snapshot()
         if (snap.isEmpty()) return "" to ""
         if (!useNotes) {
