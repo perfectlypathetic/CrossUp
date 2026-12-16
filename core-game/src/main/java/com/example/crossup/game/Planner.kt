@@ -508,14 +508,20 @@ class Planner(
             solveRackBagConservation(rack)
         }
         val unknown = empties.filter { baseDist[it].isNullOrEmpty() }
-        if (unknown.size != 1) return
+        val hasConflict = st.board.slots.any {
+            st.emptyIn(it) > 0 && !st.cands[it].isNullOrEmpty() && baseRefined[it].isNullOrEmpty()
+        }
+        if (unknown.size != 1 || hasConflict) return
         val uCell = unknown[0]
+        if (!empties.all { c -> c == uCell || (guessP[c] ?: 0.0) >= 0.90 }) return
+        val simBoard = HashMap(st.known)
+        for (c in empties) if (c != uCell) guess[c]?.let { simBoard[c] = it }
         val rackCounts = HashMap<Char, Int>()
         for (l in rack) rackCounts[l] = (rackCounts[l] ?: 0) + 1
         val forced = ArrayList<Pair<Char, Int>>()
         for ((l, cnt) in rackCounts) {
             val possibleElsewhere = empties.count { c -> c != uCell && (baseDist[c]?.get(l) ?: 0.0) > 0.0 }
-            if (cnt > possibleElsewhere && fitsDict(uCell, l, st.known)) {
+            if (cnt > possibleElsewhere && fitsDict(uCell, l, simBoard)) {
                 forced.add(l to possibleElsewhere)
             }
         }
@@ -525,7 +531,11 @@ class Planner(
             baseDist[uCell] = mapOf(l to 1.0)
             guess[uCell] = l
             guessP[uCell] = 1.0
-            CoreLog.i("Planner", "raf elemesi (güvercin yuvası): tek bilgisiz hücre ${cellLabel(uCell)} → $l (rafta ${rackCounts[l]} adet, diğer hücrelerde en fazla $possibleElsewhere)")
+            CoreLog.i(
+                "Planner",
+                "raf elemesi (güvercin yuvası): tek bilgisiz hücre ${cellLabel(uCell)} → $l " +
+                    "(rafta ${rackCounts[l]} adet, diğer hücrelerde en fazla $possibleElsewhere)"
+            )
         }
     }
 
