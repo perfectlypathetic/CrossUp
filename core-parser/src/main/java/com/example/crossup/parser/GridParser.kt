@@ -451,9 +451,22 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
             y += 8
         }
         if (centerTotal == 0 || centerWhite * 100 < centerTotal * 65) return false
+        val bands = listOf((h * 0.06).toInt() to (h * 0.12).toInt(), (h * 0.88).toInt() to (h * 0.94).toInt())
+        return areBandsDimmed(src, bands)
+    }
+
+    /** Üst kenar şeridinin (0.06h..0.12h) açılır pencere arka planıyla karartılıp karartılmadığını kontrol eder. */
+    fun isTopRimDimmed(src: PixelSource): Boolean {
+        val w = src.width
+        val h = src.height
+        if (w < 100 || h < 100) return false
+        return areBandsDimmed(src, listOf((h * 0.06).toInt() to (h * 0.12).toInt()))
+    }
+
+    private fun areBandsDimmed(src: PixelSource, bands: List<Pair<Int, Int>>): Boolean {
+        val w = src.width
         var rimTotal = 0
         var rimDimmed = 0
-        val bands = listOf((h * 0.06).toInt() to (h * 0.12).toInt(), (h * 0.88).toInt() to (h * 0.94).toInt())
         for ((by0, by1) in bands) {
             var ry = by0
             while (ry < by1) {

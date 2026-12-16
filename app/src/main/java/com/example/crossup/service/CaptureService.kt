@@ -472,13 +472,15 @@ class CaptureService : Service() {
         return withContext(Dispatchers.Default) {
             try {
                 val pxSrc = BitmapPixelSource(peek)
-                if (gridParser.detectModalOverlay(pxSrc)) {
+                if (gridParser.detectModalOverlay(pxSrc) || gridParser.isTopRimDimmed(pxSrc)) {
                     return@withContext ModalProbeState.MODAL_VISIBLE
                 }
                 val board = gridParser.parse(pxSrc, includeOrangeAsFilled = true)
                 val validBoard = board != null && board.rows >= 6 && board.cols >= 5 && board.slots.size >= 6
                 if (!validBoard) {
-                    return@withContext ModalProbeState.MODAL_VISIBLE
+                    // Karartma şeridi ve açılır kart kaybolduğuna göre alt satırları kapatan kendi panelimizdir;
+                    // temiz capture("ogren") tetiklenip overlay gizlenerek tahta okunabilir.
+                    return@withContext ModalProbeState.BOARD_READY
                 }
                 val emptyCells = board!!.cellsOf(CellKind.EMPTY).size
                 val filledCells = board.cellsOf(CellKind.FILLED).size

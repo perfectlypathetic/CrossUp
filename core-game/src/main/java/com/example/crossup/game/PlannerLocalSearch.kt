@@ -669,7 +669,7 @@ private object PreEndgameUncertainHelper {
     private const val BUDGET_PER_BRANCH_MS = 800L
 
     fun solve(inp: PlannerLocalSearch.SingleUncertainInput, bagAfterOpp: Int): Plan? {
-        if (bagAfterOpp !in 1..2 || inp.empties.size !in 13..15) return null
+        if (bagAfterOpp !in 1..3 || inp.empties.size !in 13..15) return null
         val uncertain = inp.empties.indices.filter { i ->
             val c = inp.empties[i]
             inp.guess[c] == null || (inp.guessP[c] ?: 0.0) < ENDGAME_MIN_GUESS_P
@@ -677,8 +677,8 @@ private object PreEndgameUncertainHelper {
         if (uncertain.size != 1) return null
         val uIdx = uncertain[0]
         val uCell = inp.empties[uIdx]
-        val top2 = inp.baseDist[uCell].orEmpty().entries.sortedByDescending { it.value }.take(2)
-        if (top2.size < 2 || top2.sumOf { it.value } < 0.85 || top2.any { it.value < 0.15 }) return null
+        val sorted = inp.baseDist[uCell].orEmpty().entries.sortedByDescending { it.value }
+        if (sorted.isEmpty()) return null
         val baseLetters = CharArray(inp.empties.size) { i ->
             if (i == uIdx) '*' else (inp.guess[inp.empties[i]] ?: return null)
         }
@@ -688,17 +688,87 @@ private object PreEndgameUncertainHelper {
         } else {
             booleanArrayOf(false, true, false, true)
         }
-        val branches = top2.mapNotNull { (ch, prob) ->
-            val arr = baseLetters.copyOf().apply { this[uIdx] = ch }
-            val bd = inp.buildData(arr, "Ön-Son4-dal($ch)", false, -1) ?: return@mapNotNull null
-            val res = PreEndgameSolver(
-                bd.letterOf, bd.slotMasks, bd.slotLens, inp.rack, bagAfterOpp, diffNow,
-                inp.cfg.bonus5, inp.cfg.bonus6, timeBudgetMs = BUDGET_PER_BRANCH_MS, postSeq = postSeq
-            ).solve() ?: return@mapNotNull null
-            Triple(ch, prob, res)
+        if (sorted.size >= 2 && (sorted[0].value + sorted[1].value) >= 0.70 && sorted[1].value >= 0.15) {
+            val branches = sorted.take(2).mapNotNull { (ch, prob) ->
+                val arr = baseLetters.copyOf().apply { this[uIdx] = ch }
+                val bd = inp.buildData(arr, "Ön-Son4-dal($ch)", false, -1) ?: return@mapNotNull null
+                val res = PreEndgameSolver(
+                    bd.letterOf, bd.slotMasks, bd.slotLens, inp.rack, bagAfterOpp, diffNow,
+                    inp.cfg.bonus5, inp.cfg.bonus6, timeBudgetMs = BUDGET_PER_BRANCH_MS, postSeq = postSeq
+                ).solve() ?: return@mapNotNull null
+                Triple(ch, prob, res)
+            }
+            if (branches.size == 2) {
+                combineBranches(inp, bagAfterOpp, uIdx, uCell, baseLetters, diffNow, branches[0], branches[1])?.let { return it }
+            }
         }
-        if (branches.size != 2) return null
-        return combineBranches(inp, bagAfterOpp, uIdx, uCell, baseLetters, diffNow, branches[0], branches[1])
+        if (sorted[0].value >= 0.45) {
+            return solveDominantSingleUncertain(
+                inp, bagAfterOpp, uIdx, uCell, baseLetters, diffNow, postSeq, sorted[0].key, sorted[0].value
+            )
+        }
+        return null
+    }
+
+    @Suppress("LongParameterList")
+    private fun solveDominantSingleUncertain(
+        inp: PlannerLocalSearch.SingleUncertainInput,
+        bagAfterOpp: Int,
+        uIdx: Int,
+        uCell: CellPos,
+        baseLetters: CharArray,
+        diffNow: Int,
+        postSeq: BooleanArray,
+        topCh: Char,
+        topProb: Double
+    ): Plan? {
+        val arr = baseLetters.copyOf().apply { this[uIdx] = topCh }
+        val bd = inp.buildData(arr, "Ön-Son4-tekBelirsiz($topCh)", false, uIdx) ?: return null
+        val res = PreEndgameSolver(
+            bd.letterOf, bd.slotMasks, bd.slotLens, inp.rack, bagAfterOpp, diffNow,
+            inp.cfg.bonus5, inp.cfg.bonus6, timeBudgetMs = BUDGET_PER_BRANCH_MS, postSeq = postSeq
+        ).solve() ?: return null
+        val chosen = res.topMoves.firstOrNull { ((it.taken shr uIdx) and 1) == 0 } ?: return null
+        val placements = inp.empties.indices.filter { ((chosen.taken shr it) and 1) == 1 }
+            .map { Placement(arr[it], inp.empties[it], 1.0) }
+        val usedBy = HashMap<Char, Int>()
+        for (pl in placements) usedBy[pl.letter] = (usedBy[pl.letter] ?: 0) + 1
+        val held = ArrayList<HeldLetter>()
+        for ((ch, n) in bd.have) {
+            val left = n - (usedBy[ch] ?: 0)
+            repeat(left.coerceAtLeast(0)) {
+                held.add(HeldLetter(ch, "STRATEJİK SAKLA: son turda 6'lı bonus (+6) ve kelime bitirme dalgası için saklanıyor"))
+            }
+        }
+        val bestFinal = diffNow + chosen.expectedValue
+        val winPct = (chosen.winRate * 100.0).toInt()
+        val topPct = (topProb * 100.0).toInt()
+        val sign = if (bestFinal > 0) "+" else ""
+        val verdict = if (bestFinal > 0) "KAZANIRSIN" else if (bestFinal < 0) "GERİDE" else "BERABERE"
+        val cellRc = "(${uCell.r + 1},${uCell.c + 1})"
+        val lines = ArrayList<String>()
+        lines.add(
+            "ÖN-SON4 KESİN HESAP (torbada $bagAfterOpp harf, $cellRc≈$topCh %$topPct): " +
+                "${chosen.n} harf koy → ort. fark $sign${CoreLog.f(bestFinal)} (%$winPct kazanma → $verdict)"
+        )
+        for (h in held) lines.add("  ${h.letter}: ${h.reason}")
+        CoreLog.i(
+            "Planner",
+            "ÖN-SON4 tek-belirsiz ($cellRc≈$topCh %$topPct): ${chosen.n}h EV=${CoreLog.f(chosen.expectedValue)} win=%$winPct"
+        )
+        return Plan(
+            placements = placements,
+            expectedValue = chosen.expectedValue,
+            pass = placements.isEmpty(),
+            swap = emptyList(),
+            held = held,
+            unknownCells = emptyList(),
+            lines = lines,
+            guesses = HashMap(inp.guess),
+            winProbabilityPct = winPct,
+            endgameDiff = bestFinal,
+            phaseTag = HudBadgeFormatter.PHASE_PRE_ENDGAME
+        )
     }
 
     @Suppress("LongParameterList")

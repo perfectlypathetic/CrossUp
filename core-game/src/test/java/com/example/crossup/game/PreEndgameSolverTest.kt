@@ -422,4 +422,97 @@ class PreEndgameSolverTest {
         assertTrue(plan.lines.first().startsWith("ÖN-SON4 KESİN HESAP"))
         assertTrue(plan.placements.size in 2..6)
     }
+
+    @Test
+    fun m4Turn20WithSingleLowConfidenceNonRackCellSolvesPreEndgameHold() {
+        // Oturum-2 M#4 A#20 tahtası: 13 boş hücrenin 12'si kesin, yalnızca (9,7) [0-indeks (8,6)] %60 (<%70) güvenle U.
+        val rowsStr = listOf(
+            "#######",
+            "#BAKKAL",
+            "#ISI#Tİ",
+            "#R#ŞİLT",
+            "#AP#KIR",
+            "#KLOR#E",
+            "#MANAV#",
+            "#ATAMAK",
+            "#KOR#HU"
+        )
+        val rows = rowsStr.size
+        val cols = rowsStr[0].length
+        val truth = HashMap<CellPos, Char>()
+        val kinds = List(rows) { r ->
+            List(cols) { c ->
+                val ch = rowsStr[r][c]
+                if (ch == '#') CellKind.CLUE else {
+                    truth[CellPos(r, c)] = ch
+                    CellKind.FILLED
+                }
+            }
+        }
+        val rects = List(rows) { r -> List(cols) { c -> Rect(c * 10, r * 10, (c + 1) * 10, (r + 1) * 10) } }
+        val slots = ArrayList<WordSlot>()
+        for (r in 0 until rows) {
+            for (c in 0 until cols) {
+                if (kinds[r][c] != CellKind.CLUE) continue
+                if (c + 1 < cols && kinds[r][c + 1] != CellKind.CLUE) {
+                    val cells = ArrayList<CellPos>(); var cc = c + 1
+                    while (cc < cols && kinds[r][cc] != CellKind.CLUE) { cells.add(CellPos(r, cc)); cc++ }
+                    slots.add(WordSlot(Dir.ACROSS, CellPos(r, c), rects[r][c], cells))
+                }
+                if (r + 1 < rows && kinds[r + 1][c] != CellKind.CLUE) {
+                    val cells = ArrayList<CellPos>(); var rr = r + 1
+                    while (rr < rows && kinds[rr][c] != CellKind.CLUE) { cells.add(CellPos(rr, c)); rr++ }
+                    slots.add(WordSlot(Dir.DOWN, CellPos(r, c), rects[r][c], cells))
+                }
+            }
+        }
+        // A#20'deki 13 boş hücre (0-indeksli)
+        val empties13 = setOf(
+            CellPos(1, 3), CellPos(2, 2), CellPos(2, 3), CellPos(3, 3), CellPos(4, 1),
+            CellPos(4, 2), CellPos(5, 6), CellPos(7, 2), CellPos(7, 6), CellPos(8, 1),
+            CellPos(8, 3), CellPos(8, 5), CellPos(8, 6)
+        )
+        val pKinds = List(rows) { r ->
+            List(cols) { c ->
+                when {
+                    kinds[r][c] == CellKind.CLUE -> CellKind.CLUE
+                    CellPos(r, c) in empties13 -> CellKind.EMPTY
+                    else -> CellKind.FILLED
+                }
+            }
+        }
+        val board = ParsedBoard(rows, cols, pKinds, rects, slots)
+        val st = GameState(board)
+        for ((p, ch) in truth) if (p !in empties13) st.known[p] = ch
+        for (slot in slots) {
+            val word = slot.cells.joinToString("") { truth.getValue(it).toString() }
+            if (slot.cells == listOf(CellPos(8, 5), CellPos(8, 6))) {
+                // HU'da son harf belirsiz (%60 U, çoklu ikincil adaylar)
+                st.cands[slot] = listOf(Candidate("HU", 0.60), Candidate("HA", 0.03), Candidate("HE", 0.03), Candidate("HÜ", 0.03))
+            } else if (slot.cells == listOf(CellPos(7, 6), CellPos(8, 6))) {
+                // KU'da son harf belirsiz (<%70)
+                st.cands[slot] = listOf(Candidate("KU", 0.60), Candidate("DE", 0.15), Candidate("HA", 0.15), Candidate("CÜ", 0.10))
+            } else if (slot.cells.any { it in empties13 }) {
+                st.cands[slot] = listOf(Candidate(word, 1.0))
+            }
+        }
+
+        val plan = Planner(st).plan(
+            rack = listOf('Ş', 'T', 'K', 'I', 'E', 'A'),
+            ctx = TurnContext(
+                endgame = false,
+                myMovesLeft = 99,
+                opponentMovesAfterMe = 1,
+                myScore = 32,
+                oppScore = 34,
+                poolSize = 7,
+                oppRackSize = 6,
+                oppHeld = 0,
+                wentFirst = false
+            )
+        )
+        assertEquals(HudBadgeFormatter.PHASE_PRE_ENDGAME, plan.phaseTag)
+        assertTrue("Kazanma olasılığı >= %90 olmalı, got ${plan.winProbabilityPct}", (plan.winProbabilityPct ?: 0) >= 90)
+        assertEquals("6 harfi boşaltmak yerine 1 harf tutup 5 harf saklamalı", 1, plan.placements.size)
+    }
 }
