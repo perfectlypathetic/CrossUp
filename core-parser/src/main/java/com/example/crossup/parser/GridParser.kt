@@ -555,7 +555,53 @@ class GridParser(private val cfg: ParserConfig = ParserConfig()) {
                 if (kinds[r][c] != CellKind.CLUE && hasCellAnimBadge(src, rects[r][c])) return true
             }
         }
-        return false
+        return detectScoreBarAnimBadge(src, rects)
+    }
+
+    /** Üst skor barının altındaki (+1/+2) uçan yeşil puan rozetini aktif oyuncu çerçevesi ve saatle karıştırmadan yakalar. */
+    private fun detectScoreBarAnimBadge(src: PixelSource, rects: List<List<Rect>>): Boolean {
+        if (rects.isEmpty() || rects[0].isEmpty()) return false
+        val r0 = rects[0][0]
+        val top = r0.y0
+        val cw = r0.x1 - r0.x0
+        if (cw <= 0 || top < (cw * 0.25).roundToInt()) return false
+        val y0 = maxOf(0, (top - cw * 0.16).roundToInt())
+        val y1 = maxOf(y0, top - 2)
+        if (y1 <= y0) return false
+        val left = maxOf(0, r0.x0)
+        val right = minOf(src.width, rects[0].last().x1)
+        val mid = src.width / 2
+        val timerMargin = (cw * 0.62).roundToInt()
+        return hasCompactGreenBadge(src, left, minOf(right, mid - timerMargin), y0, y1, cw) ||
+            hasCompactGreenBadge(src, maxOf(left, mid + timerMargin), right, y0, y1, cw)
+    }
+
+    private fun hasCompactGreenBadge(
+        src: PixelSource,
+        x0: Int,
+        x1: Int,
+        y0: Int,
+        y1: Int,
+        cw: Int
+    ): Boolean {
+        if (x1 <= x0) return false
+        var count = 0
+        var bx0 = Int.MAX_VALUE
+        var bx1 = Int.MIN_VALUE
+        var y = y0
+        while (y < y1) {
+            var x = x0
+            while (x < x1) {
+                if (isAnimBadgeGreen(src.rgb(x, y))) {
+                    count++
+                    if (x < bx0) bx0 = x
+                    if (x > bx1) bx1 = x
+                }
+                x += 2
+            }
+            y += 2
+        }
+        return count >= 12 && (bx1 - bx0) <= (cw * 0.65).roundToInt()
     }
 
     // ---- hücre sınıflandırma ----

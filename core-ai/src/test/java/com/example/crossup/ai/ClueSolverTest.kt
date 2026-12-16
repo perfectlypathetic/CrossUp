@@ -1,6 +1,7 @@
 package com.example.crossup.ai
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -150,5 +151,23 @@ class ClueSolverTest {
         assertEquals("ERİŞTE", solver.solveByPatternOnly(6, "?R?ŞTE").candidates?.single()?.word)
         assertNull(solver.solveByPatternOnly(6, "??????").candidates)
         assertNull(solver.solveByPatternOnly(5, "K????").candidates)
+    }
+
+    @Test
+    fun blankFillKeepsAllTiedCandidatesBeyondTenAndMarksMultiCandidateUntrusted() {
+        val db = TdkDb.fromLinesForTest(
+            listOf(
+                "ŞARAÇ\tdin", "ŞARAP\tic", "ŞARBA\tx", "ŞARCI\tx",
+                "ŞARDA\tx", "ŞAREN\tx", "ŞARFA\tx", "ŞARGA\tx",
+                "ŞARHA\tx", "ŞARIK\tx", "ŞARİL\tx", "ŞARKI\tmuzik"
+            )
+        )
+        val solver = ClueSolver(db)
+        val res = solver.solve("ŞAR_", 2, "??")
+        val cands = res.candidates
+        assertNotNull(cands)
+        assertTrue("12 aday arasından KI da korunmalı, gelen=${cands!!.map { it.word }}", cands.any { it.word == "KI" })
+        assertTrue(cands.size >= 11)
+        assertFalse("Çoklu blankFill sonucu fromDb=true olmamalı", cands.first().fromDb)
     }
 }

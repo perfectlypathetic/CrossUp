@@ -31,6 +31,14 @@ data class Placement(val letter: Char, val cell: CellPos, val p: Double)
 /** Rafta olup bu tur oynanmayan bir harf ve NEDEN oynanmadığı. */
 data class HeldLetter(val letter: Char, val reason: String)
 
+/** Plan değerlendirme bileşenleri (telemetri ve tanı logları için). */
+data class EvBreakdown(
+    val letterPts: Double,
+    val finishBonus: Double,
+    val rackBonus: Double,
+    val riskDelta: Double
+)
+
 /**
  * @param swap          doluysa bu tur oynamak yerine bu harfler değiştirilmeli
  * @param held          oynanmayan harflerin nedenleri (bilgi eksikliği mi, strateji mi?)
@@ -52,7 +60,9 @@ data class Plan(
     val riskMul: Double = 1.0,
     val winProbabilityPct: Int? = null,
     val endgameDiff: Double? = null,
-    val phaseTag: String = ""
+    val phaseTag: String = "",
+    val solverPath: String = "",
+    val evBreakdown: EvBreakdown? = null
 ) {
     override fun toString(): String =
         if (swap.isNotEmpty()) "DEĞİŞTİR " + swap.joinToString("")

@@ -457,10 +457,10 @@ class ClueSolver(private val db: TdkDb) {
         if (hits.size > MAX_TIED) {
             return MatchResult(null, "boşluk doldurma: belirsiz (${hits.size} aday)")
         }
-        val keep = hits.take(MAX_CANDS)
+        val trusted = hits.size == 1
         return MatchResult(
-            keep.map { Candidate(it, 1.0, fromDb = true) },
-            "ÇÖZÜLDÜ (boşluk): " + keep.take(3).joinToString(",")
+            hits.map { Candidate(it, 1.0, fromDb = trusted) },
+            "ÇÖZÜLDÜ (boşluk): " + hits.take(3).joinToString(",")
         )
     }
 

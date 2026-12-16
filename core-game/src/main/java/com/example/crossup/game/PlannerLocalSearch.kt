@@ -10,10 +10,11 @@ import com.example.crossup.parser.WordSlot
  */
 internal object PlannerLocalSearch {
 
-    private const val MAX_TWO_OPT_EVALS = 80
+    private const val MAX_TWO_OPT_EVALS = 160
     private const val TWO_OPT_MIN_P = 0.65
-    private const val TWO_OPT_MAX_ALTS_PER_TILE = 3
+    private const val TWO_OPT_MAX_ALTS_PER_TILE = 8
     private const val PARITY_PENALTY = 1.5
+    private const val SAFETY_PROB_BUCKET = 0.02
 
     fun dominantCandidateWord(cands: List<Candidate>?): String? {
         if (cands.isNullOrEmpty()) return null
@@ -139,6 +140,7 @@ internal object PlannerLocalSearch {
     }
 
     fun runTwoOptRefinement(
+        st: GameState,
         chosen: MutableList<Placement>,
         base: Map<CellPos, Char>,
         activeEmpties: List<CellPos>,
@@ -155,7 +157,7 @@ internal object PlannerLocalSearch {
         while (iter < 2 && keepGoing) {
             iter++
             val curEv = evalTotal(chosen)
-            val altsByIdx = buildAlternatives(chosen, activeEmpties, rackInferred, baseDist)
+            val altsByIdx = buildAlternatives(st, chosen, activeEmpties, rackInferred, baseDist)
             val step = findBestPairSwap(chosen, base, altsByIdx, curEv, evals, fitsDict, recomputeChainProbs, evalTotal)
             evals = step.evalsUsed
             if (step.improvedChain == null) {
@@ -171,6 +173,7 @@ internal object PlannerLocalSearch {
     private data class TwoOptStep(val evalsUsed: Int, val improvedChain: List<Placement>?)
 
     private fun buildAlternatives(
+        st: GameState,
         chosen: List<Placement>,
         activeEmpties: List<CellPos>,
         rackInferred: Map<CellPos, Char>,
@@ -185,7 +188,11 @@ internal object PlannerLocalSearch {
                         ?: (baseDist[c]?.get(pl.letter) ?: 0.0)
                     if (p >= TWO_OPT_MIN_P) c to p else null
                 }
-                .sortedByDescending { it.second }
+                .sortedWith(
+                    compareByDescending<Pair<CellPos, Double>> { (it.second / SAFETY_PROB_BUCKET).toInt() }
+                        .thenByDescending { PlannerExactSearch.cellSafetyScore(st, it.first) }
+                        .thenByDescending { it.second }
+                )
                 .take(TWO_OPT_MAX_ALTS_PER_TILE)
                 .toList()
         }

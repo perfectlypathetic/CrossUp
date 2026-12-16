@@ -98,6 +98,7 @@ fun LogViewerDialog(
                 query = query,
                 onQueryChange = { query = it },
                 filtered = filtered,
+                events = events,
                 filteredEvents = filteredEvents,
                 timeFmt = timeFmt,
                 listState = listState,
@@ -118,6 +119,7 @@ fun LogViewerDialog(
             LogViewerActions(
                 entries = entries,
                 filtered = filtered,
+                events = events,
                 eventsMode = eventsMode,
                 filteredEvents = filteredEvents,
                 selectedMatch = selectedMatch,
@@ -241,6 +243,7 @@ private fun LogViewerDialogBody(
     query: String,
     onQueryChange: (String) -> Unit,
     filtered: List<LogEntry>,
+    events: List<StructuredEvent>,
     filteredEvents: List<StructuredEvent>,
     timeFmt: SimpleDateFormat,
     listState: androidx.compose.foundation.lazy.LazyListState,
@@ -268,9 +271,15 @@ private fun LogViewerDialogBody(
             onQueryChange = onQueryChange
         )
         if (showDigest) {
+            val matchDigest = remember(events) { buildMatchSummaryDigest(events) }
+            val digestText = if (matchDigest.isNotEmpty()) {
+                GameLog.sessionDigest() + "\n\nMaçlar Özeti:\n" + matchDigest
+            } else {
+                GameLog.sessionDigest()
+            }
             Surface(tonalElevation = 2.dp, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = GameLog.sessionDigest(),
+                    text = digestText,
                     modifier = Modifier.padding(8.dp),
                     fontFamily = FontFamily.Monospace,
                     style = MaterialTheme.typography.labelSmall
@@ -303,6 +312,7 @@ private fun isHighlightEvent(type: String): Boolean = type in setOf(
 private fun LogViewerActions(
     entries: List<LogEntry>,
     filtered: List<LogEntry>,
+    events: List<StructuredEvent>,
     eventsMode: Boolean,
     filteredEvents: List<StructuredEvent>,
     selectedMatch: String,
@@ -329,6 +339,13 @@ private fun LogViewerActions(
         }
         item {
             OutlinedButton(onClick = {
+                val txt = buildAnomalyCopyText(entries, events, selectedMatch, timeFmt)
+                clipboard.setText(AnnotatedString(txt))
+                onCopied()
+            }) { Text("Anomaliler") }
+        }
+        item {
+            OutlinedButton(onClick = {
                 val txt = if (eventsMode) {
                     filteredEvents.joinToString("\n") { formatEventLine(it, timeFmt) }
                 } else {
@@ -342,6 +359,49 @@ private fun LogViewerActions(
         if (onShareBundle != null) {
             item { OutlinedButton(onClick = onShareBundle) { Text("Paket") } }
         }
+    }
+}
+
+private fun buildMatchSummaryDigest(events: List<StructuredEvent>): String {
+    val ends = events.filter { it.type == "match_end" }
+    if (ends.isEmpty()) return ""
+    val audits = events.filter { it.type == "match_audit" }.associateBy { it.fields["match"]?.toString() ?: it.matchNo.toString() }
+    val strats = events.filter { it.type == "match_strategy_audit" }.associateBy { it.fields["match"]?.toString() ?: it.matchNo.toString() }
+    return ends.joinToString("\n") { ev ->
+        val mKey = (ev.fields["matchNo"] ?: ev.matchNo).toString()
+        val a = audits[mKey]
+        val s = strats[mKey]
+        val acc = a?.fields?.get("accuracyPct")?.let { "%$it" } ?: "-"
+        val eff = s?.fields?.get("efficiencyPct")?.let { "%$it" } ?: "-"
+        val defGap = (s?.fields?.get("defenseGaps") as? Number)?.toInt() ?: 0
+        val defTxt = if (defGap > 0) " savAçık=$defGap" else ""
+        "M#$mKey ${ev.fields["myScore"]}-${ev.fields["oppScore"]} (${ev.fields["outcome"]}) doğruluk=$acc strateji=$eff$defTxt"
+    }
+}
+
+private fun buildAnomalyCopyText(
+    entries: List<LogEntry>,
+    events: List<StructuredEvent>,
+    selectedMatch: String,
+    timeFmt: SimpleDateFormat
+): String = buildString {
+    appendLine(GameLog.sessionDigest())
+    val matchFilter = selectedMatch.removePrefix("M#").toIntOrNull() ?: 0
+    val anomEntries = entries.filter { e ->
+        (selectedMatch.isEmpty() || e.traceId.contains(selectedMatch)) &&
+            (e.level.priority >= LogLevel.WARN.priority || LOG_ANOMALY_RX.containsMatchIn(e.message))
+    }
+    if (anomEntries.isNotEmpty()) {
+        appendLine("--- Anomali Logları (${anomEntries.size}) ---")
+        for (e in anomEntries) appendLine(e.formatLine(timeFmt.format(Date(e.timestampMs))))
+    }
+    val anomEvents = events.filter { ev ->
+        (matchFilter == 0 || ev.matchNo == matchFilter || ev.traceId.contains(selectedMatch)) &&
+            isHighlightEvent(ev.type)
+    }
+    if (anomEvents.isNotEmpty()) {
+        appendLine("--- Önemli Olaylar (${anomEvents.size}) ---")
+        for (ev in anomEvents) appendLine(formatEventLine(ev, timeFmt))
     }
 }
 

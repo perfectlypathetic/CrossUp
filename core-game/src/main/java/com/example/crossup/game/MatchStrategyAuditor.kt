@@ -23,7 +23,8 @@ data class TurnStrategyGap(
     val bestCells: List<CellPos> = emptyList(),
     val playedOppRisk: Double = 0.0,
     val bestOppRisk: Double = 0.0,
-    val defensiveTradeoff: Boolean = false
+    val defensiveTradeoff: Boolean = false,
+    val defenseOnlyGap: Boolean = false
 )
 
 data class MatchStrategyReport(
@@ -35,7 +36,9 @@ data class MatchStrategyReport(
     val gaps: List<TurnStrategyGap>,
     val trueMissedPts: Int = totalMissedPts,
     val defensiveTradeoffCount: Int = 0,
-    val endgameTurnsSkipped: Int = 0
+    val endgameTurnsSkipped: Int = 0,
+    val defenseGapCount: Int = 0,
+    val totalMissedDefenseRisk: Double = 0.0
 ) {
     fun formatLogBlock(matchNo: Int): String = buildString {
         append("M#").append(matchNo).append(" Strateji: tur=").append(turnsEvaluated)
@@ -48,6 +51,10 @@ data class MatchStrategyReport(
         if (defensiveTradeoffCount > 0) {
             append(" (gerçek=+").append(trueMissedPts).append(", savunma=").append(defensiveTradeoffCount).append(")")
         }
+        if (defenseGapCount > 0) {
+            append(" (savunmaAçığı=").append(defenseGapCount)
+                .append(", -").append(CoreLog.f(totalMissedDefenseRisk)).append("p risk)")
+        }
         for (g in gaps) {
             append("\n  A#").append(g.runNo).append(" (").append(g.playedCount).append("h): ")
                 .append("oynanan=+").append(g.playedPts)
@@ -56,10 +63,10 @@ data class MatchStrategyReport(
             if (g.bestCells.isNotEmpty()) {
                 append(" alternatif=[").append(g.bestCells.joinToString(",") { "(${it.r + 1},${it.c + 1})" }).append("]")
             }
-            if (g.defensiveTradeoff) {
-                append(" [savunma takası: rakip riski +").append(CoreLog.f(g.bestOppRisk - g.playedOppRisk)).append("]")
-            } else if (g.missedPts > 0) {
-                append(" [gerçek fırsat]")
+            when {
+                g.defenseOnlyGap -> append(" [savunma fırsatı: rakip riski -").append(CoreLog.f(g.playedOppRisk - g.bestOppRisk)).append("]")
+                g.defensiveTradeoff -> append(" [savunma takası: rakip riski +").append(CoreLog.f(g.bestOppRisk - g.playedOppRisk)).append("]")
+                g.missedPts > 0 -> append(" [gerçek fırsat]")
             }
         }
     }
@@ -96,13 +103,17 @@ object MatchStrategyAuditor {
                 board, snapshots, i, playCells, truthBoard, bonus5, bonus6
             )
             if (res != null) {
-                val (playedPts, optPts, optCells) = res
+                val playedPts = res.playedPts
+                val optPts = res.bestPts
+                val optCells = res.bestCells
+                val minRiskOptCells = res.minRiskCells
+                val minRiskOpt = res.minRisk
                 turnsEvaluated++
                 totalPlayed += playedPts
                 totalOptimal += optPts
+                val snap = snapshots[i]
+                val playedSet = snap.plannedCells.toSet()
                 if (optPts > playedPts) {
-                    val snap = snapshots[i]
-                    val playedSet = snap.plannedCells.toSet()
                     val optSet = optCells.toSet()
                     val playedRisk =
                         estimateTrueBoardOppRisk(board.slots, snap.filledBefore, playedSet, truthBoard, playCells)
@@ -123,17 +134,49 @@ object MatchStrategyAuditor {
                             defensiveTradeoff = isDef
                         )
                     )
+                } else if (minRiskOptCells.isNotEmpty() && minRiskOptCells.toSet() != playedSet) {
+                    val playedRisk =
+                        estimateTrueBoardOppRisk(board.slots, snap.filledBefore, playedSet, truthBoard, playCells)
+                    if (playedRisk - minRiskOpt >= DEFENSE_GAP_THRESHOLD) {
+                        gaps.add(
+                            TurnStrategyGap(
+                                runNo = snap.runNo,
+                                playedPts = playedPts,
+                                bestPts = optPts,
+                                missedPts = 0,
+                                playedCount = snap.plannedCells.size,
+                                bestCells = minRiskOptCells,
+                                playedOppRisk = playedRisk,
+                                bestOppRisk = minRiskOpt,
+                                defensiveTradeoff = false,
+                                defenseOnlyGap = true
+                            )
+                        )
+                    }
                 }
             }
         }
         val missed = (totalOptimal - totalPlayed).coerceAtLeast(0)
         val effPct = if (totalOptimal <= 0) 100 else (totalPlayed * 100) / totalOptimal
-        val trueMissed = gaps.filter { !it.defensiveTradeoff }.sumOf { it.missedPts }
+        val trueMissed = gaps.filter { !it.defensiveTradeoff && !it.defenseOnlyGap }.sumOf { it.missedPts }
         val defCount = gaps.count { it.defensiveTradeoff }
-        return MatchStrategyReport(turnsEvaluated, totalPlayed, totalOptimal, missed, effPct, gaps, trueMissed, defCount, endgameSkipped)
+        val defGaps = gaps.filter { it.defenseOnlyGap }
+        val defGapRisk = defGaps.sumOf { (it.playedOppRisk - it.bestOppRisk).coerceAtLeast(0.0) }
+        return MatchStrategyReport(
+            turnsEvaluated, totalPlayed, totalOptimal, missed, effPct, gaps,
+            trueMissed, defCount, endgameSkipped, defGaps.size, defGapRisk
+        )
     }
 
-    private data class TurnEvalResult(val playedPts: Int, val bestPts: Int, val bestCells: List<CellPos>)
+    private const val DEFENSE_GAP_THRESHOLD = 0.15
+
+    private data class TurnEvalResult(
+        val playedPts: Int,
+        val bestPts: Int,
+        val bestCells: List<CellPos>,
+        val minRiskCells: List<CellPos>,
+        val minRisk: Double
+    )
 
     private fun evaluateTurnSnapshot(
         board: ParsedBoard,
@@ -150,18 +193,18 @@ object MatchStrategyAuditor {
         if (isDupBeforeOpp || snap.isPreEndgameOrEndgame || snap.plannedCells.isEmpty()) return null
         val openCells = playCells.filter { it !in snap.filledBefore }
         val targetK = minOf(snap.rack.size, openCells.size)
-        if (targetK <= 0 || snap.plannedCells.size < targetK) return null
+        if (targetK <= 0) return null
         if (openCells.any { it !in truthBoard }) return null
         val plannedSet = snap.plannedCells.toSet()
         if (plannedSet.any { it in snap.filledBefore || it !in truthBoard }) return null
         val playedPts = scoreMove(board.slots, snap.filledBefore, plannedSet, bonus5, bonus6)
-        val (bestPts, bestCells) = bestFullRackScore(
-            board.slots, snap.filledBefore, openCells, truthBoard, snap.rack, targetK, bonus5, bonus6
+        val bestRes = bestFullRackScore(
+            board.slots, snap.filledBefore, openCells, truthBoard, snap.rack, targetK, playCells, bonus5, bonus6
         )
-        return if (bestPts >= playedPts) {
-            TurnEvalResult(playedPts, bestPts, bestCells)
+        return if (bestRes.bestPts >= playedPts) {
+            TurnEvalResult(playedPts, bestRes.bestPts, bestRes.bestCells, bestRes.minRiskCells, bestRes.minRisk)
         } else {
-            TurnEvalResult(playedPts, playedPts, snap.plannedCells)
+            TurnEvalResult(playedPts, playedPts, snap.plannedCells, emptyList(), Double.POSITIVE_INFINITY)
         }
     }
 
@@ -265,6 +308,14 @@ object MatchStrategyAuditor {
         return pts
     }
 
+    private class BestRackResult(
+        val bestPts: Int,
+        val bestCells: List<CellPos>,
+        val minRiskCells: List<CellPos>,
+        val minRisk: Double
+    )
+
+    @Suppress("LongParameterList")
     private fun bestFullRackScore(
         slots: List<WordSlot>,
         filledBefore: Set<CellPos>,
@@ -272,9 +323,10 @@ object MatchStrategyAuditor {
         truthBoard: Map<CellPos, Char>,
         rack: List<Char>,
         targetK: Int,
+        playCells: List<CellPos>,
         bonus5: Int,
         bonus6: Int
-    ): Pair<Int, List<CellPos>> {
+    ): BestRackResult {
         val byChar = HashMap<Char, MutableList<CellPos>>()
         for (c in openCells) {
             val ch = truthBoard[c]?.uppercaseChar() ?: continue
@@ -292,18 +344,21 @@ object MatchStrategyAuditor {
             val avail = minOf(counts[idx], byChar[chars[idx]]?.size ?: 0)
             maxAfter[idx] = maxAfter[idx + 1] + avail
         }
-        if (maxAfter[0] < targetK) return 0 to emptyList()
+        if (maxAfter[0] < targetK) return BestRackResult(0, emptyList(), emptyList(), Double.POSITIVE_INFINITY)
 
         val ctx = SearchContext(
-            slots, filledBefore, byChar, chars, counts, maxAfter, targetK, bonus5, bonus6
+            slots, filledBefore, truthBoard, playCells, byChar, chars, counts, maxAfter, targetK, bonus5, bonus6
         )
         dfsChar(ctx, 0)
-        return ctx.best to ctx.bestChosen.toList()
+        return BestRackResult(ctx.best, ctx.bestChosen.toList(), ctx.minRiskChosen.toList(), ctx.minRisk)
     }
 
+    @Suppress("LongParameterList")
     private class SearchContext(
         val slots: List<WordSlot>,
         val filledBefore: Set<CellPos>,
+        val truthBoard: Map<CellPos, Char>,
+        val playCells: List<CellPos>,
         val byChar: Map<Char, List<CellPos>>,
         val chars: List<Char>,
         val counts: List<Int>,
@@ -316,6 +371,8 @@ object MatchStrategyAuditor {
         var nodes = 0
         val chosen = ArrayList<CellPos>(targetK)
         var bestChosen: List<CellPos> = emptyList()
+        var minRisk = Double.POSITIVE_INFINITY
+        var minRiskChosen: List<CellPos> = emptyList()
     }
 
     private fun dfsChar(ctx: SearchContext, charIdx: Int) {
@@ -323,10 +380,19 @@ object MatchStrategyAuditor {
         val needed = ctx.targetK - ctx.chosen.size
         if (needed == 0) {
             ctx.nodes++
-            val pts = scoreMove(ctx.slots, ctx.filledBefore, ctx.chosen.toSet(), ctx.bonus5, ctx.bonus6)
+            val set = ctx.chosen.toSet()
+            val pts = scoreMove(ctx.slots, ctx.filledBefore, set, ctx.bonus5, ctx.bonus6)
             if (pts > ctx.best) {
                 ctx.best = pts
                 ctx.bestChosen = ctx.chosen.toList()
+                ctx.minRisk = estimateTrueBoardOppRisk(ctx.slots, ctx.filledBefore, set, ctx.truthBoard, ctx.playCells)
+                ctx.minRiskChosen = ctx.bestChosen
+            } else if (pts == ctx.best && pts > 0) {
+                val r = estimateTrueBoardOppRisk(ctx.slots, ctx.filledBefore, set, ctx.truthBoard, ctx.playCells)
+                if (r < ctx.minRisk - 1e-6) {
+                    ctx.minRisk = r
+                    ctx.minRiskChosen = ctx.chosen.toList()
+                }
             }
             return
         }

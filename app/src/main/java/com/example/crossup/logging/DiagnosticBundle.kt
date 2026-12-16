@@ -265,6 +265,7 @@ object DiagnosticBundle {
         var strategyMissedPts = 0
         var strategyTrueMissedPts = 0
         var defensiveTradeoffs = 0
+        var defenseGaps = 0
         var reviewEdited = 0
         var reviewManual = 0
         var endgamePasses = 0
@@ -292,6 +293,7 @@ object DiagnosticBundle {
                         strategyMissedPts += missed
                         strategyTrueMissedPts += obj["trueMissedPts"]?.toIntOrNull() ?: missed
                         defensiveTradeoffs += obj["defensiveTradeoffs"]?.toIntOrNull() ?: 0
+                        defenseGaps += obj["defenseGaps"]?.toIntOrNull() ?: 0
                     }
                     "match_end" -> {
                         matches++
@@ -459,7 +461,8 @@ object DiagnosticBundle {
             "- Anomaliler: skorSapması=${acc.drifts}, animKoruma=${acc.animGuards}, " +
                 "dbÇelişki=${acc.dbConflictFallbacks}, pencere=${acc.modalOverlays}, " +
                 "eskiDurum=${acc.staleStatusDropped}, özetSkorKoruma=${acc.summaryScoreGuarded}, " +
-                "stratejiKaçan=+${acc.strategyMissedPts} (gerçek=+${acc.strategyTrueMissedPts}, savunma=${acc.defensiveTradeoffs})"
+                "stratejiKaçan=+${acc.strategyMissedPts} (gerçek=+${acc.strategyTrueMissedPts}, " +
+                "savunma=${acc.defensiveTradeoffs}, savunmaAçığı=${acc.defenseGaps})"
         )
         if (matchEnds.isNotEmpty()) {
             appendMatchTable(matchEnds, audits, strategies)

@@ -274,34 +274,7 @@ object GameLog {
     fun event(type: String, fields: Map<String, Any?> = emptyMap()) {
         runCatching {
             sessionHealth.recordEventCounter(type)
-            when (type) {
-                "startup_db_loaded" -> (fields["loadMs"] as? Number)?.toLong()?.let { sessionHealth.recordStartupDb(it) }
-                "cloud_sync_complete" -> sessionHealth.recordCloudSync(fields["skippedBySha"] == true)
-                "learn_complete" -> {
-                    val full = (fields["fullSlots"] as? Number)?.toInt() ?: 0
-                    val tot = (fields["totalSlots"] as? Number)?.toInt() ?: 0
-                    sessionHealth.recordLearnSample(full, tot)
-                }
-                "pre_endgame_decision" -> {
-                    if (fields["timedOut"] == true) sessionHealth.recordPreEndgameTimeout()
-                }
-                "match_strategy_audit" -> {
-                    val missed = (fields["missedPts"] as? Number)?.toInt() ?: 0
-                    sessionHealth.recordStrategyAudit(missed)
-                }
-                "review_saved" -> {
-                    val edited = (fields["edited"] as? Number)?.toInt() ?: 0
-                    val manual = (fields["manual"] as? Number)?.toInt() ?: 0
-                    sessionHealth.recordReviewCounts(edited, manual)
-                }
-                "turn_plan" -> {
-                    val placed = (fields["placed"] as? Number)?.toInt() ?: -1
-                    val swap = (fields["swap"] as? Number)?.toInt() ?: -1
-                    if (fields["mode"] == "SON4" && placed == 0 && swap == 0) {
-                        sessionHealth.recordEndgamePass()
-                    }
-                }
-            }
+            recordHealthMetricForEvent(type, fields)
             val ts = System.currentTimeMillis()
             val trace = AnalysisTrace.currentId
             val matchNo = AnalysisTrace.currentMatchNo
@@ -326,7 +299,40 @@ object GameLog {
                     eventsOut?.flush()
                     eventsBytes += b.size
                     if (enabled) writeDownloadsEventBytes(a, b)
+                    if (type == "match_end" || type == "session_summary") {
+                        flushStreams()
+                        unflushedLines = 0
+                    }
                 }
+            }
+        }
+    }
+
+    private fun recordHealthMetricForEvent(type: String, fields: Map<String, Any?>) {
+        when (type) {
+            "startup_db_loaded" -> (fields["loadMs"] as? Number)?.toLong()?.let { sessionHealth.recordStartupDb(it) }
+            "cloud_sync_complete" -> sessionHealth.recordCloudSync(fields["skippedBySha"] == true)
+            "learn_complete" -> {
+                val full = (fields["fullSlots"] as? Number)?.toInt() ?: 0
+                val tot = (fields["totalSlots"] as? Number)?.toInt() ?: 0
+                sessionHealth.recordLearnSample(full, tot)
+            }
+            "pre_endgame_decision" -> if (fields["timedOut"] == true) sessionHealth.recordPreEndgameTimeout()
+            "match_strategy_audit" -> {
+                val missed = (fields["missedPts"] as? Number)?.toInt() ?: 0
+                val defGaps = (fields["defenseGaps"] as? Number)?.toInt() ?: 0
+                sessionHealth.recordStrategyAudit(missed, defGaps)
+            }
+            "review_saved" -> {
+                val edited = (fields["edited"] as? Number)?.toInt() ?: 0
+                val manual = (fields["manual"] as? Number)?.toInt() ?: 0
+                sessionHealth.recordReviewCounts(edited, manual)
+            }
+            "turn_plan" -> {
+                val placed = (fields["placed"] as? Number)?.toInt() ?: -1
+                val swap = (fields["swap"] as? Number)?.toInt() ?: -1
+                if (fields["mode"] == "SON4" && placed == 0 && swap == 0) sessionHealth.recordEndgamePass()
+                if (fields["solverPath"] == "EXACT_ENUM") sessionHealth.recordExactEnumPlan()
             }
         }
     }

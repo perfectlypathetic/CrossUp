@@ -169,8 +169,8 @@ class ScoreTracker {
         } else {
             30
         }
-        val baseMy = if (pf == null) 0 else minOf(myScore, psm ?: myScore)
-        val baseOpp = if (pf == null) 0 else minOf(oppScore, pso ?: oppScore)
+        val baseMy = if (pf == null) 0 else maxOf(myScore, psm ?: myScore)
+        val baseOpp = if (pf == null) 0 else maxOf(oppScore, pso ?: oppScore)
         val scrMyJumpBad = scrMy != null && scrMy > baseMy + maxPossibleGain
         val scrOppJumpBad = scrOpp != null && scrOpp > baseOpp + maxPossibleGain
         if (scrMyJumpBad) {
@@ -428,6 +428,27 @@ class ScoreTracker {
     }
 
     @Suppress("LongParameterList")
+    private fun isOppScoreAnimActive(
+        screenOpp: Int,
+        oppCount: Int,
+        oppFinLetters: Int,
+        prevOpp: Int,
+        oppScoreStable: Boolean,
+        animBadgeVisible: Boolean,
+        turnTimerSec: Int?
+    ): Boolean {
+        if (screenOpp !in prevOpp until oppScore || oppCount !in 1..6) return false
+        val missingOnlyWordBonuses = oppFinLetters > 0 &&
+            (oppScore - screenOpp) in 1..oppFinLetters &&
+            (screenOpp - prevOpp) >= oppCount
+        val justTransitioned = turnTimerSec != null && turnTimerSec >= 39 && (oppScore - screenOpp) in 1..2
+        val timerSettled = turnTimerSec != null && turnTimerSec in 0..38
+        val settledWrongEligible = timerSettled && oppScoreStable && !animBadgeVisible && oppCount in 1..5
+        return oppCount == 6 || !oppScoreStable || animBadgeVisible ||
+            (!settledWrongEligible && missingOnlyWordBonuses) || justTransitioned
+    }
+
+    @Suppress("LongParameterList")
     private fun syncOppSide(
         screenOpp: Int,
         oppCount: Int,
@@ -437,15 +458,9 @@ class ScoreTracker {
         animBadgeVisible: Boolean,
         turnTimerSec: Int? = null
     ) {
-        val isSingleTurnOpp = oppCount in 1..6
-        val missingOnlyWordBonuses = oppFinLetters > 0 &&
-            (oppScore - screenOpp) in 1..oppFinLetters &&
-            (screenOpp - prevOpp) >= oppCount
-        val justTransitioned = turnTimerSec != null && turnTimerSec >= 39 && (oppScore - screenOpp) in 1..2
-        val animGuard = screenOpp < oppScore &&
-            screenOpp >= prevOpp &&
-            isSingleTurnOpp &&
-            (oppCount == 6 || !oppScoreStable || animBadgeVisible || missingOnlyWordBonuses || justTransitioned)
+        val animGuard = isOppScoreAnimActive(
+            screenOpp, oppCount, oppFinLetters, prevOpp, oppScoreStable, animBadgeVisible, turnTimerSec
+        )
         if (animGuard) {
             lastOppAnimGuarded = true
             CoreLog.i(
@@ -467,7 +482,7 @@ class ScoreTracker {
             )
             return
         }
-        val canBeOppWrong = !animGuard && oppCount in 1..6 && oppFinLetters == 0
+        val canBeOppWrong = oppCount in 1..5 || (oppCount == 6 && oppFinLetters == 0)
         val oppWrongPenalty = canBeOppWrong &&
             screenOpp in prevOpp until oppScore &&
             (oppScore - screenOpp) in 1..maxOf(2, 6 - oppCount)

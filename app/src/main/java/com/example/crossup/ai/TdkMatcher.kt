@@ -16,6 +16,8 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
@@ -524,8 +526,20 @@ class TdkMatcher(
             val rx0 = (mid + cw * 0.78).toInt().coerceIn(0, bmp.width - 8)
             val rx1 = (right - cw * 0.60).toInt().coerceIn(rx0 + 8, bmp.width)
 
-            val (lTxt, lEls) = ocrScoreRegion(bmp, Rect(lx0, y0, lx1, y1))
-            val (rTxt, rEls) = ocrScoreRegion(bmp, Rect(rx0, y0, rx1, y1))
+            val (lPair, rPair, timerTxt) = coroutineScope {
+                val leftDef = async { ocrScoreRegion(bmp, Rect(lx0, y0, lx1, y1)) }
+                val rightDef = async { ocrScoreRegion(bmp, Rect(rx0, y0, rx1, y1)) }
+                val timerDef = if (readTimer) {
+                    val tx0 = (mid - cw * 0.62).toInt().coerceIn(0, mid - 4)
+                    val tx1 = (mid + cw * 0.62).toInt().coerceIn(tx0 + 8, bmp.width)
+                    async { ocrScoreRegion(bmp, Rect(tx0, y0, tx1, y1)).first }
+                } else {
+                    null
+                }
+                Triple(leftDef.await(), rightDef.await(), timerDef?.await())
+            }
+            val (lTxt, lEls) = lPair
+            val (rTxt, rEls) = rPair
             val son4Banner = FrameStabilizer.isSon4BannerText(lTxt, rTxt)
             var fullBannerTxt = ""
             val son4Remaining = if (son4Banner) {
@@ -539,10 +553,7 @@ class TdkMatcher(
             val gluedLeft = Regex("[\\p{L}]\\d|\\d[\\p{L}]").containsMatchIn(lTxt)
             val gluedRight = Regex("^[^\\p{L}\\d]*\\d+[\\p{L}]").containsMatchIn(rTxt)
             val bannerBlocked = son4Banner || gluedLeft || gluedRight
-            val turnTimerSec = if (readTimer && !bannerBlocked) {
-                val tx0 = (mid - cw * 0.62).toInt().coerceIn(0, mid - 4)
-                val tx1 = (mid + cw * 0.62).toInt().coerceIn(tx0 + 8, bmp.width)
-                val timerTxt = ocrScoreRegion(bmp, Rect(tx0, y0, tx1, y1)).first
+            val turnTimerSec = if (timerTxt != null && !bannerBlocked) {
                 FrameStabilizer.parseTurnTimerSec(timerTxt)
             } else {
                 null

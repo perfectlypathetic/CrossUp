@@ -156,7 +156,11 @@ class Planner(
         }
         val pat = sb.toString()
         val rawCands = st.cands[slot].orEmpty()
-        val cands = if (ignoreUntrustedCands) rawCands.filter { it.fromDb || it.fromNote } else rawCands
+        val cands = if (ignoreUntrustedCands || slot.length == 1) {
+            rawCands.filter { it.fromDb || it.fromNote }
+        } else {
+            rawCands
+        }
         val matchesCands = cands.any { cand ->
             val u = cand.word.uppercase(TR)
             u.length == pat.length && pat.indices.all { i -> pat[i] == '?' || boardLetterFits(pat[i], u[i]) }
@@ -949,7 +953,8 @@ class Planner(
             guesses = HashMap(guess),
             winProbabilityPct = winPct,
             endgameDiff = bestFinal,
-            phaseTag = HudBadgeFormatter.PHASE_PRE_ENDGAME
+            phaseTag = HudBadgeFormatter.PHASE_PRE_ENDGAME,
+            solverPath = "PRE_ENDGAME"
         )
     }
 
@@ -1029,6 +1034,15 @@ class Planner(
             for (k in 0 until left) held.add(HeldLetter(ch, reason))
         }
 
+        val fullTargetN = minOf(rack.size, 6)
+        val fullRackBest = if (best.n < fullTargetN) {
+            solver.rootMoves.filter { it.n == fullTargetN }.maxByOrNull { it.value }
+        } else null
+        val tiedExploitNote = if (fullRackBest != null && best.value == fullRackBest.value && best.n > 0) {
+            val s = if (finalDiff >= 0) "+$finalDiff" else "$finalDiff"
+            "Not: Tam raf ile aynı garanti (fark $s), rakip pas geçmezse ek puan fırsatı."
+        } else null
+
         val hasEstimated = (0 until e).any { (guessP[empties[it]] ?: 1.0) < 0.99 }
         val lines = ArrayList<String>()
         lines.add(
@@ -1038,6 +1052,7 @@ class Planner(
         val sign = if (finalDiff > 0) "+" else ""
         val verdict = if (finalDiff > 0) "KAZANIRSIN" else if (finalDiff < 0) "GERİDE KALIRSIN" else "BERABERE"
         lines.add("  Beklenen son fark: $sign$finalDiff → $verdict")
+        if (tiedExploitNote != null) lines.add("  $tiedExploitNote")
         if (placements.isEmpty()) lines.add("  Bu tur PAS en iyisi (rakibi harf oynamaya zorla).")
         for (h in held) lines.add("  ${h.letter}: ${h.reason}")
 
@@ -1051,7 +1066,8 @@ class Planner(
             lines = lines,
             guesses = HashMap(guess),
             endgameDiff = finalDiff.toDouble(),
-            phaseTag = HudBadgeFormatter.PHASE_ENDGAME
+            phaseTag = HudBadgeFormatter.PHASE_ENDGAME,
+            solverPath = "ENDGAME_EXACT"
         )
         CoreLog.i("Planner", "SON4 planı: $endPlan\n" + lines.joinToString("\n"))
         return endPlan
@@ -1326,6 +1342,20 @@ class Planner(
         // Sıralı koşullu olasılıkları baştan (veya startIdx'ten) yeniden hesapla;
         // yerel iyileştirme ve alt küme değerlendirmesinde döngüsel koşullamayı önler.
         fun recomputeChainProbs(seq: List<Placement>, startIdx: Int = 0): List<Placement> {
+            var allCertain = true
+            for (kIdx in startIdx until seq.size) {
+                val pl = seq[kIdx]
+                val mp = if (rackInferred[pl.cell] == pl.letter) 1.0 else (baseDist[pl.cell]?.get(pl.letter) ?: 0.0)
+                if (mp < 0.999) {
+                    allCertain = false
+                    break
+                }
+            }
+            if (allCertain) {
+                return seq.mapIndexed { idx, pl ->
+                    if (idx < startIdx || pl.p >= 0.999) pl else Placement(pl.letter, pl.cell, 1.0)
+                }
+            }
             val acc = HashMap<CellPos, Char>(base)
             val out = ArrayList<Placement>(seq.size)
             for (kIdx in 0 until startIdx) {
@@ -1335,9 +1365,15 @@ class Planner(
             }
             for (kIdx in startIdx until seq.size) {
                 val pl = seq[kIdx]
-                val ref = inf.refine(acc)
-                val d = rackInferred[pl.cell]?.let { mapOf(it to 1.0) } ?: inf.cellDist(pl.cell, ref)
-                val p = d[pl.letter] ?: 0.0
+                val certain = rackInferred[pl.cell] == pl.letter ||
+                    (baseDist[pl.cell]?.get(pl.letter) ?: 0.0) >= 0.999
+                val p = if (certain) {
+                    1.0
+                } else {
+                    val ref = inf.refine(acc)
+                    val d = inf.cellDist(pl.cell, ref)
+                    d[pl.letter] ?: 0.0
+                }
                 out.add(Placement(pl.letter, pl.cell, p))
                 acc[pl.cell] = pl.letter
             }
@@ -1391,6 +1427,7 @@ class Planner(
         if (chosen.size >= 2) {
             runOneOpt(chosen, logImprovement = true)
             PlannerLocalSearch.runTwoOptRefinement(
+                st,
                 chosen, base, activeEmpties, rackInferred, baseDist,
                 { c, l, b -> fitsDict(c, l, b) },
                 ::recomputeChainProbs,
@@ -1456,6 +1493,35 @@ class Planner(
             bestEv = if (bestSub.isEmpty()) 0.0 else evalFull(bestSub, rack, ctx).total
         }
 
+        var solverPath = if (ctx.endgame) "SON4_HEUR" else "BEAM"
+        val exactRes = if (!ctx.endgame && occupiedDraftCells.isEmpty() && empties.size > ENDGAME_EMPTY_LIMIT) {
+            PlannerExactSearch.searchFullRack(
+                st = st,
+                activeEmpties = activeEmpties,
+                rack = rack,
+                rackInferred = rackInferred,
+                baseDist = baseDist,
+                bonus5 = cfg.bonus5,
+                bonus6 = cfg.bonus6,
+                fitsDict = { c, l, b -> fitsDict(c, l, b) },
+                evalEv = { pl -> evalFull(pl, rack, ctx).total }
+            )
+        } else null
+        if (exactRes != null && exactRes.bestEv > bestEv + 1e-6) {
+            bestSub = exactRes.topCandidates.first()
+            bestEv = exactRes.bestEv
+            solverPath = "EXACT_ENUM"
+            CoreLog.i(
+                "Planner",
+                "global kesin tarama (kombinasyon=${exactRes.totalCombos}) → daha iyi hamle bulundu: EV=${CoreLog.f(bestEv)}"
+            )
+        }
+        val rolloutExtras = if (exactRes != null) {
+            (exactRes.topCandidates + extraBeamCandidates).take(12)
+        } else {
+            extraBeamCandidates
+        }
+
         if (!ctx.endgame && empties.size >= 15 && ctx.opponentMovesAfterMe > 0 && bestSub.size >= 2) {
             val rolloutInput = RolloutInput(
                 st = st,
@@ -1481,7 +1547,7 @@ class Planner(
                     val nonRiskEv = ev.total + ev.risk
                     RolloutEval(nonRiskEv, rawNetRisk, ev.total)
                 },
-                extraCandidates = extraBeamCandidates
+                extraCandidates = rolloutExtras
             )
             if (rolloutRes != null) {
                 val action = if (rolloutRes.switched) " → HAMLE GÜNCELLENDİ" else " (mevcut korundu)"
@@ -1495,6 +1561,7 @@ class Planner(
                 if (rolloutRes.switched) {
                     bestSub = rolloutRes.bestPlacements
                     bestEv = evalFull(bestSub, rack, ctx).total
+                    solverPath = "ROLLOUT_SWITCH"
                     CoreLog.event(
                         "opening_rollout_switch",
                         mapOf(
@@ -1638,7 +1705,11 @@ class Planner(
             HashMap(guess),
             riskBefore = chosenEv?.riskBefore ?: 0.0,
             riskAfter = chosenEv?.riskAfter ?: 0.0,
-            riskMul = riskMul(ctx)
+            riskMul = riskMul(ctx),
+            solverPath = if (swap.isNotEmpty()) "SWAP" else solverPath,
+            evBreakdown = chosenEv?.let {
+                EvBreakdown(it.letterPts, it.finishBonus, it.rackBonus, it.risk)
+            }
         )
         CoreLog.i("Planner", "SEZGİSEL plan: $hp\n" + lines.joinToString("\n"))
         return hp

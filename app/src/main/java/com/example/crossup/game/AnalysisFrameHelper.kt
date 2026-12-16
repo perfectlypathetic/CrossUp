@@ -283,6 +283,7 @@ internal object AnalysisFrameHelper {
         )
     }
 
+    @Suppress("LongParameterList")
     fun classifyPictureIcon(
         iconClassifier: IconClassifier,
         tdk: TdkMatcher,
@@ -290,7 +291,8 @@ internal object AnalysisFrameHelper {
         ckey: String,
         pattern: String,
         crop: Bitmap,
-        debugEnabled: Boolean
+        debugEnabled: Boolean,
+        emitEvent: Boolean = true
     ): Pair<List<Candidate>, String?>? {
         val preds = iconClassifier.classify(
             src = BitmapPixelSource(crop),
@@ -303,19 +305,42 @@ internal object AnalysisFrameHelper {
         val cands = preds.map { Candidate(it.word, it.confidence) }
         val summary = preds.joinToString(",") { "${it.word}(${GameLog.f(it.confidence)}/${it.source})" }
         val slotLabel = "${if (s.dir == com.example.crossup.parser.Dir.ACROSS) "→" else "↓"}(${s.clueCell.r + 1},${s.clueCell.c + 1})"
-        GameLog.i("Clue", "$slotLabel desen=$pattern ipucu=${com.example.crossup.ai.ClueDb.shortId(ckey)} → İkon: $summary")
-        GameLog.event(
-            "icon_predict",
-            mapOf(
-                "slot" to slotLabel,
-                "top" to preds.first().word,
-                "conf" to GameLog.f(preds.first().confidence),
-                "source" to preds.first().source,
-                "count" to preds.size
+        if (emitEvent) {
+            GameLog.i("Clue", "$slotLabel desen=$pattern ipucu=${com.example.crossup.ai.ClueDb.shortId(ckey)} → İkon: $summary")
+            GameLog.event(
+                "icon_predict",
+                mapOf(
+                    "slot" to slotLabel,
+                    "top" to preds.first().word,
+                    "conf" to GameLog.f(preds.first().confidence),
+                    "source" to preds.first().source,
+                    "count" to preds.size
+                )
             )
-        )
+        }
         val dbg = if (debugEnabled) "${s.length}h <ikon> → $summary" else null
         return cands to dbg
+    }
+
+    @Suppress("LongParameterList")
+    fun classifyPictureIconCached(
+        iconClassifier: IconClassifier,
+        tdk: TdkMatcher,
+        s: WordSlot,
+        ckey: String,
+        pattern: String,
+        crop: Bitmap,
+        debugEnabled: Boolean,
+        cache: MutableMap<String, Pair<List<Candidate>, String?>>,
+        loggedSet: MutableSet<String>
+    ): Pair<List<Candidate>, String?>? {
+        val cacheKey = "$ckey|${s.length}|$pattern"
+        cache[cacheKey]?.let { return it.takeIf { p -> p.first.isNotEmpty() } }
+        val slotLabel = "${if (s.dir == com.example.crossup.parser.Dir.ACROSS) "→" else "↓"}(${s.clueCell.r + 1},${s.clueCell.c + 1})"
+        val emitEvent = loggedSet.add("$slotLabel|$ckey")
+        val res = classifyPictureIcon(iconClassifier, tdk, s, ckey, pattern, crop, debugEnabled, emitEvent)
+        cache[cacheKey] = res ?: (emptyList<Candidate>() to null)
+        return res
     }
 
     fun logMatchAudit(
@@ -367,9 +392,15 @@ internal object AnalysisFrameHelper {
                 "missedPts" to report.totalMissedPts,
                 "trueMissedPts" to report.trueMissedPts,
                 "defensiveTradeoffs" to report.defensiveTradeoffCount,
+                "defenseGaps" to report.defenseGapCount,
+                "missedDefenseRisk" to GameLog.f(report.totalMissedDefenseRisk),
                 "efficiencyPct" to report.efficiencyPct,
                 "gaps" to report.gaps.joinToString(",") { g ->
-                    val tag = if (g.defensiveTradeoff) "def" else "miss"
+                    val tag = when {
+                        g.defenseOnlyGap -> "defGap"
+                        g.defensiveTradeoff -> "def"
+                        else -> "miss"
+                    }
                     val cells = g.bestCells.joinToString("+") { "(${it.r + 1},${it.c + 1})" }
                     if (cells.isEmpty()) "A#${g.runNo}:${g.playedPts}/${g.bestPts}:$tag"
                     else "A#${g.runNo}:${g.playedPts}/${g.bestPts}:$tag[$cells]"
@@ -684,6 +715,13 @@ internal object AnalysisFrameHelper {
         fields["riskAfter"] = GameLog.f(plan.riskAfter)
         fields["riskMul"] = GameLog.f(plan.riskMul)
         fields["oppKnows"] = GameLog.f(meta.oppKnows)
+        if (plan.solverPath.isNotEmpty()) fields["solverPath"] = plan.solverPath
+        plan.evBreakdown?.let { bd ->
+            fields["letterPts"] = GameLog.f(bd.letterPts)
+            fields["finishBonus"] = GameLog.f(bd.finishBonus)
+            fields["rackBonus"] = GameLog.f(bd.rackBonus)
+            fields["riskDelta"] = GameLog.f(bd.riskDelta)
+        }
         if (meta.endgameSource.isNotEmpty()) fields["endgameSource"] = meta.endgameSource
         if (meta.bagMode.isNotEmpty()) fields["bagMode"] = meta.bagMode
         if (meta.fairSplit) {

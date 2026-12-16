@@ -112,7 +112,8 @@ class IconClassifier private constructor(
         val w = rawWord.uppercase(TR)
         if (w.length != targetLength || !matchesPattern(w, pattern)) return
         if (targetLength >= 3 && isDictWord != null && !isDictWord(w)) return
-        val clamped = score.coerceIn(0.35, 0.72)
+        val cap = if (score >= 0.85) 0.64 else 0.56
+        val clamped = score.coerceIn(0.35, cap)
         val prev = bestByWord[w]
         if (prev == null || clamped > prev.confidence) {
             bestByWord[w] = IconPrediction(w, clamped, source)

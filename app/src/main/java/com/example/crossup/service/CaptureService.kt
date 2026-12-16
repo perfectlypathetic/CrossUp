@@ -175,7 +175,7 @@ class CaptureService : Service() {
         setPadding(8, 0, 8, 0)
         layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         setOnClickListener {
-            GameLog.i("UI", "BUTON: '$t' | ${controller.scoreLabel()} | ${controller.turns.label}")
+            GameLog.i("UI", "BUTON: '$t' | ${controller.scoreLabel()} | ${controller.phaseLabel()}")
             onClick()
         }
     }
@@ -203,7 +203,7 @@ class CaptureService : Service() {
             context = this,
             wm = wm,
             actions = OverlayActions(
-                statusLogLabel = { "${controller.scoreLabel()} | ${controller.turns.label}" },
+                statusLogLabel = { "${controller.scoreLabel()} | ${controller.phaseLabel()}" },
                 onAnalyze = ::analyze,
                 onNoteMode = ::enterNoteMode,
                 onLearn = ::learn,

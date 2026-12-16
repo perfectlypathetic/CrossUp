@@ -105,8 +105,13 @@ class ClueTextJoiner(private val db: TdkDb) {
          * arama deseni adayları (`["P_AMA", "_AMA"]` vb.) üretir. Yeterli ek yoksa boş liste döner.
          */
         fun extractPicAffixCandidates(ls: List<ClueLine>, joinedUpper: String): List<String> {
+            val ordered = if (ls.all { it.top != 0 || it.left != 0 }) {
+                ls.sortedWith(compareBy({ it.top }, { it.left }))
+            } else {
+                ls
+            }
             val tokens = ArrayList<String>()
-            for (ln in ls) {
+            for (ln in ordered) {
                 for (tok in ln.text.trim().split(Regex("\\s+"))) {
                     val clean = fixZeroAsO(tok.uppercase(TR)).trim(',', '.', ';', ':', '!', '?', '(', ')')
                     if (clean.isNotEmpty()) tokens.add(clean)
@@ -126,11 +131,11 @@ class ClueTextJoiner(private val db: TdkDb) {
             if (prefix.isEmpty() && suffix.isEmpty()) return emptyList()
             val out = ArrayList<String>(2)
             if (prefix.isEmpty() && suffix.isNotEmpty()) {
-                val firstTok = tokens.firstOrNull()
-                if (firstTok != null && firstTok.length in 1..2 && firstTok.all { it.isLetter() } &&
-                    1 + suffix.length >= 2 && firstTok != suffix
-                ) {
-                    out.add("${firstTok}_$suffix")
+                val bareTok = tokens.firstOrNull { tok ->
+                    tok.length in 1..2 && tok.all { it.isLetter() } && tok != suffix
+                }
+                if (bareTok != null && 1 + suffix.length >= 2) {
+                    out.add("${bareTok}_$suffix")
                 }
             }
             if (prefix.length + suffix.length >= 2) {

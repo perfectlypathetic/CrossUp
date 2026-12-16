@@ -500,4 +500,46 @@ class ScoreTrackerTest {
         assertEquals(0, tracker2.lastScoreDriftCount)
         assertEquals(0, tracker2.opponentProfile.totalWrongGuesses)
     }
+
+    @Test
+    fun staleScreenBaselineDoesNotRejectValidHighOppScoreAndDetectsWrongOnFinishTurn() {
+        // M#8 A#6/7 regresyonu: Son4 banner yüzünden ekran skoru null geçtikten sonra rakip skoru ilerlemiş olsa bile
+        // eski prevScreenOpp (pso) yüzünden gerçek yüksek ekran skoru "imkansız sıçrama" olarak reddedilmemeli.
+        val tracker = ScoreTracker()
+        val s1 = WordSlot(Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20), (1..4).map { CellPos(1, it) })
+        val s2 = WordSlot(Dir.ACROSS, CellPos(2, 0), Rect(0, 20, 10, 30), (1..4).map { CellPos(2, it) })
+        val b0 = makeBoard(3, 6, emptySet(), listOf(s1, s2))
+        tracker.track(b0, GameState(b0), listOf('A', 'B', 'C', 'D', 'E', 'F'), scrMy = 0, scrOpp = 0)
+
+        // Rakip ilk turda 4 harf koydu (+8, bitirdi), ekran 8.
+        val f1 = (1..4).map { CellPos(1, it) }.toSet()
+        val b1 = makeBoard(3, 6, f1, listOf(s1, s2))
+        val st1 = GameState(b1).apply { for (c in f1) known[c] = 'K' }
+        tracker.track(b1, st1, listOf('A', 'B', 'C', 'D', 'E', 'F'), scrMy = 0, scrOpp = 8, oppScoreStable = true)
+        assertEquals(8, tracker.oppScore)
+
+        // Rakibin sonraki 4 harfli turunda banner vardı -> scrOpp=null, iç hesap oppScore=16 (8+8) oldu, pso=8 kaldı.
+        val f2 = f1 + (1..4).map { CellPos(2, it) }.toSet()
+        val b2 = makeBoard(3, 6, f2, listOf(s1, s2))
+        val st2 = GameState(b2).apply { for (c in f2) known[c] = 'K' }
+        tracker.track(b2, st2, listOf('A', 'B', 'C', 'D', 'E', 'F'), scrMy = 0, scrOpp = null)
+        assertEquals(16, tracker.oppScore)
+
+        // Sonraki analizde tahta değişmedi ama ekran artık görünüyor: scrOpp=16. Eski pso=8 ile karşılaştırılıp yoksayılmamalı!
+        tracker.track(b2, st2, listOf('A', 'B', 'C', 'D', 'E', 'F'), scrMy = 0, scrOpp = 16, oppScoreStable = true)
+        assertEquals(16, tracker.oppScore)
+
+        // M#5 A#4 regresyonu: rakip 3 harf koyup 1 kelime bitirdi (hesap=+6, bitiren=3), 1 yanlış tahminden -1 yedi (gerçek +5).
+        // oppCount in 1..5 iken animGuard=false ise oppFinLetters > 0 olsa bile yanlış tahmini yakalamalı.
+        val s3 = WordSlot(Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20), (1..3).map { CellPos(1, it) })
+        val trWrong = ScoreTracker()
+        val bw0 = makeBoard(3, 5, emptySet(), listOf(s3))
+        trWrong.track(bw0, GameState(bw0), listOf('A', 'B', 'C', 'D', 'E', 'F'), scrMy = 0, scrOpp = 0, turnTimerSec = 25)
+        val fw1 = (1..3).map { CellPos(1, it) }.toSet()
+        val bw1 = makeBoard(3, 5, fw1, listOf(s3))
+        val stw1 = GameState(bw1).apply { for (c in fw1) known[c] = 'A' }
+        trWrong.track(bw1, stw1, listOf('A', 'B', 'C', 'D', 'E', 'F'), scrMy = 0, scrOpp = 5, oppScoreStable = true, turnTimerSec = 25)
+        assertEquals(5, trWrong.oppScore)
+        assertEquals(1, trWrong.opponentProfile.totalWrongGuesses)
+    }
 }

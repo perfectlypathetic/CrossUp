@@ -253,6 +253,8 @@ class SessionHealthAccumulator {
     private var learnLowCoverageCount = 0
     private var strategyMissedPts = 0
     private var strategyAuditedMatches = 0
+    private var defenseGaps = 0
+    private var exactEnumPlans = 0
     private var oppLivePreviews = 0
     private var learnModalRetries = 0
     private var reviewEdited = 0
@@ -345,9 +347,15 @@ class SessionHealthAccumulator {
     }
 
     @Synchronized
-    fun recordStrategyAudit(missedPts: Int) {
+    fun recordStrategyAudit(missedPts: Int, defGaps: Int = 0) {
         strategyAuditedMatches++
         strategyMissedPts += missedPts.coerceAtLeast(0)
+        defenseGaps += defGaps.coerceAtLeast(0)
+    }
+
+    @Synchronized
+    fun recordExactEnumPlan() {
+        exactEnumPlans++
     }
 
     @Synchronized
@@ -420,8 +428,10 @@ class SessionHealthAccumulator {
                 .append(auditTxt)
             if (patternFallbacks > 0) sb.append(" desenYedeği=").append(patternFallbacks)
             if (tdkCacheHits > 0) sb.append(" tdkÖnbellek=").append(tdkCacheHits)
+            if (exactEnumPlans > 0) sb.append(" kesinTarama=").append(exactEnumPlans)
             if (strategyAuditedMatches > 0) {
                 sb.append(" stratejiKaçan=+").append(strategyMissedPts)
+                if (defenseGaps > 0) sb.append(" savunmaAçığı=").append(defenseGaps)
             }
         }
         if (learnCalls > 0) {
@@ -538,7 +548,9 @@ class SessionHealthAccumulator {
             "oppWrongReverted" to oppWrongReverted,
             "projectedPendingFills" to projectedPendingFills,
             "tdkCacheHits" to tdkCacheHits,
-            "droppedLogLines" to droppedLogLines
+            "droppedLogLines" to droppedLogLines,
+            "defenseGaps" to defenseGaps,
+            "exactEnumPlans" to exactEnumPlans
         )
     }
 
@@ -555,6 +567,7 @@ class SessionHealthAccumulator {
         dbConflictFallbacks = 0; oppLiveGuards = 0; oppLivePreviews = 0; githubSyncCount = 0
         ghostCellsDowngraded = 0; preEndgameTimeouts = 0; modalOverlays = 0; learnModalRetries = 0
         patternFallbacks = 0; learnLowCoverageCount = 0; strategyMissedPts = 0; strategyAuditedMatches = 0
+        defenseGaps = 0; exactEnumPlans = 0
         reviewEdited = 0; reviewManual = 0; endgamePasses = 0
         oppWrongGuesses = 0; oppWrongReverted = 0; openingRolloutSwitches = 0; scoreReconciledCount = 0
         maxTotalMs = 0L; slowAnalysisCount = 0; staleStatusDropped = 0; summaryScoreGuarded = 0

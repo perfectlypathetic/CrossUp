@@ -40,16 +40,18 @@ internal data class RolloutResult(
 internal object OpeningRolloutEvaluator {
 
     private const val MIN_EMPTY_FOR_ROLLOUT = 15
-    private const val TOP_K = 10
-    private const val ROLLOUT_SAMPLES = 64
-    private const val MAX_ALT_PER_TILE = 3
+    private const val TOP_K = 12
+    private const val ROLLOUT_SAMPLES = 96
+    private const val MAX_ALT_PER_TILE = 8
     private const val MIN_ALT_P = 0.70
     private const val MAX_STATIC_GAP = 2.0
     private const val OVERRIDE_MARGIN = 0.15
+    private const val DEFENSIVE_OVERRIDE_MARGIN = 0.08
     private const val ROLLOUT_WEIGHT = 0.55
     private const val TIME_BUDGET_MS = 180L
-    private const val MAX_PAIR_TRIALS = 12
+    private const val MAX_PAIR_TRIALS = 20
     private const val MIN_GUESS_COVERAGE_PCT = 70
+    private const val PROB_BUCKET = 0.02
 
     private data class CandidateChain(
         val placements: List<Placement>,
@@ -98,10 +100,11 @@ internal object OpeningRolloutEvaluator {
         val oppHands = sampleOppHands(input, unseenPool, oppHandSize)
         val setups = candidates.map { buildBoardOppSetup(input, it.placements) }
 
+        val tSampleStart = System.currentTimeMillis()
         val oppSums = DoubleArray(candidates.size)
         var usedSamples = 0
         for (s in oppHands.indices) {
-            if (s >= 4 && System.currentTimeMillis() - t0 > TIME_BUDGET_MS) break
+            if (s >= 4 && System.currentTimeMillis() - tSampleStart > TIME_BUDGET_MS) break
             val hand = oppHands[s]
             for (ci in candidates.indices) {
                 oppSums[ci] += estimateOppBestScore(setups[ci], hand, input.cfg)
@@ -112,6 +115,7 @@ internal object OpeningRolloutEvaluator {
 
         val avgOpp = DoubleArray(candidates.size) { oppSums[it] / usedSamples }
         val baseOpp = avgOpp[0]
+        val baseImm = candidates[0].eval.immediateEv
         val baseBlended = blendedScore(candidates[0].eval, 0.0, input.riskMul)
         var bestIdx = 0
         var bestBlended = baseBlended
@@ -122,7 +126,12 @@ internal object OpeningRolloutEvaluator {
                 bestIdx = i
             }
         }
-        val switched = bestIdx != 0 && bestBlended > baseBlended + OVERRIDE_MARGIN
+        val reqMargin = if (bestIdx != 0 && candidates[bestIdx].eval.immediateEv >= baseImm - 1e-6) {
+            DEFENSIVE_OVERRIDE_MARGIN
+        } else {
+            OVERRIDE_MARGIN
+        }
+        val switched = bestIdx != 0 && bestBlended > baseBlended + reqMargin
         val chosenIdx = if (switched) bestIdx else 0
         return RolloutResult(
             bestPlacements = candidates[chosenIdx].placements,
@@ -233,7 +242,11 @@ internal object OpeningRolloutEvaluator {
                     ?: (input.baseDist[c]?.get(letter) ?: 0.0)
                 if (p >= MIN_ALT_P) c to p else null
             }
-            .sortedByDescending { it.second }
+            .sortedWith(
+                compareByDescending<Pair<CellPos, Double>> { (it.second / PROB_BUCKET).toInt() }
+                    .thenByDescending { PlannerExactSearch.cellSafetyScore(input.st, it.first) }
+                    .thenByDescending { it.second }
+            )
             .take(MAX_ALT_PER_TILE)
             .toList()
 

@@ -596,4 +596,49 @@ class GridParserTest {
         val board = GridParser().parse(src)
         assertNull("Tam genişlikteki soluk yeşil arka plan ızgara sanılmamalı", board)
     }
+
+    @Test
+    fun detectsScoreBarAnimBadgeWithoutTriggeringOnActivePlayerBorder() {
+        val w = 1440
+        val h = 2304
+        val src = ArrayPixelSource(w, h, 0xE6F2EC)
+        val border = 0xADC4B2
+        val clueGreen = 0xDBEDDE
+        val activeGreen = 0x22A84E
+
+        val left = 220; val top = 421; val cell = 140
+        val rows = 3; val cols = 7
+        val right = left + cols * cell; val bottom = top + rows * cell
+        fun cellRect(r: Int, c: Int) = Rect(left + c * cell, top + r * cell, left + (c + 1) * cell, top + (r + 1) * cell)
+
+        for (r in 0 until rows) {
+            for (c in 0 until cols) {
+                val rc = cellRect(r, c)
+                src.fillRect(rc.x0, rc.y0, rc.x1, rc.y1, if (r == 0 || c == 0) clueGreen else 0xFEFEFE)
+            }
+        }
+        for (r in 0..rows) {
+            val y = if (r == 0) top - 1 else top + r * cell
+            src.fillRect(left - 1, y, right + 1, y + 1, border)
+        }
+        for (c in 0..cols) {
+            val x = if (c == 0) left - 1 else if (c == cols) right else left + c * cell
+            src.fillRect(x, top - 1, x + 1, bottom + 1, border)
+        }
+        src.drawGreenRightArrow(cellRect(1, 0))
+        src.drawGreenDownArrow(cellRect(0, 1))
+
+        // Aktif oyuncu sol skor kutusu çerçevesi (y=340..396) ve ortadaki saat halkası (x=660..780) rozet sayılmamalı
+        src.fillRect(240, 392, 578, 396, activeGreen)
+        src.fillRect(670, 370, 770, 412, activeGreen)
+        val cleanBoard = GridParser().parse(src)
+        assertNotNull(cleanBoard)
+        assertFalse("Aktif oyuncu çerçevesi ve saat rozet sanılmamalı", cleanBoard!!.hasAnimBadge)
+
+        // Sağ skor kutusunun altında kompakt +1 yeşil animasyon rozeti (y=399..417, x=848..882)
+        src.fillRect(848, 399, 882, 417, activeGreen)
+        val animBoard = GridParser().parse(src)
+        assertNotNull(animBoard)
+        assertTrue("Skor barı altındaki +1 animasyon rozeti algılanmalı", animBoard!!.hasAnimBadge)
+    }
 }

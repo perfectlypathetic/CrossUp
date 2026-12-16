@@ -108,6 +108,8 @@ class GameController(
     private val picAffixCache = ConcurrentHashMap<String, String>()
     private val picAffixFallbackCache = ConcurrentHashMap<String, String>()
     private val picSubClues: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val iconPredictCache = ConcurrentHashMap<String, Pair<List<Candidate>, String?>>()
+    private val iconEventLogged: MutableSet<String> = ConcurrentHashMap.newKeySet()
     /** Bu analizde TDK ile çözülen ipucu sayısı. */
     private var tdkHits = 0
     private var dbHits = 0
@@ -143,6 +145,12 @@ class GameController(
 
     fun scoreLabel(): String = scoreTracker.scoreLabel()
 
+    fun phaseLabel(): String = when {
+        turns.endgame -> turns.label
+        autoEndgameRemaining != null -> "otomatik Son4 (kalan=$autoEndgameRemaining)"
+        else -> "normal faz"
+    }
+
     /** Elle skor düzeltme (rakibin yanlış harfleri gibi görünmeyen şeyler için). */
     fun adjustScore(me: Boolean, delta: Int): String = scoreTracker.adjustScore(me, delta)
 
@@ -157,7 +165,7 @@ class GameController(
     /** Yeni oyun: önceki yarım maçı kaydeder, skorları ve tur sırasını sıfırlar. */
     fun resetGame(): String {
         GameLog.section("YENİ OYUN (elle sıfırlama)")
-        GameLog.i("Game", "sıfırlanmadan önce: ${scoreLabel()} | ${turns.label}")
+        GameLog.i("Game", "sıfırlanmadan önce: ${scoreLabel()} | ${phaseLabel()}")
         flushMatchAudit()
         val proj = lastProjectedFinalScore
         if (proj != null) {
@@ -189,6 +197,7 @@ class GameController(
         canonicalBoard = null
         letterCache.clear(); relaxedCells.clear(); ocrEmpty.clear()
         picAffixCache.clear(); picAffixFallbackCache.clear(); picSubClues.clear()
+        iconPredictCache.clear(); iconEventLogged.clear()
         matchTracker.reset()
         matchTurnAudits.clear()
         matchStrategySnapshots.clear()
@@ -196,7 +205,8 @@ class GameController(
         matchAnimGuards = 0
         matchAuditDone = false
         lastAuditedRackKey = null
-        matchSeq = AnalysisTrace.allocateNextMatchNo()
+        matchSeq = 0
+        AnalysisTrace.resetMatch()
         return "Sıfırlandı. " + scoreLabel()
     }
 
@@ -238,9 +248,6 @@ class GameController(
     }
 
     private fun slotKey(s: WordSlot) = "${s.dir}${s.clueCell.r},${s.clueCell.c}:${s.length}"
-
-    /** Önbellek anahtarı: ipucu görüntüsünün parmak izi + cevap uzunluğu. */
-    private fun clueId(ckey: String, length: Int) = "$ckey#$length"
 
     /** Tahtayı okumadan önce hafif renk sapmalarını normalize eder. Filtre kontrolü başlatma sırasında yapılır. */
     private fun prep(bmp: Bitmap): Bitmap = bmp.normalizeTint()
@@ -364,6 +371,7 @@ class GameController(
             }
             letterCache.clear(); relaxedCells.clear(); ocrEmpty.clear()
             picAffixCache.clear(); picAffixFallbackCache.clear(); picSubClues.clear()
+            iconPredictCache.clear(); iconEventLogged.clear()
             if (newGame) {
                 son4BannerSeen = false
                 autoEndgameRemaining = null
@@ -385,8 +393,10 @@ class GameController(
                 matchAuditDone = false
                 lastAuditedRackKey = null
                 matchSeq = AnalysisTrace.allocateNextMatchNo()
+                AnalysisTrace.attachMatchToCurrentRun(matchSeq)
             } else if (wasInitial && matchSeq == 0) {
                 matchSeq = AnalysisTrace.allocateNextMatchNo()
+                AnalysisTrace.attachMatchToCurrentRun(matchSeq)
             }
         }
         return board
@@ -834,7 +844,13 @@ class GameController(
         pendingFrameCtx = null
         val tAll = System.currentTimeMillis()
         GameLog.section("ANALİZ #$runNo (GameController)")
-        GameLog.i("Game", "analiz başlıyor | ${scoreLabel()} | tur: ${turns.label} | rakipSonOynadığı=${scoreTracker.oppLastPlayed} rakipDeğiştirdi(uygulanan)=${scoreTracker.oppSwapApplied} bekleyen=${scoreTracker.oppSwapPending} | önbellek: harf=${letterCache.size} aday=${candCache.size} ocr=${ocrCache.size} | ${GameLog.mem()}")
+        GameLog.i(
+            "Game",
+            "analiz başlıyor | ${scoreLabel()} | tur: ${phaseLabel()} | " +
+                "rakipSonOynadığı=${scoreTracker.oppLastPlayed} rakipDeğiştirdi(uygulanan)=${scoreTracker.oppSwapApplied} " +
+                "bekleyen=${scoreTracker.oppSwapPending} | önbellek: harf=${letterCache.size} " +
+                "aday=${candCache.size} ocr=${ocrCache.size} | ${GameLog.mem()}"
+        )
         val tGridStart = System.currentTimeMillis()
         progress("Izgara aranıyor…")
         val (bmp, parsed) = parseWithRawFallback(rawBmp)
@@ -923,7 +939,9 @@ class GameController(
             st.forbidden.clear()
         } else {
             val prevPlanBeforeTrack = scoreTracker.prevPlan
-            val shouldReadTimer = autoEndgameRemaining != null || st.emptyCells().size <= ENDGAME_EMPTY_LIMIT
+            val shouldReadTimer = autoEndgameRemaining != null ||
+                st.emptyCells().size <= ENDGAME_EMPTY_LIMIT ||
+                filled.size != (scoreTracker.prevFilled?.size ?: -1)
             scr = AnalysisFrameHelper.readReconciledScores(
                 tdk,
                 bmp,
@@ -983,6 +1001,7 @@ class GameController(
         if (dbVerNow != candCacheDbVersion) {
             candCache.clear()
             tdkPatternCache.clear()
+            iconPredictCache.clear()
             knownCache.clear()
             candCacheDbVersion = dbVerNow
             knownCacheVersion = dbVerNow
@@ -990,7 +1009,7 @@ class GameController(
         val clueInputs = todo.map { s ->
             val pattern = s.cells.map { st.known[it] ?: '?' }.joinToString("")
             val (ckey, crop) = clueFor(bmp, s)      // oyun başında yakalanan orijinal ipucu (silikleşmeden)
-            Triple(s, pattern, Triple(clueId(ckey, s.length), ckey, crop))
+            Triple(s, pattern, Triple("$ckey#${s.length}", ckey, crop))
         }
         val tClueStart = System.currentTimeMillis()
         val sem = Semaphore(4)
@@ -1105,7 +1124,7 @@ class GameController(
                 "kalan=$rest geçmiş=$histKnown son4Bildirim=$effectiveSon4Banner → rakipEl=$oppHeld torba=$pool " +
                 "kalanTorba=$bagAfterOppDraw yeni=$oppFresh benimRezerv=${bagEst.myReserve} rakipRezerv=${bagEst.oppReserve}"
         )
-        if (emptyCount < ENDGAME_EMPTY_LIMIT && !turns.endgame) {
+        if (emptyCount < ENDGAME_EMPTY_LIMIT && !turns.endgame && !effectiveSon4Banner && autoEndgameRemaining == null) {
             GameLog.i("Game", "not: boş hücre ($emptyCount) < $ENDGAME_EMPTY_LIMIT (son4 takibi kapalı → sezgisel mod)")
         }
 
@@ -1511,13 +1530,8 @@ class GameController(
             val affix = if (text.isEmpty()) picAffixCache[ckey] else null
             val (t, dbg) = resolveTdkCandidates(s, key, ckey, pattern, text, affix)
             if (t != null) return SlotLocalResult(s, t, tdkHit = true, debugLine = dbg)
-            if (text.isEmpty() && affix.isNullOrEmpty() && ckey !in picSubClues) {
-                AnalysisFrameHelper.classifyPictureIcon(
-                    iconClassifier, tdk, s, ckey, pattern, crop, DEBUG_TDK
-                )?.let { return SlotLocalResult(s, it.first, iconHit = true, debugLine = it.second) }
-            }
-            val patRes = tdk.solveByPatternOnly(s.length, pattern)
-            val patCands = patRes.candidates
+            val patRes = if (pattern.any { it != '?' }) tdk.solveByPatternOnly(s.length, pattern) else null
+            val patCands = patRes?.candidates
             if (patCands != null) {
                 GameLog.i("Clue", "${slotName(s)} desen=$pattern ipucu=${ClueDb.shortId(ckey)} → ${patRes.reason}")
                 GameLog.event(
@@ -1526,12 +1540,17 @@ class GameController(
                 )
                 return SlotLocalResult(s, patCands, tdkHit = true, debugLine = "${s.length}h → ${patRes.reason}")
             }
+            if (text.isEmpty() && affix.isNullOrEmpty() && ckey !in picSubClues) {
+                AnalysisFrameHelper.classifyPictureIconCached(
+                    iconClassifier, tdk, s, ckey, pattern, crop, DEBUG_TDK, iconPredictCache, iconEventLogged
+                )?.let { return SlotLocalResult(s, it.first, iconHit = true, debugLine = it.second) }
+            }
             return SlotLocalResult(s, null, debugLine = dbg)
         }
 
         if (text.isEmpty() && ckey !in picSubClues) {
-            AnalysisFrameHelper.classifyPictureIcon(
-                iconClassifier, tdk, s, ckey, pattern, crop, DEBUG_TDK
+            AnalysisFrameHelper.classifyPictureIconCached(
+                iconClassifier, tdk, s, ckey, pattern, crop, DEBUG_TDK, iconPredictCache, iconEventLogged
             )?.let { return SlotLocalResult(s, it.first, iconHit = true, debugLine = it.second) }
         }
         val dbg = if (DEBUG_TDK) "${s.length}h → sözlük yüklü değil" else null

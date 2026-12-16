@@ -163,4 +163,59 @@ class MatchStrategyAuditorTest {
         assertEquals(report.gaps[0].defensiveTradeoff, report.defensiveTradeoffCount == 1)
         assertEquals(if (report.gaps[0].defensiveTradeoff) 0 else 1, report.trueMissedPts)
     }
+
+    @Test
+    fun detectsUnderPlacedTurnAndEqualPointDefensiveRiskGap() {
+        val row1 = WordSlot(
+            Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20),
+            listOf(CellPos(1, 1), CellPos(1, 2), CellPos(1, 3))
+        )
+        val row2 = WordSlot(
+            Dir.ACROSS, CellPos(2, 0), Rect(0, 20, 10, 30),
+            listOf(CellPos(2, 1), CellPos(2, 2), CellPos(2, 3))
+        )
+        val board = simpleBoard(3, 4, listOf(row1, row2))
+        val truth = mapOf(
+            CellPos(1, 1) to 'A', CellPos(1, 2) to 'L', CellPos(1, 3) to 'İ',
+            CellPos(2, 1) to 'A', CellPos(2, 2) to 'R', CellPos(2, 3) to 'A'
+        )
+        // 1) Eksik taş koyma (1/2) tespiti: raf=['A','L'], A@(1,1) tek başına +1p ama A@(1,1)+L@(1,2) +2p
+        val underSnap = listOf(
+            TurnStrategySnapshot(10, 6, emptySet(), listOf('A', 'L'), listOf(CellPos(1, 1)), isPreEndgameOrEndgame = false)
+        )
+        val underReport = MatchStrategyAuditor.evaluate(board, underSnap, truth)
+        assertEquals(1, underReport.turnsEvaluated)
+        assertEquals(1, underReport.totalMissedPts)
+
+        // 2) Eşit puanda savunma açığı tespiti: gerçekçi tahta boyutu (u=18, draws=6):
+        // row1 = A L İ ((1,2)=L dolu -> 2 boşluk, İ tahtada 4 kez geçtiği için çok tehlikeli);
+        // row2 = A R Z U B C (6 boşluk, tekil harfler).
+        // A@(1,1) oynanırsa row1 1-eksik İ tuzağına düşer (~0.83 risk);
+        // A@(2,1) oynanırsa row1 2-boşlukta kalır ve row2 5-boşluğa iner (~0.57 risk) -> >= 0.15 savunma açığı.
+        val longRow2 = WordSlot(
+            Dir.ACROSS, CellPos(2, 0), Rect(0, 20, 10, 30),
+            (1..6).map { CellPos(2, it) }
+        )
+        val extra3 = WordSlot(Dir.ACROSS, CellPos(3, 0), Rect(0, 30, 10, 40), (1..5).map { CellPos(3, it) })
+        val extra4 = WordSlot(Dir.ACROSS, CellPos(4, 0), Rect(0, 40, 10, 50), (1..6).map { CellPos(4, it) })
+        val bigBoard = simpleBoard(5, 7, listOf(row1, longRow2, extra3, extra4))
+        val bigTruth = mapOf(
+            CellPos(1, 1) to 'A', CellPos(1, 2) to 'L', CellPos(1, 3) to 'İ',
+            CellPos(2, 1) to 'A', CellPos(2, 2) to 'R', CellPos(2, 3) to 'Z',
+            CellPos(2, 4) to 'U', CellPos(2, 5) to 'B', CellPos(2, 6) to 'C',
+            CellPos(3, 1) to 'İ', CellPos(3, 2) to 'K', CellPos(3, 3) to 'M',
+            CellPos(3, 4) to 'N', CellPos(3, 5) to 'P',
+            CellPos(4, 1) to 'İ', CellPos(4, 2) to 'İ', CellPos(4, 3) to 'S',
+            CellPos(4, 4) to 'T', CellPos(4, 5) to 'V', CellPos(4, 6) to 'Y'
+        )
+        val filledDef = setOf(CellPos(1, 2))
+        val defSnap = listOf(
+            TurnStrategySnapshot(11, 19, filledDef, listOf('A'), listOf(CellPos(1, 1)), isPreEndgameOrEndgame = false)
+        )
+        val defReport = MatchStrategyAuditor.evaluate(bigBoard, defSnap, bigTruth)
+        assertEquals(1, defReport.turnsEvaluated)
+        assertEquals(0, defReport.totalMissedPts)
+        assertEquals(1, defReport.defenseGapCount)
+        assertEquals(listOf(CellPos(2, 1)), defReport.gaps.single().bestCells)
+    }
 }

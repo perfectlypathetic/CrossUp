@@ -167,5 +167,13 @@ class ClueTextJoinerTest {
                 "Ç. -UK"
             )
         )
+        // M#3 regresyonu: "-rk" alt satırda veya sıralamada önce gelse bile üstteki "k" ile "K_RK" birleştirilmeli
+        assertEquals(
+            listOf("K_RK", "_RK"),
+            ClueTextJoiner.extractPicAffixCandidates(
+                listOf(ClueLine("-rk", 20, 30, 5, 0.2f), ClueLine("k", 2, 12, 2, 0.2f)),
+                "-RK K"
+            )
+        )
     }
 }

@@ -38,6 +38,14 @@ object AnalysisTrace {
         return next
     }
 
+    fun attachMatchToCurrentRun(matchNo: Int) {
+        if (matchNo <= 0) return
+        currentMatchNo = matchNo
+        if (currentId.startsWith("A#")) {
+            currentId = "M#$matchNo $currentId"
+        }
+    }
+
     fun nextMatch(matchNo: Int): String {
         currentMatchNo = matchNo
         lastShotName = ""
