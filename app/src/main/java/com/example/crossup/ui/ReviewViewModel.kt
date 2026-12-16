@@ -306,7 +306,7 @@ class ReviewViewModel @Inject constructor(
         if (saved > 0 || bad > 0) {
             GameLog.event(
                 "review_saved",
-                mapOf("saved" to saved, "bad" to bad, "auto" to autoCount, "edited" to editedCount, "manual" to manualCount)
+                mapOf("puzzleId" to sid, "saved" to saved, "bad" to bad, "auto" to autoCount, "edited" to editedCount, "manual" to manualCount)
             )
         }
         val app = getApplication<Application>()

@@ -32,7 +32,8 @@ internal data class AnalysisOutcome(
     val dbHits: Int,
     val tdkHits: Int,
     val iconHits: Int,
-    val endgameUsed: Boolean
+    val endgameUsed: Boolean,
+    val tdkCacheHits: Int = 0
 )
 
 internal data class LearnAuditContext(
@@ -60,7 +61,12 @@ internal data class TurnPlanSummaryMeta(
     val ghostDowngraded: Int = 0,
     val endgameSource: String = "",
     val planMs: Long = 0L,
-    val oppKnows: Double = 0.85
+    val oppKnows: Double = 0.85,
+    val bagMode: String = "",
+    val myReserve: Int = 0,
+    val oppReserve: Int = 0,
+    val fairSplit: Boolean = false,
+    val turnTimerSec: Int? = null
 )
 
 internal data class CaptureFrameContext(
@@ -102,7 +108,10 @@ internal data class NoteDisplayContext(
     val heldDueToMissingInfo: Int = 0,
     val autoEndgameEligible: Boolean = false,
     val autoEndgameSeq: List<Boolean> = emptyList(),
-    val oppLiveTiles: Int = 0
+    val oppLiveTiles: Int = 0,
+    val fairSplitActive: Boolean = false,
+    val myReserve: Int = 0,
+    val oppReserve: Int = 0
 )
 
 /**
@@ -151,6 +160,9 @@ internal object AnalysisFrameHelper {
         append(d.scoreLabel)
         if (d.scoreMsg.isNotEmpty()) append(" (${d.scoreMsg})")
         append("\nBoş hücre: ${d.emptyCount} · torba ≈ ${d.bagAfterOppDraw}")
+        if (d.fairSplitActive && (d.myReserve > 0 || d.oppReserve > 0)) {
+            append(" (adil bölüşüm: rezerv ben=${d.myReserve}, rakip=${d.oppReserve})")
+        }
         if (d.histKnown || d.myTiles < 6) {
             append(" · rakip elinde ≈ ${d.oppHeld} harf tutuyor, sırası gelince ≈ ${d.oppFresh} yeni harf çeker")
             if (d.oppSwapApplied > 0) append(" (rakip ${d.oppSwapApplied} harf değiştirmiş)")
@@ -491,7 +503,8 @@ internal object AnalysisFrameHelper {
                 iconHits = outcome.iconHits,
                 unsolvedSlots = (outcome.totalSlots - outcome.solvedSlots).coerceAtLeast(0),
                 endgameEligible = endgameEligible,
-                endgameExact = outcome.endgameUsed
+                endgameExact = outcome.endgameUsed,
+                tdkCacheHits = outcome.tdkCacheHits
             )
         )
         GameLog.i(
@@ -672,6 +685,13 @@ internal object AnalysisFrameHelper {
         fields["riskMul"] = GameLog.f(plan.riskMul)
         fields["oppKnows"] = GameLog.f(meta.oppKnows)
         if (meta.endgameSource.isNotEmpty()) fields["endgameSource"] = meta.endgameSource
+        if (meta.bagMode.isNotEmpty()) fields["bagMode"] = meta.bagMode
+        if (meta.fairSplit) {
+            fields["fairSplit"] = true
+            fields["myReserve"] = meta.myReserve
+            fields["oppReserve"] = meta.oppReserve
+        }
+        meta.turnTimerSec?.let { fields["timer"] = it }
         if (AnalysisTrace.lastShotName.isNotEmpty()) fields["shot"] = AnalysisTrace.lastShotName
         GameLog.event("turn_plan", fields)
     }

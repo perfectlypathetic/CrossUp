@@ -408,5 +408,29 @@ class LogSupportAndTelemetryTest {
         val md = DiagnosticBundle.buildMarkdownReport("CrossUp", "", jsonl)
         assertTrue(md.contains("Faz gecikmesi: İlk tur (n=1) P50=2100ms"))
         assertTrue(md.contains("%98 (-1p, gerçek=-0p)"))
+
+        val acc2 = SessionHealthAccumulator()
+        acc2.recordAnalysisSample(
+            SessionAnalysisSample(40L, 50L, 30L, 60L, 10L, 200L, 2, 1, 0, 0, false, false, tdkCacheHits = 5)
+        )
+        acc2.recordEventCounter("bag_fair_split")
+        acc2.recordEventCounter("opp_wrong_reverted")
+        acc2.recordEventCounter("projected_pending_fill")
+        val dig2 = acc2.formatDigest(matches = 1, analyses = 1, warns = 0, errors = 0)
+        assertTrue(dig2.contains("tdkÖnbellek=5"))
+        assertTrue(dig2.contains("adilBölüşüm=1"))
+        assertTrue(dig2.contains("rakipYanlışGeri=1"))
+        assertTrue(dig2.contains("önDoldurma=1"))
+
+        val sum2 = DiagnosticBundle.buildEventsSummary(
+            listOf(
+                """{"ts":1,"type":"bag_fair_split","mode":"fair_split"}""",
+                """{"ts":2,"type":"opp_wrong_reverted","reverted":1}""",
+                """{"ts":3,"type":"projected_pending_fill","cells":2}"""
+            ).joinToString("\n")
+        )
+        assertTrue(sum2.contains("adilBölüşüm=1"))
+        assertTrue(sum2.contains("geri=1"))
+        assertTrue(sum2.contains("önDoldurma=1"))
     }
 }

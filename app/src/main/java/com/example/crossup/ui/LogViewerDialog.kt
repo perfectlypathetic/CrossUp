@@ -141,14 +141,15 @@ private val LOG_ANOMALY_RX = Regex(
 )
 
 private val EVENT_CATEGORY_CHIPS = listOf(
-    "" to "Tümü", "match" to "Maçlar", "plan" to "Plan", "score" to "Skor", "warn" to "Hata/Uyarı"
+    "" to "Tümü", "match" to "Maçlar", "plan" to "Plan", "bag" to "Torba/Son4", "score" to "Skor", "warn" to "Hata/Uyarı"
 )
 
 private fun matchesEventCategory(type: String, cat: String): Boolean = when (cat) {
     "" -> true
     "match" -> type in setOf("match_end", "match_audit", "match_strategy_audit", "session_summary", "service_run_start")
     "plan" -> type in setOf("turn_plan", "pre_endgame_decision", "opening_rollout_switch", "plan_deviation")
-    "score" -> type in setOf("score_drift", "score_reconciled", "score_animation_guarded", "opp_wrong_guess", "summary_score_guarded")
+    "bag" -> type in setOf("bag_fair_split", "pre_endgame_decision", "projected_pending_fill")
+    "score" -> type in setOf("score_drift", "score_reconciled", "score_animation_guarded", "opp_wrong_guess", "opp_wrong_reverted", "summary_score_guarded")
     "warn" -> type in setOf(
         "db_conflict_fallback", "modal_overlay_detected", "learn_modal_retry",
         "learn_low_coverage", "ghost_cell_downgraded", "stale_status_dropped"
@@ -293,9 +294,9 @@ private fun LogViewerDialogBody(
 
 private fun isHighlightEvent(type: String): Boolean = type in setOf(
     "match_end", "match_audit", "match_strategy_audit", "score_drift",
-    "opp_wrong_guess", "score_reconciled", "plan_deviation",
-    "pre_endgame_decision", "opening_rollout_switch", "learn_modal_retry",
-    "modal_overlay_detected", "db_conflict_fallback", "session_summary"
+    "opp_wrong_guess", "opp_wrong_reverted", "score_reconciled", "plan_deviation",
+    "bag_fair_split", "pre_endgame_decision", "opening_rollout_switch", "learn_modal_retry",
+    "modal_overlay_detected", "db_conflict_fallback", "projected_pending_fill", "session_summary"
 )
 
 @Composable

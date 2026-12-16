@@ -20,7 +20,9 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 class GameController(
     ctx: Context,
@@ -94,6 +96,7 @@ class GameController(
     // NOT: Aşağıdaki üç önbellek yuva konumuna değil, İPUCU GÖRÜNTÜSÜNÜN parmak izine göre tutulur.
     // Izgara okuması bir an şaşsa / yeni oyun başlasa bile aynı ipucu bir daha sorulmaz / okunmaz.
     private val candCache = ConcurrentHashMap<String, List<Candidate>>()
+    private val tdkPatternCache = ConcurrentHashMap<String, List<Candidate>>()
 
     @Volatile private var candCacheDbVersion: Long = -1L
     /** İpucu görüntüsünden okunan yazı (OCR). Sadece DOLU sonuçlar kalıcı tutulur. */
@@ -109,6 +112,7 @@ class GameController(
     private var tdkHits = 0
     private var dbHits = 0
     private var iconHits = 0
+    private val tdkCacheHits = AtomicInteger(0)
     /** Teşhis satırları (DEBUG_TDK açıkken). */
     private val tdkDebug = ArrayList<String>()
     private var lastSlotKeys: Set<String> = emptySet()
@@ -120,6 +124,8 @@ class GameController(
     private var prevBagAfterOppDraw: Int? = null
     private var prevTurnTimerSec: Int? = null
     private var prevTurnWallMs: Long? = null
+    private val bagTracker = BagTracker()
+    private var fairSplitEventSent = false
     private val matchTracker = MatchSessionTracker()
 
     @Volatile
@@ -167,6 +173,9 @@ class GameController(
         prevBagAfterOppDraw = null
         prevTurnTimerSec = null
         prevTurnWallMs = null
+        bagTracker.reset()
+        fairSplitEventSent = false
+        tdkPatternCache.clear()
         scoreTracker.reset()
         turns.reset()
         noteManager.reset()
@@ -361,6 +370,9 @@ class GameController(
                 prevBagAfterOppDraw = null
                 prevTurnTimerSec = null
                 prevTurnWallMs = null
+                bagTracker.reset()
+                fairSplitEventSent = false
+                tdkPatternCache.clear()
                 turns.reset()
                 scoreTracker.reset()
                 noteManager.reset()
@@ -836,6 +848,7 @@ class GameController(
         tdkHits = 0
         dbHits = 0
         iconHits = 0
+        tdkCacheHits.set(0)
         tdkDebug.clear()
 
         val tLetterStart = System.currentTimeMillis()
@@ -922,7 +935,16 @@ class GameController(
             val scrMy = scr.my
             val scrOpp = scr.opp
             val swapPendingBefore = scoreTracker.oppSwapPending
-            scoreMsg = scoreTracker.track(effectiveBoard, st, reading.rack, rackUnread, scrMy, scrOpp, oppScoreStable = scr.stable)
+            scoreMsg = scoreTracker.track(
+                effectiveBoard,
+                st,
+                reading.rack,
+                rackUnread,
+                scrMy,
+                scrOpp,
+                oppScoreStable = scr.stable,
+                turnTimerSec = scr.turnTimerSec
+            )
             if (scoreTracker.lastOppAnimGuarded) matchAnimGuards++
             matchScoreDrifts += scoreTracker.lastScoreDriftCount
             scoreTracker.applyPendingOppSwap()
@@ -960,6 +982,7 @@ class GameController(
         val dbVerNow = db.size().toLong() * 31L + db.localRevision()
         if (dbVerNow != candCacheDbVersion) {
             candCache.clear()
+            tdkPatternCache.clear()
             knownCache.clear()
             candCacheDbVersion = dbVerNow
             knownCacheVersion = dbVerNow
@@ -1030,33 +1053,8 @@ class GameController(
         // eksikleri torbadan rastgele çeker. Torba = benim dışımdaki harfler - rakibin eli.
         val emptyCount = st.emptyCells().size
         val myTiles = reading.rack.size + rackUnread + effectiveBoard.orangeSkipped
-        val rest = maxOf(0, emptyCount - myTiles)                  // rakip eli + torba
+        val rest = maxOf(0, emptyCount - myTiles)
         val histKnown = scoreTracker.histKnown
-        val heldEst = scoreTracker.estimateOppHeld()
-        val oppHeld: Int       // rakibin şu an elinde tuttuğu harf sayısı
-        val pool: Int          // torbada kalan harf sayısı
-        val isBagEmptyByState = rest <= 6 && emptyCount <= ENDGAME_EMPTY_LIMIT
-        if (effectiveSon4Banner || isBagEmptyByState) {
-            // "Son 4 hamle!" bildirimi göründüyse, raf dolmadıysa veya son12'de torba boşaldıysa kalan tüm harfler rakipte.
-            oppHeld = rest; pool = 0
-        } else if (histKnown) {
-            oppHeld = minOf(heldEst, rest); pool = rest - oppHeld
-        } else {
-            // Geçmiş bilinmiyor (ilk analiz): eski varsayım, rakip eli dolu sayılır.
-            oppHeld = 0; pool = maxOf(0, rest - 6)
-        }
-        val oppFresh = minOf(6 - oppHeld, pool)                    // rakibin sırası gelince çekeceği yeni harf
-        val bagAfterOppDraw = if (effectiveSon4Banner || pool == 0) 0 else maxOf(0, rest - 6)
-        GameLog.i(
-            "Game",
-            "torba/rakip eli tahmini: boşHücre=$emptyCount benimTaş=$myTiles (okunamayan=$rackUnread) " +
-                "kalan=$rest geçmiş=$histKnown son4Bildirim=$effectiveSon4Banner → rakipEl=$oppHeld torba=$pool kalanTorba=$bagAfterOppDraw yeni=$oppFresh"
-        )
-        if (emptyCount < ENDGAME_EMPTY_LIMIT && !turns.endgame) {
-            GameLog.i("Game", "not: boş hücre ($emptyCount) < $ENDGAME_EMPTY_LIMIT (son4 takibi kapalı → sezgisel mod)")
-        }
-
-        val oppMovesAfter = if ((histKnown || myTiles < 6 || effectiveSon4Banner) && rest == 0) 0 else 1
         val timerTurnChanged = !oppLivePreview && FrameStabilizer.isTurnAdvancedByTimer(
             prevTurnTimerSec,
             prevTurnWallMs,
@@ -1067,9 +1065,55 @@ class GameController(
             GameLog.i("Game", "çift Pas / yeni tur sayaçtan algılandı: öncekiSaat=$prevTurnTimerSec şimdikiSaat=${scr.turnTimerSec}")
         }
         val effectiveTurnChanged = scoreTracker.turnChanged || timerTurnChanged
+        val bagEst = bagTracker.observe(
+            emptyCount = emptyCount,
+            myTiles = myTiles,
+            myPlayed = scoreTracker.lastMineCells.size,
+            oppPlayed = scoreTracker.oppLastPlayed.coerceAtLeast(0),
+            oppSwapped = scoreTracker.oppSwapApplied,
+            histKnown = histKnown,
+            son4Banner = effectiveSon4Banner,
+            orangeSkipped = effectiveBoard.orangeSkipped,
+            turnChanged = effectiveTurnChanged
+        )
+        val oppHeld = bagEst.oppHeld
+        val pool = bagEst.pool
+        val oppFresh = bagEst.oppFresh
+        val bagAfterOppDraw = bagEst.bagAfterOppDraw
+        if (bagEst.fairSplitActive && !fairSplitEventSent && !oppLivePreview) {
+            fairSplitEventSent = true
+            GameLog.i(
+                "Game",
+                "adil bölüşüm algılandı: mod=${bagEst.mode} benimRezerv=${bagEst.myReserve} " +
+                    "rakipRezerv=${bagEst.oppReserve} rakipEl=$oppHeld boş=$emptyCount"
+            )
+            GameLog.event(
+                "bag_fair_split",
+                mapOf(
+                    "mode" to bagEst.mode,
+                    "empty" to emptyCount,
+                    "myTiles" to myTiles,
+                    "myReserve" to bagEst.myReserve,
+                    "oppReserve" to bagEst.oppReserve,
+                    "oppHeld" to oppHeld
+                )
+            )
+        }
+        GameLog.i(
+            "Game",
+            "torba/rakip eli tahmini: mod=${bagEst.mode} boşHücre=$emptyCount benimTaş=$myTiles (okunamayan=$rackUnread) " +
+                "kalan=$rest geçmiş=$histKnown son4Bildirim=$effectiveSon4Banner → rakipEl=$oppHeld torba=$pool " +
+                "kalanTorba=$bagAfterOppDraw yeni=$oppFresh benimRezerv=${bagEst.myReserve} rakipRezerv=${bagEst.oppReserve}"
+        )
+        if (emptyCount < ENDGAME_EMPTY_LIMIT && !turns.endgame) {
+            GameLog.i("Game", "not: boş hücre ($emptyCount) < $ENDGAME_EMPTY_LIMIT (son4 takibi kapalı → sezgisel mod)")
+        }
+
+        val oppMovesAfter = if ((histKnown || myTiles < 6 || effectiveSon4Banner) && rest == 0) 0 else 1
         val prevBag = prevBagAfterOppDraw
         val emptiedBagOnMyPrevTurn = (prevBag != null && prevBag in 1..6 && scoreTracker.lastMineCells.size >= prevBag) ||
             myTiles < 6
+        val oppRackCap = if (bagEst.fairSplitActive && bagEst.oppReserve == 0) oppHeld.coerceIn(1, 6) else 6
         val autoEndgameState = resolveAutoEndgame(
             AutoEndgameInput(
                 emptyCount = emptyCount,
@@ -1082,7 +1126,8 @@ class GameController(
                 orangeSkipped = effectiveBoard.orangeSkipped,
                 turnChanged = effectiveTurnChanged,
                 emptiedBagOnMyPrevTurn = emptiedBagOnMyPrevTurn,
-                allowMutate = !oppLivePreview
+                allowMutate = !oppLivePreview,
+                hasReserve = bagEst.myReserve > 0 || bagEst.oppReserve > 0
             )
         )
         val autoEndgameEligible = autoEndgameState.eligible
@@ -1091,21 +1136,30 @@ class GameController(
         val ctx = if (turns.endgame) {
             TurnContext(
                 true, turns.myTurnsLeft.coerceAtLeast(1), turns.oppAfterNextMine,
-                scoreTracker.myScore, scoreTracker.oppScore, pool, 6, turns.seqFromMyNext, oppHeld,
-                wentFirst = matchTracker.currentWentFirst
+                scoreTracker.myScore, scoreTracker.oppScore, pool, oppRackCap, turns.seqFromMyNext, oppHeld,
+                wentFirst = matchTracker.currentWentFirst,
+                myReserve = bagEst.myReserve,
+                oppReserve = bagEst.oppReserve,
+                fairSplitActive = bagEst.fairSplitActive
             )
         } else if (autoEndgameEligible) {
             val seqStr = autoSeq.joinToString("") { if (it) "B" else "R" }
             GameLog.i("Game", "otomatik Son4 aktif ($endgameSource): kalanTorba=0 boş=$emptyCount rakipEl=$oppHeld yeni=$pool sıra=$seqStr")
             TurnContext(
                 true, autoSeq.count { it }, autoSeq.count { !it },
-                scoreTracker.myScore, scoreTracker.oppScore, pool, 6, autoSeq, oppHeld,
-                wentFirst = matchTracker.currentWentFirst
+                scoreTracker.myScore, scoreTracker.oppScore, pool, oppRackCap, autoSeq, oppHeld,
+                wentFirst = matchTracker.currentWentFirst,
+                myReserve = bagEst.myReserve,
+                oppReserve = bagEst.oppReserve,
+                fairSplitActive = bagEst.fairSplitActive
             )
         } else {
             TurnContext(
-                false, 99, oppMovesAfter, scoreTracker.myScore, scoreTracker.oppScore, pool, 6, emptyList(), oppHeld,
-                wentFirst = matchTracker.currentWentFirst
+                false, 99, oppMovesAfter, scoreTracker.myScore, scoreTracker.oppScore, pool, oppRackCap, emptyList(), oppHeld,
+                wentFirst = matchTracker.currentWentFirst,
+                myReserve = bagEst.myReserve,
+                oppReserve = bagEst.oppReserve,
+                fairSplitActive = bagEst.fairSplitActive
             )
         }
         val seqLabel = ctx.seq.joinToString("") { if (it) "B" else "R" }
@@ -1157,6 +1211,18 @@ class GameController(
             } else {
                 emptyMap()
             }
+            if (lastProjectedBoardLetters.isNotEmpty() && PendingStore.confirmEnabled(appCtx)) {
+                val tProj = System.currentTimeMillis()
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        recordPending(bmp, effectiveBoard, knownSnap + lastProjectedBoardLetters, relaxedSnapshot = relaxedSnap)
+                    }.onSuccess {
+                        GameLog.i("Pending", "son el projeksiyonuyla bekleyen kelimeler ön-dolduruldu (+${lastProjectedBoardLetters.size} harf)")
+                        GameLog.event("projected_pending_fill", mapOf("cells" to lastProjectedBoardLetters.size))
+                    }.onFailure { GameLog.e("Pending", "projeksiyon ön-doldurma hatası", it) }
+                }
+                pendingMs += System.currentTimeMillis() - tProj
+            }
         }
         val autoEndgameUsed = autoEndgameEligible && plan.lines.any { it.startsWith("SON4 KESİN HESAP") }
         GameLog.i("Game", "PLAN (${planMs}ms): $plan\nsatırlar:\n" + plan.lines.joinToString("\n"))
@@ -1203,7 +1269,10 @@ class GameController(
                 oppHeld, oppFresh, scoreTracker.oppSwapApplied, turns, autoEndgameUsed,
                 effectiveBoard.orangeSkipped, reading.rack.size, newlyWrong, noteInfo, rackUnread,
                 DEBUG_TDK, tdk.ready, tdk.loadError, tdkDebug, missingInfoHeld, autoEndgameEligible, autoSeq,
-                oppLiveTiles = effectiveBoard.oppLiveCells.size
+                oppLiveTiles = effectiveBoard.oppLiveCells.size,
+                fairSplitActive = bagEst.fairSplitActive,
+                myReserve = bagEst.myReserve,
+                oppReserve = bagEst.oppReserve
             )
         )
         val totalMs = System.currentTimeMillis() - tAll
@@ -1236,7 +1305,12 @@ class GameController(
                     ghostDowngraded = ghostDowngraded.size,
                     endgameSource = endgameSource,
                     planMs = planMs,
-                    oppKnows = dynamicOppKnows
+                    oppKnows = dynamicOppKnows,
+                    bagMode = bagEst.mode,
+                    myReserve = bagEst.myReserve,
+                    oppReserve = bagEst.oppReserve,
+                    fairSplit = bagEst.fairSplitActive,
+                    turnTimerSec = scr.turnTimerSec
                 )
             )
         }
@@ -1245,7 +1319,9 @@ class GameController(
             runNo = runNo,
             timings = AnalysisTimings(gridMs, letterMs, scoreMs, clueMs, planMs, totalMs, pendingMs),
             frameCtx = frameCtx,
-            outcome = AnalysisOutcome(solved, effectiveBoard.slots.size, dbHits, tdkHits, iconHits, endgameActive),
+            outcome = AnalysisOutcome(
+                solved, effectiveBoard.slots.size, dbHits, tdkHits, iconHits, endgameActive, tdkCacheHits.get()
+            ),
             emptyCount = emptyCount,
             myScore = scoreTracker.myScore,
             oppScore = scoreTracker.oppScore,
@@ -1268,7 +1344,8 @@ class GameController(
         val orangeSkipped: Int,
         val turnChanged: Boolean,
         val emptiedBagOnMyPrevTurn: Boolean,
-        val allowMutate: Boolean
+        val allowMutate: Boolean,
+        val hasReserve: Boolean = false
     )
 
     private data class AutoEndgameState(
@@ -1280,7 +1357,7 @@ class GameController(
     private fun resolveAutoEndgame(input: AutoEndgameInput): AutoEndgameState {
         if (turns.endgame) return AutoEndgameState(false, emptyList(), "manual")
         val eligible = input.orangeSkipped == 0 && input.emptyCount in 1..ENDGAME_EMPTY_LIMIT &&
-            (input.effectiveSon4Banner || (input.bagAfterOppDraw == 0 && (input.histKnown || input.myTiles <= 6)))
+            (input.rest == 0 || input.effectiveSon4Banner || (!input.hasReserve && input.bagAfterOppDraw == 0))
         if (!eligible) return AutoEndgameState(false, emptyList(), "none")
         if (input.rest == 0) {
             if (input.allowMutate) autoEndgameRemaining = 1
@@ -1351,6 +1428,36 @@ class GameController(
         val debugLine: String? = null
     )
 
+    private fun resolveTdkCandidates(
+        s: WordSlot,
+        key: String,
+        ckey: String,
+        pattern: String,
+        text: String,
+        affix: String?
+    ): Pair<List<Candidate>?, String?> {
+        val patCacheKey = if (affix.isNullOrEmpty() && text.isNotEmpty()) "$key|$pattern" else null
+        val cachedTdk = if (patCacheKey != null) tdkPatternCache[patCacheKey] else null
+        if (cachedTdk != null) {
+            tdkCacheHits.incrementAndGet()
+            return cachedTdk.takeIf { it.isNotEmpty() } to null
+        }
+        val res = if (!affix.isNullOrEmpty()) {
+            val primary = tdk.solvePicAffix(affix, s.length, pattern)
+            val fallback = picAffixFallbackCache[ckey]
+            if (primary.candidates == null && !fallback.isNullOrEmpty()) tdk.solvePicAffix(fallback, s.length, pattern) else primary
+        } else {
+            tdk.solve(text, s.length, pattern)
+        }
+        val t = res.candidates
+        val clueDesc = if (!affix.isNullOrEmpty()) "<resim-ek:$affix>" else text.take(60)
+        val statusTxt = if (t == null) "TDK ÇÖZEMEDİ (${res.reason})" else "TDK çözdü: " + t.take(5).joinToString(",") { it.word }
+        GameLog.i("Clue", "${slotName(s)} desen=$pattern ipucu=${ClueDb.shortId(ckey)} OCR=\"$clueDesc\" → $statusTxt")
+        val dbg = if (DEBUG_TDK) "${s.length}h \"$clueDesc\" → ${res.reason}" else null
+        if (patCacheKey != null) tdkPatternCache[patCacheKey] = t.orEmpty()
+        return t to dbg
+    }
+
     /**
      * Yerel çözüm: 1) bellek  2) telefondaki veritabanı  3) TDK sözlüğü.
      * Durumsuz [SlotLocalResult] döner (eşzamanlı çağrılar için güvenli).
@@ -1395,29 +1502,8 @@ class GameController(
         //    Güven düşükse / resimli ipucuysa null döner (resimli harf çıkarmada ek deseni denenir).
         if (tdk.ready) {
             val affix = if (text.isEmpty()) picAffixCache[ckey] else null
-            val res = if (!affix.isNullOrEmpty()) {
-                val primary = tdk.solvePicAffix(affix, s.length, pattern)
-                if (primary.candidates == null) {
-                    val fallback = picAffixFallbackCache[ckey]
-                    if (!fallback.isNullOrEmpty()) tdk.solvePicAffix(fallback, s.length, pattern) else primary
-                } else {
-                    primary
-                }
-            } else {
-                tdk.solve(text, s.length, pattern)
-            }
-            val t = res.candidates
-            val clueDesc = if (!affix.isNullOrEmpty()) "<resim-ek:$affix>" else text.take(60)
-            val statusTxt = if (t == null) {
-                "TDK ÇÖZEMEDİ (${res.reason})"
-            } else {
-                "TDK çözdü: " + t.take(5).joinToString(",") { it.word }
-            }
-            GameLog.i("Clue", "${slotName(s)} desen=$pattern ipucu=${ClueDb.shortId(ckey)} OCR=\"$clueDesc\" → $statusTxt")
-            val dbg = if (DEBUG_TDK) "${s.length}h \"$clueDesc\" → ${res.reason}" else null
-            if (t != null) {
-                return SlotLocalResult(s, t, tdkHit = true, debugLine = dbg)
-            }
+            val (t, dbg) = resolveTdkCandidates(s, key, ckey, pattern, text, affix)
+            if (t != null) return SlotLocalResult(s, t, tdkHit = true, debugLine = dbg)
             if (text.isEmpty() && affix.isNullOrEmpty() && ckey !in picSubClues) {
                 AnalysisFrameHelper.classifyPictureIcon(
                     iconClassifier, tdk, s, ckey, pattern, crop, DEBUG_TDK

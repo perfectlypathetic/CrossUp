@@ -6,6 +6,30 @@ import com.example.crossup.parser.WordSlot
 
 internal object PlannerEvalHelper {
 
+    internal data class RiskMemoKey(val placedMask: Long, val rackPack: Long, val oppKey: Int)
+
+    fun buildRiskMemoKey(
+        placed: Set<CellPos>,
+        rackAfter: List<Char>,
+        ctx: TurnContext,
+        emptiesCount: Int,
+        cellBitIndex: Map<CellPos, Int>
+    ): RiskMemoKey? {
+        if (emptiesCount > 62 || rackAfter.size > 6) return null
+        var mask = 0L
+        for (c in placed) {
+            val idx = cellBitIndex[c] ?: return null
+            mask = mask or (1L shl idx)
+        }
+        val arr = IntArray(rackAfter.size) { rackAfter[it].code }
+        arr.sort()
+        var rackPack = 0L
+        for (code in arr) rackPack = (rackPack shl 10) or (code.toLong() and 0x3FFL)
+        val oppKey = (ctx.oppHeld shl 20) or (ctx.oppReserve shl 14) or (ctx.oppRackSize shl 8) or
+            (ctx.opponentMovesAfterMe shl 2) or (if (ctx.fairSplitActive) 1 else 0)
+        return RiskMemoKey(mask, rackPack, oppKey)
+    }
+
     internal class SeedSummary(
         val chosen: List<Placement>,
         val assumed: Map<CellPos, Char>

@@ -467,4 +467,37 @@ class ScoreTrackerTest {
         assertEquals(3, tracker.myScore)
         assertEquals(5, tracker.oppScore)
     }
+
+    @Test
+    fun turnStartTimerGuardsMidAnimationFiveTileOppMoveAndRevertsFalseWrongPenalty() {
+        val tracker = ScoreTracker()
+        val s1 = WordSlot(Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20), (1..6).map { CellPos(1, it) })
+        val b0 = makeBoard(3, 7, emptySet(), listOf(s1))
+        tracker.track(b0, GameState(b0), listOf('A', 'B', 'C', 'D', 'E', 'F'), scrMy = 0, scrOpp = 0, turnTimerSec = 40)
+
+        // M#1 A#2 regresyonu: rakip 5 harf koydu (biten kelime yok -> +5), saat=40 iken ekran 4 okunuyor
+        val filled1 = (1..5).map { CellPos(1, it) }.toSet()
+        val b1 = makeBoard(3, 7, filled1, listOf(s1))
+        val st1 = GameState(b1).apply { for (c in filled1) known[c] = 'K' }
+        tracker.track(b1, st1, listOf('A', 'B', 'C', 'D', 'E', 'F'), scrMy = 0, scrOpp = 4, oppScoreStable = true, turnTimerSec = 40)
+        assertEquals(5, tracker.oppScore)
+        assertTrue(tracker.lastOppAnimGuarded)
+        assertEquals(0, tracker.opponentProfile.totalWrongGuesses)
+
+        // Eğer saat bilinmeden sahte yanlış harf yazıldıysa, sonraki tur ekran yakaladığında geri alınabilmeli
+        val tracker2 = ScoreTracker()
+        tracker2.track(b0, GameState(b0), listOf('A', 'B', 'C', 'D', 'E', 'F'), scrMy = 0, scrOpp = 0)
+        tracker2.track(b1, st1, listOf('A', 'B', 'C', 'D', 'E', 'F'), scrMy = 0, scrOpp = 4, oppScoreStable = true, turnTimerSec = 25)
+        assertEquals(4, tracker2.oppScore)
+        assertEquals(1, tracker2.opponentProfile.totalWrongGuesses)
+
+        val filled2 = filled1 + CellPos(1, 6)
+        val b2 = makeBoard(3, 7, filled2, listOf(s1))
+        val st2 = GameState(b2).apply { for (c in filled2) known[c] = 'K' }
+        // Rakip 6. harfi koyup 6 harflik kelimeyi bitirdi (+2), ekran gerçek skor 5+2=7 gösteriyor
+        tracker2.track(b2, st2, listOf('A', 'B', 'C', 'D', 'E', 'F'), scrMy = 0, scrOpp = 7, oppScoreStable = true, turnTimerSec = 25)
+        assertEquals(7, tracker2.oppScore)
+        assertEquals(0, tracker2.lastScoreDriftCount)
+        assertEquals(0, tracker2.opponentProfile.totalWrongGuesses)
+    }
 }

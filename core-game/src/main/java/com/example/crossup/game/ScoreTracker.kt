@@ -150,7 +150,8 @@ class ScoreTracker {
     private data class SafeScreenScores(
         val scrMy: Int?,
         val scrOpp: Int?,
-        val oppScoredZero: Boolean
+        val oppScoredZero: Boolean,
+        val turnTimerSec: Int? = null
     )
 
     private fun validateScreenScores(
@@ -159,7 +160,8 @@ class ScoreTracker {
         scrMy: Int?,
         scrOpp: Int?,
         psm: Int?,
-        pso: Int?
+        pso: Int?,
+        turnTimerSec: Int? = null
     ): SafeScreenScores {
         val newCountEst = if (pf == null) filledNow.size else filledNow.count { it !in pf }
         val maxPossibleGain = if (newCountEst > 0) {
@@ -180,7 +182,7 @@ class ScoreTracker {
         val safeScrMy = if (scrMyJumpBad) null else scrMy
         val safeScrOpp = if (scrOppJumpBad) null else scrOpp
         val oppScoredZero = safeScrOpp != null && pso != null && safeScrOpp == pso
-        return SafeScreenScores(safeScrMy, safeScrOpp, oppScoredZero)
+        return SafeScreenScores(safeScrMy, safeScrOpp, oppScoredZero, turnTimerSec)
     }
 
     private fun handleNewCells(
@@ -194,8 +196,7 @@ class ScoreTracker {
         safe: SafeScreenScores,
         psm: Int?,
         pso: Int?,
-        oppScoreStable: Boolean,
-        turnTimerSec: Int? = null
+        oppScoreStable: Boolean
     ): String {
         val safeScrMy = safe.scrMy
         val safeScrOpp = safe.scrOpp
@@ -237,7 +238,7 @@ class ScoreTracker {
             pso = pso,
             oppScoreStable = oppScoreStable,
             animBadgeVisible = board.hasAnimBadge,
-            turnTimerSec = turnTimerSec
+            turnTimerSec = safe.turnTimerSec
         )
         val shownMine = myScore - prevMy
         val shownOpp = oppScore - prevOpp
@@ -369,6 +370,16 @@ class ScoreTracker {
         return tileCount > 0 && screen >= (prevScreen ?: 0) && screen < calc
     }
 
+    private fun canClearUnconfirmedOppWrong(
+        safeScrOpp: Int?,
+        oppScoreStable: Boolean,
+        animBadgeVisible: Boolean,
+        turnTimerSec: Int?
+    ): Boolean {
+        val timerSettled = turnTimerSec == null || turnTimerSec < 38
+        return safeScrOpp == oppScore && oppScoreStable && !animBadgeVisible && timerSettled
+    }
+
     @Suppress("LongParameterList")
     private fun syncScoresWithScreen(
         mineCount: Int,
@@ -383,9 +394,9 @@ class ScoreTracker {
         animBadgeVisible: Boolean,
         turnTimerSec: Int? = null
     ) {
-        val myRegressed = safeScrMy != null && psm != null && safeScrMy < psm
-        val oppRegressed = safeScrOpp != null && pso != null && safeScrOpp < pso
-        if (myRegressed || oppRegressed) {
+        val myReg = safeScrMy != null && psm != null && safeScrMy < psm
+        val oppReg = safeScrOpp != null && pso != null && safeScrOpp < pso
+        if (myReg || oppReg) {
             CoreLog.w("Score", "ekran skoru geriledi (bildirim örtmesi?): ekran=${safeScrMy ?: "?"}-${safeScrOpp ?: "?"} < önceki=${psm ?: "?"}-${pso ?: "?"} → eşitleme atlandı")
             return
         }
@@ -394,7 +405,7 @@ class ScoreTracker {
         }
         if (shouldSyncSide(safeScrOpp, pso, oppScore, oppCount)) {
             syncOppSide(safeScrOpp!!, oppCount, oppFinLetters, prevOpp, oppScoreStable, animBadgeVisible, turnTimerSec)
-        } else if (safeScrOpp != null && safeScrOpp == oppScore && oppScoreStable && !animBadgeVisible && (turnTimerSec == null || turnTimerSec < 38)) {
+        } else if (canClearUnconfirmedOppWrong(safeScrOpp, oppScoreStable, animBadgeVisible, turnTimerSec)) {
             unconfirmedOppWrong = 0
         }
         if ((safeScrMy != null && safeScrMy != myScore) || (safeScrOpp != null && safeScrOpp != oppScore)) {
@@ -564,7 +575,7 @@ class ScoreTracker {
         lastPlanDeviations = emptyList()
         val psm = prevScreenMyScore
         val pso = prevScreenOppScore
-        val safe = validateScreenScores(filledNow, pf, scrMy, scrOpp, psm, pso)
+        val safe = validateScreenScores(filledNow, pf, scrMy, scrOpp, psm, pso, turnTimerSec)
         CoreLog.i(
             "Score",
             "skor takibi: önceki doluluk=${pf?.size ?: "yok (ilk analiz)"} şimdi=${filledNow.size} raf=$rackNow " +
@@ -583,7 +594,7 @@ class ScoreTracker {
             val newCells = filledNow.filter { it !in pf }
             CoreLog.i("Score", "yeni dolan hücreler (${newCells.size}): ${newCells.joinToString(" ") { "(${it.r + 1},${it.c + 1})=${st.known[it] ?: '?'}" }}")
             if (newCells.isNotEmpty()) {
-                msg = handleNewCells(board, st, filledNow, newCells, rackNow, rackUnread, oldPlan, safe, psm, pso, oppScoreStable, turnTimerSec)
+                msg = handleNewCells(board, st, filledNow, newCells, rackNow, rackUnread, oldPlan, safe, psm, pso, oppScoreStable)
             } else if (prevRack.isNotEmpty() && rackNow != prevRack) {
                 keepPrevRack = handleRackOnlyChange(board, rackNow, oldPlan)
             } else {

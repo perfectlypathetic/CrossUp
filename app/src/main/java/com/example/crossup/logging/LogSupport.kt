@@ -207,7 +207,8 @@ data class SessionAnalysisSample(
     val iconHits: Int,
     val unsolvedSlots: Int,
     val endgameEligible: Boolean,
-    val endgameExact: Boolean
+    val endgameExact: Boolean,
+    val tdkCacheHits: Int = 0
 )
 
 /**
@@ -264,6 +265,10 @@ class SessionHealthAccumulator {
     private var slowAnalysisCount = 0
     private var staleStatusDropped = 0
     private var summaryScoreGuarded = 0
+    private var fairSplitDetections = 0
+    private var oppWrongReverted = 0
+    private var projectedPendingFills = 0
+    private var tdkCacheHits = 0
     private var droppedLogLines = 0L
     private val warningBuckets = HashMap<String, Int>()
 
@@ -280,6 +285,7 @@ class SessionHealthAccumulator {
         dbHits += sample.dbHits
         tdkHits += sample.tdkHits
         iconHits += sample.iconHits
+        tdkCacheHits += sample.tdkCacheHits
         unsolvedSlots += sample.unsolvedSlots
         if (sample.endgameEligible) {
             endgameEligible++
@@ -316,6 +322,9 @@ class SessionHealthAccumulator {
             "score_reconciled" -> scoreReconciledCount++
             "stale_status_dropped" -> staleStatusDropped++
             "summary_score_guarded" -> summaryScoreGuarded++
+            "bag_fair_split" -> fairSplitDetections++
+            "opp_wrong_reverted" -> oppWrongReverted++
+            "projected_pending_fill" -> projectedPendingFills++
         }
     }
 
@@ -410,6 +419,7 @@ class SessionHealthAccumulator {
                 .append(" onSon4=").append(preEndgameActivations)
                 .append(auditTxt)
             if (patternFallbacks > 0) sb.append(" desenYedeği=").append(patternFallbacks)
+            if (tdkCacheHits > 0) sb.append(" tdkÖnbellek=").append(tdkCacheHits)
             if (strategyAuditedMatches > 0) {
                 sb.append(" stratejiKaçan=+").append(strategyMissedPts)
             }
@@ -438,12 +448,13 @@ class SessionHealthAccumulator {
             dbConflictFallbacks, oppLiveGuards, oppLivePreviews, ghostCellsDowngraded,
             preEndgameTimeouts, modalOverlays, learnModalRetries, patternFallbacks,
             learnLowCoverageCount, reviewEdited, reviewManual, endgamePasses,
-            oppWrongGuesses, openingRolloutSwitches, scoreReconciledCount,
-            staleStatusDropped, summaryScoreGuarded
+            oppWrongGuesses, oppWrongReverted, openingRolloutSwitches, scoreReconciledCount,
+            staleStatusDropped, summaryScoreGuarded, fairSplitDetections, projectedPendingFills
         ).any { it > 0 } || droppedLogLines > 0L
         if (hasEventStats || topWarns.isNotEmpty()) {
             sb.append("\nolaylar: skorSapması=").append(scoreDrifts)
                 .append(" rakipYanlış=").append(oppWrongGuesses)
+                .append(" rakipYanlışGeri=").append(oppWrongReverted)
                 .append(" animKoruma=").append(animGuards)
                 .append(" skorUzlaşma=").append(scoreReconciledCount)
                 .append(" planDışı=").append(planDeviations)
@@ -451,6 +462,8 @@ class SessionHealthAccumulator {
                 .append(" tahtaTaslak=").append(rackOnBoardCount)
                 .append(" dbÇelişkiYedek=").append(dbConflictFallbacks)
                 .append(" açılışDeğişim=").append(openingRolloutSwitches)
+                .append(" adilBölüşüm=").append(fairSplitDetections)
+                .append(" önDoldurma=").append(projectedPendingFills)
                 .append(" rakipCanlıKoruma=").append(oppLiveGuards)
                 .append(" rakipÖnizleme=").append(oppLivePreviews)
                 .append(" hayaletBoş=").append(ghostCellsDowngraded)
@@ -521,6 +534,10 @@ class SessionHealthAccumulator {
             "slowAnalyses" to slowAnalysisCount,
             "staleStatusDropped" to staleStatusDropped,
             "summaryScoreGuarded" to summaryScoreGuarded,
+            "fairSplitDetections" to fairSplitDetections,
+            "oppWrongReverted" to oppWrongReverted,
+            "projectedPendingFills" to projectedPendingFills,
+            "tdkCacheHits" to tdkCacheHits,
             "droppedLogLines" to droppedLogLines
         )
     }
@@ -529,7 +546,7 @@ class SessionHealthAccumulator {
     fun reset() {
         gridSamples.clear(); letterSamples.clear(); scoreSamples.clear()
         clueSamples.clear(); planSamples.clear(); totalSamples.clear()
-        dbHits = 0; tdkHits = 0; iconHits = 0; unsolvedSlots = 0
+        dbHits = 0; tdkHits = 0; iconHits = 0; tdkCacheHits = 0; unsolvedSlots = 0
         endgameEligible = 0; endgameExact = 0; preEndgameActivations = 0
         learnCalls = 0; learnFullSlots = 0; learnTotalSlots = 0
         startupDbMs = 0L; cloudSyncCount = 0; cloudSyncSkippedBySha = 0
@@ -539,8 +556,9 @@ class SessionHealthAccumulator {
         ghostCellsDowngraded = 0; preEndgameTimeouts = 0; modalOverlays = 0; learnModalRetries = 0
         patternFallbacks = 0; learnLowCoverageCount = 0; strategyMissedPts = 0; strategyAuditedMatches = 0
         reviewEdited = 0; reviewManual = 0; endgamePasses = 0
-        oppWrongGuesses = 0; openingRolloutSwitches = 0; scoreReconciledCount = 0
-        maxTotalMs = 0L; slowAnalysisCount = 0; staleStatusDropped = 0; summaryScoreGuarded = 0; droppedLogLines = 0L
+        oppWrongGuesses = 0; oppWrongReverted = 0; openingRolloutSwitches = 0; scoreReconciledCount = 0
+        maxTotalMs = 0L; slowAnalysisCount = 0; staleStatusDropped = 0; summaryScoreGuarded = 0
+        fairSplitDetections = 0; projectedPendingFills = 0; droppedLogLines = 0L
         warningBuckets.clear()
     }
 

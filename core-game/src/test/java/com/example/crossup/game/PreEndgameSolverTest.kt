@@ -390,4 +390,36 @@ class PreEndgameSolverTest {
         assertNotNull(resFirst)
         assertFalse(resFirst!!.timedOut)
     }
+
+    @Test
+    fun fairSplitWorksWithReducedCellCountAndReserve() {
+        val (rawBoard, truth) = buildM2Board()
+        // M#1 A#5 benzeri: 11 boş hücre = 6 benim rafım + 3 rakip eli + 2 benim rezervim
+        val empties11 = setOf(
+            CellPos(1, 4), CellPos(2, 2), CellPos(2, 3), CellPos(3, 2), CellPos(3, 3),
+            CellPos(4, 1), CellPos(4, 3), CellPos(4, 4), CellPos(5, 5), CellPos(6, 4),
+            CellPos(6, 5)
+        )
+        val (_, st) = boardWithEmpties(rawBoard, truth, empties11)
+        val rack = listOf('Z', 'T', 'R', 'K', 'İ', 'Ç')
+        val plan = Planner(st).plan(
+            rack = rack,
+            ctx = TurnContext(
+                endgame = false,
+                myMovesLeft = 99,
+                opponentMovesAfterMe = 1,
+                myScore = 31,
+                oppScore = 38,
+                poolSize = 2,
+                oppRackSize = 3,
+                oppHeld = 3,
+                wentFirst = false,
+                myReserve = 2,
+                oppReserve = 0,
+                fairSplitActive = true
+            )
+        )
+        assertTrue(plan.lines.first().startsWith("ÖN-SON4 KESİN HESAP"))
+        assertTrue(plan.placements.size in 2..6)
+    }
 }

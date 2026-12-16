@@ -270,6 +270,9 @@ object DiagnosticBundle {
         var endgamePasses = 0
         var staleStatusDropped = 0
         var summaryScoreGuarded = 0
+        var fairSplits = 0
+        var oppWrongReverted = 0
+        var projectedPendingFills = 0
         val durations = ArrayList<Long>()
         val turn1Durations = ArrayList<Long>()
         val laterDurations = ArrayList<Long>()
@@ -332,6 +335,9 @@ object DiagnosticBundle {
             }
             "stale_status_dropped" -> { staleStatusDropped++; true }
             "summary_score_guarded" -> { summaryScoreGuarded++; true }
+            "bag_fair_split" -> { fairSplits++; true }
+            "opp_wrong_reverted" -> { oppWrongReverted++; true }
+            "projected_pending_fill" -> { projectedPendingFills++; true }
             else -> false
         }
     }
@@ -385,10 +391,11 @@ object DiagnosticBundle {
             "+${acc.strategyMissedPts}"
         }
         appendLine(
-            "Anomaliler: skorSapması=${acc.drifts}, rakipYanlış=${acc.oppWrongGuesses}, " +
+            "Anomaliler: skorSapması=${acc.drifts}, rakipYanlış=${acc.oppWrongGuesses}(geri=${acc.oppWrongReverted}), " +
                 "animKoruma=${acc.animGuards}, skorUzlaşma=${acc.scoreReconciled}, hayaletBoş=${acc.ghostCells}, " +
                 "pencere=${acc.modalOverlays}, ogrenTekrar=${acc.learnModalRetries}, " +
                 "önSon4=${acc.preEndgames}(zamanAşımı=${acc.preEndgameTimeouts}), " +
+                "adilBölüşüm=${acc.fairSplits}, önDoldurma=${acc.projectedPendingFills}, " +
                 "dbÇelişki=${acc.dbConflictFallbacks}, açılışDeğişim=${acc.openingRolloutSwitches}, " +
                 "stratejiKaçan=$stratTxt, rakipCanlı=${acc.oppLiveGuards}, " +
                 "rakipÖnizleme=${acc.oppLivePreviews}, onayDüzen=${acc.reviewEdited}, " +

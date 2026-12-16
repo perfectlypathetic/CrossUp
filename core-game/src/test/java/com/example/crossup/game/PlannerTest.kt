@@ -872,4 +872,32 @@ class PlannerTest {
         assertTrue("Tek belirsiz hücreli Ön-Son4 çözüm üretmeli", prePlan != null)
         assertTrue(prePlan!!.lines.first().contains("2-dal"))
     }
+
+    @Test
+    fun fairSplitCapsOpponentDrawRiskToOppReserveOnly() {
+        val kinds = listOf(
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY),
+            listOf(CellKind.CLUE, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY, CellKind.EMPTY)
+        )
+        val s1 = WordSlot(Dir.ACROSS, CellPos(0, 0), Rect(0, 0, 10, 10), (1..6).map { CellPos(0, it) })
+        val s2 = WordSlot(Dir.ACROSS, CellPos(1, 0), Rect(0, 10, 10, 20), (1..6).map { CellPos(1, it) })
+        val s3 = WordSlot(Dir.ACROSS, CellPos(2, 0), Rect(0, 20, 10, 30), (1..6).map { CellPos(2, it) })
+        val board = simpleBoard(3, 7, kinds, listOf(s1, s2, s3))
+        val st = GameState(board)
+        st.cands[s1] = listOf(Candidate("KARATE", 1.0, fromDb = true))
+        st.cands[s2] = listOf(Candidate("ARAKAT", 1.0, fromDb = true))
+        st.cands[s3] = listOf(Candidate("TERAKA", 1.0, fromDb = true))
+
+        val pSplit = Planner(st).plan(
+            rack = listOf('K', 'A', 'R', 'A', 'T', 'E'),
+            ctx = TurnContext(
+                endgame = false, myMovesLeft = 99, opponentMovesAfterMe = 1,
+                poolSize = 3, oppRackSize = 4, oppHeld = 4,
+                myReserve = 3, oppReserve = 0, fairSplitActive = true
+            )
+        )
+        // Rakip elinde 4 harf (rezervi 0) varken 6 harflik yuvayı bitiremez veya 6'lı bonus alamaz -> riskBefore çok düşük olmalı
+        assertTrue("Adil bölüşümde rakip riski düşük olmalı, geldi=${pSplit.riskBefore}", pSplit.riskBefore < 1.0)
+    }
 }
