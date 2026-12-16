@@ -16,6 +16,38 @@ class SyncSecurityAndPolicyTest {
     }
 
     @Test
+    fun cloudSyncSkipsRemoteMergeWhenRemoteShaMatchesAndHandlesSectionFilters() {
+        assertTrue(CloudSync.shouldSkipRemoteMerge(true, "abc", "abc", 5L))
+        assertFalse(CloudSync.shouldSkipRemoteMerge(false, "abc", "abc", 5L))
+        assertFalse(CloudSync.shouldSkipRemoteMerge(true, "abc", "def", 5L))
+        assertFalse(CloudSync.shouldSkipRemoteMerge(true, "", "", 5L))
+        assertFalse(CloudSync.shouldSkipRemoteMerge(true, "abc", "abc", -1L))
+
+        val prev = SectionRevisions(clues = 10L, letters = 4L, icons = 2L, matches = 7L)
+        val next = SectionRevisions(clues = 10L, letters = 5L, icons = 2L, matches = 9L)
+        val parsed = SectionRevisions.fromJsonString(next.toJsonString())
+        assertEquals(next, parsed)
+
+        val filter = BackupSnapshotCodec.computeSectionFilter(next, prev)
+        assertTrue(filter.skipClues)
+        assertFalse(filter.skipLetters)
+        assertTrue(filter.skipIcons)
+        assertFalse(filter.skipMatches)
+        assertEquals(2, filter.skippedCount)
+
+        val fallback = BackupSnapshotCodec.computeSectionFilter(next, null)
+        assertEquals(0, fallback.skippedCount)
+
+        val small = "{\"v\":5}".toByteArray(Charsets.UTF_8)
+        assertFalse(BackupSnapshotCodec.isGzip(BackupSnapshotCodec.compressIfBeneficial(small)))
+
+        val largeText = ("{\"v\":5,\"pad\":\"" + "x".repeat(1500) + "\"}")
+        val compressed = BackupSnapshotCodec.compressIfBeneficial(largeText.toByteArray(Charsets.UTF_8))
+        assertTrue(BackupSnapshotCodec.isGzip(compressed))
+        assertEquals(largeText, BackupSnapshotCodec.decodeBytesToText(compressed))
+    }
+
+    @Test
     fun gitHubSyncAllowsOnlyTrustedHttpsHostsWithoutUserInfo() {
         assertTrue(GitHubSync.isTrustedHost("https://api.github.com/repos/a/b/contents/c.json"))
         assertTrue(GitHubSync.isTrustedHost("https://raw.githubusercontent.com/a/b/main/community/clues.json"))

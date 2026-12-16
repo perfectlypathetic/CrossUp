@@ -415,8 +415,18 @@ internal object PlannerLocalSearch {
         val lines =
             formatExactLines(inp.ctx.seq.size, "${cellLab(uCell)}=$ch kesinleşti", finalDiff.toDouble(), false, placements.isEmpty(), held)
         val outGuesses = HashMap(inp.guess).apply { put(uCell, ch) }
-        val plan =
-            Plan(placements, best.value.toDouble(), placements.isEmpty(), emptyList(), held, emptyList(), lines, outGuesses)
+        val plan = Plan(
+            placements = placements,
+            expectedValue = best.value.toDouble(),
+            pass = placements.isEmpty(),
+            swap = emptyList(),
+            held = held,
+            unknownCells = emptyList(),
+            lines = lines,
+            guesses = outGuesses,
+            endgameDiff = finalDiff.toDouble(),
+            phaseTag = HudBadgeFormatter.PHASE_ENDGAME
+        )
         CoreLog.i("Planner", "SON4 tek-dal kesin hesap (${cellLab(uCell)}=$ch): $plan")
         return plan
     }
@@ -456,8 +466,18 @@ internal object PlannerLocalSearch {
         val bDesc = "$c1:%${(w1 * 100).toInt()}/$c2:%${(w2 * 100).toInt()}"
         val lines =
             formatExactLines(inp.ctx.seq.size, "${cellLab(uCell)} 2-dal $bDesc", expectedFinal, true, placements.isEmpty(), held)
-        val plan =
-            Plan(placements, bestEv, placements.isEmpty(), emptyList(), held, emptyList(), lines, HashMap(inp.guess))
+        val plan = Plan(
+            placements = placements,
+            expectedValue = bestEv,
+            pass = placements.isEmpty(),
+            swap = emptyList(),
+            held = held,
+            unknownCells = emptyList(),
+            lines = lines,
+            guesses = HashMap(inp.guess),
+            endgameDiff = expectedFinal,
+            phaseTag = HudBadgeFormatter.PHASE_ENDGAME
+        )
         CoreLog.i("Planner", "SON4 2-dal Expectimax (${cellLab(uCell)} $bDesc): $plan")
         return plan
     }
@@ -719,6 +739,18 @@ private object PreEndgameUncertainHelper {
                 "${chosen.n} harf koy → ort. fark ${CoreLog.f(diffNow + bestEv)} (%${(bestWin * 100).toInt()} kazanma)"
         )
         CoreLog.i("Planner", "ÖN-SON4 2-dal Expectimax ($cellRc $desc): ${chosen.n}h EV=${CoreLog.f(bestEv)} win=%${(bestWin * 100).toInt()}")
-        return Plan(placements, bestEv, placements.isEmpty(), emptyList(), emptyList(), emptyList(), lines, HashMap(inp.guess))
+        return Plan(
+            placements = placements,
+            expectedValue = bestEv,
+            pass = placements.isEmpty(),
+            swap = emptyList(),
+            held = emptyList(),
+            unknownCells = emptyList(),
+            lines = lines,
+            guesses = HashMap(inp.guess),
+            winProbabilityPct = (bestWin * 100.0).toInt(),
+            endgameDiff = diffNow + bestEv,
+            phaseTag = HudBadgeFormatter.PHASE_PRE_ENDGAME
+        )
     }
 }

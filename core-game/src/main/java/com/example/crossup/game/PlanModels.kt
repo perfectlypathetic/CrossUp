@@ -37,6 +37,7 @@ data class HeldLetter(val letter: Char, val reason: String)
  * @param unknownCells  hiçbir yuvadan bilgi gelmeyen (kelimesi bilinmeyen) boş hücreler
  * @param lines         ekranda gösterilecek açıklama satırları
  */
+@Suppress("LongParameterList")
 data class Plan(
     val placements: List<Placement>,
     val expectedValue: Double,
@@ -48,7 +49,10 @@ data class Plan(
     val guesses: Map<CellPos, Char> = emptyMap(),
     val riskBefore: Double = 0.0,
     val riskAfter: Double = 0.0,
-    val riskMul: Double = 1.0
+    val riskMul: Double = 1.0,
+    val winProbabilityPct: Int? = null,
+    val endgameDiff: Double? = null,
+    val phaseTag: String = ""
 ) {
     override fun toString(): String =
         if (swap.isNotEmpty()) "DEĞİŞTİR " + swap.joinToString("")

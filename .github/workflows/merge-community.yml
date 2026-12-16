@@ -8,6 +8,7 @@ on:
     branches: [ main ]
     paths:
       - 'community/submissions/**'
+      - 'community/backups/**'
   workflow_dispatch:
 
 permissions:
@@ -26,14 +27,26 @@ jobs:
       - name: Gönderilen kelimeleri doğrula ve birleştir
         run: python3 scripts/merge_community.py
 
-      - name: Ortak veritabanini kaydet
+      - name: Topluluk öğrenilen ikon gömülerini ICN1 indeksine birleştir
         run: |
-          if [ -z "$(git status --porcelain community/)" ]; then
+          python3 scripts/build_icon_embeddings.py \
+            --from-backup community/backups \
+            --merge-existing app/src/main/assets/icon_embeddings.bin \
+            --tdk app/src/main/assets/tdk.txt \
+            --out app/src/main/assets/icon_embeddings.bin \
+            --allow-empty
+
+      - name: Ortak veritabanını ve ikon indeksini kaydet
+        run: |
+          if [ -z "$(git status --porcelain community/ app/src/main/assets/icon_embeddings.bin)" ]; then
             echo "Degisiklik yok."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A community/
-          git commit -m "community: merge weekly clues [skip ci]"
+          if [ -f app/src/main/assets/icon_embeddings.bin ]; then
+            git add app/src/main/assets/icon_embeddings.bin
+          fi
+          git commit -m "community: merge weekly clues and icon embeddings [skip ci]"
           git push

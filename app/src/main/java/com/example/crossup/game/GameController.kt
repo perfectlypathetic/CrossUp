@@ -1330,7 +1330,14 @@ class GameController(
         )
         GameLog.i("Game", "ANALİZ tamam: ${totalMs}ms | çözülen yuva=$solved/${effectiveBoard.slots.size} | ${GameLog.mem()}")
         AnalysisTrace.clear()
-        return Analysis(effectiveBoard, reading.rack, plan, note, solved, effectiveBoard.slots.size, noteWarn)
+        val hudBadge = HudBadgeFormatter.build(
+            fairSplitActive = bagEst.fairSplitActive,
+            myReserve = bagEst.myReserve,
+            oppReserve = bagEst.oppReserve,
+            plan = plan,
+            oppLivePreview = oppLivePreview
+        )
+        return Analysis(effectiveBoard, reading.rack, plan, note, solved, effectiveBoard.slots.size, noteWarn, hudBadge)
     }
 
     private data class AutoEndgameInput(

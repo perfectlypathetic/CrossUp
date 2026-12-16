@@ -2,6 +2,7 @@ package com.example.crossup.ai
 
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.net.Uri
 import com.example.crossup.GameLog
 import com.example.crossup.di.AppContainer
@@ -13,9 +14,8 @@ import java.util.Locale
 
 /**
  * Bulut eşitleme: kullanıcının seçtiği tek bir dosyaya (ör. Google Drive'da) kelimeleri,
- * harf şablonlarını, görsel AI gömülerini ve maç geçmişini v5 biçiminde yazar.
- * Hep birleştirir: önce dosyayı okuyup yerel veriye ekler, yerel değişiklik veya eksik kayıt varsa geri yazar.
- * Sürüm sayacı (`rev`) ve SHA-256 ile gereksiz tam yazımları atlar (delta-farkındalıklı).
+ * harf şablonlarını, görsel AI gömülerini ve maç geçmişini GZIP sıkıştırmalı v5 biçiminde yazar.
+ * Bölüm bazlı sürüm sayacı (`sectionRevs`) ve SHA-256 ile değişmeyen okuma/birleştirme/yazımları atlar.
  */
 object CloudSync {
     private const val PREF = "p"
@@ -23,6 +23,19 @@ object CloudSync {
     private const val KEY_MSG = "sync_msg"
     private const val KEY_LAST_REV = "sync_last_rev"
     private const val KEY_REMOTE_SHA = "sync_remote_sha"
+    private const val KEY_REMOTE_SECTION_REVS = "sync_remote_section_revs"
+
+    private data class WriteOutcome(val writtenBytes: Int, val plainBytes: Int, val sha256: String)
+
+    private data class SyncOutcome(
+        val message: String,
+        val skippedBySha: Boolean = false,
+        val mergeSkipped: Boolean = false,
+        val addedCount: Int = 0,
+        val writtenBytes: Int = 0,
+        val plainBytes: Int = 0,
+        val abortWithoutSavingMsg: Boolean = false
+    )
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
 
@@ -41,6 +54,7 @@ object CloudSync {
             .putString(KEY_URI, uri.toString())
             .remove(KEY_LAST_REV)
             .remove(KEY_REMOTE_SHA)
+            .remove(KEY_REMOTE_SECTION_REVS)
             .apply()
         GameLog.i("CloudSync", "bulut dosyası seçildi: $uri (izin bayrakları=$flags)")
     }
@@ -62,6 +76,7 @@ object CloudSync {
             .remove(KEY_MSG)
             .remove(KEY_LAST_REV)
             .remove(KEY_REMOTE_SHA)
+            .remove(KEY_REMOTE_SECTION_REVS)
             .apply()
         GameLog.i("CloudSync", "bulut bağlantısı sıfırlandı")
     }
@@ -87,8 +102,8 @@ object CloudSync {
         GameLog.i("CloudSync", "farklı kaydet başladı: $uri | $clueCount kelime, $letterCount harf, $iconCount görsel AI")
         return try {
             val rev = BackupSnapshotCodec.localRevision(app)
-            val (size, _) = writeSnapshot(app, uri, rev)
-            GameLog.i("CloudSync", "farklı kaydet tamamlandı: $size bayt")
+            val w = writeSnapshot(app, uri, rev, compress = false)
+            GameLog.i("CloudSync", "farklı kaydet tamamlandı: ${w.writtenBytes} bayt")
             "Tam yedek kaydedildi ($clueCount kelime, $letterCount harf, $iconCount görsel AI)"
         } catch (e: Exception) {
             GameLog.e("CloudSync", "farklı kaydet HATASI", e)
@@ -120,29 +135,125 @@ object CloudSync {
     }
 
     /**
-     * Güncel veritabanını [uri]'ye yazar ve (bayt sayısı, sha256) döner.
+     * Güncel veritabanını [uri]'ye yazar ve sıkıştırılmış + ham bayt ile sha256 özetini döner.
      * Önce "wt" (truncate) denenir; bazı sağlayıcılar (ör. eski Drive sürümleri) desteklemezse "w"ye düşer.
      */
-    private fun writeSnapshot(app: Context, uri: Uri, rev: Long): Pair<Int, String> {
-        val bytes = buildJson(app, rev).toByteArray(Charsets.UTF_8)
+    private fun writeSnapshot(
+        app: Context,
+        uri: Uri,
+        rev: Long,
+        compress: Boolean = true
+    ): WriteOutcome {
+        val plainBytes = buildJson(app, rev).toByteArray(Charsets.UTF_8)
+        val payload = if (compress) BackupSnapshotCodec.compressIfBeneficial(plainBytes) else plainBytes
         val out = try {
             app.contentResolver.openOutputStream(uri, "wt")
         } catch (e: Exception) {
             GameLog.d("CloudSync", "'wt' modu desteklenmiyor, 'w' deneniyor: ${e.message}")
             app.contentResolver.openOutputStream(uri, "w")
         } ?: error("Dosya yazılamadı")
-        out.use { it.write(bytes); it.flush() }
-        return bytes.size to sha256(bytes)
+        out.use { it.write(payload); it.flush() }
+        return WriteOutcome(payload.size, plainBytes.size, sha256(payload))
     }
-
-    /** Metni yerel veriye birleştirir (v1..v5 uyumlu). Eklenen kayıt sayısını döner. */
-    private fun mergeText(ctx: Context, text: String): Int =
-        BackupSnapshotCodec.mergeJson(ctx, text).totalAdded
 
     internal fun shouldSkipWrite(remoteNotBlank: Boolean, lastRev: Long, localRevBefore: Long): Boolean =
         remoteNotBlank && lastRev >= 0L && localRevBefore == lastRev
 
-    /** Buluttan oku, birleştir, yerel değişiklik varsa geri yaz. Mesaj döner (hata olsa da fırlatmaz). */
+    internal fun shouldSkipRemoteMerge(
+        remoteNotBlank: Boolean,
+        remoteSha: String,
+        lastRemoteSha: String,
+        lastRev: Long
+    ): Boolean = remoteNotBlank && remoteSha.isNotEmpty() && remoteSha == lastRemoteSha && lastRev >= 0L
+
+    private fun handleLocalOnlyPush(
+        app: Context,
+        uri: Uri,
+        p: SharedPreferences,
+        localRevBefore: Long
+    ): SyncOutcome {
+        val w = writeSnapshot(app, uri, localRevBefore, compress = true)
+        val sectionJson = BackupSnapshotCodec.localSectionRevisions(app).toJsonString()
+        p.edit()
+            .putLong(KEY_LAST_REV, localRevBefore)
+            .putString(KEY_REMOTE_SHA, w.sha256)
+            .putString(KEY_REMOTE_SECTION_REVS, sectionJson)
+            .apply()
+        GameLog.i(
+            "CloudSync",
+            "uzak SHA aynı (birleştirme atlandı) → yerel fark buluta yazıldı: " +
+                "${w.writtenBytes}B (ham=${w.plainBytes}B, rev=$localRevBefore)"
+        )
+        return SyncOutcome(
+            message = "Bulut eşitlendi (buluttan 0 yeni kayıt)",
+            mergeSkipped = true,
+            writtenBytes = w.writtenBytes,
+            plainBytes = w.plainBytes
+        )
+    }
+
+    private fun handleRemoteChangedSync(
+        app: Context,
+        uri: Uri,
+        p: SharedPreferences,
+        bytes: ByteArray,
+        remoteSha: String,
+        lastRev: Long,
+        localRevBefore: Long
+    ): SyncOutcome {
+        val text = if (bytes.isNotEmpty()) BackupSnapshotCodec.decodeBytesToText(bytes) else ""
+        val lastRemoteSections = SectionRevisions.fromJsonString(p.getString(KEY_REMOTE_SECTION_REVS, null))
+        val outcome = try {
+            if (text.isNotBlank()) {
+                BackupSnapshotCodec.mergeJsonWithMeta(app, text, lastRemoteSections)
+            } else {
+                BackupMergeOutcome(BackupMergeStats(), null)
+            }
+        } catch (e: JSONException) {
+            GameLog.e("CloudSync", "bozuk bulut JSON'u — üzerine yazma atlandı", e)
+            val time = SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date())
+            val errMsg = "Bulut dosyası bozuk (JSON okunamadı) — yerel veriler korundu"
+            p.edit().putString(KEY_MSG, "$time — $errMsg").apply()
+            return SyncOutcome(message = errMsg, abortWithoutSavingMsg = true)
+        }
+        val added = outcome.stats.totalAdded
+        GameLog.i("CloudSync", "buluttan okundu: ${text.length} karakter, yeni kayıt=$added")
+
+        val currentRev = BackupSnapshotCodec.localRevision(app)
+        if (shouldSkipWrite(text.isNotBlank(), lastRev, localRevBefore)) {
+            val edit = p.edit()
+                .putLong(KEY_LAST_REV, currentRev)
+                .putString(KEY_REMOTE_SHA, remoteSha)
+            if (outcome.remoteSectionRevs != null) {
+                edit.putString(KEY_REMOTE_SECTION_REVS, outcome.remoteSectionRevs.toJsonString())
+            } else {
+                edit.remove(KEY_REMOTE_SECTION_REVS)
+            }
+            edit.apply()
+            GameLog.i("CloudSync", "yerel değişiklik yok (rev=$localRevBefore→$currentRev) → bulut yazımı atlandı")
+            val msg = if (added > 0) "Buluttan $added yeni kayıt alındı" else "Bulut zaten güncel"
+            return SyncOutcome(message = msg, addedCount = added)
+        }
+        val w = writeSnapshot(app, uri, currentRev, compress = true)
+        val sectionJson = BackupSnapshotCodec.localSectionRevisions(app).toJsonString()
+        p.edit()
+            .putLong(KEY_LAST_REV, currentRev)
+            .putString(KEY_REMOTE_SHA, w.sha256)
+            .putString(KEY_REMOTE_SECTION_REVS, sectionJson)
+            .apply()
+        GameLog.i(
+            "CloudSync",
+            "buluta yazıldı: ${w.writtenBytes} bayt (ham=${w.plainBytes}B, rev=$currentRev)"
+        )
+        return SyncOutcome(
+            message = "Bulut eşitlendi (buluttan $added yeni kayıt)",
+            addedCount = added,
+            writtenBytes = w.writtenBytes,
+            plainBytes = w.plainBytes
+        )
+    }
+
+    /** Buluttan oku, gerekirse birleştir, yerel değişiklik varsa sıkıştırıp geri yaz. */
     @Synchronized
     fun sync(ctx: Context): String {
         val app = ctx.applicationContext
@@ -155,63 +266,38 @@ object CloudSync {
         val localRevBefore = BackupSnapshotCodec.localRevision(app)
         val t0 = System.currentTimeMillis()
         GameLog.i("CloudSync", "eşitleme başladı: $uri | yerel: ${clueDb.size()} kelime, ${letterDb.size()} harf şablonu")
-        var skippedBySha = false
-        var addedCount = 0
-        val msg = try {
+        val outcome = try {
             val bytes = app.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
             val remoteSha = if (bytes.isNotEmpty()) sha256(bytes) else ""
-            if (bytes.isNotEmpty() &&
-                remoteSha.isNotEmpty() &&
-                remoteSha == lastRemoteSha &&
-                shouldSkipWrite(true, lastRev, localRevBefore)
-            ) {
-                skippedBySha = true
-                GameLog.i("CloudSync", "SHA-256 eşleşti & yerel değişiklik yok (rev=$localRevBefore) → ayrıştırma/yazım atlandı")
-                "Bulut zaten güncel"
-            } else {
-                val text = if (bytes.isNotEmpty()) BackupSnapshotCodec.decodeBytesToText(bytes) else ""
-                val added = try {
-                    if (text.isNotBlank()) mergeText(app, text) else 0
-                } catch (e: JSONException) {
-                    GameLog.e("CloudSync", "bozuk bulut JSON'u — üzerine yazma atlandı", e)
-                    val time = SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date())
-                    val errMsg = "Bulut dosyası bozuk (JSON okunamadı) — yerel veriler korundu"
-                    p.edit().putString(KEY_MSG, "$time — $errMsg").apply()
-                    return errMsg
+            val unchangedRemote = shouldSkipRemoteMerge(bytes.isNotEmpty(), remoteSha, lastRemoteSha, lastRev)
+            when {
+                unchangedRemote && shouldSkipWrite(true, lastRev, localRevBefore) -> {
+                    GameLog.i("CloudSync", "SHA-256 eşleşti & yerel değişiklik yok (rev=$localRevBefore) → ayrıştırma/yazım atlandı")
+                    SyncOutcome(message = "Bulut zaten güncel", skippedBySha = true, mergeSkipped = true)
                 }
-                addedCount = added
-                GameLog.i("CloudSync", "buluttan okundu: ${text.length} karakter, yeni kayıt=$added")
-
-                val currentRev = BackupSnapshotCodec.localRevision(app)
-                if (shouldSkipWrite(text.isNotBlank(), lastRev, localRevBefore)) {
-                    p.edit()
-                        .putLong(KEY_LAST_REV, currentRev)
-                        .putString(KEY_REMOTE_SHA, remoteSha)
-                        .apply()
-                    GameLog.i("CloudSync", "yerel değişiklik yok (rev=$localRevBefore→$currentRev) → bulut yazımı atlandı")
-                    if (added > 0) "Buluttan $added yeni kayıt alındı" else "Bulut zaten güncel"
-                } else {
-                    val (size, writtenSha) = writeSnapshot(app, uri, currentRev)
-                    p.edit()
-                        .putLong(KEY_LAST_REV, currentRev)
-                        .putString(KEY_REMOTE_SHA, writtenSha)
-                        .apply()
-                    GameLog.i("CloudSync", "buluta yazıldı: $size bayt (rev=$currentRev)")
-                    "Bulut eşitlendi (buluttan $added yeni kayıt)"
-                }
+                unchangedRemote -> handleLocalOnlyPush(app, uri, p, localRevBefore)
+                else -> handleRemoteChangedSync(app, uri, p, bytes, remoteSha, lastRev, localRevBefore)
             }
         } catch (e: Exception) {
             GameLog.e("CloudSync", "eşitleme HATASI", e)
-            "Bulut hatası: ${e.message ?: e.javaClass.simpleName}"
+            SyncOutcome(message = "Bulut hatası: ${e.message ?: e.javaClass.simpleName}")
         }
+        if (outcome.abortWithoutSavingMsg) return outcome.message
         val elapsedMs = System.currentTimeMillis() - t0
         GameLog.event(
             "cloud_sync_complete",
-            mapOf("skippedBySha" to skippedBySha, "added" to addedCount, "durationMs" to elapsedMs)
+            mapOf(
+                "skippedBySha" to outcome.skippedBySha,
+                "mergeSkipped" to outcome.mergeSkipped,
+                "added" to outcome.addedCount,
+                "writtenBytes" to outcome.writtenBytes,
+                "plainBytes" to outcome.plainBytes,
+                "durationMs" to elapsedMs
+            )
         )
         val time = SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date())
-        p.edit().putString(KEY_MSG, "$time — $msg").apply()
-        GameLog.i("CloudSync", "sonuç: $msg (${elapsedMs}ms)")
-        return msg
+        p.edit().putString(KEY_MSG, "$time — ${outcome.message}").apply()
+        GameLog.i("CloudSync", "sonuç: ${outcome.message} (${elapsedMs}ms)")
+        return outcome.message
     }
 }

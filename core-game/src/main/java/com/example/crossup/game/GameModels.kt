@@ -80,12 +80,14 @@ class TurnTracker {
     }
 }
 
+@Suppress("LongParameterList")
 class Analysis(
     val board: ParsedBoard, val rack: List<Char>, val plan: Plan,
     val note: String,
     val solvedSlots: Int = 0,
     val totalSlots: Int = 0,
-    val noteWarn: String = ""
+    val noteWarn: String = "",
+    val hudBadge: HudBadge = HudBadge()
 )
 
 /** "Öğren" butonunun sonucu. */

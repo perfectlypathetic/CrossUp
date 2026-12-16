@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -14,6 +16,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.example.crossup.GameLog
+import com.example.crossup.game.HudBadge
+import com.example.crossup.game.HudTone
 import com.example.crossup.game.TurnTracker
 import java.util.concurrent.atomic.AtomicLong
 
@@ -52,6 +56,7 @@ class OverlayPanelController(
 
     private var panel: LinearLayout? = null
     private var panelLp: WindowManager.LayoutParams? = null
+    private var hudBadgeView: TextView? = null
     private var statusView: TextView? = null
     private var statusScroll: ScrollView? = null
     private var extraPanelView: LinearLayout? = null
@@ -81,6 +86,9 @@ class OverlayPanelController(
         detach()
         val dm = context.resources.displayMetrics
         val type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+
+        val badgeTv = createHudBadgeView()
+        hudBadgeView = badgeTv
 
         val statusTv = createStatusTextView(initialStatus)
         statusView = statusTv
@@ -129,6 +137,7 @@ class OverlayPanelController(
             setBackgroundColor(0xCC000000.toInt())
             setPadding(14, 0, 14, 6)
             addView(handle)
+            addView(badgeTv)
             addView(scroll)
             addView(mainRow)
             addView(extraPanel)
@@ -148,6 +157,7 @@ class OverlayPanelController(
         panel?.let { runCatching { wm.removeView(it) } }
         panel = null
         panelLp = null
+        hudBadgeView = null
         statusView = null
         statusScroll = null
         extraPanelView = null
@@ -185,6 +195,30 @@ class OverlayPanelController(
             pendingStatusRunnable = runnable
         }
         tv.post(runnable)
+    }
+
+    fun setHudBadge(badge: HudBadge) {
+        val host = panel ?: return
+        host.post {
+            val tv = hudBadgeView ?: return@post
+            if (badge.isEmpty) {
+                tv.visibility = View.GONE
+                tv.text = ""
+                return@post
+            }
+            tv.text = badge.formatCompact()
+            val fill = when (badge.tone) {
+                HudTone.NEUTRAL -> 0xCC1E293B.toInt()
+                HudTone.POSITIVE -> 0xCC14532D.toInt()
+                HudTone.WARNING -> 0xCC713F12.toInt()
+                HudTone.DANGER -> 0xCC7F1D1D.toInt()
+            }
+            tv.background = GradientDrawable().apply {
+                cornerRadius = 12f
+                setColor(fill)
+            }
+            tv.visibility = View.VISIBLE
+        }
     }
 
     fun setCollapsed(collapsed: Boolean) {
@@ -275,6 +309,20 @@ class OverlayPanelController(
             addView(row3)
         }
     }
+
+    private fun createHudBadgeView(): TextView =
+        TextView(context).apply {
+            setTextColor(0xFFF8FAFC.toInt())
+            textSize = 11.5f
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(16, 6, 16, 6)
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = 6 }
+        }
 
     private fun createStatusTextView(initialStatus: String): TextView =
         TextView(context).apply {

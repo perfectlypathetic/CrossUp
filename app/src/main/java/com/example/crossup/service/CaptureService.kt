@@ -12,6 +12,7 @@ import com.example.crossup.R
 import com.example.crossup.ReviewActivity
 import com.example.crossup.ai.AskLetter
 import com.example.crossup.ai.CloudSync
+import com.example.crossup.ai.ClueDb
 import com.example.crossup.ai.PendingStore
 import com.example.crossup.ai.TR_ALPHABET
 import com.example.crossup.di.GameControllerFactory
@@ -19,8 +20,12 @@ import com.example.crossup.game.Analysis
 import com.example.crossup.game.BoardReadException
 import com.example.crossup.game.BoardReadReason
 import com.example.crossup.game.GameController
+import com.example.crossup.game.HudBadge
 import com.example.crossup.game.LearnResult
 import com.example.crossup.logging.AnalysisTrace
+import com.example.crossup.parser.BitmapPixelSource
+import com.example.crossup.parser.CellKind
+import com.example.crossup.parser.GridParser
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,8 +43,6 @@ class CaptureService : Service() {
         const val STARTUP_FILTER = 2
         const val STARTUP_ABORTED = 3
         const val CAL_BLUE = 0xFF2196F3.toInt()
-        private const val LEARN_MODAL_MAX_RETRIES = 10
-        private const val LEARN_MODAL_RETRY_MS = 800L
         @Volatile var onStartupResult: ((Int, String?) -> Unit)? = null
 
         private val _isRunning = MutableStateFlow(false)
@@ -207,6 +210,7 @@ class CaptureService : Service() {
                 onResetGame = {
                     cancelActiveOp("Yeni oyun")
                     overlay?.setStatus(controller.resetGame())
+                    overlay?.setHudBadge(HudBadge())
                     noteOverlay?.clearBoard()
                     markers.board = null
                     markers.clear()
@@ -461,11 +465,72 @@ class CaptureService : Service() {
         activeOpJob = job
     }
 
+    private enum class ModalDismissOutcome { DISMISSED, NEW_EMPTY_BOARD, TIMED_OUT }
+
+    private suspend fun probeModalDismissalOnce(gridParser: GridParser): ModalProbeState {
+        val peek = capturer?.latestBitmap() ?: return ModalProbeState.MODAL_VISIBLE
+        return withContext(Dispatchers.Default) {
+            try {
+                val pxSrc = BitmapPixelSource(peek)
+                if (gridParser.detectModalOverlay(pxSrc)) {
+                    return@withContext ModalProbeState.MODAL_VISIBLE
+                }
+                val board = gridParser.parse(pxSrc, includeOrangeAsFilled = true)
+                val validBoard = board != null && board.rows >= 6 && board.cols >= 5 && board.slots.size >= 6
+                if (!validBoard) {
+                    return@withContext ModalProbeState.MODAL_VISIBLE
+                }
+                val emptyCells = board!!.cellsOf(CellKind.EMPTY).size
+                val filledCells = board.cellsOf(CellKind.FILLED).size
+                LearnModalWatchPolicy.classifyGridProbe(
+                    parseSucceeded = true,
+                    emptyCells = emptyCells,
+                    totalPlayCells = emptyCells + filledCells
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                ModalProbeState.MODAL_VISIBLE
+            } finally {
+                runCatching { peek.recycle() }
+            }
+        }
+    }
+
+    private suspend fun waitForModalDismissal(gen: Int): Pair<ModalDismissOutcome, Int> {
+        val gridParser = GridParser()
+        val state = LearnModalWatchState()
+        val t0 = System.currentTimeMillis()
+        var lastStatusAt = 0L
+        while (true) {
+            checkActiveGen(gen, "Öğren iptal edildi")
+            val probe = probeModalDismissalOnce(gridParser)
+            val elapsedMs = System.currentTimeMillis() - t0
+            when (state.onProbe(probe, elapsedMs)) {
+                ModalWatchAction.TRIGGER_LEARN -> {
+                    delay(LearnModalWatchPolicy.SETTLE_DELAY_MS)
+                    return ModalDismissOutcome.DISMISSED to state.polls
+                }
+                ModalWatchAction.ABORT_NEW_MATCH -> return ModalDismissOutcome.NEW_EMPTY_BOARD to state.polls
+                ModalWatchAction.TIMED_OUT -> return ModalDismissOutcome.TIMED_OUT to state.polls
+                ModalWatchAction.CONTINUE_WAITING -> {
+                    if (progressGen == gen && (lastStatusAt == 0L || elapsedMs - lastStatusAt >= 1500L)) {
+                        lastStatusAt = elapsedMs
+                        val sec = (elapsedMs / 1000L).toInt()
+                        overlay?.setStatus("Rövanş/açılır pencere algılandı — kapanınca Öğren otomatik devam edecek (${sec}s)")
+                    }
+                    delay(LearnModalWatchPolicy.POLL_INTERVAL_MS)
+                }
+            }
+        }
+    }
+
     private suspend fun runLearnWithModalRetry(
         ask: AskLetter?,
         gen: Int
     ): LearnResult {
-        var modalRetries = 0
+        var captureCycles = 0
+        var totalPolls = 0
         while (true) {
             checkActiveGen(gen, "Öğren iptal edildi")
             val bmp = capture("ogren")
@@ -478,37 +543,59 @@ class CaptureService : Service() {
                     }
                 } ?: error("Zaman aşımı.")
                 checkActiveGen(gen, "Öğren iptal edildi")
-                if (modalRetries > 0) {
-                    if (res.fullSlots == 0 && res.queued == 0) {
-                        GameLog.i("Learn", "açılır pencere sonrası yeni/boş tahta algılandı — öğrenme atlandı (deneme=$modalRetries)")
+                if (captureCycles > 0) {
+                    val recoveredWords = res.fullSlots > 0 || res.queued > 0
+                    val summary = if (recoveredWords) {
+                        "açılır pencere kapandı, Öğren otomatik devam etti (döngü=$captureCycles, yoklama=$totalPolls)"
                     } else {
-                        GameLog.i("Learn", "açılır pencere kapandı, Öğren otomatik devam etti (deneme=$modalRetries)")
+                        "açılır pencere sonrası yeni/boş tahta algılandı — öğrenme atlandı (döngü=$captureCycles, yoklama=$totalPolls)"
                     }
+                    GameLog.i("Learn", summary)
                     GameLog.event(
                         "learn_modal_retry",
-                        mapOf("attempts" to modalRetries, "recovered" to (res.fullSlots > 0 || res.queued > 0))
+                        mapOf(
+                            "outcome" to if (recoveredWords) "recovered" else "new_empty_board",
+                            "cycles" to captureCycles,
+                            "polls" to totalPolls,
+                            "recovered" to recoveredWords
+                        )
                     )
                 }
                 return res
             } catch (e: BoardReadException) {
                 checkActiveGen(gen, "Öğren iptal edildi")
-                if (e.reason != BoardReadReason.GRID_PARTIAL || modalRetries >= LEARN_MODAL_MAX_RETRIES) {
-                    if (modalRetries > 0 && e.reason == BoardReadReason.GRID_PARTIAL) {
-                        GameLog.event("learn_modal_retry", mapOf("attempts" to modalRetries, "recovered" to false))
+                if (e.reason != BoardReadReason.GRID_PARTIAL || captureCycles >= LearnModalWatchPolicy.MAX_CAPTURE_CYCLES) {
+                    if (captureCycles > 0 && e.reason == BoardReadReason.GRID_PARTIAL) {
+                        GameLog.event(
+                            "learn_modal_retry",
+                            mapOf("outcome" to "max_cycles", "cycles" to captureCycles, "polls" to totalPolls, "recovered" to false)
+                        )
                     }
                     throw e
                 }
-                modalRetries++
-                if (modalRetries == 1) {
-                    GameLog.i("Learn", "açılır pencere algılandı — kapanması beklenerek otomatik tekrar edilecek")
+                captureCycles++
+                GameLog.i("Learn", "açılır pencere algılandı — overlay gizlenmeden pasif izleme başladı (döngü=$captureCycles)")
+                val (outcome, polls) = waitForModalDismissal(gen)
+                totalPolls += polls
+                when (outcome) {
+                    ModalDismissOutcome.DISMISSED ->
+                        GameLog.i("Learn", "açılır pencere kapandı (yoklama=$polls) — Öğren yeniden çalıştırılıyor")
+                    ModalDismissOutcome.NEW_EMPTY_BOARD -> {
+                        GameLog.i("Learn", "rövanş kabul edildi / yeni boş tahta algılandı — Öğren otomatik sonlandırıldı")
+                        GameLog.event(
+                            "learn_modal_retry",
+                            mapOf("outcome" to "new_empty_board", "cycles" to captureCycles, "polls" to totalPolls, "recovered" to false)
+                        )
+                        return LearnResult(0, 0, 0, ClueDb.get(applicationContext).peekSize())
+                    }
+                    ModalDismissOutcome.TIMED_OUT -> {
+                        GameLog.event(
+                            "learn_modal_retry",
+                            mapOf("outcome" to "timeout", "cycles" to captureCycles, "polls" to totalPolls, "recovered" to false)
+                        )
+                        throw e
+                    }
                 }
-                if (progressGen == gen) {
-                    val waitMsg = "Rövanş/açılır pencere algılandı — " +
-                        "Reddet veya kapatınca Öğren otomatik devam edecek… ($modalRetries/$LEARN_MODAL_MAX_RETRIES)"
-                    overlay?.setStatus(waitMsg)
-                }
-                delay(LEARN_MODAL_RETRY_MS)
-                checkActiveGen(gen, "Öğren iptal edildi")
             }
         }
     }
@@ -593,6 +680,7 @@ class CaptureService : Service() {
         sb.append("Raf: ").append(a.rack.joinToString("")).append("\n").append(moves)
         if (p.lines.isNotEmpty()) sb.append("\n").append(p.lines.joinToString("\n"))
         if (a.note.isNotEmpty()) sb.append("\n").append(a.note)
+        overlay?.setHudBadge(a.hudBadge)
         overlay?.setStatus(sb.toString())
         GameLog.i("Show", "KULLANICIYA GÖSTERİLEN:\n" + sb.toString())
         for (pl in p.placements) {

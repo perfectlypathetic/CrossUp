@@ -928,7 +928,19 @@ class Planner(
                 "$sign${CoreLog.f(bestFinal)} (%$winPct kazanma → $verdict)$cmpNote"
         )
         for (h in held) lines.add("  ${h.letter}: ${h.reason}")
-        return Plan(placements, best.expectedValue, placements.isEmpty(), emptyList(), held, emptyList(), lines, HashMap(guess))
+        return Plan(
+            placements = placements,
+            expectedValue = best.expectedValue,
+            pass = placements.isEmpty(),
+            swap = emptyList(),
+            held = held,
+            unknownCells = emptyList(),
+            lines = lines,
+            guesses = HashMap(guess),
+            winProbabilityPct = winPct,
+            endgameDiff = bestFinal,
+            phaseTag = HudBadgeFormatter.PHASE_PRE_ENDGAME
+        )
     }
 
     private fun planEndgame(rack: List<Char>, ctx: TurnContext): Plan? {
@@ -1019,7 +1031,18 @@ class Planner(
         if (placements.isEmpty()) lines.add("  Bu tur PAS en iyisi (rakibi harf oynamaya zorla).")
         for (h in held) lines.add("  ${h.letter}: ${h.reason}")
 
-        val endPlan = Plan(placements, best.value.toDouble(), placements.isEmpty(), emptyList(), held, emptyList(), lines, HashMap(guess))
+        val endPlan = Plan(
+            placements = placements,
+            expectedValue = best.value.toDouble(),
+            pass = placements.isEmpty(),
+            swap = emptyList(),
+            held = held,
+            unknownCells = emptyList(),
+            lines = lines,
+            guesses = HashMap(guess),
+            endgameDiff = finalDiff.toDouble(),
+            phaseTag = HudBadgeFormatter.PHASE_ENDGAME
+        )
         CoreLog.i("Planner", "SON4 planı: $endPlan\n" + lines.joinToString("\n"))
         return endPlan
     }

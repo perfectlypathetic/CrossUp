@@ -1,3 +1,4 @@
+import gzip
 import json
 import math
 import tempfile
@@ -38,6 +39,72 @@ class BuildIconEmbeddingsTests(unittest.TestCase):
             self.assertEqual(builder.main(["--from-json", str(src), "--out", str(out)]), 0)
             self.assertTrue(out.is_file())
             self.assertEqual(builder.main(["--inspect", str(out)]), 0)
+
+    def test_merges_from_v5_gzip_backup_with_tdk_dedup_and_cap(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            backups = root / "backups"
+            backups.mkdir()
+            tdk = root / "tdk.txt"
+            tdk.write_text("ELMA\tmeyve\nKİRAZ\tmeyve\n", encoding="utf-8")
+
+            out = root / "icon_embeddings.bin"
+            out.write_bytes(builder.build_binary_bytes([("elma", [1.0, 0.0, 0.0])]))
+
+            payload = {
+                "v": 5,
+                "learnedIcons": {
+                    "dim": 3,
+                    "items": [
+                        {"label": "elma", "vec": [0.999, 0.01, 0.0]},      # near-duplicate
+                        {"label": "elma", "vec": [0.0, 1.0, 0.0]},        # distinct vector for ELMA
+                        {"label": "kiraz", "vec": [0.0, 0.0, 3.0]},       # valid new label
+                        {"label": "uydurma", "vec": [0.5, 0.5, 0.5]},     # filtered out by TDK
+                        {"label": "kiraz", "vec": [1.0, 1.0]},            # wrong dim -> skipped safely
+                    ],
+                },
+            }
+            gz_path = backups / "crossup_backup.json.gz"
+            gz_path.write_bytes(gzip.compress(json.dumps(payload).encode("utf-8")))
+
+            rc = builder.main([
+                "--from-backup", str(backups),
+                "--merge-existing", str(out),
+                "--tdk", str(tdk),
+                "--max-per-label", "2",
+                "--out", str(out),
+                "--allow-empty",
+            ])
+            self.assertEqual(rc, 0)
+            dim, merged = builder.read_binary_bytes(out.read_bytes())
+            self.assertEqual(dim, 3)
+            labels = [lbl for lbl, _ in merged]
+            self.assertEqual(labels, ["ELMA", "ELMA", "KİRAZ"])
+
+            # Idempotent re-run leaves binary untouched and returns 0
+            mtime_before = out.stat().st_mtime_ns
+            rc2 = builder.main([
+                "--from-backup", str(backups),
+                "--merge-existing", str(out),
+                "--tdk", str(tdk),
+                "--max-per-label", "2",
+                "--out", str(out),
+                "--allow-empty",
+            ])
+            self.assertEqual(rc2, 0)
+            self.assertEqual(out.stat().st_mtime_ns, mtime_before)
+
+    def test_allow_empty_exits_cleanly_when_backup_has_no_learned_icons(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            backup = root / "empty.json.gz"
+            out = root / "icon_embeddings.bin"
+            payload = {"v": 5, "learnedIcons": {"dim": 1000, "items": []}}
+            backup.write_bytes(gzip.compress(json.dumps(payload).encode("utf-8")))
+
+            rc = builder.main(["--from-backup", str(backup), "--out", str(out), "--allow-empty"])
+            self.assertEqual(rc, 0)
+            self.assertFalse(out.exists())
 
 
 if __name__ == "__main__":
