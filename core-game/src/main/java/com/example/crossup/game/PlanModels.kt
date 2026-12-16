@@ -81,7 +81,10 @@ class TurnContext(
     val oppRackSize: Int = 6,
     val seq: List<Boolean> = emptyList(),
     val oppHeld: Int = 0,
-    val wentFirst: Boolean? = null
+    val wentFirst: Boolean? = null,
+    val myReserve: Int = 0,
+    val oppReserve: Int = 0,
+    val fairSplitActive: Boolean = false
 )
 
 class PlannerConfig(

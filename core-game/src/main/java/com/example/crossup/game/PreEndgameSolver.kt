@@ -69,7 +69,7 @@ class PreEndgameSolver(
     private val lidx = IntArray(nc) { letters.indexOf(letterOf[it]) }
 
     fun solve(): SolveResult? {
-        if (nc !in 13..15 || bagAfterOppDraw !in 1..3 || myTiles.isEmpty()) return null
+        if (nc !in 7..15 || bagAfterOppDraw !in 1..3 || myTiles.isEmpty()) return null
         val unseenPool = buildUnseenPool() ?: return null
         if (unseenPool.size != nc - myTiles.size) return null
         val bagOutcomes = buildBagOutcomes(unseenPool, bagAfterOppDraw)

@@ -35,8 +35,12 @@ class Planner(
     private val guess = HashMap<CellPos, Char>()
     private val guessP = HashMap<CellPos, Double>()
     private val dictMatchCache = HashMap<String, Boolean>()
+    private val cellBitIndex: Map<CellPos, Int> = empties.withIndex().associate { (i, c) -> c to i }
+    private val riskMemo = HashMap<RiskMemoKey, Double>(512)
     private var cachedRiskBefore: Double = Double.NaN
     private var cachedRiskBeforeKey: String = ""
+
+    private data class RiskMemoKey(val placedMask: Long, val rackPack: Long, val oppKey: Int)
 
     companion object {
         private const val CHOOSE_MAX_N = 42
@@ -275,6 +279,25 @@ class Planner(
      *    ait olsalardı oynardı. Bu yüzden çoğunlukla bizim aradığımız harf değildirler (heldMatch).
      *  - Torba tamamen rakibe geçecekse (fresh >= pool) rakip kalan her harfi görür: kesin bilgi.
      */
+    private fun packRack(rackAfter: List<Char>): Long {
+        if (rackAfter.size > 6) return -1L
+        val arr = IntArray(rackAfter.size) { rackAfter[it].code }
+        arr.sort()
+        var acc = 0L
+        for (code in arr) acc = (acc shl 10) or (code.toLong() and 0x3FFL)
+        return acc
+    }
+
+    private fun computePlacedMask(placed: Set<CellPos>): Long {
+        if (empties.size > 62) return -1L
+        var mask = 0L
+        for (c in placed) {
+            val idx = cellBitIndex[c] ?: return -1L
+            mask = mask or (1L shl idx)
+        }
+        return mask
+    }
+
     private fun totalRisk(placed: Set<CellPos>, rackAfter: List<Char>, ctx: TurnContext, collectSlots: Boolean = false): Double {
         if (ctx.opponentMovesAfterMe <= 0) {
             lastRiskInfo = "rakibin sonraki hamlesi yok → risk 0"
@@ -287,14 +310,27 @@ class Planner(
             if (collectSlots) lastRiskSlots = ""
             return 0.0
         }
+        val memoKey = if (!collectSlots) {
+            val pm = computePlacedMask(placed)
+            val rp = packRack(rackAfter)
+            if (pm >= 0L && rp >= 0L) {
+                val ok = (ctx.oppHeld shl 20) or (ctx.oppReserve shl 14) or (ctx.oppRackSize shl 8) or
+                    (ctx.opponentMovesAfterMe shl 2) or (if (ctx.fairSplitActive) 1 else 0)
+                RiskMemoKey(pm, rp, ok)
+            } else null
+        } else null
+        if (memoKey != null) {
+            riskMemo[memoKey]?.let { return it }
+        }
         val unseen = unseenCounts(placed, rackAfter)
         val u = uRaw
         val cap = maxOf(1, ctx.oppRackSize)
         val held = minOf(ctx.oppHeld.coerceIn(0, cap), u)
         val pool = u - held
-        val fresh = minOf(cap - held, pool)
+        val maxFreshFromBag = if (ctx.fairSplitActive) minOf(pool, ctx.oppReserve) else pool
+        val fresh = minOf(cap - held, maxFreshFromBag)
         val total = held + fresh
-        val absorbed = fresh >= pool
+        val absorbed = if (ctx.fairSplitActive) ctx.oppReserve <= fresh else fresh >= pool
         val w = if (absorbed) 1.0 else maxOf(cfg.heldMatch, held.toDouble() / u)
         lastRiskInfo = "u=$u elde=$held torba=$pool yeniÇekilecek=$fresh toplamEl=$total torbaTamamenRakipte=$absorbed w=${CoreLog.f(w)} görülmeyen=$unseen"
         var risk = 0.0
@@ -326,6 +362,7 @@ class Planner(
             val bonusWeight = 0.80
             risk += cfg.bonus6 * bonusWeight * cfg.oppKnows
         }
+        if (memoKey != null) riskMemo[memoKey] = risk
         return risk
     }
 
@@ -352,7 +389,7 @@ class Planner(
         for (i in pl.indices) {
             val x = pl[i]
             val marg = baseDist[x.cell]?.get(x.letter) ?: 0.0
-            val prefixJoint = if (i == 0) 1.0 else jointProbOf(pl.subList(0, i))
+            val prefixJoint = if (i == 0 || marg >= x.p - 1e-9) 1.0 else jointProbOf(pl.subList(0, i))
             val effP = minOf(x.p, maxOf(marg, prefixJoint * x.p))
             letterPts += 2 * effP - 1
         }
@@ -374,7 +411,7 @@ class Planner(
         val placed: Set<CellPos> = cells.keys
         val rackAfter = removeLetters(rack, pl.map { it.letter })
         val riskAfter = totalRisk(placed, rackAfter, ctx, collectSlots = collectRiskSlots)
-        val riskKey = "${rack.size}:${ctx.oppHeld}:${ctx.opponentMovesAfterMe}:${occupiedDraftCells.size}"
+        val riskKey = "${rack.size}:${ctx.oppHeld}:${ctx.oppReserve}:${ctx.oppRackSize}:${ctx.fairSplitActive}:${ctx.opponentMovesAfterMe}:${occupiedDraftCells.size}"
         val riskBefore = if (!collectRiskSlots && cachedRiskBeforeKey == riskKey && !cachedRiskBefore.isNaN()) {
             cachedRiskBefore
         } else {
@@ -746,9 +783,14 @@ class Planner(
             if (ep != null) return ep
             CoreLog.i("Planner", "Son4 kesin hesap sonuç vermedi → sezgisel plana geçiliyor")
         }
-        if (occupiedDraftCells.isEmpty() && empties.size in (ENDGAME_EMPTY_LIMIT + 1)..15) {
-            val bagAfterOpp = empties.size - r.size - ctx.oppRackSize
-            if (bagAfterOpp in 1..3) {
+        if (occupiedDraftCells.isEmpty() && empties.size in 7..15) {
+            val bagAfterOpp = if (ctx.fairSplitActive) ctx.myReserve else (empties.size - r.size - ctx.oppRackSize)
+            val inPreWindow = if (empties.size > ENDGAME_EMPTY_LIMIT) {
+                bagAfterOpp in 1..3
+            } else {
+                ctx.fairSplitActive && bagAfterOpp in 1..2
+            }
+            if (inPreWindow) {
                 val pre = planPreEndgame(r, ctx, bagAfterOpp)
                 if (pre != null) return pre
             }

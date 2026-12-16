@@ -34,13 +34,17 @@ data class MatchStrategyReport(
     val efficiencyPct: Int,
     val gaps: List<TurnStrategyGap>,
     val trueMissedPts: Int = totalMissedPts,
-    val defensiveTradeoffCount: Int = 0
+    val defensiveTradeoffCount: Int = 0,
+    val endgameTurnsSkipped: Int = 0
 ) {
     fun formatLogBlock(matchNo: Int): String = buildString {
         append("M#").append(matchNo).append(" Strateji: tur=").append(turnsEvaluated)
             .append(" puan=").append(totalPlayedPts).append('/').append(totalOptimalPts)
             .append(" (%").append(efficiencyPct).append(")")
             .append(" kaçırılan=+").append(totalMissedPts)
+        if (endgameTurnsSkipped > 0) {
+            append(" (son4Atlanan=").append(endgameTurnsSkipped).append(')')
+        }
         if (defensiveTradeoffCount > 0) {
             append(" (gerçek=+").append(trueMissedPts).append(", savunma=").append(defensiveTradeoffCount).append(")")
         }
@@ -83,9 +87,11 @@ object MatchStrategyAuditor {
         var turnsEvaluated = 0
         var totalPlayed = 0
         var totalOptimal = 0
+        var endgameSkipped = 0
         val gaps = ArrayList<TurnStrategyGap>()
 
         for (i in snapshots.indices) {
+            if (snapshots[i].isPreEndgameOrEndgame) endgameSkipped++
             val res = evaluateTurnSnapshot(
                 board, snapshots, i, playCells, truthBoard, bonus5, bonus6
             )
@@ -124,7 +130,7 @@ object MatchStrategyAuditor {
         val effPct = if (totalOptimal <= 0) 100 else (totalPlayed * 100) / totalOptimal
         val trueMissed = gaps.filter { !it.defensiveTradeoff }.sumOf { it.missedPts }
         val defCount = gaps.count { it.defensiveTradeoff }
-        return MatchStrategyReport(turnsEvaluated, totalPlayed, totalOptimal, missed, effPct, gaps, trueMissed, defCount)
+        return MatchStrategyReport(turnsEvaluated, totalPlayed, totalOptimal, missed, effPct, gaps, trueMissed, defCount, endgameSkipped)
     }
 
     private data class TurnEvalResult(val playedPts: Int, val bestPts: Int, val bestCells: List<CellPos>)

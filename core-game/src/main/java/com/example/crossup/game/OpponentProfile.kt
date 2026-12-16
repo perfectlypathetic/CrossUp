@@ -76,6 +76,13 @@ class OpponentProfile {
             (if (totalWrongGuesses > 0) ", yanlış=$totalWrongGuesses" else "") + ")"
     }
 
+    fun revertWrongGuess(count: Int) {
+        if (count <= 0 || totalWrongGuesses <= 0) return
+        val reverted = minOf(count, totalWrongGuesses)
+        totalWrongGuesses -= reverted
+        strengthSum = (strengthSum + reverted * 0.06).coerceAtMost(turnsObserved * MAX_OPP_KNOWS)
+    }
+
     fun reset() {
         turnsObserved = 0
         totalTiles = 0

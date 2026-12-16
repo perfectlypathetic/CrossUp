@@ -101,7 +101,7 @@ internal object OpeningRolloutEvaluator {
         val oppSums = DoubleArray(candidates.size)
         var usedSamples = 0
         for (s in oppHands.indices) {
-            if (s >= 8 && System.currentTimeMillis() - t0 > TIME_BUDGET_MS) break
+            if (s >= 4 && System.currentTimeMillis() - t0 > TIME_BUDGET_MS) break
             val hand = oppHands[s]
             for (ci in candidates.indices) {
                 oppSums[ci] += estimateOppBestScore(setups[ci], hand, input.cfg)
@@ -186,11 +186,12 @@ internal object OpeningRolloutEvaluator {
         for ((_, c) in singles) variants.add(c)
         addPairVariants(input, baseChoice, singles, minStatic, seenKeys, fitsDict, recomputeChainProbs, evalCandidate, variants)
 
+        val maxTopK = if (input.empties.size >= 36) 8 else TOP_K
         variants.sortByDescending { it.eval.staticTotal }
-        val out = ArrayList<CandidateChain>(TOP_K)
+        val out = ArrayList<CandidateChain>(maxTopK)
         out.add(baseCand)
         for (v in variants) {
-            if (out.size >= TOP_K) break
+            if (out.size >= maxTopK) break
             out.add(v)
         }
         return out

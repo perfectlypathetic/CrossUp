@@ -79,6 +79,8 @@ class ScoreTracker {
     var lastPlanDeviations: List<String> = emptyList()
         private set
 
+    private var unconfirmedOppWrong = 0
+
     val opponentProfile = OpponentProfile()
 
     val histKnown: Boolean
@@ -114,6 +116,7 @@ class ScoreTracker {
         lastWrongFromScore = 0; lastOppWrongFromScore = 0; lastOppAnimGuarded = false
         lastScoreDriftCount = 0
         lastPlanDeviations = emptyList()
+        unconfirmedOppWrong = 0
         opponentProfile.reset()
     }
 
@@ -191,7 +194,8 @@ class ScoreTracker {
         safe: SafeScreenScores,
         psm: Int?,
         pso: Int?,
-        oppScoreStable: Boolean
+        oppScoreStable: Boolean,
+        turnTimerSec: Int? = null
     ): String {
         val safeScrMy = safe.scrMy
         val safeScrOpp = safe.scrOpp
@@ -232,7 +236,8 @@ class ScoreTracker {
             safeScrOpp = safeScrOpp,
             pso = pso,
             oppScoreStable = oppScoreStable,
-            animBadgeVisible = board.hasAnimBadge
+            animBadgeVisible = board.hasAnimBadge,
+            turnTimerSec = turnTimerSec
         )
         val shownMine = myScore - prevMy
         val shownOpp = oppScore - prevOpp
@@ -364,6 +369,7 @@ class ScoreTracker {
         return tileCount > 0 && screen >= (prevScreen ?: 0) && screen < calc
     }
 
+    @Suppress("LongParameterList")
     private fun syncScoresWithScreen(
         mineCount: Int,
         oppCount: Int,
@@ -374,7 +380,8 @@ class ScoreTracker {
         safeScrOpp: Int?,
         pso: Int?,
         oppScoreStable: Boolean,
-        animBadgeVisible: Boolean
+        animBadgeVisible: Boolean,
+        turnTimerSec: Int? = null
     ) {
         val myRegressed = safeScrMy != null && psm != null && safeScrMy < psm
         val oppRegressed = safeScrOpp != null && pso != null && safeScrOpp < pso
@@ -386,7 +393,9 @@ class ScoreTracker {
             syncMySide(safeScrMy!!, mineCount)
         }
         if (shouldSyncSide(safeScrOpp, pso, oppScore, oppCount)) {
-            syncOppSide(safeScrOpp!!, oppCount, oppFinLetters, prevOpp, oppScoreStable, animBadgeVisible)
+            syncOppSide(safeScrOpp!!, oppCount, oppFinLetters, prevOpp, oppScoreStable, animBadgeVisible, turnTimerSec)
+        } else if (safeScrOpp != null && safeScrOpp == oppScore && oppScoreStable && !animBadgeVisible && (turnTimerSec == null || turnTimerSec < 38)) {
+            unconfirmedOppWrong = 0
         }
         if ((safeScrMy != null && safeScrMy != myScore) || (safeScrOpp != null && safeScrOpp != oppScore)) {
             CoreLog.d("Score", "ekran skoru eşitlenmedi: benim(tahmin=$myScore,ekran=${safeScrMy ?: "?"}) rakip(tahmin=$oppScore,ekran=${safeScrOpp ?: "?"})")
@@ -407,28 +416,31 @@ class ScoreTracker {
         myScore = screenMy
     }
 
+    @Suppress("LongParameterList")
     private fun syncOppSide(
         screenOpp: Int,
         oppCount: Int,
         oppFinLetters: Int,
         prevOpp: Int,
         oppScoreStable: Boolean,
-        animBadgeVisible: Boolean
+        animBadgeVisible: Boolean,
+        turnTimerSec: Int? = null
     ) {
         val isSingleTurnOpp = oppCount in 1..6
         val missingOnlyWordBonuses = oppFinLetters > 0 &&
             (oppScore - screenOpp) in 1..oppFinLetters &&
             (screenOpp - prevOpp) >= oppCount
+        val justTransitioned = turnTimerSec != null && turnTimerSec >= 39 && (oppScore - screenOpp) in 1..2
         val animGuard = screenOpp < oppScore &&
             screenOpp >= prevOpp &&
             isSingleTurnOpp &&
-            (oppCount == 6 || !oppScoreStable || animBadgeVisible || missingOnlyWordBonuses)
+            (oppCount == 6 || !oppScoreStable || animBadgeVisible || missingOnlyWordBonuses || justTransitioned)
         if (animGuard) {
             lastOppAnimGuarded = true
             CoreLog.i(
                 "Score",
                 "rakip ekran skoru animasyon halinde (ekran=$screenOpp < kesinHesap=$oppScore, " +
-                    "harf=$oppCount/6, bitiren=$oppFinLetters, rozet=$animBadgeVisible, kararlı=$oppScoreStable) → hesap korundu"
+                    "harf=$oppCount/6, bitiren=$oppFinLetters, rozet=$animBadgeVisible, kararlı=$oppScoreStable, saat=${turnTimerSec ?: "?"}) → hesap korundu"
             )
             CoreLog.event(
                 "score_animation_guarded",
@@ -438,7 +450,8 @@ class ScoreTracker {
                     "oppTiles" to oppCount,
                     "oppFin" to oppFinLetters,
                     "animBadge" to animBadgeVisible,
-                    "stable" to oppScoreStable
+                    "stable" to oppScoreStable,
+                    "timer" to (turnTimerSec ?: -1)
                 )
             )
             return
@@ -450,6 +463,7 @@ class ScoreTracker {
         if (oppWrongPenalty) {
             val est = oppScore - screenOpp
             lastOppWrongFromScore = est
+            unconfirmedOppWrong = est
             CoreLog.i("Score", "rakip yanlış harf cezası (-$est): hesap=$oppScore → ekran=$screenOpp")
             CoreLog.event(
                 "opp_wrong_guess",
@@ -458,6 +472,16 @@ class ScoreTracker {
             oppScore = screenOpp
             return
         }
+        if (unconfirmedOppWrong > 0 && screenOpp > oppScore && (screenOpp - oppScore) in 1..unconfirmedOppWrong) {
+            val reverted = screenOpp - oppScore
+            unconfirmedOppWrong -= reverted
+            oppScore = screenOpp
+            opponentProfile.revertWrongGuess(reverted)
+            CoreLog.i("Score", "önceki rakip yanlış harf tahmini animasyon çıktı (-$reverted geri alındı) → rakip=$oppScore")
+            CoreLog.event("opp_wrong_reverted", mapOf("reverted" to reverted, "oppScore" to oppScore))
+            return
+        }
+        unconfirmedOppWrong = 0
         lastScoreDriftCount++
         CoreLog.i("Score", "rakip skoru ekran skoruyla eşitlendi: tahmin=$oppScore → ekran=$screenOpp")
         CoreLog.event(
@@ -500,8 +524,17 @@ class ScoreTracker {
             myScore = safeScrMy
         }
         if (safeScrOpp != null && safeScrOpp > oppScore) {
-            CoreLog.i("Score", "rakip skoru ekran skoruyla eşitlendi (tahta değişmedi): tahmin=$oppScore → ekran=$safeScrOpp")
-            oppScore = safeScrOpp
+            if (unconfirmedOppWrong > 0 && (safeScrOpp - oppScore) in 1..unconfirmedOppWrong) {
+                val reverted = safeScrOpp - oppScore
+                unconfirmedOppWrong -= reverted
+                oppScore = safeScrOpp
+                opponentProfile.revertWrongGuess(reverted)
+                CoreLog.i("Score", "önceki rakip yanlış harf tahmini animasyon çıktı (tahta değişmedi, -$reverted geri alındı) → rakip=$oppScore")
+                CoreLog.event("opp_wrong_reverted", mapOf("reverted" to reverted, "oppScore" to oppScore))
+            } else {
+                CoreLog.i("Score", "rakip skoru ekran skoruyla eşitlendi (tahta değişmedi): tahmin=$oppScore → ekran=$safeScrOpp")
+                oppScore = safeScrOpp
+            }
         }
     }
 
@@ -517,7 +550,8 @@ class ScoreTracker {
         rackUnread: Int = 0,
         scrMy: Int? = null,
         scrOpp: Int? = null,
-        oppScoreStable: Boolean = true
+        oppScoreStable: Boolean = true,
+        turnTimerSec: Int? = null
     ): String {
         val filledNow: Set<CellPos> = board.cellsOf(CellKind.FILLED).toSet()
         val pf = prevFilled
@@ -549,7 +583,7 @@ class ScoreTracker {
             val newCells = filledNow.filter { it !in pf }
             CoreLog.i("Score", "yeni dolan hücreler (${newCells.size}): ${newCells.joinToString(" ") { "(${it.r + 1},${it.c + 1})=${st.known[it] ?: '?'}" }}")
             if (newCells.isNotEmpty()) {
-                msg = handleNewCells(board, st, filledNow, newCells, rackNow, rackUnread, oldPlan, safe, psm, pso, oppScoreStable)
+                msg = handleNewCells(board, st, filledNow, newCells, rackNow, rackUnread, oldPlan, safe, psm, pso, oppScoreStable, turnTimerSec)
             } else if (prevRack.isNotEmpty() && rackNow != prevRack) {
                 keepPrevRack = handleRackOnlyChange(board, rackNow, oldPlan)
             } else {
