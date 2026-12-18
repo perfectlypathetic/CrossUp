@@ -117,6 +117,7 @@ internal class MatchSessionTracker {
     private var endgameCount = 0
     private var analysisCount = 0
     private var totalMs = 0L
+    private var matchStartMs = 0L
     private var recorded = false
     private var lastRows = 9
     private var lastCols = 7
@@ -130,9 +131,14 @@ internal class MatchSessionTracker {
         endgameCount = 0
         analysisCount = 0
         totalMs = 0L
+        matchStartMs = 0L
         recorded = false
         turnSummaries.clear()
         summaryTurnSeq = ""
+    }
+
+    fun onMatchStartedIfNeeded(nowMs: Long = System.currentTimeMillis()) {
+        if (matchStartMs == 0L && nowMs > 0L) matchStartMs = nowMs
     }
 
     fun onBoardSize(rows: Int, cols: Int) {
@@ -209,6 +215,9 @@ internal class MatchSessionTracker {
     }
 
     fun onAnalysisCompleted(endgameActive: Boolean, durationMs: Long) {
+        if (matchStartMs == 0L) {
+            matchStartMs = (System.currentTimeMillis() - durationMs.coerceAtLeast(0L)).coerceAtLeast(1L)
+        }
         analysisCount++
         totalMs += durationMs
         if (endgameActive) endgameCount++
@@ -217,9 +226,11 @@ internal class MatchSessionTracker {
     fun maybeRecord(ctx: Context, myScore: Int, oppScore: Int, complete: Boolean = true) {
         if (recorded || analysisCount == 0 || (myScore == 0 && oppScore == 0)) return
         recorded = true
+        val now = System.currentTimeMillis()
         val avgMs = if (analysisCount > 0) totalMs / analysisCount else 0L
+        val matchDurationMs = if (matchStartMs > 0L) (now - matchStartMs).coerceAtLeast(0L) else 0L
         val rec = MatchRecord(
-            timestampMs = System.currentTimeMillis(),
+            timestampMs = now,
             myScore = myScore,
             oppScore = oppScore,
             wentFirst = wentFirst,
@@ -229,10 +240,11 @@ internal class MatchSessionTracker {
             avgAnalysisMs = avgMs,
             rows = lastRows,
             cols = lastCols,
-            complete = complete
+            complete = complete,
+            durationMs = matchDurationMs
         )
         MatchHistoryStore.record(ctx, rec)
-        GameLog.recordSessionMatch()
+        GameLog.recordSessionMatch(if (complete) matchDurationMs else 0L)
         val matchId = AnalysisTrace.currentMatchNo
         val matchLabel = if (matchId > 0) "M#$matchId" else ""
         val turnHistory = turnSummaries.joinToString(" | ")
@@ -242,6 +254,7 @@ internal class MatchSessionTracker {
             buildString {
                 append("maç kaydedildi: ben=$myScore rakip=$oppScore ilkBaşlama=$wentFirst ")
                 append("tur=$analysisCount yanlış=$wrongCount son4=$endgameCount tamam=$complete")
+                if (matchDurationMs > 0L) append(" süre=${formatMatchDuration(matchDurationMs)}")
                 if (summaryTurnSeq.isNotEmpty()) append(" sıra=$summaryTurnSeq")
                 if (turnSummaries.isNotEmpty()) {
                     append("\n  turlar: ").append(turnHistory)
@@ -259,6 +272,10 @@ internal class MatchSessionTracker {
         eventFields["wrong"] = wrongCount
         eventFields["endgame"] = endgameCount
         eventFields["avgMs"] = avgMs
+        if (matchDurationMs > 0L) {
+            eventFields["durationMs"] = matchDurationMs
+            eventFields["durationSec"] = (matchDurationMs + 500L) / 1000L
+        }
         if (turnHistory.isNotEmpty()) eventFields["turnHistory"] = turnHistory
         if (summaryTurnSeq.isNotEmpty()) eventFields["turnSeq"] = summaryTurnSeq
         GameLog.event("match_end", eventFields)

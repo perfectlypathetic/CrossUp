@@ -51,6 +51,7 @@ import com.example.crossup.ai.VisionModelDownloader
 import com.example.crossup.game.MatchOutcome
 import com.example.crossup.game.MatchRecord
 import com.example.crossup.game.MatchStats
+import com.example.crossup.game.formatMatchDuration
 import com.example.crossup.logging.LogLevel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -372,6 +373,15 @@ private fun MatchHistoryCard(summary: String, stats: MatchStats?, recent: List<M
                 }
             }
             Text(summary, style = MaterialTheme.typography.bodySmall)
+            if (stats != null && stats.durationCount > 0) {
+                Text(
+                    "Maç süresi — En kısa: ${formatMatchDuration(stats.minDurationMs)} · " +
+                        "Ort: ${formatMatchDuration(stats.avgDurationMs)} · " +
+                        "En uzun: ${formatMatchDuration(stats.maxDurationMs)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
             for (m in recent.take(3)) {
                 val icon = when {
                     !m.complete -> "…"
@@ -384,9 +394,10 @@ private fun MatchHistoryCard(summary: String, stats: MatchStats?, recent: List<M
                     false -> "2. sıra"
                     null -> "?"
                 }
+                val durTag = if (m.durationMs > 0L) " · ${formatMatchDuration(m.durationMs)}" else ""
                 val partialTag = if (m.complete) "" else " · yarım"
                 Text(
-                    "$icon ${m.myScore}–${m.oppScore} ($firstTag · ${m.myTurns} tur · ${m.wrongPlacements} yanlış$partialTag)",
+                    "$icon ${m.myScore}–${m.oppScore} ($firstTag · ${m.myTurns} tur$durTag · ${m.wrongPlacements} yanlış$partialTag)",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -422,6 +433,16 @@ private fun MatchReportDialog(
                             "2. Başlama: ${stats.secondWins}/${stats.secondTotal} (%$secondPct)",
                         style = MaterialTheme.typography.bodySmall
                     )
+                    if (stats.durationCount > 0) {
+                        Text(
+                            "Maç süreleri (${stats.durationCount} maç) — " +
+                                "Min: ${formatMatchDuration(stats.minDurationMs)} · " +
+                                "Ort: ${formatMatchDuration(stats.avgDurationMs)} · " +
+                                "Maks: ${formatMatchDuration(stats.maxDurationMs)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     if (stats.cleanSecondLosses > 0) {
                         Text(
                             "Temiz 2. sıra kaybı (0 yanlış): ${stats.cleanSecondLosses}",
@@ -445,9 +466,10 @@ private fun MatchReportDialog(
                         false -> "2. sıra"
                         null -> "?"
                     }
+                    val durTag = if (m.durationMs > 0L) " · ${formatMatchDuration(m.durationMs)}" else ""
                     val statusTag = if (m.complete) diffStr else "yarım"
                     Text(
-                        "$icon ${m.myScore}–${m.oppScore} ($statusTag) · $firstTag · ${m.myTurns} tur · " +
+                        "$icon ${m.myScore}–${m.oppScore} ($statusTag) · $firstTag · ${m.myTurns} tur$durTag · " +
                             "${m.wrongPlacements} yanlış · Son4:${m.endgameActivations} · ${m.avgAnalysisMs}ms",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant

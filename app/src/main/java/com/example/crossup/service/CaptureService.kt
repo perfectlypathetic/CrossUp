@@ -65,6 +65,8 @@ class CaptureService : Service() {
     private lateinit var markersLp: WindowManager.LayoutParams
     private var noteOverlay: NoteOverlayController? = null
     private var busy = false
+
+    @Volatile private var waitingForLearnModal = false
     private var activeOpJob: Job? = null
     @Volatile private var progressGen = 0
 
@@ -576,8 +578,13 @@ class CaptureService : Service() {
                     throw e
                 }
                 captureCycles++
+                waitingForLearnModal = true
                 GameLog.i("Learn", "açılır pencere algılandı — overlay gizlenmeden pasif izleme başladı (döngü=$captureCycles)")
-                val (outcome, polls) = waitForModalDismissal(gen)
+                val (outcome, polls) = try {
+                    waitForModalDismissal(gen)
+                } finally {
+                    waitingForLearnModal = false
+                }
                 totalPolls += polls
                 when (outcome) {
                     ModalDismissOutcome.DISMISSED ->
@@ -604,7 +611,15 @@ class CaptureService : Service() {
 
     /** Sadece öğrenme: ekrandaki dolu yuvaları veritabanına kaydeder. */
     private fun learn() {
-        if (busy) { GameLog.w("Learn", "ÖĞREN isteği yok sayıldı: başka işlem sürüyor"); return }
+        if (busy) {
+            if (waitingForLearnModal) {
+                GameLog.i("Learn", "ÖĞREN zaten pencere kapanmasını bekliyor — yinelenen dokunuş atlandı")
+                overlay?.setStatus("Öğren beklemede — pencere kapanınca otomatik devam edecek…")
+            } else {
+                GameLog.w("Learn", "ÖĞREN isteği yok sayıldı: başka işlem sürüyor")
+            }
+            return
+        }
         busy = true; overlay?.setStatus("Ekran yakalanıyor…")
         val gen = ++progressGen
         lateinit var job: Job

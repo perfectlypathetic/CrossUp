@@ -121,7 +121,18 @@ class ClueSolver(private val db: TdkDb) {
             "takma" to listOf("SÖKME", "GERÇEK", "DOĞAL"), "sokme" to listOf("TAKMA"),
             "flu" to listOf("NET"), "net" to listOf("FLU", "BULANIK"),
             "sivri" to listOf("KÜT"),
-            "pratik" to listOf("TEORİ", "KURAM"), "teori" to listOf("PRATİK", "UYGULAMA")
+            "pratik" to listOf("TEORİ", "KURAM"), "teori" to listOf("PRATİK", "UYGULAMA"),
+            "satim" to listOf("ALIM"), "alim" to listOf("SATIM"),
+            "gider" to listOf("GELİR"), "gelir" to listOf("GİDER"),
+            "ithal" to listOf("İHRAÇ"), "ihrac" to listOf("İTHAL"),
+            "toptan" to listOf("PERAKENDE"), "zarar" to listOf("KÂR", "KAR", "YARAR")
+        )
+
+        /** Durak/bağlaç/edat gibi TDK kök aramasından düşen kısa ipuçları için doğrudan eşleşmeler. */
+        private val SHORT_STOP_CLUES: Map<String, List<String>> = hashMapOf(
+            "ya da" to listOf("VEYA", "YAHUT"),
+            "degin" to listOf("KADAR", "DEK"),
+            "dair" to listOf("AİT", "İLGİLİ", "HAKKINDA")
         )
 
         /** Element adı (aksansız, küçük harf) -> sembol. Semboller bilerek büyük harfle yazıldı. */
@@ -182,13 +193,20 @@ class ClueSolver(private val db: TdkDb) {
 
         val rawQ = TdkDb.stems(clueText)
         val q = rawQ.filterNot { it in QUERY_META_STOP }.toSet().ifEmpty { rawQ }
-        if (q.isEmpty()) return MatchResult(null, "anahtar kelime yok")
+        if (q.isEmpty()) {
+            shortStopClue(foldedTokens, length, pattern, exactAt)?.let { return it }
+            return MatchResult(null, "anahtar kelime yok")
+        }
 
         var hits = db.search(length, pattern, q, exactAt)
         if (hits.isEmpty() && foldedTokens.size == 1 && clueText.trim().length in 4..12) {
             hits = ocrConfusedHits(clueText.trim(), length, pattern, exactAt)
         }
+        if (hits.isEmpty() && foldedTokens.isNotEmpty()) {
+            hits = ocrDedupHits(foldedTokens, length, pattern, exactAt)
+        }
         if (hits.isEmpty()) {
+            shortStopClue(foldedTokens, length, pattern, exactAt)?.let { return it }
             abbrevSingleLetter(clueText, length, pattern)?.let { ch ->
                 return MatchResult(listOf(Candidate(ch, 1.0, fromDb = true)), "ÇÖZÜLDÜ (kısaltma): $ch")
             }
@@ -275,6 +293,44 @@ class ClueSolver(private val db: TdkDb) {
             }
         }
         return emptyList()
+    }
+
+    /** OCR'da çiftlenen harfleri (ör. "MEYVESSİ" → "MEYVESİ") tekleyerek yedek TDK araması yapar. */
+    private fun ocrDedupHits(
+        foldedTokens: List<String>,
+        length: Int,
+        pattern: String,
+        exactAt: BooleanArray?
+    ): List<TdkHit> {
+        val deduped = foldedTokens.map { tok ->
+            if (tok.length < 5) tok
+            else tok.replace(Regex("(.)\\1+"), "$1")
+        }
+        if (deduped == foldedTokens) return emptyList()
+        val dq = TdkDb.stems(deduped.joinToString(" ")).filterNot { it in QUERY_META_STOP }.toSet()
+        return if (dq.isNotEmpty()) db.search(length, pattern, dq, exactAt) else emptyList()
+    }
+
+    /** "YA DA" → VEYA/YAHUT, "DEĞİN" → KADAR gibi kök süzgecine takılan kalıp ipuçlarını çözer. */
+    private fun shortStopClue(
+        foldedTokens: List<String>,
+        length: Int,
+        pattern: String,
+        exactAt: BooleanArray?
+    ): MatchResult? {
+        val key = foldedTokens.joinToString(" ")
+        val raw = SHORT_STOP_CLUES[key] ?: return null
+        val matched = raw.filter { w ->
+            w.length == length && w.indices.all { i ->
+                val p = pattern[i]
+                p == '?' || if (exactAt != null && i < exactAt.size && exactAt[i]) w[i] == p else boardLetterFits(p, w[i])
+            }
+        }
+        if (matched.isEmpty()) return null
+        return MatchResult(
+            matched.map { Candidate(it, 1.0, fromDb = false) },
+            "ÇÖZÜLDÜ (kalıp): " + matched.joinToString(",")
+        )
     }
 
     /** Resimli harf çıkarma ipuçlarından üretilen ek desenini (`"MA_Tİ"`, `"_RAL"`) TDK ile çözer. */
@@ -431,6 +487,16 @@ class ClueSolver(private val db: TdkDb) {
         if (compact.contains("aitlikeki") || compact.contains("ilgieki")) return "Kİ"
         if (compact == "100gram" || compact == "yuzgram") return "HG"
         if (compact == "lansmanisi") return "PR"
+        val siUnits = mapOf(
+            "milyonvolt" to "MV", "megavolt" to "MV", "binvolt" to "KV", "kilovolt" to "KV",
+            "milyonvat" to "MW", "milyonwatt" to "MW", "megavat" to "MW", "megawatt" to "MW",
+            "binvat" to "KW", "binwatt" to "KW", "kilovat" to "KW", "kilowatt" to "KW",
+            "binbayt" to "KB", "kilobayt" to "KB", "milyonbayt" to "MB", "megabayt" to "MB",
+            "milyarbayt" to "GB", "gigabayt" to "GB",
+            "miliamper" to "MA", "kilojul" to "KJ",
+            "santilitre" to "CL", "desilitre" to "DL", "desimetre" to "DM"
+        )
+        siUnits[compact]?.let { return it }
         if (!folded.contains("(kis") && !folded.contains("kis.") && !folded.contains("kisalt")) return null
         val abbrs = listOf(
             "kurus" to "KR", "turk lirasi" to "TL", "lira" to "TL",

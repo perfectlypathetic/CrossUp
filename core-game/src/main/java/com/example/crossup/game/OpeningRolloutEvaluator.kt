@@ -30,7 +30,10 @@ internal data class RolloutResult(
     val samples: Int,
     val baseOppAvg: Double,
     val chosenOppAvg: Double,
-    val elapsedMs: Long
+    val elapsedMs: Long,
+    val advantage: Double = 0.0,
+    val immDelta: Double = 0.0,
+    val oppSe: Double = 0.0
 )
 
 /**
@@ -41,12 +44,14 @@ internal object OpeningRolloutEvaluator {
 
     private const val MIN_EMPTY_FOR_ROLLOUT = 15
     private const val TOP_K = 12
-    private const val ROLLOUT_SAMPLES = 96
+    private const val ROLLOUT_SAMPLES = 256
     private const val MAX_ALT_PER_TILE = 8
     private const val MIN_ALT_P = 0.70
     private const val MAX_STATIC_GAP = 2.0
-    private const val OVERRIDE_MARGIN = 0.15
-    private const val DEFENSIVE_OVERRIDE_MARGIN = 0.08
+    private const val OVERRIDE_MARGIN = 0.20
+    private const val DEFENSIVE_OVERRIDE_MARGIN = 0.15
+    private const val DEFENSIVE_MIN_OPP_DROP = 0.05
+    private const val DEFENSIVE_SE_Z = 1.25
     private const val ROLLOUT_WEIGHT = 0.55
     private const val TIME_BUDGET_MS = 180L
     private const val MAX_PAIR_TRIALS = 20
@@ -71,6 +76,7 @@ internal object OpeningRolloutEvaluator {
         val orderShort: List<IndexedSlot>,
         val orderSynergy: List<IndexedSlot>,
         val orderDensity: List<IndexedSlot>,
+        val orderLongFirst: List<IndexedSlot>,
         val openCellCount: Int,
         val openCellLetterIdx: IntArray,
         val alphabet: CharArray
@@ -102,12 +108,20 @@ internal object OpeningRolloutEvaluator {
 
         val tSampleStart = System.currentTimeMillis()
         val oppSums = DoubleArray(candidates.size)
+        val diffSums = DoubleArray(candidates.size)
+        val diffSqSums = DoubleArray(candidates.size)
         var usedSamples = 0
         for (s in oppHands.indices) {
-            if (s >= 4 && System.currentTimeMillis() - tSampleStart > TIME_BUDGET_MS) break
+            if (s >= 16 && System.currentTimeMillis() - tSampleStart > TIME_BUDGET_MS) break
             val hand = oppHands[s]
-            for (ci in candidates.indices) {
-                oppSums[ci] += estimateOppBestScore(setups[ci], hand, input.cfg)
+            val baseScore = estimateOppBestScore(setups[0], hand, input.cfg)
+            oppSums[0] += baseScore
+            for (ci in 1 until candidates.size) {
+                val sc = estimateOppBestScore(setups[ci], hand, input.cfg)
+                oppSums[ci] += sc
+                val d = sc - baseScore
+                diffSums[ci] += d
+                diffSqSums[ci] += d * d
             }
             usedSamples++
         }
@@ -115,23 +129,26 @@ internal object OpeningRolloutEvaluator {
 
         val avgOpp = DoubleArray(candidates.size) { oppSums[it] / usedSamples }
         val baseOpp = avgOpp[0]
-        val baseImm = candidates[0].eval.immediateEv
-        val baseBlended = blendedScore(candidates[0].eval, 0.0, input.riskMul)
+        val baseEval = candidates[0].eval
         var bestIdx = 0
-        var bestBlended = baseBlended
+        var bestAdv = 0.0
+        var bestImmDelta = 0.0
+        var bestOppSe = 0.0
         for (i in 1 until candidates.size) {
-            val sc = blendedScore(candidates[i].eval, avgOpp[i] - baseOpp, input.riskMul)
-            if (sc > bestBlended) {
-                bestBlended = sc
+            val candEval = candidates[i].eval
+            val immDelta = candEval.immediateEv - baseEval.immediateEv
+            val oppDelta = avgOpp[i] - baseOpp
+            val staticRiskDelta = candEval.staticNetRisk - baseEval.staticNetRisk
+            val adv = relativeAdvantage(immDelta, oppDelta, staticRiskDelta, input.riskMul)
+            val se = pairedStandardError(diffSums[i], diffSqSums[i], usedSamples)
+            if (passesSwitchGuard(immDelta, oppDelta, adv, se, input.riskMul) && adv > bestAdv) {
+                bestAdv = adv
                 bestIdx = i
+                bestImmDelta = immDelta
+                bestOppSe = se
             }
         }
-        val reqMargin = if (bestIdx != 0 && candidates[bestIdx].eval.immediateEv >= baseImm - 1e-6) {
-            DEFENSIVE_OVERRIDE_MARGIN
-        } else {
-            OVERRIDE_MARGIN
-        }
-        val switched = bestIdx != 0 && bestBlended > baseBlended + reqMargin
+        val switched = bestIdx != 0
         val chosenIdx = if (switched) bestIdx else 0
         return RolloutResult(
             bestPlacements = candidates[chosenIdx].placements,
@@ -140,13 +157,52 @@ internal object OpeningRolloutEvaluator {
             samples = usedSamples,
             baseOppAvg = baseOpp,
             chosenOppAvg = avgOpp[chosenIdx],
-            elapsedMs = System.currentTimeMillis() - t0
+            elapsedMs = System.currentTimeMillis() - t0,
+            advantage = bestAdv,
+            immDelta = bestImmDelta,
+            oppSe = bestOppSe
         )
     }
 
-    private fun blendedScore(eval: RolloutEval, oppDelta: Double, riskMul: Double): Double {
-        val adjRisk = ROLLOUT_WEIGHT * oppDelta + (1.0 - ROLLOUT_WEIGHT) * eval.staticNetRisk
-        return eval.immediateEv - riskMul * adjRisk
+    /**
+     * Adayın temel hamleye göre göreli avantajı: her iki risk terimi de temel hamleye (0) göre
+     * ölçüldüğünden yüksek statik riskli hamlelere asla yapay taban primi vermez.
+     */
+    private fun relativeAdvantage(
+        immDelta: Double,
+        oppDelta: Double,
+        staticRiskDelta: Double,
+        riskMul: Double
+    ): Double {
+        val blendedRiskDelta = ROLLOUT_WEIGHT * oppDelta + (1.0 - ROLLOUT_WEIGHT) * staticRiskDelta
+        return immDelta - riskMul * blendedRiskDelta
+    }
+
+    private fun pairedStandardError(sumDiff: Double, sumSqDiff: Double, n: Int): Double {
+        if (n <= 1) return 0.0
+        val mean = sumDiff / n
+        val variance = ((sumSqDiff / n) - mean * mean).coerceAtLeast(0.0)
+        return kotlin.math.sqrt(variance / n)
+    }
+
+    private fun passesSwitchGuard(
+        immDelta: Double,
+        oppDelta: Double,
+        advantage: Double,
+        se: Double,
+        riskMul: Double
+    ): Boolean {
+        return if (immDelta <= 1e-6) {
+            // Eşit veya düşük anlık puanda yalnızca rakibin rollout puanı istatistiksel olarak anlamlı
+            // biçimde düşüyorsa hamle değiştir (gürültülü CRN sapmalarını ve tersine geçişleri engelle).
+            advantage > DEFENSIVE_OVERRIDE_MARGIN &&
+                oppDelta < -DEFENSIVE_MIN_OPP_DROP &&
+                -oppDelta >= DEFENSIVE_SE_Z * se
+        } else {
+            // Daha yüksek anlık puanda rollout rakip artışı bu kazancı eritmemeli.
+            advantage > OVERRIDE_MARGIN &&
+                (immDelta - riskMul * oppDelta) > OVERRIDE_MARGIN * 0.5
+        }
     }
 
     private fun buildTopCandidates(
@@ -407,8 +463,12 @@ internal object OpeningRolloutEvaluator {
             compareByDescending<IndexedSlot> { (it.touchSum.toDouble() + it.size) / it.size }
                 .thenBy { it.size }
         )
+        val orderLongFirst = openSlots.sortedWith(
+            compareByDescending<IndexedSlot> { it.size }.thenByDescending { it.touchSum }
+        )
         return BoardOppSetup(
-            openSlots, orderShort, orderSynergy, orderDensity, openCells.size, openCellLetterIdx, alphabet
+            openSlots, orderShort, orderSynergy, orderDensity, orderLongFirst,
+            openCells.size, openCellLetterIdx, alphabet
         )
     }
 
@@ -428,7 +488,8 @@ internal object OpeningRolloutEvaluator {
         val s1 = packGreedyOppScore(setup.orderShort, setup, handCounts, maxPlace, cfg)
         val s2 = packGreedyOppScore(setup.orderSynergy, setup, handCounts, maxPlace, cfg)
         val s3 = packGreedyOppScore(setup.orderDensity, setup, handCounts, maxPlace, cfg)
-        return maxOf(s1, maxOf(s2, s3))
+        val s4 = packGreedyOppScore(setup.orderLongFirst, setup, handCounts, maxPlace, cfg)
+        return maxOf(maxOf(s1, s2), maxOf(s3, s4))
     }
 
     private fun packGreedyOppScore(

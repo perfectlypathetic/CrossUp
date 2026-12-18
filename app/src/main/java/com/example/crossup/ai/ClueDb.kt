@@ -146,18 +146,21 @@ class ClueDb private constructor(
 
         private fun decode(d: String) = IntArray(DLEN) { (d[it] - '0').coerceIn(0, 9) }
 
-        /** OCR nokta/çengel (ı/ö/ü/ş/ç/ğ) ve boşluk farklarını tolere eden katlanmış metin anahtarı. */
+        /** OCR nokta/çengel (ı/ö/ü/ş/ç/ğ/â/î/û/ì…) ve boşluk farklarını tolere eden katlanmış metin anahtarı. */
         private fun foldText(k: String): String {
             val sb = StringBuilder(k.length)
             for (i in 4 until k.length) {
                 when (val c = k[i]) {
-                    ' ' -> continue
-                    'ı' -> sb.append('i')
-                    'ö' -> sb.append('o')
-                    'ü' -> sb.append('u')
+                    ' ', '\u0307' -> continue
+                    'ı', 'î', 'ì', 'í', 'ï' -> sb.append('i')
+                    'ö', 'ò', 'ó', 'ô' -> sb.append('o')
+                    'ü', 'û', 'ù', 'ú' -> sb.append('u')
                     'ş' -> sb.append('s')
                     'ç' -> sb.append('c')
                     'ğ' -> sb.append('g')
+                    'â', 'à', 'á', 'ä' -> sb.append('a')
+                    'è', 'é', 'ê', 'ë' -> sb.append('e')
+                    'ñ' -> sb.append('n')
                     else -> sb.append(c)
                 }
             }
@@ -581,7 +584,7 @@ class ClueDb private constructor(
      * (başka bir ipucunun cevabına kaymaz). İki farklı ipucu eşit derecede yakınsa belirsiz sayılır.
      */
     @Synchronized
-    fun get(key: String, length: Int): List<String> {
+    fun get(key: String, length: Int, maxVisualRatio: Double = 1.0): List<String> {
         ensureLoaded()
         if (!isValid(key)) {
             GameLog.d(TAG, "get: anahtar geçersiz/BLANK (uzunluk=$length) → boş")
@@ -617,6 +620,7 @@ class ClueDb private constructor(
         }
         val short = length <= 2
         val qd = descOf(key)?.let { decode(it) }
+        if (maxVisualRatio < 1.0 && qd == null) return emptyList()
         var best: String? = null; var bs = BIGD
         var second: String? = null; var ss = BIGD
         for (k in map.keys) {
@@ -632,21 +636,27 @@ class ClueDb private constructor(
             GameLog.d(TAG, "get $id uzunluk=$length: veritabanı boş → boş")
             return emptyList()
         }
-        if (bs > 1.0) {
-            GameLog.d(TAG, "get $id uzunluk=$length: en yakın kayıt ${shortId(b)} oran=${GameLog.f(bs)} > 1 (sınır) [$how] → bulunamadı")
+        if (bs > maxVisualRatio) {
+            if (maxVisualRatio >= 1.0) {
+                GameLog.d(TAG, "get $id uzunluk=$length: en yakın kayıt ${shortId(b)} oran=${GameLog.f(bs)} > 1 (sınır) [$how] → bulunamadı")
+            }
             return emptyList()
         }
         val bucket = map[b] ?: return emptyList()
         val words = bucket.filter { it.length == length }
         if (words.isEmpty()) {
-            GameLog.d(TAG, "get $id uzunluk=$length: en yakın ${shortId(b)} oran=${GameLog.f(bs)} ama bu uzunlukta cevabı yok (kayıtlı: ${bucket.joinToString(",")}) → boş")
+            if (maxVisualRatio >= 1.0) {
+                GameLog.d(TAG, "get $id uzunluk=$length: en yakın ${shortId(b)} oran=${GameLog.f(bs)} ama bu uzunlukta cevabı yok (kayıtlı: ${bucket.joinToString(",")}) → boş")
+            }
             return emptyList()
         }
         val s = second
         if (s != null && ss <= 1.0 && ss - bs < AMBIGUOUS_RATIO) {
             val other = map[s]?.filter { it.length == length }.orEmpty()
             if (other.isNotEmpty() && other.toSet() != words.toSet()) {
-                GameLog.w(TAG, "get $id uzunluk=$length: BELİRSİZ en yakın ${shortId(b)}=${GameLog.f(bs)} (${words.joinToString(",")}) ikinci ${shortId(s)}=${GameLog.f(ss)} (${other.joinToString(",")}) → boş")
+                if (maxVisualRatio >= 1.0) {
+                    GameLog.w(TAG, "get $id uzunluk=$length: BELİRSİZ en yakın ${shortId(b)}=${GameLog.f(bs)} (${words.joinToString(",")}) ikinci ${shortId(s)}=${GameLog.f(ss)} (${other.joinToString(",")}) → boş")
+                }
                 return emptyList()
             }
         }

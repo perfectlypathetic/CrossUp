@@ -277,6 +277,7 @@ object DiagnosticBundle {
         val durations = ArrayList<Long>()
         val turn1Durations = ArrayList<Long>()
         val laterDurations = ArrayList<Long>()
+        val matchDurations = ArrayList<Long>()
         val matchLines = ArrayList<String>()
 
         fun record(obj: Map<String, String>) {
@@ -298,6 +299,9 @@ object DiagnosticBundle {
                     "match_end" -> {
                         matches++
                         if (obj["outcome"] == "WIN") wins++
+                        val complete = obj["complete"] != "false"
+                        val dur = obj["durationMs"]?.toLongOrNull() ?: 0L
+                        if (complete && dur > 0L) matchDurations.add(dur)
                     }
                 }
                 matchLines.add(line)
@@ -359,8 +363,10 @@ object DiagnosticBundle {
                 "zamanAşımı=${obj["timedOut"] == "true"}"
         }
         "match_end" -> {
+            val durMs = obj["durationMs"]?.toLongOrNull() ?: 0L
+            val durPart = if (durMs > 0L) ", süre=${com.example.crossup.game.formatMatchDuration(durMs)}" else ""
             "Maç #${str(obj, "matchNo")}: ${str(obj, "myScore")}-${str(obj, "oppScore")} " +
-                "(${str(obj, "outcome", "")}, tur=${str(obj, "turns")}, " +
+                "(${str(obj, "outcome", "")}, tur=${str(obj, "turns")}$durPart, " +
                 "yanlış=${str(obj, "wrong")}, ort=${str(obj, "avgMs")}ms)"
         }
         "match_audit" -> {
@@ -380,7 +386,15 @@ object DiagnosticBundle {
         val (t1p50, t1p95) = SessionLatencySummary.percentiles(acc.turn1Durations)
         val (ltp50, ltp95) = SessionLatencySummary.percentiles(acc.laterDurations)
         appendLine("CrossUp Yapılandırılmış Olay Özeti")
-        appendLine("Maçlar: ${acc.matches} (galibiyet=${acc.wins}) | Plan analizleri: ${acc.durations.size} (P50=${p50}ms, P95=${p95}ms)")
+        val matchDurPart = if (acc.matchDurations.isNotEmpty()) {
+            val minD = com.example.crossup.game.formatMatchDuration(acc.matchDurations.min())
+            val avgD = com.example.crossup.game.formatMatchDuration(acc.matchDurations.sum() / acc.matchDurations.size)
+            val maxD = com.example.crossup.game.formatMatchDuration(acc.matchDurations.max())
+            " | Süre(min/ort/maks)=$minD/$avgD/$maxD"
+        } else {
+            ""
+        }
+        appendLine("Maçlar: ${acc.matches} (galibiyet=${acc.wins})$matchDurPart | Plan analizleri: ${acc.durations.size} (P50=${p50}ms, P95=${p95}ms)")
         if (acc.turn1Durations.isNotEmpty() || acc.laterDurations.isNotEmpty()) {
             appendLine(
                 "Gecikme: ilkTur(n=${acc.turn1Durations.size}, P50=${t1p50}ms, P95=${t1p95}ms) | " +

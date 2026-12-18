@@ -170,4 +170,23 @@ class ClueSolverTest {
         assertTrue(cands.size >= 11)
         assertFalse("Çoklu blankFill sonucu fromDb=true olmamalı", cands.first().fromDb)
     }
+
+    @Test
+    fun solvesOcrDiacriticsSiUnitsAntonymsAndStopWordClues() {
+        assertEquals("mahcubiyet", TdkDb.fold("MAHCUBÌYET"))
+        assertEquals("mekan", TdkDb.fold("MEKÂN"))
+        val db = TdkDb().apply {
+            loadFromText(
+                "ALIM\tbir malı satın alma işi\n" +
+                    "ELMA\tamasya meyvesi gülgillerden tatlı meyve\n" +
+                    "UTANMA\tmahcubiyet duyma durumu\n"
+            )
+        }
+        val solver = ClueSolver(db)
+        assertEquals("ALIM", solver.solve("SATIM KARŞITI", 4, "????").candidates?.first()?.word)
+        assertEquals("MV", solver.solve("MİLYON VOLT", 2, "??").candidates?.first()?.word)
+        assertEquals("YAHUT", solver.solve("YA DA", 5, "?????").candidates?.first()?.word)
+        assertEquals("UTANMA", solver.solve("MAHCUBÌYET", 6, "??????").candidates?.first()?.word)
+        assertEquals("ELMA", solver.solve("AMASYA MEYVESSİ", 4, "????").candidates?.first()?.word)
+    }
 }

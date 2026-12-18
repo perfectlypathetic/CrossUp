@@ -174,8 +174,9 @@ object GameLog {
         sessionHealth.recordMatchAudit(recommended, correct)
     }
 
-    fun recordSessionMatch() {
+    fun recordSessionMatch(durationMs: Long = 0L) {
         sessionMatches.incrementAndGet()
+        if (durationMs > 0L) sessionHealth.recordMatchDuration(durationMs)
     }
 
     fun sessionDigest(): String {

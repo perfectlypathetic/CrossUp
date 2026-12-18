@@ -19,7 +19,8 @@ data class MatchRecord(
     val avgAnalysisMs: Long,
     val rows: Int,
     val cols: Int,
-    val complete: Boolean = true
+    val complete: Boolean = true,
+    val durationMs: Long = 0L
 ) {
     val outcome: MatchOutcome
         get() = when {
@@ -32,7 +33,7 @@ data class MatchRecord(
 }
 
 /**
- * Toplu maç istatistikleri (kazanma oranı, ilk/ikinci başlama kırılımı).
+ * Toplu maç istatistikleri (kazanma oranı, ilk/ikinci başlama kırılımı ve maç süreleri).
  */
 data class MatchStats(
     val total: Int,
@@ -46,10 +47,28 @@ data class MatchStats(
     val secondTotal: Int,
     val secondWins: Int,
     val cleanSecondLosses: Int,
-    val incompleteCount: Int = 0
+    val incompleteCount: Int = 0,
+    val durationCount: Int = 0,
+    val minDurationMs: Long = 0L,
+    val maxDurationMs: Long = 0L,
+    val avgDurationMs: Long = 0L
 ) {
     val winRatePct: Int
         get() = if (total == 0) 0 else (wins * 100) / total
+}
+
+/** Milisaniye cinsinden maç süresini kısa Türkçe biçimde gösterir (`45sn`, `2dk 14sn`, `1sa 05dk`). */
+fun formatMatchDuration(durationMs: Long): String {
+    if (durationMs <= 0L) return "-"
+    val totalSec = ((durationMs + 500L) / 1000L).coerceAtLeast(1L)
+    val hours = totalSec / 3600L
+    val mins = (totalSec % 3600L) / 60L
+    val secs = totalSec % 60L
+    return when {
+        hours > 0L -> String.format(Locale.US, "%dsa %02ddk", hours, mins)
+        mins > 0L -> String.format(Locale.US, "%ddk %02dsn", mins, secs)
+        else -> "${secs}sn"
+    }
 }
 
 /**
@@ -90,9 +109,19 @@ class MatchHistoryEngine(private val maxRecords: Int = 100) {
         var secondTot = 0
         var secondWin = 0
         var cleanSecondLoss = 0
+        var durCount = 0
+        var minDur = Long.MAX_VALUE
+        var maxDur = 0L
+        var sumDur = 0L
         for (r in completed) {
             sumMy += r.myScore
             sumOpp += r.oppScore
+            if (r.durationMs > 0L) {
+                durCount++
+                if (r.durationMs < minDur) minDur = r.durationMs
+                if (r.durationMs > maxDur) maxDur = r.durationMs
+                sumDur += r.durationMs
+            }
             when (r.outcome) {
                 MatchOutcome.WIN -> w++
                 MatchOutcome.LOSS -> l++
@@ -124,7 +153,11 @@ class MatchHistoryEngine(private val maxRecords: Int = 100) {
             secondTotal = secondTot,
             secondWins = secondWin,
             cleanSecondLosses = cleanSecondLoss,
-            incompleteCount = incomplete
+            incompleteCount = incomplete,
+            durationCount = durCount,
+            minDurationMs = if (durCount > 0) minDur else 0L,
+            maxDurationMs = maxDur,
+            avgDurationMs = if (durCount > 0) sumDur / durCount else 0L
         )
     }
 
@@ -159,6 +192,7 @@ class MatchHistoryEngine(private val maxRecords: Int = 100) {
                 .append(",\"rows\":").append(r.rows)
                 .append(",\"cols\":").append(r.cols)
                 .append(",\"complete\":").append(r.complete)
+                .append(",\"durMs\":").append(r.durationMs)
                 .append("}")
             if (idx + 1 < records.size) sb.append(",")
             sb.append("\n")
@@ -195,7 +229,8 @@ class MatchHistoryEngine(private val maxRecords: Int = 100) {
                         avgAnalysisMs = kv["avgMs"]?.toLongOrNull() ?: 0L,
                         rows = kv["rows"]?.toIntOrNull() ?: 9,
                         cols = kv["cols"]?.toIntOrNull() ?: 7,
-                        complete = kv["complete"]?.toBooleanStrictOrNull() ?: true
+                        complete = kv["complete"]?.toBooleanStrictOrNull() ?: true,
+                        durationMs = kv["durMs"]?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
                     )
                 )
                 if (records.size > maxRecords) records.removeFirst()

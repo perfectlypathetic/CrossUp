@@ -227,4 +227,48 @@ class OpeningRolloutEvaluatorTest {
         )
         assertNotNull("15 boşlukta rollout çalışmalı", res)
     }
+
+    @Test
+    fun rolloutNeverSwitchesToMoveWithHigherStaticRiskAndHigherOppAvg() {
+        // M#2 A#10 regresyonu: yüksek statik riskli ve rakibe daha yüksek rollout puanı veren
+        // aday hamle, eski taban farkı hatası yüzünden temel hamlenin yerine geçmemelidir.
+        val (st, baseChoice, ctx) = buildSixteenEmptyComboBoard()
+        val inf = Inference(st)
+        val refined = inf.refine(st.known)
+        val empties = st.emptyCells()
+        val guess = empties.associateWith { c -> inf.cellDist(c, refined).maxByOrNull { it.value }!!.key }
+        // Temel hamle güvenli (1,3)'ü kapatıyor; alternatif (4,1)'e kaçıp rakibe çifte bitirme bırakıyor.
+        val safeBase = listOf(Placement('K', CellPos(1, 1), 1.0), Placement('A', CellPos(1, 3), 1.0))
+        val riskyAlt = listOf(Placement('K', CellPos(1, 1), 1.0), Placement('A', CellPos(4, 1), 1.0))
+        val res = OpeningRolloutEvaluator.refineTopK(
+            input = RolloutInput(
+                st = st,
+                empties = empties,
+                activeEmpties = empties,
+                guess = guess,
+                rackInferred = emptyMap(),
+                baseDist = emptyMap(),
+                occupiedDraftCells = emptySet(),
+                rack = listOf('K', 'A'),
+                ctx = ctx,
+                cfg = PlannerConfig(oppKnows = 0.90),
+                riskMul = 1.0
+            ),
+            baseChoice = safeBase,
+            fitsDict = { _, _, _ -> true },
+            recomputeChainProbs = { seq, _ -> seq },
+            evalCandidate = { seq ->
+                if (seq.any { it.cell == CellPos(4, 1) }) {
+                    // Daha riskli aday: +1.5 anlık puan ama +2.0 statik risk (staticTotal daha düşük: 1.5 < 2.0)
+                    RolloutEval(immediateEv = 3.5, staticNetRisk = 2.0, staticTotal = 1.5)
+                } else {
+                    RolloutEval(immediateEv = 2.0, staticNetRisk = 0.0, staticTotal = 2.0)
+                }
+            },
+            extraCandidates = listOf(riskyAlt)
+        )
+        assertNotNull(res)
+        assertEquals(false, res!!.switched)
+        assertTrue(res.bestPlacements.any { it.cell == CellPos(1, 3) && it.letter == 'A' })
+    }
 }

@@ -706,7 +706,14 @@ class GameController(
             val complete = chars.all { it != null }
             val word = if (complete) chars.joinToString("") else ""
             val pattern = chars.joinToString("") { (it ?: '_').toString() }
-            val saved = if (resolvedKey != ck) (dbWords(resolvedKey, s.length) + dbWords(ck, s.length)).distinct() else dbWords(ck, s.length)
+            // Yazılı ipuçlarında yalnızca metin anahtarı (TXT:...) altındaki kayıtlar kontrol edilir;
+            // eski bir görsel kayıtta kalmış alternatif cevap (ör. "acı ünlemi" → AY) metin anahtarında
+            // yoksa onay ekranına düşüp metin anahtarı altına da taşınmalıdır.
+            val saved = if (ClueDb.isTextKey(resolvedKey)) {
+                dbWords(resolvedKey, s.length)
+            } else {
+                dbWords(ck, s.length)
+            }
             if (complete) {
                 if (saved.any { it.equals(word, ignoreCase = true) }) continue   // zaten kayıtlı
                 words++
@@ -856,6 +863,7 @@ class GameController(
         val (bmp, parsed) = parseWithRawFallback(rawBmp)
         val board = syncSignature(bmp, parsed)
         val oppLivePreview = board.oppLiveCells.isNotEmpty()
+        matchTracker.onMatchStartedIfNeeded(tAll)
         matchTracker.onBoardSize(board.rows, board.cols)
         val gridMs = System.currentTimeMillis() - tGridStart
         progress(if (oppLivePreview) "Rakip oynuyor — önizleme okunuyor…" else "Harfler okunuyor…")
@@ -1507,9 +1515,21 @@ class GameController(
         val text = readClueText(ckey, crop)
         val txtKey = ClueDb.textKey(text)
         val txtHit = if (txtKey != null) filterDb(dbWords(txtKey, s.length)) else emptyList()
-        val hit = txtHit.ifEmpty { filterDb(dbWords(ckey, s.length)) }
+        // Metin anahtarı bulunsa bile yüksek güvenli eski görsel kayıttaki ek cevapları (ör. AH + AY) birleştir.
+        val strictVisExtra = if (txtHit.isNotEmpty()) {
+            filterDb(db.get(ckey, s.length, maxVisualRatio = 0.68))
+                .filter { w -> txtHit.none { it.equals(w, ignoreCase = true) } }
+        } else {
+            emptyList()
+        }
+        val hit = if (txtHit.isNotEmpty()) (txtHit + strictVisExtra) else filterDb(dbWords(ckey, s.length))
         val logKey = txtKey ?: ckey
-        val hitSrc = if (txtHit.isNotEmpty()) "metin" else if (hit.isNotEmpty()) "görsel" else "yok"
+        val hitSrc = when {
+            txtHit.isNotEmpty() && strictVisExtra.isNotEmpty() -> "metin+görsel"
+            txtHit.isNotEmpty() -> "metin"
+            hit.isNotEmpty() -> "görsel"
+            else -> "yok"
+        }
         GameLog.d("Clue", "${slotName(s)} desen=$pattern ipucu=${ClueDb.shortId(logKey)} OCR=\"${text.take(50)}\": veritabanı($hitSrc) → ${if (hit.isEmpty()) "bulunamadı" else hit.joinToString(",")}")
         if (hit.isNotEmpty()) {
             val dbg = if (DEBUG_TDK) "${s.length}h → kayıtlı veritabanından: ${hit.take(3).joinToString(",")}" else null

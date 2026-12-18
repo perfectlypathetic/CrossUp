@@ -137,22 +137,23 @@ class TdkDb(private val loader: ((TdkDb) -> Boolean)? = null) {
             "dik", "duk", "tik", "tuk", "mis", "mus", "an", "en", "ip", "up"
         )
 
-        /** Küçük harfe çevirir (Türkçe kurallarıyla) ve aksanları siler: ş->s, ı->i, ğ->g ... */
+        /** Küçük harfe çevirir (Türkçe kurallarıyla) ve aksanları siler: ş->s, ı->i, ğ->g, ì->i ... */
         fun fold(s: String): String {
             val low = s.lowercase(TR)
             val sb = StringBuilder(low.length)
             for (ch in low) {
+                if (ch == '\u0307') continue
                 sb.append(
                     when (ch) {
                         'ç' -> 'c'
                         'ğ' -> 'g'
-                        'ı' -> 'i'
-                        'ö' -> 'o'
+                        'ı', 'î', 'ì', 'í', 'ï' -> 'i'
+                        'ö', 'ò', 'ó', 'ô' -> 'o'
                         'ş' -> 's'
-                        'ü' -> 'u'
-                        'â' -> 'a'
-                        'î' -> 'i'
-                        'û' -> 'u'
+                        'ü', 'û', 'ù', 'ú' -> 'u'
+                        'â', 'à', 'á', 'ä' -> 'a'
+                        'è', 'é', 'ê', 'ë' -> 'e'
+                        'ñ' -> 'n'
                         else -> ch
                     }
                 )

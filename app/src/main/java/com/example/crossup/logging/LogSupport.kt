@@ -222,6 +222,7 @@ class SessionHealthAccumulator {
     private val clueSamples = ArrayList<Long>()
     private val planSamples = ArrayList<Long>()
     private val totalSamples = ArrayList<Long>()
+    private val matchDurationsMs = ArrayList<Long>()
 
     private var dbHits = 0
     private var tdkHits = 0
@@ -389,6 +390,11 @@ class SessionHealthAccumulator {
     }
 
     @Synchronized
+    fun recordMatchDuration(durationMs: Long) {
+        if (durationMs > 0L) matchDurationsMs.add(durationMs)
+    }
+
+    @Synchronized
     fun recordMatchAudit(recommended: Int, correct: Int) {
         auditRecommended += recommended
         auditCorrect += correct
@@ -404,6 +410,14 @@ class SessionHealthAccumulator {
             .append(" P95=").append(p95).append("ms")
         if (maxTotalMs > 0L) sb.append(" MAX=").append(maxTotalMs).append("ms")
         if (slowAnalysisCount > 0) sb.append(" yavaş=").append(slowAnalysisCount)
+        if (matchDurationsMs.isNotEmpty()) {
+            val minD = matchDurationsMs.min()
+            val maxD = matchDurationsMs.max()
+            val avgD = matchDurationsMs.sum() / matchDurationsMs.size
+            sb.append(" maçSüresi=").append(com.example.crossup.game.formatMatchDuration(minD))
+                .append('/').append(com.example.crossup.game.formatMatchDuration(avgD))
+                .append('/').append(com.example.crossup.game.formatMatchDuration(maxD))
+        }
         sb.append(" uyarı=").append(warns)
             .append(" hata=").append(errors)
         if (totalSamples.isNotEmpty()) {
@@ -550,7 +564,11 @@ class SessionHealthAccumulator {
             "tdkCacheHits" to tdkCacheHits,
             "droppedLogLines" to droppedLogLines,
             "defenseGaps" to defenseGaps,
-            "exactEnumPlans" to exactEnumPlans
+            "exactEnumPlans" to exactEnumPlans,
+            "matchDurationCount" to matchDurationsMs.size,
+            "matchDurationMinMs" to (matchDurationsMs.minOrNull() ?: 0L),
+            "matchDurationAvgMs" to if (matchDurationsMs.isEmpty()) 0L else matchDurationsMs.sum() / matchDurationsMs.size,
+            "matchDurationMaxMs" to (matchDurationsMs.maxOrNull() ?: 0L)
         )
     }
 
@@ -558,6 +576,7 @@ class SessionHealthAccumulator {
     fun reset() {
         gridSamples.clear(); letterSamples.clear(); scoreSamples.clear()
         clueSamples.clear(); planSamples.clear(); totalSamples.clear()
+        matchDurationsMs.clear()
         dbHits = 0; tdkHits = 0; iconHits = 0; tdkCacheHits = 0; unsolvedSlots = 0
         endgameEligible = 0; endgameExact = 0; preEndgameActivations = 0
         learnCalls = 0; learnFullSlots = 0; learnTotalSlots = 0

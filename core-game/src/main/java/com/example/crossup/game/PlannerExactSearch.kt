@@ -9,13 +9,15 @@ import java.util.PriorityQueue
  */
 internal object PlannerExactSearch {
 
-    private const val MAX_EXACT_COMBOS = 4000
-    private const val DIRECT_EVAL_LIMIT = 300
-    private const val PREFILTER_KEEP = 48
+    private const val MAX_EXACT_COMBOS = 40_000
+    private const val DIRECT_EVAL_LIMIT = 400
+    private const val PREFILTER_KEEP = 96
     private const val TOP_K_RETURN = 12
     private const val MIN_CELL_P = 0.70
-    private const val ONE_AWAY_PENALTY = 0.55
-    private const val TIME_BUDGET_MS = 80L
+    private const val ONE_AWAY_PENALTY = 0.65
+    private const val TWO_AWAY_PENALTY = 0.22
+    private const val DOUBLE_TRAP_PENALTY = 0.40
+    private const val TIME_BUDGET_MS = 100L
 
     internal class ExactResult(
         val topCandidates: List<List<Placement>>,
@@ -196,12 +198,24 @@ internal object PlannerExactSearch {
         fun quickEval(mask: Long): Double {
             var imm = baseBonus
             var oneAway = 0
+            var twoAway = 0
+            var oneAwayCellsMask = 0L
+            var doubleTraps = 0
             for (sm in slotMasks) {
                 val hit = java.lang.Long.bitCount(mask and sm.mask)
                 val rem = sm.openCount - hit
-                if (rem == 0) imm += hit else if (rem == 1) oneAway++
+                if (rem == 0) {
+                    imm += hit
+                } else if (rem == 1) {
+                    oneAway++
+                    val remBit = sm.mask and mask.inv()
+                    if ((oneAwayCellsMask and remBit) != 0L) doubleTraps++
+                    oneAwayCellsMask = oneAwayCellsMask or remBit
+                } else if (rem == 2) {
+                    twoAway++
+                }
             }
-            return imm - ONE_AWAY_PENALTY * oneAway
+            return imm - ONE_AWAY_PENALTY * oneAway - TWO_AWAY_PENALTY * twoAway - DOUBLE_TRAP_PENALTY * doubleTraps
         }
 
         fun dfs(gi: Int, optStart: Int, remInGroup: Int, depth: Int, usedMask: Long) {

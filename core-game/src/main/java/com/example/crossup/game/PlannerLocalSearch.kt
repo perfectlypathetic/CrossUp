@@ -10,9 +10,9 @@ import com.example.crossup.parser.WordSlot
  */
 internal object PlannerLocalSearch {
 
-    private const val MAX_TWO_OPT_EVALS = 160
+    private const val MAX_TWO_OPT_EVALS = 240
     private const val TWO_OPT_MIN_P = 0.65
-    private const val TWO_OPT_MAX_ALTS_PER_TILE = 8
+    private const val TWO_OPT_MAX_ALTS_PER_TILE = 10
     private const val PARITY_PENALTY = 1.5
     private const val SAFETY_PROB_BUCKET = 0.02
 
@@ -154,7 +154,7 @@ internal object PlannerLocalSearch {
         var evals = 0
         var iter = 0
         var keepGoing = true
-        while (iter < 2 && keepGoing) {
+        while (iter < 3 && keepGoing) {
             iter++
             val curEv = evalTotal(chosen)
             val altsByIdx = buildAlternatives(st, chosen, activeEmpties, rackInferred, baseDist)

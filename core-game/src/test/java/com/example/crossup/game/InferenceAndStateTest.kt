@@ -536,4 +536,35 @@ class InferenceAndStateTest {
         val pR = inf.cellDist(CellPos(3, 2), refined)['R'] ?: 0.0
         assertTrue("3/4 çapraz destekli TERE[2]=R >= %90 olmalı: got $pR", pR >= 0.90)
     }
+
+    @Test
+    fun unsupportedShortVisualDbSlotConflictingWithCorroboratedLongWordIsFlagged() {
+        // M#4 A#17 regresyonu: 2 harflik görsel DB eşleşmesi (AV, destek=0) ile
+        // 3+ bağımsız destekli uzun TDK/not kelimesi (KÖŞEBAŞI) çelişince kısa DB kaydı işaretlenmeli.
+        val kinds = List(9) { List(5) { CellKind.EMPTY } }
+        val longDown = WordSlot(
+            Dir.DOWN, CellPos(0, 1), Rect(10, 0, 20, 10),
+            (1..8).map { CellPos(it, 1) }
+        )
+        val shortBadDb = WordSlot(
+            Dir.ACROSS, CellPos(5, 0), Rect(0, 50, 10, 60),
+            listOf(CellPos(5, 1), CellPos(5, 2))
+        )
+        val cross1 = WordSlot(Dir.ACROSS, CellPos(2, 0), Rect(0, 20, 10, 30), listOf(CellPos(2, 1)))
+        val cross2 = WordSlot(Dir.ACROSS, CellPos(3, 0), Rect(0, 30, 10, 40), listOf(CellPos(3, 1), CellPos(3, 2)))
+        val cross3 = WordSlot(Dir.ACROSS, CellPos(6, 0), Rect(0, 60, 10, 70), listOf(CellPos(6, 1), CellPos(6, 2)))
+        val board = simpleBoard(9, 5, kinds, listOf(longDown, shortBadDb, cross1, cross2, cross3))
+
+        val st = GameState(board)
+        st.cellNotes[CellPos(1, 1)] = 'K'
+        st.cellNotes[CellPos(4, 1)] = 'E'
+        st.cands[longDown] = listOf(Candidate("KÖŞEBAŞI", 1.0, fromDb = false))
+        st.cands[shortBadDb] = listOf(Candidate("AV", 1.0, fromDb = true))
+        st.cands[cross1] = listOf(Candidate("Ö", 1.0, fromDb = true))
+        st.cands[cross2] = listOf(Candidate("Şİ", 1.0, fromDb = true))
+        st.cands[cross3] = listOf(Candidate("AH", 1.0, fromDb = true))
+
+        val conflicts = Inference(st).findDbConflictSlots(st.cands)
+        assertEquals(setOf(shortBadDb), conflicts)
+    }
 }

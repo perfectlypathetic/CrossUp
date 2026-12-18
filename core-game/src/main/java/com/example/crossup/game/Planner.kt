@@ -339,7 +339,7 @@ class Planner(
                 else -> 0.0
             }
         } else 0.0
-        val minMul = if (empties.size <= 16) 0.95 else 0.72
+        val minMul = if (empties.size <= 16) 0.96 else 0.85
         val maxMul = if (empties.size <= 16) 1.35 else 1.45
         return (1.0 + lead / 40.0 + lateAdj).coerceIn(minMul, maxMul)
     }
@@ -1567,8 +1567,12 @@ class Planner(
                         mapOf(
                             "empty" to empties.size,
                             "candidates" to rolloutRes.candidateCount,
+                            "samples" to rolloutRes.samples,
                             "oppBefore" to CoreLog.f(rolloutRes.baseOppAvg),
                             "oppAfter" to CoreLog.f(rolloutRes.chosenOppAvg),
+                            "adv" to CoreLog.f(rolloutRes.advantage),
+                            "immDelta" to CoreLog.f(rolloutRes.immDelta),
+                            "se" to CoreLog.f(rolloutRes.oppSe),
                             "oppKnows" to CoreLog.f(cfg.oppKnows),
                             "elapsedMs" to rolloutRes.elapsedMs
                         )

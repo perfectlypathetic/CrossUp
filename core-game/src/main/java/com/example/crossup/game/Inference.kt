@@ -561,7 +561,7 @@ class Inference(private val st: GameState) {
      */
     fun findDbConflictSlots(refined: Map<WordSlot, List<Candidate>>): Set<WordSlot> {
         val dbSlots = refined.filterValues { it.isNotEmpty() && isSlotTrusted(it) }
-        if (dbSlots.size < 2) return emptySet()
+        if (dbSlots.isEmpty()) return emptySet()
         val cellLetters = HashMap<WordSlot, Array<Set<Char>>>(dbSlots.size * 2)
         for ((s, list) in dbSlots) {
             cellLetters[s] = Array(s.length) { i ->
@@ -569,6 +569,19 @@ class Inference(private val st: GameState) {
             }
         }
         val conflictCounts = HashMap<WordSlot, Int>()
+        val pairs = if (dbSlots.size >= 2) collectDbConflictPairs(cellLetters, conflictCounts) else emptyList()
+        val out = HashSet<WordSlot>()
+        for ((sa, sb) in pairs) {
+            resolveDbConflictPair(sa, sb, conflictCounts, cellLetters, refined, out)
+        }
+        detectUnsupportedShortDbVsCorroboratedLong(dbSlots, cellLetters, refined, out)
+        return out
+    }
+
+    private fun collectDbConflictPairs(
+        cellLetters: Map<WordSlot, Array<Set<Char>>>,
+        conflictCounts: MutableMap<WordSlot, Int>
+    ): List<Pair<WordSlot, WordSlot>> {
         val pairs = ArrayList<Pair<WordSlot, WordSlot>>()
         for (p in st.emptyCells()) {
             val active = st.slotsAt(p).filter { it in cellLetters }
@@ -587,12 +600,104 @@ class Inference(private val st: GameState) {
                 }
             }
         }
-        if (pairs.isEmpty()) return emptySet()
-        val out = HashSet<WordSlot>()
-        for ((sa, sb) in pairs) {
-            resolveDbConflictPair(sa, sb, conflictCounts, cellLetters, refined, out)
+        return pairs
+    }
+
+    /**
+     * 1-2 harflik görsel/metin DB kaydı (destek=0), kesiştiği 4+ harflik tek-adaylı ve en az 3
+     * bağımsız destekli (tahta harfi / kullanıcı notu / kesişen yuva) kelimeyle çelişiyorsa,
+     * kısa DB kaydı hatalı eşleşme veya alternatif cevap sayılır (ör. M#4 A#17 AV vs KÖŞEBAŞI).
+     */
+    private fun detectUnsupportedShortDbVsCorroboratedLong(
+        dbSlots: Map<WordSlot, List<Candidate>>,
+        dbCellLetters: Map<WordSlot, Array<Set<Char>>>,
+        refined: Map<WordSlot, List<Candidate>>,
+        out: MutableSet<WordSlot>
+    ) {
+        for ((shortSlot, shortList) in dbSlots) {
+            if (shortSlot.length > 2 || shortSlot in out || shortList.any { it.fromNote }) continue
+            val shortLetters = dbCellLetters[shortSlot] ?: continue
+            val contradicted = isContradictedByStrongLongWord(shortSlot, shortLetters, dbSlots, refined)
+            if (contradicted && slotDbSupport(shortSlot, dbCellLetters, refined) == 0) {
+                out.add(shortSlot)
+            }
         }
-        return out
+    }
+
+    private fun isContradictedByStrongLongWord(
+        shortSlot: WordSlot,
+        shortLetters: Array<Set<Char>>,
+        dbSlots: Map<WordSlot, List<Candidate>>,
+        refined: Map<WordSlot, List<Candidate>>
+    ): Boolean {
+        for (i in shortSlot.cells.indices) {
+            val cell = shortSlot.cells[i]
+            if (st.isFilled(cell)) continue
+            val sChars = shortLetters[i]
+            val strongConflict = st.slotsAt(cell).any { other ->
+                other != shortSlot &&
+                    other.length >= 4 &&
+                    other !in dbSlots &&
+                    isStrongSingleWordConflict(other, cell, sChars, refined, shortSlot)
+            }
+            if (strongConflict) return true
+        }
+        return false
+    }
+
+    private fun isStrongSingleWordConflict(
+        other: WordSlot,
+        cell: CellPos,
+        shortChars: Set<Char>,
+        refined: Map<WordSlot, List<Candidate>>,
+        excludeSlot: WordSlot
+    ): Boolean {
+        val oList = refined[other].orEmpty()
+        if (oList.size != 1) return false
+        val oWord = oList[0].word.uppercase(TR)
+        val oi = other.cells.indexOf(cell)
+        if (oi !in oWord.indices) return false
+        if (shortChars.any { boardLetterFits(it, oWord[oi]) }) return false
+        return wordCorroborationSupport(other, oWord, refined, excludeSlot) >= 3
+    }
+
+    private fun wordCorroborationSupport(
+        slot: WordSlot,
+        word: String,
+        allCands: Map<WordSlot, List<Candidate>>,
+        excludeSlot: WordSlot
+    ): Int {
+        var sup = 0
+        for (i in slot.cells.indices) {
+            val cell = slot.cells[i]
+            val ch = word[i]
+            val knownCh = st.known[cell]
+            if (knownCh != null) {
+                if (boardLetterFits(knownCh, ch)) sup++
+                continue
+            }
+            val noteCh = st.cellNotes[cell]
+            if (noteCh != null && boardLetterFits(noteCh, ch)) {
+                sup++
+                continue
+            }
+            for (other in st.slotsAt(cell)) {
+                if (other == slot || other == excludeSlot) continue
+                val oList = allCands[other].orEmpty()
+                if (oList.isEmpty()) continue
+                val total = oList.sumOf { it.weight }
+                if (total <= 0.0) continue
+                val oi = other.cells.indexOf(cell)
+                val matchW = oList.sumOf { c ->
+                    if (boardLetterFits(ch, c.word.uppercase(TR)[oi])) c.weight else 0.0
+                }
+                if (matchW / total >= 0.50) {
+                    sup++
+                    break
+                }
+            }
+        }
+        return sup
     }
 
     private fun resolveDbConflictPair(
